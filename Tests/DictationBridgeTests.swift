@@ -16,6 +16,27 @@ final class DictationBridgeTests: XCTestCase {
         XCTAssertNil(bridge.command(now: now.addingTimeInterval(6)))
     }
 
+    func testReleasedMicrophoneOffersOnlyAnUnclaimedFinalUntilExpiry() throws {
+        let bridge = DictationBridge(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        try bridge.prepare()
+        defer { bridge.clear() }
+        let now = Date()
+        let id = UUID()
+        var state = DictationBridge.State(session: UUID(), phrase: id, phase: .finished, preview: "",
+                                          expires: now.addingTimeInterval(120), microphoneReleased: true)
+        try bridge.save("စာ", for: id)
+        try bridge.publish(state)
+        XCTAssertEqual(bridge.state(now: now.addingTimeInterval(119)), state)
+        XCTAssertNil(bridge.state(now: now.addingTimeInterval(121)))
+        state.phase = .listening
+        try bridge.publish(state)
+        XCTAssertNil(bridge.state(now: now))
+        state.phase = .finished
+        try bridge.publish(state)
+        XCTAssertEqual(bridge.take(id), "စာ")
+        XCTAssertNil(bridge.state(now: now))
+    }
+
     func testOnlyOneOfTwoKeyboardsCanClaimFinalPhrase() async throws {
         let bridge = DictationBridge(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
         try bridge.prepare()

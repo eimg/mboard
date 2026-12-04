@@ -49,7 +49,7 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         case practice
         case instruction(String)
         case openSettings
-        case themes, typingTips
+        case themes, getMSpeech, typingTips
         case privacy
         case support
     }
@@ -66,7 +66,7 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         return [
             ("စာရိုက်စမ်းရန်", [.practice]),
             ("Keyboard ထည့်ရန်", instructions),
-            (nil, [.themes, .typingTips, .privacy, .support])
+            (nil, [.themes, .getMSpeech, .typingTips, .privacy, .support])
         ]
     }()
 
@@ -279,6 +279,9 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         case .themes:
             content = themeRowContent(for: cell)
             cell.accessibilityIdentifier = "openThemes"
+        case .getMSpeech:
+            content.text = "MSpeech ရယူရန်"
+            cell.accessibilityIdentifier = "getMSpeech"
         case .typingTips:
             content.text = "Typing Tips"
             cell.accessibilityIdentifier = "openTypingTips"
@@ -320,6 +323,9 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         case .themes:
             endTyping()
             navigationController?.pushViewController(ThemesController(), animated: true)
+        case .getMSpeech:
+            endTyping()
+            previewStoreLink()
         case .typingTips:
             endTyping()
             navigationController?.pushViewController(TypingTipsController(), animated: true)
@@ -335,6 +341,13 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
             endTyping()
             navigationController?.pushViewController(SupportController(), animated: true)
         }
+    }
+
+    private func previewStoreLink() {
+        // Replace the preview with the verified listing when the App Store URL is assigned.
+        let preview = UIAlertController(title: "MSpeech ရယူရန်", message: "ဤနေရာမှ MSpeech ၏ App Store စာမျက်နှာကို ဖွင့်ပေးမည်။", preferredStyle: .alert)
+        preview.addAction(UIAlertAction(title: "ပိတ်ရန်", style: .default))
+        present(preview, animated: true)
     }
 
     private func makePracticeCell() -> UITableViewCell {

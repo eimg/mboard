@@ -852,6 +852,7 @@ final class TypingTests: XCTestCase {
         let mic = app.buttons["speechMic"]
         if mic.label == "MSpeech dictation setup" {
             mic.tap()
+            if app.buttons["speechPreview"].exists && app.buttons["speechPreview"].isHittable { app.buttons["speechPreview"].tap() }
             let heading = app.staticTexts["speechSetupHeading"]
             XCTAssertTrue(heading.waitForExistence(timeout: 3))
             let headerImage = CIImage(cgImage: try XCTUnwrap(heading.screenshot().image.cgImage))
@@ -1062,9 +1063,13 @@ final class TypingTests: XCTestCase {
         let toolbarBottom = mic.frame.maxY
         let spaceBottom = app.buttons["Space"].frame.maxY
         mic.tap()
+        if app.buttons["speechPreview"].exists && app.buttons["speechPreview"].isHittable { app.buttons["speechPreview"].tap() }
         let help = app.staticTexts["speechSetupMessage"]
         XCTAssertTrue(help.waitForExistence(timeout: 3))
-        XCTAssertEqual(help.label, "MSpeech App ကို သွားပြီး Start MBoard Session ကို ဖွင့်ထားပေးပါ")
+        XCTAssertEqual(help.label, "MSpeech App ကို ဖွင့်ပြီး “MBoard တွင် အသံဖြင့် စာရိုက်ရန်” ကို နှိပ်ပါ။")
+        let companion = app.staticTexts["speechSetupCompanion"]
+        XCTAssertEqual(companion.label, "MSpeech မရှိသေးပါက ရယူရန်လင့်ခ်ကို MBoard App တွင် ကြည့်ပါ။")
+        XCTAssertGreaterThan(companion.frame.minY, help.frame.maxY)
         XCTAssertGreaterThan(help.frame.minY, toolbarBottom)
         let done = app.buttons["speechSetupDone"]
         let panel = app.otherElements["speechSetupPanel"]
@@ -1084,6 +1089,7 @@ final class TypingTests: XCTestCase {
         done.tap()
         app.buttons["key.က"].tap()
         mic.tap()
+        if app.buttons["speechPreview"].exists && app.buttons["speechPreview"].isHittable { app.buttons["speechPreview"].tap() }
         app.buttons["Hide Keyboard"].tap()
         XCTAssertTrue(panel.waitForNonExistence(timeout: 3))
         field.tap()
@@ -1218,15 +1224,28 @@ final class TypingTests: XCTestCase {
 
         let cursor = tips.descendants(matching: .any)["typingTips.cursor"]
         let sentence = tips.descendants(matching: .any)["typingTips.doubleSpace"]
-        for _ in 0..<4 where !tips.frame.contains(sentence.frame) { tips.swipeUp() }
-        XCTAssertTrue(cursor.isHittable)
-        XCTAssertTrue(sentence.isHittable)
+        let lower = tips.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.78))
+        let middle = tips.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.47))
+        for tip in [cursor, sentence] {
+            for _ in 0..<5 where !tip.isHittable {
+                lower.press(forDuration: 0.1, thenDragTo: middle, withVelocity: .slow, thenHoldForDuration: 0.2)
+            }
+            XCTAssertTrue(tip.isHittable)
+        }
         XCTAssertEqual(cursor.label, "Cursor ရွှေ့ရန်. Space ကို ဖိထားပြီး ဘယ်ညာ ရွှေ့ပါ။")
         XCTAssertEqual(sentence.label, "Double-tap Space. Space ကို Double-tap နှိပ်လျှင် အင်္ဂလိပ်စာအတွက် Full Stop နှင့် Space ကို ရရှိပြီး မြန်မာစာအတွက် ပုဒ်မ နှင့် Space ကို ရရှိသည်။")
         captureComposition(app, "Shared Typing Tips")
         app.navigationBars["Typing Tips"].buttons.firstMatch.tap()
         let practice = app.textViews["practice"]
         let table = app.tables.firstMatch
+        let install = table.cells["getMSpeech"]
+        for _ in 0..<5 where !install.isHittable { table.swipeUp() }
+        XCTAssertEqual(install.frame.minY, table.cells["openThemes"].frame.maxY, accuracy: 2)
+        captureComposition(app, "Themes and MSpeech home rows")
+        install.tap()
+        let storePreview = app.alerts["MSpeech ရယူရန်"]
+        XCTAssertTrue(storePreview.waitForExistence(timeout: 3))
+        storePreview.buttons.firstMatch.tap()
         for _ in 0..<4 where !practice.isHittable { table.swipeDown() }
         XCTAssertTrue(practice.isHittable)
     }
@@ -1497,9 +1516,14 @@ final class TypingTests: XCTestCase {
         companion.launch()
         let session = companion.buttons["keyboardSession"]
         XCTAssertTrue(session.waitForExistence(timeout: 5))
+        captureComposition(companion, "MSpeech recorder and keyboard action")
         session.tap()
-        let end = companion.buttons["End MBoard session"]
+        let end = companion.buttons["endKeyboardSession"]
         XCTAssertTrue(end.waitForExistence(timeout: 8), companion.debugDescription)
+        XCTAssertTrue(companion.buttons["record"].isEnabled)
+        XCTAssertGreaterThan(end.frame.minY, companion.buttons["appInformation"].frame.maxY)
+        XCTAssertLessThan(end.frame.maxY, companion.buttons["record"].frame.minY)
+        captureComposition(companion, "MSpeech keyboard session active")
         defer {
             companion.activate()
             if end.exists { end.tap() }
@@ -1514,12 +1538,22 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue(companion.wait(for: .runningForeground, timeout: 5))
         XCTAssertTrue(end.waitForExistence(timeout: 3), companion.debugDescription)
         end.tap()
-        XCTAssertTrue(companion.buttons["Start MBoard session"].waitForExistence(timeout: 5), companion.debugDescription)
+        XCTAssertTrue(companion.buttons["keyboardSession"].waitForExistence(timeout: 5), companion.debugDescription)
         app.activate()
         app.textViews["practice"].tap()
         XCTAssertTrue(app.buttons["MBoard Menu"].waitForExistence(timeout: 5))
         expectation(for: NSPredicate(format: "label == %@", "MSpeech dictation setup"), evaluatedWith: mic)
         waitForExpectations(timeout: 10)
+
+        companion.activate()
+        session.tap()
+        XCTAssertTrue(end.waitForExistence(timeout: 5))
+        let record = companion.buttons["record"]
+        record.tap()
+        expectation(for: NSPredicate(format: "label == %@", "အသံသွင်းခြင်း ရပ်ရန်"), evaluatedWith: record)
+        waitForExpectations(timeout: 5)
+        record.tap()
+        XCTAssertTrue(session.waitForExistence(timeout: 10))
     }
 
     func testMSpeechDraftFinalAndChangedCaret() throws {
@@ -1546,9 +1580,9 @@ final class TypingTests: XCTestCase {
         try peer.prepare()
         defer { peer.clear() }
         let session = UUID()
-        func publish(_ phase: DictationBridge.Phase, phrase: UUID? = nil, text: String = "", externalStart: Date? = nil) throws {
+        func publish(_ phase: DictationBridge.Phase, phrase: UUID? = nil, text: String = "", externalStart: Date? = nil, level: Int? = nil) throws {
             try peer.publish(.init(session: session, phrase: phrase, phase: phase, preview: text,
-                                   expires: Date().addingTimeInterval(14), externalStart: externalStart))
+                                   expires: Date().addingTimeInterval(14), externalStart: externalStart, level: level))
         }
         func start(previous: UUID? = nil) throws -> UUID {
             let mic = app.buttons["speechMic"]
@@ -1562,13 +1596,19 @@ final class TypingTests: XCTestCase {
         }
         try publish(.ready)
         let id = try start()
-        try publish(.listening, phrase: id, text: "မြန်")
+        try publish(.listening, phrase: id, text: "မြန်", level: 1)
         let preview = app.buttons["speechPreview"]
         XCTAssertTrue(preview.waitForExistence(timeout: 4))
         XCTAssertEqual(preview.label, "မြန်")
+        XCTAssertEqual(app.buttons["speechMic"].label, "Finish dictation")
         XCTAssertEqual(field.value as? String ?? "", "")
-        try publish(.listening, phrase: id, text: "မြန်မာ")
+        let quietWave = app.buttons["speechMic"].screenshot().pngRepresentation
+        try publish(.listening, phrase: id, text: "မြန်မာ", level: 8)
         XCTAssertTrue(app.buttons["မြန်မာ"].waitForExistence(timeout: 3))
+        if !UIAccessibility.isReduceMotionEnabled {
+            XCTAssertNotEqual(quietWave, app.buttons["speechMic"].screenshot().pngRepresentation)
+        }
+        captureComposition(app, "MBoard listening waveform")
         try peer.save("မြန်မာစာ", for: id)
         try publish(.finished, phrase: id)
         let inserted = NSPredicate(format: "value == %@", "မြန်မာစာ")
@@ -1606,9 +1646,28 @@ final class TypingTests: XCTestCase {
         menuChoice("Hide Keyboard", in: app).tap()
         try peer.save("ပြန်", for: departed)
         try publish(.finished, phrase: departed)
-        field.tap()
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.20)).tap()
         XCTAssertTrue(pending.waitForExistence(timeout: 4))
         XCTAssertEqual(field.value as? String, changed + "စမ်းပါ")
+
+        // The companion has switched to its own recorder. The pending text remains
+        // explicitly insertable and the mic no longer starts a keyboard phrase.
+        try peer.publish(.init(session: session, phrase: departed, phase: .finished, preview: "",
+                               expires: Date().addingTimeInterval(110), microphoneReleased: true))
+        XCTAssertTrue(pending.waitForExistence(timeout: 3))
+        pending.tap()
+        expectation(for: NSPredicate(format: "value CONTAINS %@", "ပြန်"), evaluatedWith: field)
+        waitForExpectations(timeout: 4)
+        let neighbors = try XCTUnwrap(field.value as? String).components(separatedBy: "ပြန်")
+        XCTAssertEqual(neighbors.count, 2)
+        XCTAssertEqual(neighbors.joined(), changed + "စမ်းပါ")
+        let mic = app.buttons["speechMic"]
+        mic.tap()
+        XCTAssertTrue(app.buttons["Space"].isHittable)
+        XCTAssertTrue(preview.isHittable)
+        preview.tap()
+        XCTAssertTrue(app.staticTexts["speechSetupHeading"].waitForExistence(timeout: 3))
+        app.buttons["speechSetupDone"].tap()
     }
     #endif
 

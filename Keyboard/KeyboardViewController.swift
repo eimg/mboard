@@ -110,6 +110,19 @@ final class KeyboardViewController: UIInputViewController {
     private var bottomHeight: NSLayoutConstraint?
     private let speechButton = UIButton(type: .system)
     private let speechPreview = UIButton(type: .system)
+    private var showingSpeechReminder = false
+    private var hasDictated = UserDefaults.standard.bool(forKey: "hasDictatedWithMSpeech")
+    private let speechProgress = UIActivityIndicatorView(style: .medium)
+    private lazy var speechWaves: [UIImage] = (0...8).map { level in
+        let size = CGSize(width: 23, height: 20)
+        return UIGraphicsImageRenderer(size: size).image { _ in
+            for (index, peak) in [8, 14, 19, 11, 7].enumerated() {
+                let height = CGFloat(3 + peak * level / 9)
+                let bar = CGRect(x: CGFloat(index * 5), y: (20 - height) / 2, width: 3, height: height)
+                UIBezierPath(roundedRect: bar, cornerRadius: 1.5).fill()
+            }
+        }.withRenderingMode(.alwaysTemplate)
+    }
     private weak var speechSetup: DictationSetupView?
     private lazy var speechBridge = DictationBridge.shared
     private var speechObserver: Int32?
@@ -329,8 +342,19 @@ final class KeyboardViewController: UIInputViewController {
         speechPreview.isHidden = true
         speechPreview.titleLabel?.lineBreakMode = .byTruncatingHead
         speechPreview.titleLabel?.font = .preferredFont(forTextStyle: .callout)
-        speechPreview.addAction(UIAction { [weak self] _ in self?.acceptPendingDictation() }, for: .touchUpInside)
+        speechPreview.addAction(UIAction { [weak self] _ in
+            if self?.showingSpeechReminder == true {
+                self?.showDictationSetup()
+            } else {
+                self?.acceptPendingDictation()
+            }
+        }, for: .touchUpInside)
+        speechProgress.isUserInteractionEnabled = false
+        speechProgress.translatesAutoresizingMaskIntoConstraints = false
+        speechButton.addSubview(speechProgress)
         NSLayoutConstraint.activate([
+            speechProgress.centerXAnchor.constraint(equalTo: speechButton.centerXAnchor),
+            speechProgress.centerYAnchor.constraint(equalTo: speechButton.centerYAnchor),
             speechPreview.leadingAnchor.constraint(equalTo: suggestionSlot.leadingAnchor),
             speechPreview.trailingAnchor.constraint(equalTo: suggestionSlot.trailingAnchor),
             speechPreview.topAnchor.constraint(equalTo: suggestionSlot.topAnchor),
@@ -1133,6 +1157,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         let ink = extendsToToolbar ? theme.toolbarInk : KeyColors.ink
         speechButton.tintColor = ink
+        speechProgress.color = ink
         speechPreview.setTitleColor(ink, for: .normal)
         speechPreview.setTitleColor(ink, for: .disabled)
         candidates.tintColor = ink
@@ -2047,6 +2072,10 @@ private extension KeyboardViewController {
             return
         }
         if visibleSpeechContext != context {
+            if showingSpeechReminder {
+                showingSpeechReminder = false
+                refreshDictation()
+            }
             visibleSpeechContext = context
             speechContextSince = Date()
             speechAnchor = nil
@@ -2069,6 +2098,8 @@ private extension KeyboardViewController {
 
     func stopObservingDictation() {
         observingSpeech = false
+        showingSpeechReminder = false
+        speechProgress.stopAnimating()
         closeDictationSetup()
         if let token = speechObserver { notify_cancel(token) }
         speechObserver = nil
@@ -2093,17 +2124,28 @@ private extension KeyboardViewController {
         speechAccess = hasFullAccess
         speechFieldAllowed = textDocumentProxy.permitsPersonalSuggestions
         let wasPreviewing = !speechPreview.isHidden
-        speechPreview.isHidden = true
         defer { if wasPreviewing && speechPreview.isHidden { updateSuggestions(force: true) } }
         guard permitsDictation, let bridge = speechBridge, let state = bridge.state() else {
-            speechButton.setImage(UIImage(systemName: "mic"), for: .normal)
+            speechProgress.stopAnimating()
+            speechButton.setImage(UIImage(systemName: "mic.badge.plus") ?? UIImage(systemName: "mic.circle"), for: .normal)
             speechButton.isEnabled = speechFieldAllowed
             speechButton.accessibilityLabel = speechFieldAllowed ? "MSpeech dictation setup" : "Dictation unavailable in this field"
             speechAnchor = nil
             speechRequest = nil
+            if showingSpeechReminder && permitsDictation && speechSetup == nil {
+                clearSuggestions()
+                speechPreview.setTitle("MSpeech ပြန်ဖွင့်ပါ · အကူအညီ", for: .normal)
+                speechPreview.accessibilityLabel = "MSpeech ပြန်ဖွင့်ပါ။ လမ်းညွှန် ကြည့်ရန် နှိပ်ပါ။"
+                speechPreview.isEnabled = true
+                speechPreview.isHidden = false
+            } else {
+                showingSpeechReminder = false
+                speechPreview.isHidden = true
+            }
             return
         }
-        closeDictationSetup(resumingTyping: true)
+        showingSpeechReminder = false
+        if state.microphoneReleased != true { closeDictationSetup(resumingTyping: true) }
         // Notifications deliver drafts immediately. Re-read active sessions if a wake-up is coalesced.
         let interval: TimeInterval = state.phase == .listening || state.phase == .finishing ? 0.75 : 3
         speechTimeout = Timer.scheduledTimer(withTimeInterval: min(interval, max(0.05, state.expires.timeIntervalSinceNow + 0.05)),
@@ -2119,17 +2161,17 @@ private extension KeyboardViewController {
                 speechAnchor = current
             }
         }
-        var symbol = "mic"
-        var label = "Dictate with MSpeech"
+        var symbol = state.microphoneReleased == true ? "mic.circle" : "mic"
+        var label = state.microphoneReleased == true ? "MSpeech dictation setup" : "Dictate with MSpeech"
         var preview: String?
         switch state.phase {
         case .listening, .finishing:
             preview = state.preview.isEmpty ? (state.phase == .listening ? "နားထောင်နေသည်…" : "စာပြောင်းနေသည်…") : state.preview
-            symbol = state.phase == .listening ? "stop.fill" : "ellipsis"
+            symbol = state.phase == .listening ? "waveform" : "ellipsis"
             label = state.phase == .listening ? "Finish dictation" : "Transcribing"
         case .finished:
             if let id = state.phrase, bridge.hasResult(id) {
-                if speechRequest == id, let anchor = speechAnchor,
+                if state.microphoneReleased != true, speechRequest == id, let anchor = speechAnchor,
                    anchor == HostContext(textDocumentProxy), canInsertDictation {
                     insertDictation(id, from: bridge)
                 } else {
@@ -2141,14 +2183,21 @@ private extension KeyboardViewController {
         case .ready: break
         }
         speechButton.isEnabled = state.phase != .finishing
-        speechButton.setImage(UIImage(systemName: symbol), for: .normal)
+        if state.phase == .listening, let level = state.level, !UIAccessibility.isReduceMotionEnabled {
+            speechButton.setImage(speechWaves[min(8, max(0, level))], for: .normal)
+        } else {
+            speechButton.setImage(state.phase == .finishing ? nil : UIImage(systemName: symbol), for: .normal)
+        }
+        if state.phase == .finishing { speechProgress.startAnimating() } else { speechProgress.stopAnimating() }
         speechButton.accessibilityLabel = label
         if let preview {
             if !wasPreviewing { clearSuggestions() }
             speechPreview.setTitle(preview, for: .normal)
-            speechPreview.isEnabled = state.phase == .finished
+            speechPreview.isEnabled = state.phase == .finished && canInsertDictation
             speechPreview.accessibilityLabel = speechPreview.isEnabled ? "Insert dictation" : preview
             speechPreview.isHidden = false
+        } else {
+            speechPreview.isHidden = true
         }
     }
 
@@ -2169,6 +2218,10 @@ private extension KeyboardViewController {
         deferredSpace = DeferredEnglishSpace()
         doubleSpace = DoubleSpaceShortcut()
         textDocumentProxy.insertText(text)
+        if !hasDictated {
+            hasDictated = true
+            UserDefaults.standard.set(true, forKey: "hasDictatedWithMSpeech")
+        }
         didType()
     }
 
@@ -2180,8 +2233,10 @@ private extension KeyboardViewController {
 
     func showDictationSetup() {
         guard speechSetup == nil else { return }
+        showingSpeechReminder = false
+        speechPreview.isHidden = true
         cancelGestures()
-        let panel = DictationSetupView(hasFullAccess: hasFullAccess)
+        let panel = DictationSetupView(frame: .zero)
         panel.onClose = { [weak self] in self?.closeDictationSetup(resumingTyping: true) }
         panel.onHide = { [weak self] in self?.dismissKeyboard() }
         panel.applyTheme(theme)
@@ -2211,9 +2266,13 @@ private extension KeyboardViewController {
 
     func tapDictation() {
         guard observingSpeech, emojiPicker == nil, textDocumentProxy.permitsPersonalSuggestions else { return }
-        guard permitsDictation, let bridge = speechBridge, let state = bridge.state() else {
-            refreshDictation()
-            showDictationSetup()
+        guard permitsDictation, let bridge = speechBridge, let state = bridge.state(), state.microphoneReleased != true else {
+            if hasDictated && permitsDictation && speechBridge?.state() == nil && !showingSpeechReminder {
+                showingSpeechReminder = true
+                refreshDictation()
+            } else {
+                showDictationSetup()
+            }
             return
         }
         let command: DictationBridge.Command

@@ -17,6 +17,9 @@ struct DictationBridge {
         var preview: String
         var expires: Date
         var externalStart: Date? = nil
+        // Optional v1 additions. Older companions still supply a static listening indicator.
+        var level: Int? = nil
+        var microphoneReleased: Bool? = nil
     }
     struct Command: Codable {
         enum Action: String, Codable { case start, stop }
@@ -46,7 +49,13 @@ struct DictationBridge {
     func state(now: Date = Date()) -> State? {
         guard let data = try? Data(contentsOf: file("state")),
               let state = try? JSONDecoder().decode(State.self, from: data),
-              state.expires > now, state.expires.timeIntervalSince(now) <= 15 else { return nil }
+              state.expires > now else { return nil }
+        if state.microphoneReleased == true {
+            guard state.phase == .finished, let id = state.phrase, hasResult(id),
+                  state.expires.timeIntervalSince(now) <= 120 else { return nil }
+        } else if state.expires.timeIntervalSince(now) > 15 {
+            return nil
+        }
         return state
     }
 

@@ -30,7 +30,7 @@ final class TypingTipsController: UIViewController, UITableViewDataSource {
             examples: ["Hello → Hello. ␣", "ဟုတ်ကဲ့ → ဟုတ်ကဲ့။ ␣"],
             identifier: "typingTips.doubleSpace"),
         Tip(title: "MSpeech ဖြင့် အသံသုံးရန်",
-            detail: "MBoard အတွက် Allow Full Access ကို ဖွင့်ပါ။ MSpeech တွင် Start MBoard session ကို နှိပ်ပြီး မိုက်ခရိုဖုန်း သုံးခွင့်ပေးပါ။ စာရိုက်နေသည့်နေရာသို့ ပြန်သွားပြီး MBoard ပေါ်မှ မိုက်ခရိုဖုန်းကို နှိပ်၍ ပြောပါ။ ပြောနေစဉ် စာကြမ်းကို မြင်ရပြီး ခဏရပ်လိုက်လျှင် စာထည့်ပေးပါမည်။",
+            detail: "အသံဖြင့် စာရိုက်ရန် MSpeech အက်ပ် လိုအပ်ပါသည်။ MSpeech မရှိသေးပါက MBoard အက်ပ်၏ ပင်မစာမျက်နှာရှိ “MSpeech ရယူရန်” ကို နှိပ်ပါ။ MBoard မိုက်ခရိုဖုန်းအတွက် Settings → General → Keyboard → Keyboards → MBoard တွင် Allow Full Access ကို ဖွင့်ပါ။ MSpeech တွင် “MBoard တွင် အသံဖြင့် စာရိုက်ရန်” ကို နှိပ်ပြီး မိုက်ခရိုဖုန်း သုံးခွင့်ပေးပါ။ စာရိုက်နေသည့်နေရာသို့ ပြန်သွားပြီး MBoard ပေါ်မှ မိုက်ခရိုဖုန်းကို နှိပ်၍ ပြောပါ။ ပြောနေစဉ် စာကြမ်းကို မြင်ရပြီး ခဏရပ်လိုက်လျှင် စာထည့်ပေးပါမည်။",
             examples: [],
             identifier: "typingTips.dictation")
     ]

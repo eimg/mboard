@@ -12,7 +12,7 @@ Versions 0.1 and 0.1.1 do not request Full Access. Starting in 0.1.2, you can gr
 
 ## Optional MSpeech dictation
 
-When you start a keyboard session in MSpeech, that app owns the microphone and recognizes speech on your device. MBoard sends only phrase commands, identifiers and timing to the shared App Group. The words around your cursor stay in the keyboard. MSpeech shares the current draft and finished phrase locally. MBoard displays the draft, inserts the accepted phrase in the active app and excludes dictation from keyboard learning. These temporary files use a protected cache excluded from backups. The finished text is consumed at insertion. MSpeech clears the session cache when the session ends or when it next starts after an interruption. Switching off Full Access disables this integration. You can end microphone use in MSpeech.
+When you start a keyboard session in MSpeech, that app owns the microphone and recognizes speech on your device. MBoard sends only phrase commands, identifiers and timing to the shared App Group. The words around your cursor stay in the keyboard. MSpeech shares the current draft, finished phrase and a coarse audio level for the waveform locally. MBoard displays the draft, inserts the accepted phrase in the active app and excludes dictation from keyboard learning. These temporary files use a protected cache excluded from backups. The finished text is consumed at insertion. Switching to the standalone MSpeech recorder leaves an unclaimed keyboard phrase available for up to two minutes. Other session endings clear the cache. Switching off Full Access disables this integration. You can end microphone use in MSpeech.
 
 ## What the keyboard remembers
 

@@ -6,8 +6,8 @@ final class DictationSetupView: UIView {
     var onClose: (() -> Void)?
     var onHide: (() -> Void)?
 
-    init(hasFullAccess: Bool) {
-        super.init(frame: .zero)
+    override init(frame: CGRect) {
+        super.init(frame: frame)
         translatesAutoresizingMaskIntoConstraints = false
         clipsToBounds = true
         accessibilityViewIsModal = true
@@ -44,9 +44,10 @@ final class DictationSetupView: UIView {
         steps.directionalLayoutMargins = .init(top: 12, leading: 14, bottom: 12, trailing: 14)
         steps.layer.cornerRadius = 10
         steps.layer.cornerCurve = .continuous
-        func addInstruction(_ text: String, identifier: String) {
-            let step = makeGuideTextView(text, style: .callout, color: .label,
-                                         spacing: .primary, traits: traitCollection)
+        func addInstruction(_ text: String, identifier: String, secondary: Bool = false) {
+            let step = makeGuideTextView(text, style: secondary ? .footnote : .callout,
+                                         color: secondary ? .secondaryLabel : .label,
+                                         spacing: secondary ? .secondary : .primary, traits: traitCollection)
             step.setContentCompressionResistancePriority(.required, for: .vertical)
             step.isAccessibilityElement = true
             step.accessibilityTraits = .staticText
@@ -54,12 +55,10 @@ final class DictationSetupView: UIView {
             step.accessibilityIdentifier = identifier
             steps.addArrangedSubview(step)
         }
-        if !hasFullAccess {
-            addInstruction("Settings → General → Keyboard → Keyboards → MBoard တွင် Allow Full Access ကို ဖွင့်ပါ။",
-                           identifier: "speechSetupAccess")
-        }
-        addInstruction("MSpeech App ကို သွားပြီး Start MBoard Session ကို ဖွင့်ထားပေးပါ",
+        addInstruction("MSpeech App ကို ဖွင့်ပြီး “MBoard တွင် အသံဖြင့် စာရိုက်ရန်” ကို နှိပ်ပါ။",
                        identifier: "speechSetupMessage")
+        addInstruction("MSpeech မရှိသေးပါက ရယူရန်လင့်ခ်ကို MBoard App တွင် ကြည့်ပါ။",
+                       identifier: "speechSetupCompanion", secondary: true)
 
         let scroll = UIScrollView()
         scroll.translatesAutoresizingMaskIntoConstraints = false
