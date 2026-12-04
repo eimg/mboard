@@ -1064,7 +1064,7 @@ final class TypingTests: XCTestCase {
         mic.tap()
         let help = app.staticTexts["speechSetupMessage"]
         XCTAssertTrue(help.waitForExistence(timeout: 3))
-        XCTAssertTrue(help.label.contains("Start MBoard session"))
+        XCTAssertEqual(help.label, "MSpeech App ကို သွားပြီး Start MBoard Session ကို ဖွင့်ထားပေးပါ")
         XCTAssertGreaterThan(help.frame.minY, toolbarBottom)
         let done = app.buttons["speechSetupDone"]
         let panel = app.otherElements["speechSetupPanel"]

@@ -30,21 +30,13 @@ final class DictationSetupView: UIView {
         header.translatesAutoresizingMaskIntoConstraints = false
         addSubview(header)
 
-        let heading = UILabel()
-        heading.text = "အသံဖြင့် စာရိုက်ရန်"
-        heading.font = .preferredFont(forTextStyle: .headline)
-        heading.adjustsFontForContentSizeCategory = true
-        heading.numberOfLines = 0
-        heading.textAlignment = .center
-        heading.accessibilityTraits.insert(.header)
+        let title = "အသံဖြင့် စာရိုက်ရန်"
+        let heading = makeGuideTextView(title, style: .headline, color: .label,
+                                        spacing: .primary, traits: traitCollection, alignment: .center)
+        heading.isAccessibilityElement = true
+        heading.accessibilityTraits = [.staticText, .header]
+        heading.accessibilityLabel = title
         heading.accessibilityIdentifier = "speechSetupHeading"
-
-        var instructions = [(String, String)]()
-        if !hasFullAccess {
-            instructions.append(("speechSetupAccess", "Settings → General → Keyboard → Keyboards → MBoard တွင် Allow Full Access ကို ဖွင့်ပါ။"))
-        }
-        instructions.append(("speechSetupMessage", "MSpeech ကို ဖွင့်ပြီး Start MBoard session ကို နှိပ်ပါ။"))
-        instructions.append(("speechSetupReturn", "ကီးဘုတ်သို့ ပြန်လာပြီး မိုက်ကို နှိပ်ပါ။"))
 
         steps.axis = .vertical
         steps.spacing = 12
@@ -52,28 +44,22 @@ final class DictationSetupView: UIView {
         steps.directionalLayoutMargins = .init(top: 12, leading: 14, bottom: 12, trailing: 14)
         steps.layer.cornerRadius = 10
         steps.layer.cornerCurve = .continuous
-        for (index, instruction) in instructions.enumerated() {
-            let step = makeGuideTextView(instruction.1, style: .callout, color: .label,
-                                         spacing: .paragraph, traits: traitCollection)
+        func addInstruction(_ text: String, identifier: String) {
+            let step = makeGuideTextView(text, style: .callout, color: .label,
+                                         spacing: .primary, traits: traitCollection)
             step.setContentCompressionResistancePriority(.required, for: .vertical)
             step.isAccessibilityElement = true
             step.accessibilityTraits = .staticText
-            step.accessibilityLabel = instruction.1
-            step.accessibilityIdentifier = instruction.0
-
-            let number = UILabel()
-            number.font = .preferredFont(forTextStyle: .callout)
-            number.adjustsFontForContentSizeCategory = true
-            number.text = ["၁", "၂", "၃"][index]
-            number.textColor = .secondaryLabel
-            number.isAccessibilityElement = false
-            number.setContentHuggingPriority(.required, for: .horizontal)
-            number.setContentCompressionResistancePriority(.required, for: .horizontal)
-            let row = UIStackView(arrangedSubviews: [number, step])
-            row.alignment = .firstBaseline
-            row.spacing = 10
-            steps.addArrangedSubview(row)
+            step.accessibilityLabel = text
+            step.accessibilityIdentifier = identifier
+            steps.addArrangedSubview(step)
         }
+        if !hasFullAccess {
+            addInstruction("Settings → General → Keyboard → Keyboards → MBoard တွင် Allow Full Access ကို ဖွင့်ပါ။",
+                           identifier: "speechSetupAccess")
+        }
+        addInstruction("MSpeech App ကို သွားပြီး Start MBoard Session ကို ဖွင့်ထားပေးပါ",
+                       identifier: "speechSetupMessage")
 
         let scroll = UIScrollView()
         scroll.translatesAutoresizingMaskIntoConstraints = false

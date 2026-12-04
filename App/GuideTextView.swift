@@ -5,7 +5,8 @@ enum GuideTextSpacing {
 }
 
 func makeGuideTextView(_ text: String, style: UIFont.TextStyle, color: UIColor,
-                       spacing: GuideTextSpacing, traits: UITraitCollection) -> UITextView {
+                       spacing: GuideTextSpacing, traits: UITraitCollection,
+                       alignment: NSTextAlignment = .natural) -> UITextView {
     // TextKit measures every wrapped line, including Burmese fallback glyphs and emoji.
     let textView = UITextView()
     textView.isEditable = false
@@ -20,6 +21,7 @@ func makeGuideTextView(_ text: String, style: UIFont.TextStyle, color: UIColor,
     textView.font = font
     textView.adjustsFontForContentSizeCategory = true
     let paragraph = NSMutableParagraphStyle()
+    paragraph.alignment = alignment
     if spacing == .paragraph {
         paragraph.lineSpacing = 6
     } else if text.unicodeScalars.contains(where: { (0x1000...0x109F).contains($0.value) }) {
