@@ -2179,12 +2179,17 @@ private extension KeyboardViewController {
 
     func showDictationSetup() {
         guard speechSetup == nil else { return }
-        let panel = UIScrollView()
+        let panel = UIView()
         panel.translatesAutoresizingMaskIntoConstraints = false
         panel.backgroundColor = .secondarySystemBackground
         panel.accessibilityViewIsModal = true
         board.addSubview(panel)
         speechSetup = panel
+
+        let scroll = UIScrollView()
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        scroll.contentInsetAdjustmentBehavior = .never
+        panel.addSubview(scroll)
 
         let message = UILabel()
         message.text = hasFullAccess
@@ -2205,17 +2210,21 @@ private extension KeyboardViewController {
         content.axis = .vertical
         content.spacing = 8
         content.translatesAutoresizingMaskIntoConstraints = false
-        panel.addSubview(content)
+        scroll.addSubview(content)
         NSLayoutConstraint.activate([
             panel.topAnchor.constraint(equalTo: board.topAnchor),
             panel.bottomAnchor.constraint(equalTo: board.bottomAnchor),
             panel.leadingAnchor.constraint(equalTo: board.leadingAnchor),
             panel.trailingAnchor.constraint(equalTo: board.trailingAnchor),
-            content.leadingAnchor.constraint(equalTo: panel.contentLayoutGuide.leadingAnchor, constant: 20),
-            content.trailingAnchor.constraint(equalTo: panel.contentLayoutGuide.trailingAnchor, constant: -20),
-            content.topAnchor.constraint(equalTo: panel.contentLayoutGuide.topAnchor, constant: 16),
-            content.bottomAnchor.constraint(equalTo: panel.contentLayoutGuide.bottomAnchor, constant: -12),
-            content.widthAnchor.constraint(equalTo: panel.frameLayoutGuide.widthAnchor, constant: -40),
+            scroll.topAnchor.constraint(equalTo: typingRows.topAnchor),
+            scroll.bottomAnchor.constraint(equalTo: board.safeAreaLayoutGuide.bottomAnchor),
+            scroll.leadingAnchor.constraint(equalTo: panel.readableContentGuide.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: panel.readableContentGuide.trailingAnchor),
+            content.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor, constant: 4),
+            content.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor, constant: -4),
+            content.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 12),
+            content.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -12),
+            content.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -8),
             done.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)
         ])
         UIAccessibility.post(notification: .screenChanged, argument: message)

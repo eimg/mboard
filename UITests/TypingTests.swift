@@ -1043,11 +1043,17 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue(mic.isHittable)
         XCTAssertGreaterThan(mic.frame.midX, field.frame.midX)
         XCTAssertFalse(app.buttons["Hide Keyboard"].exists)
+        let toolbarBottom = mic.frame.maxY
         mic.tap()
         let help = app.staticTexts["speechSetupMessage"]
         XCTAssertTrue(help.waitForExistence(timeout: 3))
         XCTAssertTrue(help.label.contains("Start MBoard session"))
-        app.buttons["speechSetupDone"].tap()
+        XCTAssertGreaterThan(help.frame.minY, toolbarBottom)
+        let done = app.buttons["speechSetupDone"]
+        XCTAssertGreaterThanOrEqual(done.frame.minY, help.frame.maxY)
+        XCTAssertTrue(done.isHittable)
+        captureComposition(app, "MSpeech setup below the toolbar")
+        done.tap()
         app.buttons["key.က"].tap()
         menuChoice("Hide Keyboard", in: app).tap()
         XCTAssertTrue(app.buttons["MBoard Menu"].waitForNonExistence(timeout: 3))
