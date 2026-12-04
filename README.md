@@ -64,9 +64,7 @@ MBoard also offers complete iOS **Text Replacement** shortcuts as suggestions in
 
 ### Companion app · MSpeech
 
-MSpeech is a standalone companion project for offline Burmese dictation, planned for its own App Store release. Tap the microphone in MSpeech, speak, and pause. Tap the copy icon beside the saved transcript and paste into the field where you are typing with MBoard. MBoard works on its own.
-
-For local development, keep the projects side by side. Open `mboard/MBoard.xcodeproj` for the keyboard and `MSpeech/BurmeseSpeech.xcodeproj` for the recorder, speech model and transcript output. Each project builds and versions independently. When the companion workflow changes, update both READMEs and test it with the app versions named in the release notes. Add an installation link here once MSpeech has a public App Store listing.
+MSpeech is an optional companion app for offline Burmese dictation. To use it with MBoard, dictate in MSpeech, tap the copy icon beside the saved transcript, then paste the text into the field where you’re typing.
 
 ### MBoard resources
 

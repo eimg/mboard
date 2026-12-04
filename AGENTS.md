@@ -6,4 +6,4 @@ On the maintainer’s Mac, follow `~/AGENTS.md` for developer network access and
 
 Use a simulator for routine validation. Install on a physical device when the maintainer requests it.
 
-Keep speech development in the separate MSpeech repository. Finish commit-and-push work on `main` with a clean working tree and verify that `origin/main` matches.
+Finish commit-and-push work on `main` with a clean working tree and verify that `origin/main` matches.
