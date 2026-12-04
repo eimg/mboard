@@ -819,7 +819,7 @@ final class TypingTests: XCTestCase {
         let jadeFrame = space.frame
         let logo = app.buttons["MBoard Menu"]
         // A pixel in the empty corner of the hide button should show the Jade canvas.
-        let iconImage = CIImage(cgImage: try XCTUnwrap(app.buttons["Hide Keyboard"].screenshot().image.cgImage))
+        let iconImage = CIImage(cgImage: try XCTUnwrap(app.buttons["speechMic"].screenshot().image.cgImage))
         var toolbarPixel = [UInt8](repeating: 0, count: 4)
         CIContext().render(iconImage, toBitmap: &toolbarPixel, rowBytes: 4, bounds: CGRect(x: 2, y: 2, width: 1, height: 1),
                            format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
@@ -1039,8 +1039,17 @@ final class TypingTests: XCTestCase {
         let field = app.textViews["practice"]
         field.tap()
         selectKeyboard("Burmese", in: app)
+        let mic = app.buttons["speechMic"]
+        XCTAssertTrue(mic.isHittable)
+        XCTAssertGreaterThan(mic.frame.midX, field.frame.midX)
+        XCTAssertFalse(app.buttons["Hide Keyboard"].exists)
+        mic.tap()
+        let help = app.staticTexts["speechSetupMessage"]
+        XCTAssertTrue(help.waitForExistence(timeout: 3))
+        XCTAssertTrue(help.label.contains("Start MBoard session"))
+        app.buttons["speechSetupDone"].tap()
         app.buttons["key.က"].tap()
-        app.buttons["Hide Keyboard"].tap()
+        menuChoice("Hide Keyboard", in: app).tap()
         XCTAssertTrue(app.buttons["MBoard Menu"].waitForNonExistence(timeout: 3))
         openTypingTips(in: app)
         app.navigationBars["Typing Tips"].buttons.firstMatch.tap()
@@ -1470,7 +1479,7 @@ final class TypingTests: XCTestCase {
         app.activate()
         app.textViews["practice"].tap()
         XCTAssertTrue(app.buttons["MBoard Menu"].waitForExistence(timeout: 5))
-        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: mic)
+        expectation(for: NSPredicate(format: "label == %@", "MSpeech dictation setup"), evaluatedWith: mic)
         waitForExpectations(timeout: 10)
     }
 
@@ -1555,7 +1564,7 @@ final class TypingTests: XCTestCase {
         let departed = try start(previous: shortcut)
         try publish(.listening, phrase: departed, text: "စာ")
         XCTAssertTrue(preview.waitForExistence(timeout: 3))
-        app.buttons["Hide Keyboard"].tap()
+        menuChoice("Hide Keyboard", in: app).tap()
         try peer.save("ပြန်", for: departed)
         try publish(.finished, phrase: departed)
         field.tap()
@@ -1900,7 +1909,7 @@ final class TypingTests: XCTestCase {
         returnToPractice(in: app)
         let portraitHeight = app.buttons["Space"].frame.height
         XCTAssertEqual(portraitHeight, expectedEnglishHeight, accuracy: 1)
-        app.buttons["Hide Keyboard"].tap()
+        menuChoice("Hide Keyboard", in: app).tap()
         field.tap()
         XCTAssertEqual(app.buttons["Space"].frame.height, portraitHeight, accuracy: 1)
 
@@ -2993,7 +3002,7 @@ final class TypingTests: XCTestCase {
         field.tap()
         selectKeyboard("English", in: app)
         let menu = app.buttons["MBoard Menu"]
-        let hide = app.buttons["Hide Keyboard"]
+        let mic = app.buttons["speechMic"]
         let space = app.buttons["Space"]
         let normalKeyHeight = space.frame.height
         for query in ["", "cat"] {
@@ -3004,14 +3013,14 @@ final class TypingTests: XCTestCase {
             XCTAssertTrue(app.buttons["emoji.search.done"].isHittable)
             XCTAssertEqual(field.value as? String, "")
             XCTAssertFalse(menu.exists)
-            XCTAssertFalse(hide.exists)
+            XCTAssertFalse(mic.exists)
             XCTAssertEqual(space.frame.height, normalKeyHeight, accuracy: 2)
             let searchBottom = app.buttons["emoji.search.query"].frame.maxY
             let firstRow = app.buttons["key.1"].exists ? app.buttons["key.1"] : app.buttons["key.q"]
             XCTAssertEqual(firstRow.frame.minY - searchBottom, 8, accuracy: 1)
             app.buttons["emoji.search.done"].tap()
             XCTAssertTrue(menu.isHittable)
-            XCTAssertTrue(hide.isHittable)
+            XCTAssertTrue(mic.isHittable)
             XCTAssertTrue(app.buttons["MBoard Menu"].waitForExistence(timeout: 3))
             XCTAssertFalse(app.buttons["emoji.search.query"].exists)
             XCTAssertEqual(field.value as? String, "")

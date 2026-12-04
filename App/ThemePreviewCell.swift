@@ -31,7 +31,7 @@ final class ThemePreviewCell: UITableViewCell {
 final class ThemePreviewView: UIView {
     private let backdrop = ThemePhotoBackdrop()
     private let toolbar = UIStackView()
-    private let hide = UIImageView(image: UIImage(systemName: "keyboard.chevron.compact.down"))
+    private let microphone = UIImageView(image: UIImage(systemName: "mic"))
     private let themeBehindToolbar: Bool
     private let keys = UIStackView()
     private let letters = UIStackView()
@@ -50,11 +50,11 @@ final class ThemePreviewView: UIView {
         mark.layer.cornerRadius = 5
         mark.layer.cornerCurve = .continuous
         mark.clipsToBounds = true
-        for icon in [mark, hide] {
+        for icon in [mark, microphone] {
             icon.contentMode = .scaleAspectFit
             icon.widthAnchor.constraint(equalToConstant: 24).isActive = true
         }
-        for item in [mark, UIView(), hide] { toolbar.addArrangedSubview(item) }
+        for item in [mark, UIView(), microphone] { toolbar.addArrangedSubview(item) }
         toolbar.isLayoutMarginsRelativeArrangement = true
         toolbar.directionalLayoutMargins = .init(top: 8, leading: 14, bottom: 8, trailing: 14)
         toolbar.heightAnchor.constraint(equalToConstant: 39).isActive = true
@@ -126,7 +126,7 @@ final class ThemePreviewView: UIView {
         accessibilityLabel = theme.title + " keyboard preview"
         keys.overrideUserInterfaceStyle = theme.style
         let themedToolbar = themeBehindToolbar && theme != .system
-        hide.tintColor = themedToolbar ? theme.toolbarInk : .secondaryLabel
+        microphone.tintColor = themedToolbar ? theme.toolbarInk : .secondaryLabel
         toolbar.backgroundColor = themedToolbar ? .clear : .secondarySystemGroupedBackground
         keys.backgroundColor = theme == .system ? .systemGray4 : .clear
         backdrop.display(theme, draftImage: draftImage, includesToolbar: themedToolbar)

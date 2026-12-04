@@ -110,6 +110,7 @@ final class KeyboardViewController: UIInputViewController {
     private var bottomHeight: NSLayoutConstraint?
     private let speechButton = UIButton(type: .system)
     private let speechPreview = UIButton(type: .system)
+    private weak var speechSetup: UIView?
     private lazy var speechBridge = DictationBridge.shared
     private var speechObserver: Int32?
     private var speechTimeout: Timer?
@@ -131,7 +132,6 @@ final class KeyboardViewController: UIInputViewController {
     private lazy var backdropAtKeys = typingBackdrop.topAnchor.constraint(equalTo: typingRows.topAnchor, constant: -KeyButton.rowSpacing / 2)
     private lazy var backdropAtTop = typingBackdrop.topAnchor.constraint(equalTo: board.topAnchor)
     private let menuButton = UIButton(type: .system)
-    private let hideButton = UIButton(type: .system)
     private var height: NSLayoutConstraint?
     private var keyAreaTop: NSLayoutConstraint?
     private var pickerBottom: NSLayoutConstraint?
@@ -336,16 +336,14 @@ final class KeyboardViewController: UIInputViewController {
             speechPreview.topAnchor.constraint(equalTo: suggestionSlot.topAnchor),
             speechPreview.bottomAnchor.constraint(equalTo: suggestionSlot.bottomAnchor)
         ])
-        speechButton.isHidden = true
+        speechButton.setImage(UIImage(systemName: "mic"), for: .normal)
+        speechButton.setPreferredSymbolConfiguration(.init(pointSize: 16, weight: .regular), forImageIn: .normal)
+        speechButton.accessibilityLabel = "MSpeech dictation setup"
         speechButton.accessibilityIdentifier = "speechMic"
         speechPreview.accessibilityIdentifier = "speechPreview"
         speechButton.addAction(UIAction { [weak self] _ in self?.tapDictation() }, for: .touchUpInside)
-        let micWidth = speechButton.widthAnchor.constraint(equalToConstant: 36)
-        micWidth.priority = .defaultHigh
-        micWidth.isActive = true
         toolbar.addArrangedSubview(suggestionSlot)
         toolbar.addArrangedSubview(speechButton)
-        toolbar.addArrangedSubview(hideButton)
         candidates.translatesAutoresizingMaskIntoConstraints = false
         candidates.isHidden = true
         board.addSubview(candidates)
@@ -361,16 +359,8 @@ final class KeyboardViewController: UIInputViewController {
             mark.heightAnchor.constraint(equalTo: mark.widthAnchor),
             menuChevron.trailingAnchor.constraint(equalTo: menuButton.trailingAnchor),
             menuChevron.centerYAnchor.constraint(equalTo: mark.centerYAnchor),
-            hideButton.widthAnchor.constraint(equalToConstant: 36)
+            speechButton.widthAnchor.constraint(equalToConstant: 36)
         ])
-        hideButton.setImage(UIImage(systemName: "keyboard.chevron.compact.down"), for: .normal)
-        hideButton.setPreferredSymbolConfiguration(.init(pointSize: 14, weight: .regular), forImageIn: .normal)
-        hideButton.tintColor = KeyColors.ink
-        hideButton.accessibilityLabel = "Hide Keyboard"
-        hideButton.addAction(UIAction { [weak self] _ in
-            guard let self else { return }
-            if !deferDuringAutomaticUndo({ [weak self] in self?.dismissKeyboard() }) { dismissKeyboard() }
-        }, for: .touchUpInside)
         let choices = KeyboardPreferences.load(from: KeyboardPreferences.sharedFile)
             .activeChoices(legacy: KeyboardPreferences.legacyChoices(defaults: .standard))
         capitalizationStyle = choices.capitalization
@@ -586,7 +576,11 @@ final class KeyboardViewController: UIInputViewController {
             completion(self?.makeThemeActions() ?? [])
         }
         let themes = UIMenu(title: "Themes", image: UIImage(systemName: "paintpalette"), children: [themeChoices])
-        menuButton.menu = UIMenu(children: [themes, english, suggestions, replacements, learned])
+        let hide = UIAction(title: "Hide Keyboard", image: UIImage(systemName: "keyboard.chevron.compact.down")) { [weak self] _ in
+            guard let self else { return }
+            if !deferDuringAutomaticUndo({ [weak self] in self?.dismissKeyboard() }) { dismissKeyboard() }
+        }
+        menuButton.menu = UIMenu(children: [themes, english, suggestions, replacements, learned, hide])
     }
 
     private func makeThemeActions() -> [UIAction] {
@@ -1141,7 +1135,6 @@ final class KeyboardViewController: UIInputViewController {
         speechButton.tintColor = ink
         speechPreview.setTitleColor(ink, for: .normal)
         speechPreview.setTitleColor(ink, for: .disabled)
-        hideButton.tintColor = ink
         candidates.tintColor = ink
         menuChevron.tintColor = extendsToToolbar ? ink : .secondaryLabel
         typingBackdrop.display(theme, includesToolbar: extendsToToolbar)
@@ -2037,7 +2030,7 @@ final class KeyboardViewController: UIInputViewController {
 
 private extension KeyboardViewController {
     func observeSpeechField(_ context: HostContext) {
-        guard observingSpeech, speechAccess else { return }
+        guard observingSpeech else { return }
         if fieldDocument != context.document || speechFieldAllowed != textDocumentProxy.permitsPersonalSuggestions {
             speechAnchor = nil
             visibleSpeechContext = nil
@@ -2062,7 +2055,7 @@ private extension KeyboardViewController {
     func observeDictation() {
         observingSpeech = true
         speechAccess = hasFullAccess
-        speechFieldAllowed = speechAccess && textDocumentProxy.permitsPersonalSuggestions
+        speechFieldAllowed = textDocumentProxy.permitsPersonalSuggestions
         visibleSpeechContext = nil
         trackSpeechContext(HostContext(textDocumentProxy))
         if let token = speechObserver { notify_cancel(token) }
@@ -2075,6 +2068,7 @@ private extension KeyboardViewController {
 
     func stopObservingDictation() {
         observingSpeech = false
+        speechSetup?.removeFromSuperview()
         if let token = speechObserver { notify_cancel(token) }
         speechObserver = nil
         visibleSpeechContext = nil
@@ -2083,7 +2077,6 @@ private extension KeyboardViewController {
         speechTimeout = nil
         speechAnchor = nil
         speechRequest = nil
-        speechButton.isHidden = true
         speechPreview.isHidden = true
     }
 
@@ -2097,16 +2090,19 @@ private extension KeyboardViewController {
         speechTimeout = nil
         guard observingSpeech else { return }
         speechAccess = hasFullAccess
-        speechFieldAllowed = speechAccess && textDocumentProxy.permitsPersonalSuggestions
+        speechFieldAllowed = textDocumentProxy.permitsPersonalSuggestions
         let wasPreviewing = !speechPreview.isHidden
         speechPreview.isHidden = true
-        speechButton.isHidden = true
         defer { if wasPreviewing && speechPreview.isHidden { updateSuggestions(force: true) } }
         guard permitsDictation, let bridge = speechBridge, let state = bridge.state() else {
+            speechButton.setImage(UIImage(systemName: "mic"), for: .normal)
+            speechButton.isEnabled = speechFieldAllowed
+            speechButton.accessibilityLabel = speechFieldAllowed ? "MSpeech dictation setup" : "Dictation unavailable in this field"
             speechAnchor = nil
             speechRequest = nil
             return
         }
+        speechSetup?.removeFromSuperview()
         // Notifications deliver drafts immediately. Re-read active sessions if a wake-up is coalesced.
         let interval: TimeInterval = state.phase == .listening || state.phase == .finishing ? 0.75 : 3
         speechTimeout = Timer.scheduledTimer(withTimeInterval: min(interval, max(0.05, state.expires.timeIntervalSinceNow + 0.05)),
@@ -2122,7 +2118,6 @@ private extension KeyboardViewController {
                 speechAnchor = current
             }
         }
-        speechButton.isHidden = false
         var symbol = "mic"
         var label = "Dictate with MSpeech"
         var preview: String?
@@ -2182,8 +2177,57 @@ private extension KeyboardViewController {
         refreshDictation()
     }
 
+    func showDictationSetup() {
+        guard speechSetup == nil else { return }
+        let panel = UIScrollView()
+        panel.translatesAutoresizingMaskIntoConstraints = false
+        panel.backgroundColor = .secondarySystemBackground
+        panel.accessibilityViewIsModal = true
+        board.addSubview(panel)
+        speechSetup = panel
+
+        let message = UILabel()
+        message.text = hasFullAccess
+            ? "MSpeech ကိုဖွင့်ပြီး Start MBoard session ကို နှိပ်ပါ။ ပြီးလျှင် ဒီနေရာသို့ ပြန်လာပြီး မိုက်ခရိုဖုန်းကို နှိပ်ပါ။"
+            : "Settings → General → Keyboard → Keyboards → MBoard တွင် Allow Full Access ကို ဖွင့်ပါ။ ထို့နောက် MSpeech တွင် Start MBoard session ကို နှိပ်ပါ။"
+        message.accessibilityIdentifier = "speechSetupMessage"
+        message.numberOfLines = 0
+        message.font = .preferredFont(forTextStyle: .body)
+        message.adjustsFontForContentSizeCategory = true
+        let done = UIButton(type: .system)
+        done.setTitle("OK", for: .normal)
+        done.accessibilityIdentifier = "speechSetupDone"
+        done.addAction(UIAction { [weak self, weak panel] _ in
+            panel?.removeFromSuperview()
+            UIAccessibility.post(notification: .screenChanged, argument: self?.speechButton)
+        }, for: .touchUpInside)
+        let content = UIStackView(arrangedSubviews: [message, done])
+        content.axis = .vertical
+        content.spacing = 8
+        content.translatesAutoresizingMaskIntoConstraints = false
+        panel.addSubview(content)
+        NSLayoutConstraint.activate([
+            panel.topAnchor.constraint(equalTo: board.topAnchor),
+            panel.bottomAnchor.constraint(equalTo: board.bottomAnchor),
+            panel.leadingAnchor.constraint(equalTo: board.leadingAnchor),
+            panel.trailingAnchor.constraint(equalTo: board.trailingAnchor),
+            content.leadingAnchor.constraint(equalTo: panel.contentLayoutGuide.leadingAnchor, constant: 20),
+            content.trailingAnchor.constraint(equalTo: panel.contentLayoutGuide.trailingAnchor, constant: -20),
+            content.topAnchor.constraint(equalTo: panel.contentLayoutGuide.topAnchor, constant: 16),
+            content.bottomAnchor.constraint(equalTo: panel.contentLayoutGuide.bottomAnchor, constant: -12),
+            content.widthAnchor.constraint(equalTo: panel.frameLayoutGuide.widthAnchor, constant: -40),
+            done.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)
+        ])
+        UIAccessibility.post(notification: .screenChanged, argument: message)
+    }
+
     func tapDictation() {
-        guard permitsDictation, let bridge = speechBridge, let state = bridge.state() else { refreshDictation(); return }
+        guard observingSpeech, emojiPicker == nil, textDocumentProxy.permitsPersonalSuggestions else { return }
+        guard permitsDictation, let bridge = speechBridge, let state = bridge.state() else {
+            refreshDictation()
+            showDictationSetup()
+            return
+        }
         let command: DictationBridge.Command
         if state.phase == .listening, let id = state.phrase {
             command = .init(session: state.session, id: id, previousPhrase: id, action: .stop, issued: Date())
