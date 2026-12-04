@@ -1393,6 +1393,177 @@ final class TypingTests: XCTestCase {
         XCTAssertEqual(field.value as? String, before)
     }
 
+    private func openSystemSwitch() {
+        let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        let accessSwitch = settings.switches["Allow Full Access"].firstMatch
+        if !settings.wait(for: .runningForeground, timeout: 1) { settings.activate() }
+        // The Settings landing page varies by iOS version. Some routes
+        // lead through the system keyboard list before the MBoard switch.
+        for _ in 0..<7 where !accessSwitch.exists {
+            let mboard = settings.cells.matching(NSPredicate(format: "label CONTAINS[c] 'MBoard'")).firstMatch
+            let keyboards = settings.cells.containing(.staticText, identifier: "Keyboards").firstMatch
+            if mboard.exists { mboard.tap() }
+            else if keyboards.exists { keyboards.tap() }
+            else if settings.navigationBars["Settings"].exists || settings.navigationBars["General"].exists {
+                let name = settings.navigationBars["General"].exists ? "Keyboard" : "General"
+                let row = settings.cells.containing(.staticText, identifier: name).firstMatch
+                for _ in 0..<4 where !row.isHittable { settings.swipeUp() }
+                guard row.isHittable else { break }
+                row.tap()
+            } else { break }
+        }
+        XCTAssertTrue(accessSwitch.waitForExistence(timeout: 4), settings.debugDescription)
+    }
+    private func setAccess(_ enabled: Bool) {
+        let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        let accessSwitch = settings.switches["Allow Full Access"].firstMatch
+        openSystemSwitch()
+        if (accessSwitch.value as? String == "1") != enabled {
+            accessSwitch.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+            if enabled {
+                let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+                let confirm = settings.buttons["Allow"].firstMatch
+                if confirm.waitForExistence(timeout: 2) { confirm.tap() }
+                else if springboard.buttons["Allow"].firstMatch.exists { springboard.buttons["Allow"].firstMatch.tap() }
+            }
+            XCTAssertEqual(accessSwitch.value as? String, enabled ? "1" : "0", settings.debugDescription)
+        }
+    }
+
+    #if targetEnvironment(simulator)
+    func testPairedMSpeechSessionAppearsAndEndsInKeyboard() throws {
+        guard ProcessInfo.processInfo.environment["MBOARD_PAIRED_SPEECH"] == "1" else {
+            throw XCTSkip("Install both apps on the simulator and enable the paired test (see CONTRIBUTING.md).")
+        }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        let companion = XCUIApplication(bundleIdentifier: "com.eimg.burmesespeech")
+        app.launch()
+        openKeyboardPreferences(in: app)
+        preferenceChoice("haptics.openFullAccess", in: app).tap()
+        openSystemSwitch()
+        let original = settings.switches["Allow Full Access"].firstMatch.value as? String == "1"
+        addTeardownBlock { self.setAccess(original) }
+        setAccess(true)
+        companion.launch()
+        let session = companion.buttons["keyboardSession"]
+        XCTAssertTrue(session.waitForExistence(timeout: 5))
+        session.tap()
+        let end = companion.buttons["End MBoard session"]
+        XCTAssertTrue(end.waitForExistence(timeout: 8), companion.debugDescription)
+        defer {
+            companion.activate()
+            if end.exists { end.tap() }
+        }
+        app.launch()
+        app.textViews["practice"].tap()
+        selectKeyboard("English", in: app)
+        let mic = app.buttons["speechMic"]
+        XCTAssertTrue(mic.waitForExistence(timeout: 6), app.debugDescription)
+        XCTAssertEqual(mic.label, "Dictate with MSpeech")
+        companion.activate()
+        XCTAssertTrue(companion.wait(for: .runningForeground, timeout: 5))
+        XCTAssertTrue(end.waitForExistence(timeout: 3), companion.debugDescription)
+        end.tap()
+        XCTAssertTrue(companion.buttons["Start MBoard session"].waitForExistence(timeout: 5), companion.debugDescription)
+        app.activate()
+        app.textViews["practice"].tap()
+        XCTAssertTrue(app.buttons["MBoard Menu"].waitForExistence(timeout: 5))
+        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: mic)
+        waitForExpectations(timeout: 10)
+    }
+
+    func testMSpeechDraftFinalAndChangedCaret() throws {
+        guard let folder = ProcessInfo.processInfo.environment["MBOARD_DICTATION_TEST_GROUP"] else {
+            throw XCTSkip("Pass the dictation App Group path for this simulator as described in CONTRIBUTING.md.")
+        }
+        let peer = DictationBridge(directory: URL(fileURLWithPath: folder).appendingPathComponent("Library/Caches/MSpeech-v1"))
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        app.launch()
+        openKeyboardPreferences(in: app)
+        preferenceChoice("haptics.openFullAccess", in: app).tap()
+        openSystemSwitch()
+        let original = settings.switches["Allow Full Access"].firstMatch.value as? String == "1"
+        addTeardownBlock { self.setAccess(original) }
+        setAccess(true)
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("English", in: app)
+
+        try XCTSkipIf(peer.state() != nil, "End any actual MSpeech session on the test simulator first.")
+        try peer.prepare()
+        defer { peer.clear() }
+        let session = UUID()
+        func publish(_ phase: DictationBridge.Phase, phrase: UUID? = nil, text: String = "", externalStart: Date? = nil) throws {
+            try peer.publish(.init(session: session, phrase: phrase, phase: phase, preview: text,
+                                   expires: Date().addingTimeInterval(14), externalStart: externalStart))
+        }
+        func start(previous: UUID? = nil) throws -> UUID {
+            let mic = app.buttons["speechMic"]
+            XCTAssertTrue(mic.waitForExistence(timeout: 5))
+            mic.tap()
+            let command = try XCTUnwrap(peer.command())
+            XCTAssertEqual(command.action, .start)
+            XCTAssertEqual(command.previousPhrase, previous)
+            XCTAssertEqual(command.session, session)
+            return command.id
+        }
+        try publish(.ready)
+        let id = try start()
+        try publish(.listening, phrase: id, text: "မြန်")
+        let preview = app.buttons["speechPreview"]
+        XCTAssertTrue(preview.waitForExistence(timeout: 4))
+        XCTAssertEqual(preview.label, "မြန်")
+        XCTAssertEqual(field.value as? String ?? "", "")
+        try publish(.listening, phrase: id, text: "မြန်မာ")
+        XCTAssertTrue(app.buttons["မြန်မာ"].waitForExistence(timeout: 3))
+        try peer.save("မြန်မာစာ", for: id)
+        try publish(.finished, phrase: id)
+        let inserted = NSPredicate(format: "value == %@", "မြန်မာစာ")
+        expectation(for: inserted, evaluatedWith: field)
+        waitForExpectations(timeout: 4)
+        try publish(.finished, phrase: id)
+        XCTAssertEqual(field.value as? String, "မြန်မာစာ")
+        let second = try start(previous: id)
+        try publish(.listening, phrase: second, text: "စာ")
+        XCTAssertTrue(preview.waitForExistence(timeout: 3))
+        app.buttons.matching(NSPredicate(format: "identifier =[c] 'key.a'")).firstMatch.tap()
+        let changed = field.value as? String ?? ""
+        try peer.save("စမ်း", for: second)
+        try publish(.finished, phrase: second)
+        let pending = app.buttons["Insert dictation"]
+        XCTAssertTrue(pending.waitForExistence(timeout: 4))
+        XCTAssertEqual(field.value as? String, changed)
+        pending.tap()
+        XCTAssertEqual(field.value as? String, changed + "စမ်း")
+
+        // A system shortcut may start the phrase while this keyboard already has focus.
+        let shortcut = UUID()
+        let invoked = Date()
+        try publish(.listening, phrase: shortcut, text: "မြန်", externalStart: invoked)
+        XCTAssertTrue(preview.waitForExistence(timeout: 3))
+        try peer.save("ပါ", for: shortcut)
+        try publish(.finished, phrase: shortcut, externalStart: invoked)
+        expectation(for: NSPredicate(format: "value == %@", changed + "စမ်းပါ"), evaluatedWith: field)
+        waitForExpectations(timeout: 4)
+
+        // Reopening a field after a phrase started must require a deliberate insertion.
+        let departed = try start(previous: shortcut)
+        try publish(.listening, phrase: departed, text: "စာ")
+        XCTAssertTrue(preview.waitForExistence(timeout: 3))
+        app.buttons["Hide Keyboard"].tap()
+        try peer.save("ပြန်", for: departed)
+        try publish(.finished, phrase: departed)
+        field.tap()
+        XCTAssertTrue(pending.waitForExistence(timeout: 4))
+        XCTAssertEqual(field.value as? String, changed + "စမ်းပါ")
+    }
+    #endif
+
     func testHapticModesPersistAcrossLanguagesAndRelaunch() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -1406,32 +1577,6 @@ final class TypingTests: XCTestCase {
         }
         let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
         let accessSwitch = settings.switches["Allow Full Access"].firstMatch
-        func openSystemSwitch() {
-            if !settings.wait(for: .runningForeground, timeout: 1) { settings.activate() }
-            // The Settings landing page varies by iOS version. Some routes
-            // lead through the system keyboard list before the MBoard switch.
-            for _ in 0..<4 where !accessSwitch.exists {
-                let mboard = settings.cells.matching(NSPredicate(format: "label CONTAINS[c] 'MBoard'")).firstMatch
-                let keyboards = settings.cells.containing(.staticText, identifier: "Keyboards").firstMatch
-                if mboard.exists { mboard.tap() }
-                else if keyboards.exists { keyboards.tap() }
-                else { break }
-            }
-            XCTAssertTrue(accessSwitch.waitForExistence(timeout: 4), settings.debugDescription)
-        }
-        func setAccess(_ enabled: Bool) {
-            openSystemSwitch()
-            if (accessSwitch.value as? String == "1") != enabled {
-                accessSwitch.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
-                if enabled {
-                    let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-                    let confirm = settings.buttons["Allow"].firstMatch
-                    if confirm.waitForExistence(timeout: 2) { confirm.tap() }
-                    else if springboard.buttons["Allow"].firstMatch.exists { springboard.buttons["Allow"].firstMatch.tap() }
-                }
-                XCTAssertEqual(accessSwitch.value as? String, enabled ? "1" : "0", settings.debugDescription)
-            }
-        }
         let original = try XCTUnwrap(["everyKeypress", "alternatesOnly", "off"].first {
             preferenceChoice("haptics." + $0, in: app).isSelected
         })
@@ -1442,7 +1587,7 @@ final class TypingTests: XCTestCase {
         openSystemSwitch()
         let originalAccess = accessSwitch.value as? String == "1"
         addTeardownBlock {
-            setAccess(originalAccess)
+            self.setAccess(originalAccess)
             app.launch()
             self.openKeyboardPreferences(in: app)
             self.preferenceChoice("haptics." + original, in: app).tap()

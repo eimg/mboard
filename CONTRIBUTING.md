@@ -42,6 +42,19 @@ For app Keyboard Preferences changes, run `testAppCapitalizationPreferenceChange
 
 For Burmese settings copy, run `testSettingsOptionsUseBurmeseCopy` and inspect the captured preference choices for line wrapping.
 
+## Check MSpeech dictation
+
+Run `swift test` for stale commands, expired sessions and concurrent result claims. The simulator UI regression uses an invented phrase and the real keyboard. Install MBoard first, enable it in Settings and select it in the practice field. On a simulator reserved for testing, run the following commands with its UDID. The test configures and restores Full Access and skips an active companion session.
+
+```sh
+dictation_group=$(xcrun simctl get_app_container "$device" com.eimg.mboard group.com.eimg.mboard.dictation)
+TEST_RUNNER_MBOARD_DICTATION_TEST_GROUP="$dictation_group" xcodebuild test -scheme MBoard \
+  -destination "id=$device" -parallel-testing-enabled NO \
+  -only-testing:MBoardUITests/TypingTests/testMSpeechDraftFinalAndChangedCaret
+```
+
+For a paired build, install the compatible MSpeech app on the same iPhone simulator. Grant MSpeech microphone access, set `TEST_RUNNER_MBOARD_PAIRED_SPEECH=1` and run `testPairedMSpeechSessionAppearsAndEndsInKeyboard`. This checks session availability across the two installed apps. Run MSpeech’s speech tests to exercise preview and final inference with its bundled test clip. On a physical device, verify a session in Messages, a cold start from the Action button, ending or interrupting the microphone session, moving the cursor during a phrase, and ordinary typing with Full Access off.
+
 ## Check arithmetic suggestions
 
 Run `swift test --filter ArithmeticSuggestionTests` for parsing, digit scripts, rounding and preview formatting. Run `testArithmeticSuggestionsInThePracticeField` on the iPhone simulator to check both tap actions, Space and Word Suggestions off. The arithmetic preview tests in `KeyAlternativeHintTests` check how the full answer and Burmese digits fit at different widths.

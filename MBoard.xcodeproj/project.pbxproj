@@ -24,8 +24,10 @@
 		B1900000000000000000000A /* GuideTextView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B19000000000000000000009 /* GuideTextView.swift */; };
 		B18000000000000000000001 /* TextReplacements.swift in Sources */ = {isa = PBXBuildFile; fileRef = B18000000000000000000002 /* TextReplacements.swift */; };
 		B24000000000000000000001 /* ArithmeticSuggestion.swift in Sources */ = {isa = PBXBuildFile; fileRef = B24000000000000000000002 /* ArithmeticSuggestion.swift */; };
+		B3D100000000000000000001 /* DictationBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3D100000000000000000002 /* DictationBridge.swift */; };
 		B18000000000000000000003 /* TextReplacements.swift in Sources */ = {isa = PBXBuildFile; fileRef = B18000000000000000000002 /* TextReplacements.swift */; };
 		B24000000000000000000003 /* ArithmeticSuggestion.swift in Sources */ = {isa = PBXBuildFile; fileRef = B24000000000000000000002 /* ArithmeticSuggestion.swift */; };
+		B3D100000000000000000003 /* DictationBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3D100000000000000000002 /* DictationBridge.swift */; };
 		B17000000000000000000001 /* KeyAlternativeHintTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B17000000000000000000002 /* KeyAlternativeHintTests.swift */; };
 		B16000000000000000000001 /* KeyAppearanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B16000000000000000000002 /* KeyAppearanceTests.swift */; };
 		B16000000000000000000003 /* KeyButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FA6FA22C147B663FBCDFDD9 /* KeyButton.swift */; };
@@ -115,6 +117,7 @@
 		B19000000000000000000006 /* MBoard.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Shared/MBoard.entitlements; sourceTree = "<group>"; };
 		B18000000000000000000002 /* TextReplacements.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextReplacements.swift; sourceTree = "<group>"; };
 		B24000000000000000000002 /* ArithmeticSuggestion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArithmeticSuggestion.swift; sourceTree = "<group>"; };
+		B3D100000000000000000002 /* DictationBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationBridge.swift; sourceTree = "<group>"; };
 		B17000000000000000000002 /* KeyAlternativeHintTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyAlternativeHintTests.swift; sourceTree = "<group>"; };
 		B16000000000000000000002 /* KeyAppearanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyAppearanceTests.swift; sourceTree = "<group>"; };
 		B12000000000000000000001 /* PrivacyPolicyTextView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/PrivacyPolicyTextView.swift; sourceTree = "<group>"; };
@@ -242,6 +245,7 @@
 				23018F244F02631D0297641F /* Completions.swift */,
 				B18000000000000000000002 /* TextReplacements.swift */,
 				B24000000000000000000002 /* ArithmeticSuggestion.swift */,
+				B3D100000000000000000002 /* DictationBridge.swift */,
 				4AD126C42AE14DAB89518A29 /* LearnedWords.swift */,
 				E4E9C405C2A9F0CF1B3961AA /* KeyboardLayout.swift */,
 				B19000000000000000000000 /* KeyboardPreferences.swift */,
@@ -447,6 +451,7 @@
 				B16000000000000000000006 /* Completions.swift in Sources */,
 				B18000000000000000000003 /* TextReplacements.swift in Sources */,
 				B24000000000000000000003 /* ArithmeticSuggestion.swift in Sources */,
+				B3D100000000000000000003 /* DictationBridge.swift in Sources */,
 				B16000000000000000000007 /* LearnedWords.swift in Sources */,
 
 			);
@@ -487,6 +492,7 @@
 				777F90BAD79D19F37AB68DC8 /* Completions.swift in Sources */,
 				B18000000000000000000001 /* TextReplacements.swift in Sources */,
 				B24000000000000000000001 /* ArithmeticSuggestion.swift in Sources */,
+				B3D100000000000000000001 /* DictationBridge.swift in Sources */,
 				EA290979DFA6445BB39DB7FE /* LearnedWords.swift in Sources */,
 				22A05C65DBFE3332C4F97F63 /* KeyboardLayout.swift in Sources */,
 				B19000000000000000000002 /* KeyboardPreferences.swift in Sources */,

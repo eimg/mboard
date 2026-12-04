@@ -2,6 +2,7 @@
 
 ## 0.1.6 (build 19, in development)
 
+- Start a session in a compatible MSpeech build and tap MBoard’s microphone to dictate Burmese offline. The suggestion strip previews speech as you talk. Pause or tap Stop to insert the final phrase. This optional feature requires Full Access.
 - Photo themes keep only the visible crop in the keyboard and load it off the typing thread.
 - With **Word Suggestions** on, tap Space after an English word to see likely next words, or tap suggestions in sequence. Burmese offers continuations for a few familiar phrases after Space. Both work offline.
 - Type a calculation such as `၁၂+၇=` in a regular text field. Tap `၁၉` to replace the expression, tap `၁၂+၇=၁၉` to complete it, or press Space to keep what you typed. Long previews fit the suggestion bar and insert the full answer when tapped.

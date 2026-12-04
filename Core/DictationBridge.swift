@@ -1,0 +1,109 @@
+import Foundation
+#if os(iOS)
+import notify
+#endif
+
+/// Version 1 of the on-device MSpeech/MBoard protocol. Keep this file in both projects.
+struct DictationBridge {
+    static let group = "group.com.eimg.mboard.dictation"
+    static let updates = "com.eimg.mboard.dictation.state.v1"
+    static let requests = "com.eimg.mboard.dictation.command.v1"
+
+    enum Phase: String, Codable { case ready, listening, finishing, finished, failed }
+    struct State: Codable, Equatable {
+        let session: UUID
+        var phrase: UUID?
+        var phase: Phase
+        var preview: String
+        var expires: Date
+        var externalStart: Date? = nil
+    }
+    struct Command: Codable {
+        enum Action: String, Codable { case start, stop }
+        let session: UUID
+        let id: UUID
+        let previousPhrase: UUID?
+        let action: Action
+        let issued: Date
+    }
+
+    let directory: URL
+
+    #if os(iOS)
+    static var shared: Self? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group).map {
+            Self(directory: $0.appendingPathComponent("Library/Caches/MSpeech-v1", isDirectory: true))
+        }
+    }
+    #endif
+
+    func prepare() throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+
+    private func file(_ name: String) -> URL { directory.appendingPathComponent(name) }
+
+    func state(now: Date = Date()) -> State? {
+        guard let data = try? Data(contentsOf: file("state")),
+              let state = try? JSONDecoder().decode(State.self, from: data),
+              state.expires > now, state.expires.timeIntervalSince(now) <= 15 else { return nil }
+        return state
+    }
+
+    func publish(_ state: State) throws {
+        try write(JSONEncoder().encode(state), to: file("state"))
+        signal(Self.updates)
+    }
+
+    func send(_ command: Command) throws {
+        try write(JSONEncoder().encode(command), to: file("command"))
+        signal(Self.requests)
+    }
+
+    func command(now: Date = Date()) -> Command? {
+        guard let data = try? Data(contentsOf: file("command")),
+              let command = try? JSONDecoder().decode(Command.self, from: data),
+              (0...5).contains(now.timeIntervalSince(command.issued)) else { return nil }
+        return command
+    }
+
+    private func result(_ id: UUID) -> URL { file(id.uuidString + ".text") }
+
+    func save(_ text: String, for id: UUID) throws {
+        try write(Data(text.utf8), to: result(id))
+    }
+
+    func hasResult(_ id: UUID) -> Bool {
+        FileManager.default.fileExists(atPath: result(id).path)
+    }
+
+    /// Rename first so two visible keyboards cannot both accept the same phrase.
+    func take(_ id: UUID) -> String? {
+        let claimed = file(UUID().uuidString + ".claimed")
+        do { try FileManager.default.moveItem(at: result(id), to: claimed) } catch { return nil }
+        defer { try? FileManager.default.removeItem(at: claimed); signal(Self.updates) }
+        return try? String(contentsOf: claimed, encoding: .utf8)
+    }
+
+    func discard(_ id: UUID) { try? FileManager.default.removeItem(at: result(id)) }
+
+    /// Only the producer clears this protocol-specific directory at session boundaries.
+    func clear() {
+        try? FileManager.default.removeItem(at: directory)
+        signal(Self.updates)
+    }
+
+    private func write(_ data: Data, to url: URL) throws {
+        #if os(iOS)
+        try data.write(to: url, options: [.atomic, .completeFileProtection])
+        #else
+        try data.write(to: url, options: .atomic)
+        #endif
+    }
+
+    private func signal(_ name: String) {
+        #if os(iOS)
+        notify_post(name)
+        #endif
+    }
+}

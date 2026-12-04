@@ -1,4 +1,5 @@
 import UIKit
+import notify
 
 private extension EnglishFieldLayout {
     init(_ keyboardType: UIKeyboardType?) {
@@ -107,6 +108,19 @@ final class KeyboardViewController: UIInputViewController {
     private let rows = UIStackView()
     private let bottom = UIStackView()
     private var bottomHeight: NSLayoutConstraint?
+    private let speechButton = UIButton(type: .system)
+    private let speechPreview = UIButton(type: .system)
+    private lazy var speechBridge = DictationBridge.shared
+    private var speechObserver: Int32?
+    private var speechTimeout: Timer?
+    private var speechAnchor: HostContext?
+    private var visibleSpeechContext: HostContext?
+    private var speechContextSince = Date.distantFuture
+    private var observedExternalPhrase: UUID?
+    private var observingSpeech = false
+    private var speechAccess = false
+    private var speechFieldAllowed = false
+    private var speechRequest: UUID?
     private let candidates = UIStackView()
     private weak var highlightedSuggestion: UIButton?
     private var theme = KeyboardTheme.current
@@ -310,8 +324,27 @@ final class KeyboardViewController: UIInputViewController {
         // The toolbar spacer fixes the label columns. The actual buttons include the
         // empty strips above and below the bar, up to the first row of typing keys.
         let suggestionSlot = UIView()
-        suggestionSlot.isUserInteractionEnabled = false
+        speechPreview.translatesAutoresizingMaskIntoConstraints = false
+        suggestionSlot.addSubview(speechPreview)
+        speechPreview.isHidden = true
+        speechPreview.titleLabel?.lineBreakMode = .byTruncatingHead
+        speechPreview.titleLabel?.font = .preferredFont(forTextStyle: .callout)
+        speechPreview.addAction(UIAction { [weak self] _ in self?.acceptPendingDictation() }, for: .touchUpInside)
+        NSLayoutConstraint.activate([
+            speechPreview.leadingAnchor.constraint(equalTo: suggestionSlot.leadingAnchor),
+            speechPreview.trailingAnchor.constraint(equalTo: suggestionSlot.trailingAnchor),
+            speechPreview.topAnchor.constraint(equalTo: suggestionSlot.topAnchor),
+            speechPreview.bottomAnchor.constraint(equalTo: suggestionSlot.bottomAnchor)
+        ])
+        speechButton.isHidden = true
+        speechButton.accessibilityIdentifier = "speechMic"
+        speechPreview.accessibilityIdentifier = "speechPreview"
+        speechButton.addAction(UIAction { [weak self] _ in self?.tapDictation() }, for: .touchUpInside)
+        let micWidth = speechButton.widthAnchor.constraint(equalToConstant: 36)
+        micWidth.priority = .defaultHigh
+        micWidth.isActive = true
         toolbar.addArrangedSubview(suggestionSlot)
+        toolbar.addArrangedSubview(speechButton)
         toolbar.addArrangedSubview(hideButton)
         candidates.translatesAutoresizingMaskIntoConstraints = false
         candidates.isHidden = true
@@ -490,8 +523,14 @@ final class KeyboardViewController: UIInputViewController {
         if let keyAreaTop, keyAreaTop.constant != top { keyAreaTop.constant = top }
     }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        observeDictation()
+    }
+
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        stopObservingDictation()
         clearRecentTap()
         automaticUndoTask?.cancel()
         automaticUndoReturn?()
@@ -1099,6 +1138,9 @@ final class KeyboardViewController: UIInputViewController {
             }
         }
         let ink = extendsToToolbar ? theme.toolbarInk : KeyColors.ink
+        speechButton.tintColor = ink
+        speechPreview.setTitleColor(ink, for: .normal)
+        speechPreview.setTitleColor(ink, for: .disabled)
         hideButton.tintColor = ink
         candidates.tintColor = ink
         menuChevron.tintColor = extendsToToolbar ? ink : .secondaryLabel
@@ -1180,6 +1222,7 @@ final class KeyboardViewController: UIInputViewController {
         bottom.isActive = true
         pickerBottom = bottom
         emojiPicker = picker
+        refreshDictation()
         updateSuggestions()
         setTypingHidden(true)
     }
@@ -1227,6 +1270,7 @@ final class KeyboardViewController: UIInputViewController {
         emojiSearchContext = nil
         if primaryLanguage != language.rawValue { primaryLanguage = language.rawValue }
         setTypingHidden(false)
+        if observingSpeech { refreshDictation() }
         if wasSearching {
             capsLockDocument = nil
             manualShiftContext = nil
@@ -1632,6 +1676,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private func didType() {
         let raw = HostContext(textDocumentProxy)
+        trackSpeechContext(raw)
         let context = editor.contextForSuggestions(raw)
         automaticReplacement.observe(context)
         updateReturnAvailability()
@@ -1699,7 +1744,7 @@ final class KeyboardViewController: UIInputViewController {
             guard let self, let button else { return }
             accept(candidate, context: context, from: button)
         }) { return }
-        guard wordSuggestions, emojiPicker == nil, textDocumentProxy.permitsPersonalSuggestions,
+        guard speechPreview.isHidden, wordSuggestions, emojiPicker == nil, textDocumentProxy.permitsPersonalSuggestions,
               suggestionContext == context else { return }
         cancelAutomaticUndo()
         // Updating the editor can immediately remove the tapped button.
@@ -1822,7 +1867,7 @@ final class KeyboardViewController: UIInputViewController {
             clearSuggestions()
             return
         }
-        guard wordSuggestions, emojiPicker == nil, cursorDrag == nil else { clearSuggestions(); return }
+        guard speechPreview.isHidden, wordSuggestions, emojiPicker == nil, cursorDrag == nil else { clearSuggestions(); return }
         let context = observedContext ?? suggestionContext
         let mode = language
         let allCaps = (capsLockDocument != nil && capsLockDocument == context.document)
@@ -1956,6 +2001,7 @@ final class KeyboardViewController: UIInputViewController {
         // to the document, even when its before/after context has not changed.
         if isSearchingEmoji, !isInsertingEmoji { closeEmoji() }
         let context = HostContext(textDocumentProxy)
+        observeSpeechField(context)
         if let recentTap, recentTap.context != editor.contextForSuggestions(context) { clearRecentTap() }
         if automaticUndoTask != nil || isAutomaticUndoProbe(context) { return }
         automaticReplacement.observe(context)
@@ -1974,6 +2020,7 @@ final class KeyboardViewController: UIInputViewController {
         // existing caret (including an empty field), without changing its context.
         if isSearchingEmoji, !isInsertingEmoji { closeEmoji() }
         let context = HostContext(textDocumentProxy)
+        observeSpeechField(context)
         if let recentTap, recentTap.context != editor.contextForSuggestions(context) { clearRecentTap() }
         if automaticUndoTask != nil || isAutomaticUndoProbe(context) { return }
         automaticReplacement.observe(context)
@@ -1986,4 +2033,169 @@ final class KeyboardViewController: UIInputViewController {
         updateSuggestions()
     }
 
+}
+
+private extension KeyboardViewController {
+    func observeSpeechField(_ context: HostContext) {
+        guard observingSpeech, speechAccess else { return }
+        if fieldDocument != context.document || speechFieldAllowed != textDocumentProxy.permitsPersonalSuggestions {
+            speechAnchor = nil
+            visibleSpeechContext = nil
+            refreshDictation()
+        }
+        trackSpeechContext(context)
+    }
+
+    func trackSpeechContext(_ context: HostContext) {
+        guard observingSpeech, speechAccess, speechFieldAllowed, emojiPicker == nil, context.document != nil else {
+            visibleSpeechContext = nil
+            speechAnchor = nil
+            return
+        }
+        if visibleSpeechContext != context {
+            visibleSpeechContext = context
+            speechContextSince = Date()
+            speechAnchor = nil
+        }
+    }
+
+    func observeDictation() {
+        observingSpeech = true
+        speechAccess = hasFullAccess
+        speechFieldAllowed = speechAccess && textDocumentProxy.permitsPersonalSuggestions
+        visibleSpeechContext = nil
+        trackSpeechContext(HostContext(textDocumentProxy))
+        if let token = speechObserver { notify_cancel(token) }
+        var token: Int32 = 0
+        if notify_register_dispatch(DictationBridge.updates, &token, .main, { [weak self] _ in
+            self?.refreshDictation()
+        }) == NOTIFY_STATUS_OK { speechObserver = token }
+        refreshDictation()
+    }
+
+    func stopObservingDictation() {
+        observingSpeech = false
+        if let token = speechObserver { notify_cancel(token) }
+        speechObserver = nil
+        visibleSpeechContext = nil
+        observedExternalPhrase = nil
+        speechTimeout?.invalidate()
+        speechTimeout = nil
+        speechAnchor = nil
+        speechRequest = nil
+        speechButton.isHidden = true
+        speechPreview.isHidden = true
+    }
+
+    var permitsDictation: Bool {
+        observingSpeech && viewIfLoaded?.window != nil && emojiPicker == nil && textDocumentProxy.permitsPersonalSuggestions
+            && hasFullAccess && HostContext.identifier(textDocumentProxy) != nil
+    }
+
+    func refreshDictation() {
+        speechTimeout?.invalidate()
+        speechTimeout = nil
+        guard observingSpeech else { return }
+        speechAccess = hasFullAccess
+        speechFieldAllowed = speechAccess && textDocumentProxy.permitsPersonalSuggestions
+        let wasPreviewing = !speechPreview.isHidden
+        speechPreview.isHidden = true
+        speechButton.isHidden = true
+        defer { if wasPreviewing && speechPreview.isHidden { updateSuggestions(force: true) } }
+        guard permitsDictation, let bridge = speechBridge, let state = bridge.state() else {
+            speechAnchor = nil
+            speechRequest = nil
+            return
+        }
+        // Notifications deliver drafts immediately. Re-read active sessions if a wake-up is coalesced.
+        let interval: TimeInterval = state.phase == .listening || state.phase == .finishing ? 0.75 : 3
+        speechTimeout = Timer.scheduledTimer(withTimeInterval: min(interval, max(0.05, state.expires.timeIntervalSinceNow + 0.05)),
+                                             repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshDictation() }
+        }
+        if let start = state.externalStart, let id = state.phrase, observedExternalPhrase != id {
+            observedExternalPhrase = id
+            let current = HostContext(textDocumentProxy)
+            if speechContextSince <= start, visibleSpeechContext == current, canInsertDictation,
+               current.before != nil || current.after != nil || !textDocumentProxy.hasText {
+                speechRequest = id
+                speechAnchor = current
+            }
+        }
+        speechButton.isHidden = false
+        var symbol = "mic"
+        var label = "Dictate with MSpeech"
+        var preview: String?
+        switch state.phase {
+        case .listening, .finishing:
+            preview = state.preview.isEmpty ? (state.phase == .listening ? "နားထောင်နေသည်…" : "စာပြောင်းနေသည်…") : state.preview
+            symbol = state.phase == .listening ? "stop.fill" : "ellipsis"
+            label = state.phase == .listening ? "Finish dictation" : "Transcribing"
+        case .finished:
+            if let id = state.phrase, bridge.hasResult(id) {
+                if speechRequest == id, let anchor = speechAnchor,
+                   anchor == HostContext(textDocumentProxy), canInsertDictation {
+                    insertDictation(id, from: bridge)
+                } else {
+                    preview = "စာထည့်ရန်"
+                }
+            }
+        case .failed:
+            preview = state.preview
+        case .ready: break
+        }
+        speechButton.isEnabled = state.phase != .finishing
+        speechButton.setImage(UIImage(systemName: symbol), for: .normal)
+        speechButton.accessibilityLabel = label
+        if let preview {
+            if !wasPreviewing { clearSuggestions() }
+            speechPreview.setTitle(preview, for: .normal)
+            speechPreview.isEnabled = state.phase == .finished
+            speechPreview.accessibilityLabel = speechPreview.isEnabled ? "Insert dictation" : preview
+            speechPreview.isHidden = false
+        }
+    }
+
+    var canInsertDictation: Bool {
+        permitsDictation && automaticUndoTask == nil && cursorDrag == nil
+            && textDocumentProxy.selectedText?.isEmpty != false
+    }
+
+    func insertDictation(_ id: UUID, from bridge: DictationBridge) {
+        guard canInsertDictation, bridge.state()?.phrase == id, let text = bridge.take(id), !text.isEmpty else { return }
+        speechAnchor = nil
+        speechRequest = nil
+        finishComposition()
+        finishTypingHistory()
+        clearRecentTap()
+        cancelAutomaticUndo()
+        caseChoice = nil
+        deferredSpace = DeferredEnglishSpace()
+        doubleSpace = DoubleSpaceShortcut()
+        textDocumentProxy.insertText(text)
+        didType()
+    }
+
+    func acceptPendingDictation() {
+        guard let bridge = speechBridge, let state = bridge.state(), state.phase == .finished, let id = state.phrase else { return }
+        insertDictation(id, from: bridge)
+        refreshDictation()
+    }
+
+    func tapDictation() {
+        guard permitsDictation, let bridge = speechBridge, let state = bridge.state() else { refreshDictation(); return }
+        let command: DictationBridge.Command
+        if state.phase == .listening, let id = state.phrase {
+            command = .init(session: state.session, id: id, previousPhrase: id, action: .stop, issued: Date())
+        } else {
+            guard state.phase != .finishing, canInsertDictation else { return }
+            finishComposition()
+            let anchor = HostContext(textDocumentProxy)
+            let id = UUID()
+            speechRequest = id
+            speechAnchor = anchor.before != nil || anchor.after != nil || !textDocumentProxy.hasText ? anchor : nil
+            command = .init(session: state.session, id: id, previousPhrase: state.phrase, action: .start, issued: Date())
+        }
+        do { try bridge.send(command) } catch { speechRequest = nil; speechAnchor = nil }
+    }
 }

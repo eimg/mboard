@@ -28,7 +28,11 @@ final class TypingTipsController: UIViewController, UITableViewDataSource {
         Tip(title: "Double-tap Space",
             detail: "Space ကို Double-tap နှိပ်လျှင် အင်္ဂလိပ်စာအတွက် Full Stop နှင့် Space ကို ရရှိပြီး မြန်မာစာအတွက် ပုဒ်မ နှင့် Space ကို ရရှိသည်။",
             examples: ["Hello → Hello. ␣", "ဟုတ်ကဲ့ → ဟုတ်ကဲ့။ ␣"],
-            identifier: "typingTips.doubleSpace")
+            identifier: "typingTips.doubleSpace"),
+        Tip(title: "MSpeech ဖြင့် အသံသုံးရန်",
+            detail: "MBoard အတွက် Allow Full Access ကို ဖွင့်ပါ။ MSpeech တွင် Start MBoard session ကို နှိပ်ပြီး မိုက်ခရိုဖုန်း သုံးခွင့်ပေးပါ။ စာရိုက်နေသည့်နေရာသို့ ပြန်သွားပြီး MBoard ပေါ်မှ မိုက်ခရိုဖုန်းကို နှိပ်၍ ပြောပါ။ ပြောနေစဉ် စာကြမ်းကို မြင်ရပြီး ခဏရပ်လိုက်လျှင် စာထည့်ပေးပါမည်။",
+            examples: [],
+            identifier: "typingTips.dictation")
     ]
 
     override func viewDidLoad() {

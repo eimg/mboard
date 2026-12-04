@@ -64,7 +64,11 @@ MBoard also offers complete iOS **Text Replacement** shortcuts as suggestions in
 
 ### Companion app · MSpeech
 
-MSpeech is an optional companion app for offline Burmese dictation. To use it with MBoard, dictate in MSpeech, tap the copy icon beside the saved transcript, then paste the text into the field where you’re typing.
+With compatible builds of both apps, enable **Allow Full Access** for MBoard and open **Start MBoard session** in MSpeech. Grant MSpeech microphone access, return to your text field and tap the MBoard toolbar mic. The suggestion strip previews Burmese as you speak. Pause or tap Stop to insert the finished phrase. If you moved the cursor, tap **စာထည့်ရန်** to accept it at the new location. The session ends after two minutes without a new phrase or when you choose **End MBoard session** in MSpeech. Older versions can still exchange text using Copy and Paste.
+
+On iOS 18 or later, MSpeech also supplies a **Dictate with MBoard** shortcut for Shortcuts, the Action button or a Run Shortcut control. Grant microphone access in MSpeech first and allow Live Activities. The shortcut requests recording from the system. If the system cannot start recording, use the in-app session button.
+
+Device builds need a dedicated App Group shared by the signed MSpeech app, MBoard and its keyboard extension. The default is `group.com.eimg.mboard.dictation`. Keep this separate from MBoard’s preferences and themes group.
 
 ### MBoard resources
 

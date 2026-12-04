@@ -6,9 +6,13 @@ MBoard processes typing, suggestions, and emoji searches on the device. MBoard h
 
 ## Optional Full Access for haptic feedback
 
-Versions 0.1 and 0.1.1 do not request Full Access. Starting in 0.1.2, you can grant **Allow Full Access** in iOS Settings to feel key taps on a supported iPhone. Granting this permission also gives the keyboard the ability to use the network. MBoard uses it only for on-device haptic feedback. The keyboard makes no network requests and does not record which keys produced a vibration.
+Versions 0.1 and 0.1.1 do not request Full Access. Starting in 0.1.2, you can grant **Allow Full Access** in iOS Settings to feel key taps on a supported iPhone. Granting this permission also gives the keyboard the ability to use the network. MBoard uses it for on-device haptic feedback and optional local communication with MSpeech. The keyboard makes no network requests and does not record which keys produced a vibration.
 
 **နှိပ်လိုက်တိုင်း** (Every Keypress) is the default feedback preference. You can save any haptic choice in Keyboard Preferences. The keyboard checks Full Access before producing feedback. You control the permission separately in **Settings → General → Keyboard → Keyboards → MBoard**. You can leave it off or revoke it at any time and continue typing, using suggestions and selecting alternates. Choosing **ပိတ်ထားပါ** (Off) in MBoard silences feedback. To revoke Full Access, turn it off in iOS Settings.
+
+## Optional MSpeech dictation
+
+When you start a keyboard session in MSpeech, that app owns the microphone and recognizes speech on your device. MBoard sends only phrase commands, identifiers and timing to the shared App Group. The words around your cursor stay in the keyboard. MSpeech shares the current draft and finished phrase locally. MBoard displays the draft, inserts the accepted phrase in the active app and excludes dictation from keyboard learning. These temporary files use a protected cache excluded from backups. The finished text is consumed at insertion. MSpeech clears the session cache when the session ends or when it next starts after an interruption. Switching off Full Access disables this integration. You can end microphone use in MSpeech.
 
 ## What the keyboard remembers
 
