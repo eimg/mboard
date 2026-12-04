@@ -58,9 +58,8 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         var instructions: [SetupRow] = [
             .instruction("Settings → General → Keyboard → Keyboards ထဲက Add New Keyboard ကို နှိပ်ပြီး MBoard ကို ရွေးပါ။")
         ]
-        if KeyboardHaptics.isSupported {
-            instructions.append(.instruction("Haptic Feedback သုံးလိုပါက Keyboards စာရင်းထဲက MBoard ကို ထပ်နှိပ်ပြီး Allow Full Access ကို ဖွင့်ပါ။"))
-        }
+        let features = KeyboardHaptics.isSupported ? "MSpeech သို့မဟုတ် Haptic Feedback" : "MSpeech"
+        instructions.append(.instruction("\(features) သုံးလိုပါက Keyboards စာရင်းထဲက MBoard ကို ထပ်နှိပ်ပြီး Allow Full Access ကို ဖွင့်ပါ။"))
         instructions.append(.instruction("စာရိုက်တဲ့အခါ 🌐 ကို ဖိထားပြီး MBoard ကို ရွေးပါ။ English နဲ့ မြန်မာ ပြောင်းဖို့ Space ရဲ့ ဘယ်ဘက်က “abc” ဒါမှမဟုတ် “ကခ” ကို နှိပ်ပါ။"))
         instructions.append(.openSettings)
         return [
@@ -242,6 +241,7 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         content.textProperties.transform = .none
         header.contentConfiguration = content
         header.isAccessibilityElement = true
+        header.accessibilityIdentifier = "setupHeading.\(section)"
         header.accessibilityLabel = title
         header.accessibilityTraits = .header
         return header

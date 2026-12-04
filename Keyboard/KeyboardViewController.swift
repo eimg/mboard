@@ -134,6 +134,7 @@ final class KeyboardViewController: UIInputViewController {
     private var observingSpeech = false
     private var speechAccess = false
     private var speechFieldAllowed = false
+    private var displayedPendingPhrase: UUID?
     private var speechRequest: UUID?
     private let candidates = UIStackView()
     private weak var highlightedSuggestion: UIButton?
@@ -2098,6 +2099,7 @@ private extension KeyboardViewController {
 
     func stopObservingDictation() {
         observingSpeech = false
+        displayedPendingPhrase = nil
         showingSpeechReminder = false
         speechProgress.stopAnimating()
         closeDictationSetup()
@@ -2123,8 +2125,15 @@ private extension KeyboardViewController {
         guard observingSpeech else { return }
         speechAccess = hasFullAccess
         speechFieldAllowed = textDocumentProxy.permitsPersonalSuggestions
+        var pendingPhrase: UUID?
         let wasPreviewing = !speechPreview.isHidden
-        defer { if wasPreviewing && speechPreview.isHidden { updateSuggestions(force: true) } }
+        defer {
+            if displayedPendingPhrase != pendingPhrase {
+                if speechPreview.isTracking { speechPreview.cancelTracking(with: nil) }
+                displayedPendingPhrase = pendingPhrase
+            }
+            if wasPreviewing && speechPreview.isHidden { updateSuggestions(force: true) }
+        }
         guard permitsDictation, let bridge = speechBridge, let state = bridge.state() else {
             speechProgress.stopAnimating()
             speechButton.setImage(UIImage(systemName: "mic.badge.plus") ?? UIImage(systemName: "mic.circle"), for: .normal)
@@ -2175,6 +2184,7 @@ private extension KeyboardViewController {
                    anchor == HostContext(textDocumentProxy), canInsertDictation {
                     insertDictation(id, from: bridge)
                 } else {
+                    pendingPhrase = id
                     preview = "စာထည့်ရန်"
                 }
             }
@@ -2207,7 +2217,8 @@ private extension KeyboardViewController {
     }
 
     func insertDictation(_ id: UUID, from bridge: DictationBridge) {
-        guard canInsertDictation, bridge.state()?.phrase == id, let text = bridge.take(id), !text.isEmpty else { return }
+        guard canInsertDictation, let state = bridge.state(), state.phase == .finished, state.phrase == id,
+              let text = bridge.take(id), !text.isEmpty else { return }
         speechAnchor = nil
         speechRequest = nil
         finishComposition()
@@ -2226,7 +2237,7 @@ private extension KeyboardViewController {
     }
 
     func acceptPendingDictation() {
-        guard let bridge = speechBridge, let state = bridge.state(), state.phase == .finished, let id = state.phrase else { return }
+        guard let id = displayedPendingPhrase, let bridge = speechBridge else { return }
         insertDictation(id, from: bridge)
         refreshDictation()
     }

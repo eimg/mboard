@@ -1292,20 +1292,19 @@ final class TypingTests: XCTestCase {
         let path = table.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Settings → General → Keyboard → Keyboards")).firstMatch
         XCTAssertFalse(path.exists)
         XCTAssertFalse(table.staticTexts["Mboard ထည့်ရန်"].exists)
-        let heading = table.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Keyboard ထည့်ရန်")).firstMatch
+        let heading = table.descendants(matching: .any).matching(identifier: "setupHeading.1").firstMatch
+        XCTAssertTrue(table.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Keyboard ထည့်ရန်")).firstMatch.exists)
         let instruction = table.textViews["setupInstruction.0"]
         XCTAssertTrue(instruction.exists)
         XCTAssertLessThan(app.textViews["practice"].frame.midY, heading.frame.midY)
         XCTAssertLessThan(heading.frame.midY, instruction.frame.minY)
         XCTAssertFalse(table.staticTexts["Haptic Feedback သုံးချင်ရင်"].exists)
-        let languageTip = table.textViews["setupInstruction.\(UIDevice.current.userInterfaceIdiom == .phone ? 2 : 1)"]
-        let haptics = table.textViews["setupInstruction.1"]
-        if UIDevice.current.userInterfaceIdiom == .phone {
-            XCTAssertLessThanOrEqual(instruction.frame.maxY, haptics.frame.minY)
-            XCTAssertLessThanOrEqual(haptics.frame.maxY, languageTip.frame.minY)
-        } else {
-            XCTAssertFalse(table.textViews["setupInstruction.2"].exists)
-        }
+        let languageTip = table.textViews["setupInstruction.2"]
+        let access = table.textViews["setupInstruction.1"]
+        XCTAssertTrue((access.value as? String ?? "").contains("MSpeech"))
+        XCTAssertTrue((access.value as? String ?? "").contains("Allow Full Access"))
+        XCTAssertLessThanOrEqual(instruction.frame.maxY, access.frame.minY)
+        XCTAssertLessThanOrEqual(access.frame.maxY, languageTip.frame.minY)
         XCTAssertLessThan(instruction.frame.midY, languageTip.frame.midY)
         XCTAssertLessThan(languageTip.frame.midY, settingsLink.frame.midY)
         let paragraph = NSMutableParagraphStyle()
@@ -1336,7 +1335,7 @@ final class TypingTests: XCTestCase {
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
         let table = app.tables.firstMatch
-        let guide = table.textViews["setupInstruction.\(UIDevice.current.userInterfaceIdiom == .phone ? 2 : 1)"]
+        let guide = table.textViews["setupInstruction.2"]
         for _ in 0..<8 where !guide.isHittable { table.swipeUp() }
         XCTAssertTrue(guide.exists)
         XCTAssertTrue((guide.value as? String ?? "").hasSuffix("ကို နှိပ်ပါ။"))
@@ -1507,8 +1506,9 @@ final class TypingTests: XCTestCase {
         let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
         let companion = XCUIApplication(bundleIdentifier: "com.eimg.burmesespeech")
         app.launch()
-        openKeyboardPreferences(in: app)
-        preferenceChoice("haptics.openFullAccess", in: app).tap()
+        let settingsLink = app.cells["openSettings"]
+        for _ in 0..<5 where !settingsLink.isHittable { app.tables.firstMatch.swipeUp() }
+        settingsLink.tap()
         openSystemSwitch()
         let original = settings.switches["Allow Full Access"].firstMatch.value as? String == "1"
         addTeardownBlock { self.setAccess(original) }
@@ -1565,8 +1565,9 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
         app.launch()
-        openKeyboardPreferences(in: app)
-        preferenceChoice("haptics.openFullAccess", in: app).tap()
+        let settingsLink = app.cells["openSettings"]
+        for _ in 0..<5 where !settingsLink.isHittable { app.tables.firstMatch.swipeUp() }
+        settingsLink.tap()
         openSystemSwitch()
         let original = settings.switches["Allow Full Access"].firstMatch.value as? String == "1"
         addTeardownBlock { self.setAccess(original) }
@@ -1668,6 +1669,32 @@ final class TypingTests: XCTestCase {
         preview.tap()
         XCTAssertTrue(app.staticTexts["speechSetupHeading"].waitForExistence(timeout: 3))
         app.buttons["speechSetupDone"].tap()
+
+        // If the companion replaces a pending phrase during a press, releasing
+        // must not claim the replacement. A fresh tap can still claim it.
+        let firstPending = UUID()
+        let replacement = UUID()
+        try peer.save("ပထမ", for: firstPending)
+        try publish(.finished, phrase: firstPending)
+        XCTAssertTrue(pending.waitForExistence(timeout: 4))
+        let beforePress = field.value as? String
+        let replaced = expectation(description: "Companion published replacement")
+        DispatchQueue.global().asyncAfter(deadline: .now() + 1.5) {
+            defer { replaced.fulfill() }
+            do {
+                try peer.save("ဒုတိယ", for: replacement)
+                try peer.publish(.init(session: session, phrase: replacement, phase: .finished,
+                                       preview: "", expires: Date().addingTimeInterval(14)))
+            } catch { XCTFail("Could not publish the replacement: \(error)") }
+        }
+        pending.press(forDuration: 3)
+        wait(for: [replaced], timeout: 4)
+        XCTAssertEqual(field.value as? String, beforePress)
+        XCTAssertTrue(peer.hasResult(replacement))
+        pending.tap()
+        expectation(for: NSPredicate(format: "value CONTAINS %@", "ဒုတိယ"), evaluatedWith: field)
+        waitForExpectations(timeout: 4)
+        XCTAssertFalse(peer.hasResult(replacement))
     }
     #endif
 
