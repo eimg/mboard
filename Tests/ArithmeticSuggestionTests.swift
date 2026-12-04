@@ -13,6 +13,7 @@ final class ArithmeticSuggestionTests: XCTestCase {
             ("၁၂+၇=", "၁၉"), ("၇-၁၂=", "-၅"), ("၁၂×၇=", "၈၄"), ("၁၂÷၃=", "၄"),
             ("၀.၁ + 0.2 =", "၀.၃"), ("1+၂=", "3"), ("-၂ * -၃=", "၆"),
             ("10/4=", "2.5"), ("1/3=", "0.333333333333"), ("၀/၇=", "၀"),
+            ("၁၂\u{00A0}+\u{202F}၇ =", "၁၉"),
             ("999999999999*999999999999=", "999999999998000000000001"),
             ("0.00000000001/100000000000=", "0.0000000000000000000001")
         ] {
@@ -23,6 +24,8 @@ final class ArithmeticSuggestionTests: XCTestCase {
 
     func testRequiresACompleteStandaloneCalculationAtTheCaret() {
         for input in ["12+7", "7=", "1+=", "1/၀=", "1+2*3=", "1 + 2 * 3=", "1 +2*3=", "1^2+3=",
+                      "1 +\u{00A0}2 * 3=", "1\u{202F}+2*3=", "1 − 2+3=",
+                      "12\u{202F}345+2=", "၁ ၀၀၀.၅+၂=",
                       "abc12+7=", "1.2.3+4=", "1,000+2=", "12+7= ", "၁၂+၇==",
                       String(repeating: "1", count: 75) + "+2=", "1234567890123+2="] {
             XCTAssertNil(ArithmeticSuggestion(at: caret(input)), input)
@@ -32,6 +35,7 @@ final class ArithmeticSuggestionTests: XCTestCase {
         XCTAssertNil(ArithmeticSuggestion(at: HostContext(document: nil, before: "12+7=", after: nil, selection: nil)))
         XCTAssertEqual(ArithmeticSuggestion(at: caret("Lunch (“၁၂+၇=", after: "”)"))?.answer, "၁၉")
         XCTAssertEqual(ArithmeticSuggestion(at: caret("12+7= ၆/၂="))?.answer, "၃")
+        XCTAssertEqual(ArithmeticSuggestion(at: caret("1 +\n2*3="))?.answer, "6")
     }
 
     func testNarrowPreviewsKeepPrecisionAndMagnitudeClear() throws {

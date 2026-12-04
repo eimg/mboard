@@ -337,12 +337,17 @@ enum KeyboardLayout {
         return key
     }
 
-    static func letters(_ language: Language, shift: Bool, numberRow: Bool = false) -> [[LetterKey]] {
-        if language == .english {
-            return ["qwertyuiop","asdfghjkl","zxcvbnm"].map { row in
-                row.map { englishKey($0, shift: shift) }
-            }
+    private static let englishLowercase = englishRows(shift: false)
+    private static let englishUppercase = englishRows(shift: true)
+
+    private static func englishRows(shift: Bool) -> [[LetterKey]] {
+        ["qwertyuiop", "asdfghjkl", "zxcvbnm"].map { row in
+            row.map { englishKey($0, shift: shift) }
         }
+    }
+
+    static func letters(_ language: Language, shift: Bool, numberRow: Bool = false) -> [[LetterKey]] {
+        if language == .english { return shift ? englishUppercase : englishLowercase }
         return base.enumerated().map { row, letters in
             letters.enumerated().map { col, letter in
                 if shift {

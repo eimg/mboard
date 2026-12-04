@@ -3,10 +3,14 @@
 ## 0.1.6 (build 19, in development)
 
 - Photo themes keep only the visible crop in the keyboard and load it off the typing thread.
+- With **Word Suggestions** on, tap Space after an English word to see likely next words, or tap suggestions in sequence. Burmese offers continuations for a few familiar phrases after Space. Both work offline.
+- Type a calculation such as `၁၂+၇=` in a regular text field. Tap `၁၉` to replace the expression, tap `၁၂+၇=၁၉` to complete it, or press Space to keep what you typed. Long previews fit the suggestion bar and insert the full answer when tapped.
+- Borderless color and photo themes now keep only a lightly shaded Space key. Choose Auto, Light or Dark for the other key labels and icons. The System theme uses a continuous background across the toolbar and keys.
+- Burmese word suggestions include reviewed dictionary spelling corrections and removals. Keyboard startup, dictionary lookups and emoji catalog loading do less repeated work.
 
-## 0.1.5 (build 18, prepared for App Store submission)
+## 0.1.5 (build 18, released on the App Store)
 
-- Choose a color or photo background in **Themes**. Drag a photo to position it behind the keys. Choose light or dark keys, or turn **Show keycaps** off to keep only the space bar capped and choose Auto, Light or Dark key labels. Saved themes appear in the keyboard’s logo menu. **Use Theme Behind Toolbar** extends the background behind suggestions and toolbar controls when enabled.
+- Choose a color or photo background in **Themes**. Drag a photo to position it behind the keys. Choose light or dark keys, or turn **Show keycaps** off for borderless typing. Saved themes appear in the keyboard’s logo menu. **Use Theme Behind Toolbar** extends the background behind suggestions and toolbar controls when enabled.
 - Choose System, Light, Dark, Jade, Rosewood, Dusk or Harbor in **Themes** on the app’s main screen or from the keyboard’s MBoard menu.
 - Emoji stay in their familiar places across sessions. Recently Used shows the latest emoji on the left. Its eight slots stay steady while you tap the row and show the updated order when you return. Tap a category icon to jump through the catalog. Tap Delete in the grid to remove one character, or hold it to keep deleting.
 - Optional Burmese vowel correction chooses ာ or ါ as you type. It starts off, including when updating from 0.1.4. Turn it on in Keyboard Preferences. You can still choose either vowel after ပ္ပ and ဏ္ဍ.

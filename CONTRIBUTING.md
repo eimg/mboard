@@ -42,6 +42,10 @@ For app Keyboard Preferences changes, run `testAppCapitalizationPreferenceChange
 
 For Burmese settings copy, run `testSettingsOptionsUseBurmeseCopy` and inspect the captured preference choices for line wrapping.
 
+## Check arithmetic suggestions
+
+Run `swift test --filter ArithmeticSuggestionTests` for parsing, digit scripts, rounding and preview formatting. Run `testArithmeticSuggestionsInThePracticeField` on the iPhone simulator to check both tap actions, Space and Word Suggestions off. The arithmetic preview tests in `KeyAlternativeHintTests` check how the full answer and Burmese digits fit at different widths.
+
 ## Maintain English next-word suggestions
 
 The keyboard bundles a ranked table of continuations after one or two English words. The compressed Tatoeba English CC0 snapshot in `Dictionary/` is a generator input and stays outside the app. Rebuild with `python3 Scripts/generate_english_next_words.py`, or use `--check` to compare the committed table. Generation requires at least five observations and restricts output to a reviewed conversational vocabulary. When refreshing the snapshot, update its checksum and source date, review the resulting suggestions, and update the [third-party notices](THIRD_PARTY_NOTICES.md).

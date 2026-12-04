@@ -114,9 +114,6 @@ final class KeyButton: UIButton {
         layer.shadowOffset = CGSize(width: 0, height: 1)
         layer.shadowRadius = 0.5
         tintColor = KeyColors.ink
-        let fontSize: CGFloat = modifier ? 16 : 23
-        keyLabel.font = Self.labelFont(for: title, size: fontSize,
-                                      myanmarScale: modifier ? 0.91 : Self.myanmarCharacterScale)
         keyLabel.textColor = KeyColors.ink
         keyLabel.adjustsFontSizeToFitWidth = true
         keyLabel.minimumScaleFactor = 0.5
@@ -138,7 +135,6 @@ final class KeyButton: UIButton {
         NotificationCenter.default.addObserver(self, selector: #selector(updateFill),
                                               name: UIAccessibility.buttonShapesEnabledStatusDidChangeNotification,
                                               object: nil)
-        updatePrimaryLabelMetrics()
         setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         setContentHuggingPriority(.defaultLow, for: .horizontal)
         updateFill()
@@ -180,6 +176,7 @@ final class KeyButton: UIButton {
 
     func setAlternativeHint(_ value: String?) {
         guard let value else {
+            guard alternativeHint != nil else { return }
             alternativeHint?.removeFromSuperview()
             alternativeHint = nil
             hintMetrics = nil
@@ -204,7 +201,7 @@ final class KeyButton: UIButton {
     private func updateHintMetrics() {
         guard let hint = alternativeHint, let text = hint.text else { return }
         hintMetrics = GlyphMetrics(text, font: hint.font)
-        hintedKeyMetrics = GlyphMetrics(keyTitle ?? "", font: keyLabel.font)
+        hintedKeyMetrics = characterGlyphMetrics ?? GlyphMetrics(keyTitle ?? "", font: keyLabel.font)
     }
 
     static func labelFont(for text: String, size: CGFloat, myanmarScale: CGFloat = 0.83) -> UIFont {

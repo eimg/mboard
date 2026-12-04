@@ -81,7 +81,9 @@ struct AutomaticTextReplacement {
 
     mutating func cancelUndo() { undo = nil }
 
-    func canUndo(at context: HostContext) -> Bool { undo?.applies(at: context) == true }
+    func canUndo(at context: @autoclosure () -> HostContext) -> Bool {
+        undo?.applies(at: context()) == true
+    }
 
     /// Confirm only after a refreshed host read, not the proxy's optimistic
     /// snapshot immediately following insertText.
@@ -116,9 +118,10 @@ struct AutomaticTextReplacement {
 
     @MainActor
     mutating func undoExpansion(in host: BurmeseEditHost) -> UndoResult {
+        guard let undo, undo.confirmed else { self.undo = nil; return .unavailable }
         let before = host.context
-        guard let undo, undo.confirmed, undo.applies(at: before) else { self.undo = nil; return .unavailable }
         self.undo = nil
+        guard undo.applies(at: before) else { return .unavailable }
         // Verify the first deletion separately. A host that exposes a clipped
         // expansion must not turn one Backspace into speculative bulk deletion.
         host.deleteBackward()

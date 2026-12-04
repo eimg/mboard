@@ -66,10 +66,16 @@ struct EmojiCatalog: Sendable {
     """.split(whereSeparator: \.isWhitespace).map(String.init)
 
     init(tsv: String, maximumVersion: Double) {
-        let parsed: [EmojiItem] = tsv.split(separator: "\n").compactMap { line in
-            let fields = line.split(separator: "\t", omittingEmptySubsequences: false)
-            guard fields.count == 5, let version = Double(fields[4]), version <= maximumVersion else { return nil }
-            return EmojiItem(category: String(fields[0]), glyph: String(fields[1]), name: String(fields[2]), keywords: String(fields[3]), version: version)
+        // The bundled TSV uses ASCII delimiters. Scan them without segmenting
+        // every emoji and Burmese keyword into grapheme clusters first.
+        let parsed: [EmojiItem] = tsv.utf8.split(separator: 0x0A).compactMap { line in
+            let fields = line.split(separator: 0x09, omittingEmptySubsequences: false)
+            guard fields.count == 5, let version = Double(String(decoding: fields[4], as: UTF8.self)),
+                  version <= maximumVersion else { return nil }
+            return EmojiItem(category: String(decoding: fields[0], as: UTF8.self),
+                             glyph: String(decoding: fields[1], as: UTF8.self),
+                             name: String(decoding: fields[2], as: UTF8.self),
+                             keywords: String(decoding: fields[3], as: UTF8.self), version: version)
         }
         items = parsed
         let index = Dictionary(parsed.map { ($0.glyph, $0) }, uniquingKeysWith: { first, _ in first })

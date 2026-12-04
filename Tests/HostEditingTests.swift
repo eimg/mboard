@@ -24,6 +24,7 @@ private final class EditingHost: BurmeseEditHost {
     var rejectedInput: String?
     var hidesLeftAfterDeletion = false
     private(set) var deletions = 0
+    private(set) var contextReads = 0
     private(set) var caretMoves = 0
     private(set) var movesLeftFromPrebase = 0
 
@@ -35,6 +36,7 @@ private final class EditingHost: BurmeseEditHost {
     var text: String { left + (selected ?? marked ?? "") + right }
     var hasText: Bool { !text.isEmpty }
     var context: HostContext {
+        contextReads += 1
         let visibleLeft = left + (excludesMark ? "" : (marked ?? ""))
         return cachedContext ?? HostContext(document: document, before: hidesLeft || (nilAtEmptyEdges && visibleLeft.isEmpty) ? nil : String(visibleLeft.suffix(limit)),
                     after: nilAtEmptyEdges && right.isEmpty ? nil : String(right.prefix(limit)), selection: marked == nil ? selected : nil)
@@ -104,6 +106,14 @@ final class HostEditingTests: XCTestCase {
         XCTAssertTrue(match.replace(at: caret, in: host))
         XCTAssertTrue(choices[1].confirmed(from: caret, to: host.context))
         XCTAssertEqual(host.text, "စုစုပေါင်း ၁၉ ကျပ်")
+    }
+
+    @MainActor func testBackspaceWithoutReplacementSkipsUndoContextReads() {
+        let host = EditingHost("hello")
+        var automatic = AutomaticTextReplacement()
+        XCTAssertFalse(automatic.canUndo(at: host.context))
+        guard case .unavailable = automatic.undoExpansion(in: host) else { return XCTFail() }
+        XCTAssertEqual(host.contextReads, 0)
     }
 
     @MainActor func testLiteralAlternateRestoresFirstTapOnlyOnConfirmedRejection() {

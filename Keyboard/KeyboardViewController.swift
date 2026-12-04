@@ -140,7 +140,7 @@ final class KeyboardViewController: UIInputViewController {
     private var language: Language {
         isSearchingEmoji && languageChoice == .burmeseOnly ? emojiSearchLanguage : languageChoice.language
     }
-    private var capitalizationStyle = CapitalizationStyle(defaults: .standard)
+    private var capitalizationStyle = KeyboardPreferences.defaultCapitalization
     private var wordSuggestions = UserDefaults.standard.object(forKey: "wordSuggestions") as? Bool ?? true
     private var autoTextReplacement = UserDefaults.standard.bool(forKey: TextReplacements.automaticPreferenceKey)
     private var automaticReplacement = AutomaticTextReplacement()
@@ -187,7 +187,7 @@ final class KeyboardViewController: UIInputViewController {
     }()
     private var numberRow = false
     private var keyboardHeight = KeyboardHeight.default
-    private var showKeyAlternatives = UserDefaults.standard.bool(forKey: "showKeyAlternatives")
+    private var showKeyAlternatives = false
     private var publishedLegacyPreferences = false
     private var englishNumberKeys = [KeyButton]()
     private var englishLetters = [KeyButton]()
@@ -340,6 +340,8 @@ final class KeyboardViewController: UIInputViewController {
         }, for: .touchUpInside)
         let choices = KeyboardPreferences.load(from: KeyboardPreferences.sharedFile)
             .activeChoices(legacy: KeyboardPreferences.legacyChoices(defaults: .standard))
+        capitalizationStyle = choices.capitalization
+        showKeyAlternatives = choices.keyAlternatives
         longPressDelay = choices.longPressDelay
         correctsAA = choices.correctsAA
         alternateGesture = choices.alternateGesture
@@ -348,8 +350,7 @@ final class KeyboardViewController: UIInputViewController {
         keyboardHeight = choices.keyboardHeight
         themeBehindToolbar = choices.themeBehindToolbar
         primaryLanguage = language.rawValue
-        configureSettingsMenu()
-        rebuild()
+        updateHostLayout(document: HostContext.identifier(textDocumentProxy), rebuildKeys: true)
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -408,7 +409,6 @@ final class KeyboardViewController: UIInputViewController {
         // same view bounds without scheduling another layout pass.
         updateKeyboardHeight()
         refreshTextReplacements()
-        updateSuggestions()
     }
 
     private func refreshTextReplacements() {
@@ -526,7 +526,6 @@ final class KeyboardViewController: UIInputViewController {
             deferredSpace = DeferredEnglishSpace()
             UserDefaults.standard.set(wordSuggestions, forKey: "wordSuggestions")
             refreshTextReplacements()
-            updateSuggestions()
             configureSettingsMenu()
         }
         let replacements = UIAction(title: "Auto Text Replacement", state: autoTextReplacement ? .on : .off) { [weak self] _ in
@@ -592,9 +591,9 @@ final class KeyboardViewController: UIInputViewController {
         return mode.shouldShift(before: (context.before ?? "") + boundary, after: context.after ?? "", style: capitalizationStyle)
     }
 
-    private func updateEnglishShift() {
+    private func updateEnglishShift(at context: HostContext? = nil) {
         guard isViewLoaded, language == .english, symbolPage == nil, repeatingDelete == nil, cursorDrag == nil else { return }
-        let wanted = englishShift(for: HostContext(textDocumentProxy))
+        let wanted = englishShift(for: context ?? HostContext(textDocumentProxy))
         if shift != wanted {
             shift = wanted
             refreshEnglishCase()
@@ -822,7 +821,7 @@ final class KeyboardViewController: UIInputViewController {
     private func refreshEnglishCase() {
         guard englishShiftButton != nil else { rebuild(); return }
         keyPopup.dismiss()
-        if !englishNumberKeys.isEmpty {
+        if let first = englishNumberKeys.first, (first.letter?.text == "!") != numberRowShowsPunctuation {
             let numbers = KeyboardLayout.numberKeys(.english, punctuation: numberRowShowsPunctuation)
             for (button, number) in zip(englishNumberKeys, numbers) { configureLetter(button, number) }
         }
@@ -1010,6 +1009,7 @@ final class KeyboardViewController: UIInputViewController {
             self.manualShiftContext = nil
             self.shift = self.language == .english && self.symbolPage == nil && self.englishShift(for: HostContext(self.textDocumentProxy))
             self.rebuild()
+            self.updateSuggestions()
         }
         symbols.accessibilityLabel = symbolPage == nil ? "Show symbols" : "Show letters"
         bottom.addArrangedSubview(symbols)
@@ -1115,6 +1115,7 @@ final class KeyboardViewController: UIInputViewController {
     private func updateReturnAvailability() {
         guard let returnButton else { return }
         let enabled = canReturn
+        guard returnButton.isEnabled != enabled else { return }
         returnButton.isEnabled = enabled
         returnButton.alpha = enabled ? 1 : 0.45
     }
@@ -1630,15 +1631,17 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func didType() {
-        automaticReplacement.observe(suggestionContext)
+        let raw = HostContext(textDocumentProxy)
+        let context = editor.contextForSuggestions(raw)
+        automaticReplacement.observe(context)
         updateReturnAvailability()
         manualShiftContext = nil
-        if language == .english { updateEnglishShift() }
+        if language == .english { updateEnglishShift(at: raw) }
         else if shift {
             shift = false
             rebuild()
         }
-        updateSuggestions()
+        updateSuggestions(at: context)
     }
 
     private func backspace() {
@@ -1812,7 +1815,7 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
 
-    private func updateSuggestions(force: Bool = false) {
+    private func updateSuggestions(at observedContext: HostContext? = nil, force: Bool = false) {
         guard textDocumentProxy.permitsPersonalSuggestions else {
             typingHistory = EnglishTypingHistory()
             deferredSpace = DeferredEnglishSpace()
@@ -1820,7 +1823,7 @@ final class KeyboardViewController: UIInputViewController {
             return
         }
         guard wordSuggestions, emojiPicker == nil, cursorDrag == nil else { clearSuggestions(); return }
-        let context = suggestionContext
+        let context = observedContext ?? suggestionContext
         let mode = language
         let allCaps = (capsLockDocument != nil && capsLockDocument == context.document)
             || (capitalizationStyle != .off && textDocumentProxy.autocapitalizationType == .allCharacters)

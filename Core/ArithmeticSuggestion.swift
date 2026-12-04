@@ -20,7 +20,7 @@ struct ArithmeticSuggestion {
     private static let pattern: NSRegularExpression = {
         let number = #"([+-]?[0-9၀-၉]+(?:\.[0-9၀-၉]+)?)"#
         return try! NSRegularExpression(pattern:
-            #"(?:^|[\s(\[\{“‘"'])("# + number + #" *([+*/×÷-]) *"# + number + #" *=)\z"#)
+            #"(?:^|[\s(\[\{“‘"'])("# + number + #"\h*([+*/×÷-])\h*"# + number + #"\h*=)\z"#)
     }()
 
     init?(at context: HostContext) {
@@ -36,22 +36,27 @@ struct ArithmeticSuggestion {
               let equation = Range(match.range(at: 1), in: text),
               equation.lowerBound != text.startIndex || window.startIndex == before.startIndex,
               match.range(at: 1).length <= 64 else { return nil }
-        // Do not offer the last operation of a longer, space-separated calculation.
+        func capture(_ index: Int) -> Substring { text[Range(match.range(at: index), in: text)!] }
+        let first = capture(2)
+        // Do not offer the last operation of a longer calculation or the final
+        // three digits of a space-grouped number such as 12 345.
         let prefix = text[..<equation.lowerBound]
-        if prefix.last == " " || prefix.last == "\t" {
-            let preceding = prefix.reversed().first { $0 != " " && $0 != "\t" }
-            let startsWithSign = text[equation].first == "+" || text[equation].first == "-"
-            if preceding.map({ "+-*/×÷^%".contains($0) }) == true
+        func horizontalSpace(_ character: Character) -> Bool { character.isWhitespace && !character.isNewline }
+        if prefix.last.map(horizontalSpace) == true {
+            let preceding = prefix.reversed().first { !horizontalSpace($0) }
+            let startsWithSign = first.first == "+" || first.first == "-"
+            let startsInsideGroup = prefix.dropLast().last?.isNumber == true
+                && prefix.last != "\t" && first.prefix(while: \.isNumber).count == 3
+            if preceding.map({ "+-−*/×÷^%".contains($0) }) == true
                 || (startsWithSign && preceding?.isNumber == true)
+                || startsInsideGroup
                 || (preceding == nil && window.startIndex != before.startIndex) { return nil }
         }
 
-        func capture(_ index: Int) -> Substring { text[Range(match.range(at: index), in: text)!] }
         func operand(_ source: Substring) -> Decimal? {
             guard source.filter(\.isNumber).count <= 12 else { return nil }
             return Self.decimal(source)
         }
-        let first = capture(2)
         guard let left = operand(first), let right = operand(capture(4)) else { return nil }
         let result: String
         switch capture(3) {
