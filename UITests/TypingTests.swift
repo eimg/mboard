@@ -1205,6 +1205,24 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue(toBurmese.isHittable)
     }
 
+    func testBurmeseVoiceTypingGuide() {
+        let app = XCUIApplication()
+        app.launch()
+        openTypingTips(in: app)
+        let tips = app.tables["typingTips"]
+        let guide = tips.descendants(matching: .any)["typingTips.dictation"]
+        for _ in 0..<5 {
+            tips.swipeUp()
+            if guide.isHittable && guide.frame.maxY <= tips.frame.maxY { break }
+        }
+        XCTAssertTrue(guide.isHittable)
+        XCTAssertTrue(guide.label.hasPrefix("အသံဖြင့် စာရေးရန်"))
+        XCTAssertTrue(guide.label.contains("Full Access"))
+        XCTAssertTrue(guide.label.contains("မိုက်ခရိုဖုန်းခလုတ်"))
+        XCTAssertTrue(guide.label.hasSuffix("အသံဖြင့် စာရေးနိုင်ပါပြီ။"))
+        captureComposition(app, "Burmese voice typing guide")
+    }
+
     func testTypingTipsShowsSharedShortcutsInBurmese() {
         continueAfterFailure = false
         let app = XCUIApplication()

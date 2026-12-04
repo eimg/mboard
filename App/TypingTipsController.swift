@@ -7,6 +7,7 @@ final class TypingTipsController: UIViewController, UITableViewDataSource {
         let examples: [String]
         let identifier: String
         var spokenExample: String? = nil
+        var inlineMicrophoneLabel: String? = nil
     }
 
     private let tableView = UITableView(frame: .zero, style: .insetGrouped)
@@ -29,10 +30,11 @@ final class TypingTipsController: UIViewController, UITableViewDataSource {
             detail: "Space ကို Double-tap နှိပ်လျှင် အင်္ဂလိပ်စာအတွက် Full Stop နှင့် Space ကို ရရှိပြီး မြန်မာစာအတွက် ပုဒ်မ နှင့် Space ကို ရရှိသည်။",
             examples: ["Hello → Hello. ␣", "ဟုတ်ကဲ့ → ဟုတ်ကဲ့။ ␣"],
             identifier: "typingTips.doubleSpace"),
-        Tip(title: "MSpeech ဖြင့် အသံသုံးရန်",
-            detail: "အသံဖြင့် စာရိုက်ရန် MSpeech အက်ပ် လိုအပ်ပါသည်။ MSpeech မရှိသေးပါက MBoard အက်ပ်၏ ပင်မစာမျက်နှာရှိ “MSpeech ရယူရန်” ကို နှိပ်ပါ။ MBoard မိုက်ခရိုဖုန်းအတွက် Settings → General → Keyboard → Keyboards → MBoard တွင် Allow Full Access ကို ဖွင့်ပါ။ MSpeech တွင် “MBoard တွင် အသံဖြင့် စာရိုက်ရန်” ကို နှိပ်ပြီး မိုက်ခရိုဖုန်း သုံးခွင့်ပေးပါ။ စာရိုက်နေသည့်နေရာသို့ ပြန်သွားပြီး MBoard ပေါ်မှ မိုက်ခရိုဖုန်းကို နှိပ်၍ ပြောပါ။ ပြောနေစဉ် စာကြမ်းကို မြင်ရပြီး ခဏရပ်လိုက်လျှင် စာထည့်ပေးပါမည်။",
+        Tip(title: "အသံဖြင့် စာရေးရန်",
+            detail: "အသံဖြင့် စာရေးရန် MSpeech အက်ပ် လိုအပ်ပါသည်။ မရှိသေးပါက ပင်မစာမျက်နှာရှိ “MSpeech ရယူရန်” ကို နှိပ်ပါ။ MBoard အတွက် Full Access ပေးထားရန်လည်း လိုအပ်ပါသည်။ အားလုံး အဆင်သင့်ဖြစ်လျှင် ကီးဘုတ်ပေါ်ရှိ မိုက်ခရိုဖုန်းခလုတ် ကို နှိပ်ပါ။ ပေါ်လာသည့် လမ်းညွှန်ချက်အတိုင်း ဆောင်ရွက်ပြီးလျှင် အသံဖြင့် စာရေးနိုင်ပါပြီ။",
             examples: [],
-            identifier: "typingTips.dictation")
+            identifier: "typingTips.dictation",
+            inlineMicrophoneLabel: "မိုက်ခရိုဖုန်းခလုတ်")
     ]
 
     override func viewDidLoad() {
@@ -70,7 +72,21 @@ final class TypingTipsController: UIViewController, UITableViewDataSource {
         let title = makeGuideTextView(tip.title, style: .headline, color: .label,
                                      spacing: .primary, traits: traitCollection)
         let body = makeGuideTextView(tip.detail, style: .body, color: .label,
-                                    spacing: .paragraph, traits: traitCollection)
+                                    spacing: tip.inlineMicrophoneLabel == nil ? .paragraph : .primary, traits: traitCollection)
+        if let label = tip.inlineMicrophoneLabel, let font = body.font {
+            let configuration = UIImage.SymbolConfiguration(font: font)
+            let symbol = UIImage(systemName: "mic.badge.plus", withConfiguration: configuration)
+                ?? UIImage(systemName: "mic.circle", withConfiguration: configuration)
+            if let symbol, let range = tip.detail.range(of: label) {
+                let attachment = NSTextAttachment()
+                attachment.image = symbol
+                let attributed = NSMutableAttributedString(attributedString: body.attributedText)
+                let word = NSRange(range, in: tip.detail)
+                attributed.replaceCharacters(in: word, with: "\u{fffc}")
+                attributed.addAttribute(.attachment, value: attachment, range: NSRange(location: word.location, length: 1))
+                body.attributedText = attributed
+            }
+        }
         let examples = UIStackView(arrangedSubviews: tip.examples.map { text in
             makeGuideTextView(text, style: .subheadline, color: .systemBlue,
                               spacing: .secondary, traits: traitCollection)
