@@ -64,6 +64,8 @@ MBoard also offers complete iOS **Text Replacement** shortcuts as suggestions in
 
 ### Companion app · MSpeech
 
+MSpeech recognizes dictation support in MBoard 0.2.0 and later. If MSpeech shows **MBoard ရယူရန်** below the recorder, use that link to get or update MBoard, then return to MSpeech.
+
 With compatible builds of both apps, enable **Allow Full Access** for MBoard and tap **MBoard တွင် အသံဖြင့် စာရိုက်ရန်** below the MSpeech recorder. Grant MSpeech microphone access, return to your text field and tap the mic at the right end of MBoard’s toolbar. Before setup, tapping the marked mic shows the MSpeech action and where to find **MSpeech ရယူရန်** on the MBoard home screen, directly below Themes. The download row currently previews the store link. After successful use, tapping it after timeout offers a short reminder with access to the full steps. To dismiss the keyboard, choose **Hide Keyboard** in the MBoard logo menu. The suggestion strip previews Burmese as you speak. The mic becomes a voice-responsive waveform while listening. Pause or tap the waveform to finish. If you moved the cursor, tap **စာထည့်ရန်** to accept it at the new location. The session ends after two minutes without a new phrase or when you choose **ပိတ်ရန်** in MSpeech. Older versions can still exchange text using Copy and Paste.
 
 On iOS 18 or later, MSpeech also supplies a **Dictate with MBoard** shortcut for Shortcuts, the Action button or a Run Shortcut control. Grant microphone access in MSpeech first and allow Live Activities. The shortcut requests recording from the system. If the system cannot start recording, use the in-app session button.
