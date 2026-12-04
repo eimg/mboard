@@ -1243,9 +1243,20 @@ final class TypingTests: XCTestCase {
         XCTAssertEqual(install.frame.minY, table.cells["openThemes"].frame.maxY, accuracy: 2)
         captureComposition(app, "Themes and MSpeech home rows")
         install.tap()
-        let storePreview = app.alerts["MSpeech ရယူရန်"]
-        XCTAssertTrue(storePreview.waitForExistence(timeout: 3))
-        storePreview.buttons.firstMatch.tap()
+        let unavailable = app.alerts["MSpeech ရယူရန်"]
+        let storeDone = app.buttons["Done"].firstMatch
+        let storeResponse = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            unavailable.exists || storeDone.exists
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [storeResponse], timeout: 30), .completed)
+        if unavailable.exists {
+            XCTAssertTrue(unavailable.buttons["ပိတ်ရန်"].exists)
+            unavailable.buttons["အသုံးပြုနည်း"].tap()
+            XCTAssertTrue(app.tables["typingTips"].waitForExistence(timeout: 3))
+            app.navigationBars["Typing Tips"].buttons.firstMatch.tap()
+        } else {
+            storeDone.tap()
+        }
         for _ in 0..<4 where !practice.isHittable { table.swipeDown() }
         XCTAssertTrue(practice.isHittable)
     }

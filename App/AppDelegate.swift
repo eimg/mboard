@@ -1,3 +1,4 @@
+import StoreKit
 import UIKit
 
 @main
@@ -32,8 +33,9 @@ private final class CompositionTestTextView: UITextView {
 }
 #endif
 
-final class SetupController: UIViewController, UITableViewDataSource, UITableViewDelegate, UITextViewDelegate, UIGestureRecognizerDelegate {
+final class SetupController: UIViewController, UITableViewDataSource, UITableViewDelegate, UITextViewDelegate, UIGestureRecognizerDelegate, SKStoreProductViewControllerDelegate {
     private let tableView = UITableView(frame: .zero, style: .insetGrouped)
+    private var loadingMSpeechStore = false
     private var practiceHeight: NSLayoutConstraint?
     private let editor: UITextView = {
         #if DEBUG && targetEnvironment(simulator)
@@ -307,6 +309,11 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         }
         content.textProperties.numberOfLines = 0
         cell.accessoryType = .disclosureIndicator
+        if case .getMSpeech = row, loadingMSpeechStore {
+            let spinner = UIActivityIndicatorView(style: .medium)
+            spinner.startAnimating()
+            cell.accessoryView = spinner
+        }
         cell.accessibilityTraits.insert(.button)
         cell.contentConfiguration = content
         return cell
@@ -325,7 +332,7 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
             navigationController?.pushViewController(ThemesController(), animated: true)
         case .getMSpeech:
             endTyping()
-            previewStoreLink()
+            openMSpeechStore(at: indexPath)
         case .typingTips:
             endTyping()
             navigationController?.pushViewController(TypingTipsController(), animated: true)
@@ -343,11 +350,37 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         }
     }
 
-    private func previewStoreLink() {
-        // Replace the preview with the verified listing when the App Store URL is assigned.
-        let preview = UIAlertController(title: "MSpeech ရယူရန်", message: "ဤနေရာမှ MSpeech ၏ App Store စာမျက်နှာကို ဖွင့်ပေးမည်။", preferredStyle: .alert)
-        preview.addAction(UIAlertAction(title: "ပိတ်ရန်", style: .default))
-        present(preview, animated: true)
+    private func openMSpeechStore(at indexPath: IndexPath) {
+        guard !loadingMSpeechStore else { return }
+        loadingMSpeechStore = true
+        tableView.reloadRows(at: [indexPath], with: .none)
+
+        let store = SKStoreProductViewController()
+        store.delegate = self
+        store.loadProduct(withParameters: [SKStoreProductParameterITunesItemIdentifier: 6842864203]) { [weak self] loaded, _ in
+            guard let self else { return }
+            self.loadingMSpeechStore = false
+            self.tableView.reloadRows(at: [indexPath], with: .none)
+            guard self.navigationController?.visibleViewController === self, self.view.window != nil,
+                  self.presentedViewController == nil else { return }
+
+            if loaded {
+                self.present(store, animated: true)
+            } else {
+                let alert = UIAlertController(title: "MSpeech ရယူရန်",
+                    message: "လောလောဆယ် MSpeech ၏ App Store စာမျက်နှာကို ဖွင့်၍ မရသေးပါ။ နောက်မှ ထပ်စမ်းကြည့်ပါ။ MSpeech မရှိလည်း MBoard ဖြင့် စာရိုက်နိုင်ပါသည်။",
+                    preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: "အသုံးပြုနည်း", style: .default) { [weak self] _ in
+                    self?.navigationController?.pushViewController(TypingTipsController(), animated: true)
+                })
+                alert.addAction(UIAlertAction(title: "ပိတ်ရန်", style: .cancel))
+                self.present(alert, animated: true)
+            }
+        }
+    }
+
+    func productViewControllerDidFinish(_ viewController: SKStoreProductViewController) {
+        viewController.dismiss(animated: true)
     }
 
     private func makePracticeCell() -> UITableViewCell {
