@@ -79,7 +79,8 @@ final class TypingTipsController: UIViewController, UITableViewDataSource {
                 ?? UIImage(systemName: "mic.circle", withConfiguration: configuration)
             if let symbol, let range = tip.detail.range(of: label) {
                 let attachment = NSTextAttachment()
-                attachment.image = symbol
+                let ink = UIColor.label.resolvedColor(with: traitCollection)
+                attachment.image = symbol.withTintColor(ink, renderingMode: .alwaysOriginal)
                 let attributed = NSMutableAttributedString(attributedString: body.attributedText)
                 let word = NSRange(range, in: tip.detail)
                 attributed.replaceCharacters(in: word, with: "\u{fffc}")
@@ -113,6 +114,13 @@ final class TypingTipsController: UIViewController, UITableViewDataSource {
         cell.accessibilityLabel = [tip.title + ".", tip.detail, tip.spokenExample].compactMap { $0 }.joined(separator: " ")
         cell.accessibilityTraits = .staticText
         return cell
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if isViewLoaded && traitCollection.hasDifferentColorAppearance(comparedTo: previousTraitCollection) {
+            tableView.reloadData()
+        }
     }
 
     @objc private func contentSizeDidChange() {
