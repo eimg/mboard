@@ -1,8 +1,14 @@
 # Contributing to MBoard
 
+## Build from source
+
+1. On a Mac with Xcode and an iOS simulator runtime installed, open `MBoard.xcodeproj`.
+2. Select the **MBoard** scheme and an iPhone or iPad simulator, then choose **Product → Run**. Xcode installs the practice app and its keyboard extension together.
+3. For your own iPhone or iPad, select your development team under **Signing & Capabilities** for both the **MBoard** and **Keyboard** targets. Use a unique app bundle identifier and give the extension the same prefix, for example `org.example.mboard` and `org.example.mboard.keyboard`. Register an App Group for both targets and update the group identifier in `Shared/MBoard.entitlements` and `Core/KeyboardPreferences.swift`. Select your paired device and run the app.
+
 ## Try a change
 
-Build the app using the [README](README.md#build-from-source). The app and extension use UIKit. The Swift package contains the composition, layout and completion logic and can be tested independently from the repository root.
+The app and extension use UIKit. The Swift package contains the composition, layout and completion logic and can be tested independently from the repository root.
 
 ```sh
 swift test
@@ -43,6 +49,8 @@ For app Keyboard Preferences changes, run `testAppCapitalizationPreferenceChange
 For Burmese settings copy, run `testSettingsOptionsUseBurmeseCopy` and inspect the captured preference choices for line wrapping.
 
 ## Check MSpeech dictation
+
+Device builds need a dedicated App Group shared by the signed MSpeech app, MBoard and its keyboard extension. The default is `group.com.eimg.mboard.dictation`. Keep this separate from MBoard’s preferences and themes group.
 
 Run `swift test` for stale commands, expired sessions and concurrent result claims. The simulator UI regression uses an invented phrase and the real keyboard. Install MBoard first, enable it in Settings and select it in the practice field. On a simulator reserved for testing, run the following commands with its UDID. The test configures and restores Full Access and skips an active companion session.
 

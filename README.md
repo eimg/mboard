@@ -6,7 +6,7 @@ MBoard is an offline English and Burmese (မြန်မာ) keyboard for iPhon
 
 **[Download MBoard on the App Store](https://apps.apple.com/app/id6839504034)** · Requires iOS or iPadOS 16 or later.
 
-**0.1.5 (build 18)** is live on the App Store. This source tree builds **0.2.0 (build 20)**. See the [changelog](CHANGELOG.md) for features by version.
+**0.1.5** is live on the App Store. The upcoming **0.2.0** adds voice typing with the companion app [MSpeech](https://github.com/eimg/mspeech). [Release notes](CHANGELOG.md)
 
 <p>
   <a href="docs/images/iphone/01-burmese-light.png"><img src="docs/images/iphone/01-burmese-light.png" width="30%" alt="Burmese keyboard in system light mode"></a>
@@ -31,6 +31,16 @@ MBoard is an offline English and Burmese (မြန်မာ) keyboard for iPhon
 
 The practice app’s **Keyboard ထည့်ရန်** guide shows keyboard setup, optional Full Access for MSpeech (and haptics on supported hardware), then the language-switch tip. **Settings ဖွင့်ရန်** opens the app’s Settings page. Tap outside the practice field or drag the list to hide the keyboard. The installed version appears below Support.
 
+## Voice typing with MSpeech
+
+MSpeech is MBoard’s companion app for offline Burmese dictation. MBoard 0.1.5 users can record in MSpeech, tap Copy, then paste into a text field. MBoard 0.2.0 or later adds a microphone to the keyboard.
+
+1. Open MBoard’s entry in **Settings → General → Keyboard → Keyboards** and turn on **Allow Full Access**.
+2. Open MSpeech, tap **MBoard တွင် အသံဖြင့် စာရိုက်ရန်**, and allow microphone access. If you see **MBoard ရယူရန်**, tap it to check for a compatible keyboard update.
+3. Return to your text field, select **MBoard** with the globe key, and tap the microphone on its toolbar. Speak in Burmese, then pause or tap the waveform to insert your words.
+
+If you moved the cursor while speaking, tap **စာထည့်ရန်** to insert at the new position. Close the session in MSpeech when you’re done. [MSpeech dictation guide](https://github.com/eimg/mspeech#dictate-a-phrase)
+
 ## Typing with MBoard
 
 - Tap the **abc** or **ကခ** key immediately left of Space to switch languages. Hold a Burmese key for an alternate or slide to choose a compound. Hold an English letter for its accents. To use two quick taps for the default alternate, choose **Double-tap နဲ့ အစားထိုးအက္ခရာရွေး → အသုံးပြုမည်** in Keyboard Preferences, or choose **မြန်မာအတွက်သာအသုံးပြုမည်** to enable it only on the Burmese layout. For example, double-tap **က** for **ဥ**. Pause between taps to repeat the letter, or hold to see more choices. Choose **၁၂၃ ဂဏန်းတန်း → ပင်မကီးဘုတ်တွင်ပြပါ** (Show Number Row) in the MBoard app’s **Keyboard Preferences** for digits in either language. Holding a Myanmar digit enters its ASCII equivalent.
@@ -54,25 +64,7 @@ iOS uses its system keyboard in secure fields and in apps that require it.
 
 MBoard also offers complete iOS **Text Replacement** shortcuts as suggestions in either language. Tap the expansion to insert it. Enable the separate **Auto Text Replacement** setting to expand complete, unambiguous shortcuts on Space; it starts off. Immediate Backspace can restore the shortcut, and the next Space keeps that occurrence literal. **Word Suggestions** controls the suggestion bar separately. Both features work without Full Access. Manage shortcuts in iOS Settings; changes are requested when the keyboard reopens, subject to the lexicon iOS supplies. Host fields can truncate expansions to their own length limits.
 
-## Build from source
-
-1. On a Mac with Xcode and an iOS simulator runtime installed, open `MBoard.xcodeproj`.
-2. Select the **MBoard** scheme and an iPhone or iPad simulator, then choose **Product → Run**. Xcode installs the practice app and its keyboard extension together.
-3. For your own iPhone or iPad, select your development team under **Signing & Capabilities** for both the **MBoard** and **Keyboard** targets. Use a unique app bundle identifier and give the extension the same prefix, for example `org.example.mboard` and `org.example.mboard.keyboard`. Register an App Group for both targets and update the group identifier in `Shared/MBoard.entitlements` and `Core/KeyboardPreferences.swift`. Select your paired device and run the app.
-
-## Project information
-
-### Companion app · MSpeech
-
-MSpeech recognizes dictation support in MBoard 0.2.0 and later. If MSpeech shows **MBoard ရယူရန်** below the recorder, use that link to get or update MBoard, then return to MSpeech.
-
-With compatible builds of both apps, enable **Allow Full Access** for MBoard and tap **MBoard တွင် အသံဖြင့် စာရိုက်ရန်** below the MSpeech recorder. Grant MSpeech microphone access, return to your text field and tap the mic at the right end of MBoard’s toolbar. Before setup, tapping the marked mic shows the MSpeech action and where to find **MSpeech ရယူရန်** on the MBoard home screen, directly below Themes. The download row currently previews the store link. After successful use, tapping it after timeout offers a short reminder with access to the full steps. To dismiss the keyboard, choose **Hide Keyboard** in the MBoard logo menu. The suggestion strip previews Burmese as you speak. The mic becomes a voice-responsive waveform while listening. Pause or tap the waveform to finish. If you moved the cursor, tap **စာထည့်ရန်** to accept it at the new location. The session ends after two minutes without a new phrase or when you choose **ပိတ်ရန်** in MSpeech. Older versions can still exchange text using Copy and Paste.
-
-On iOS 18 or later, MSpeech also supplies a **Dictate with MBoard** shortcut for Shortcuts, the Action button or a Run Shortcut control. Grant microphone access in MSpeech first and allow Live Activities. The shortcut requests recording from the system. If the system cannot start recording, use the in-app session button.
-
-Device builds need a dedicated App Group shared by the signed MSpeech app, MBoard and its keyboard extension. The default is `group.com.eimg.mboard.dictation`. Keep this separate from MBoard’s preferences and themes group.
-
-### MBoard resources
+## MBoard resources
 
 - [Release notes](CHANGELOG.md)
 - [Contributing, running tests, and reporting typing issues](CONTRIBUTING.md)
