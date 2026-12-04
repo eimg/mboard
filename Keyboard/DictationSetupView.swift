@@ -1,40 +1,43 @@
 import UIKit
 
 final class DictationSetupView: UIView {
-    private let card = UIView()
-    let heading = UILabel()
+    private let steps = UIStackView()
+    let backButton = UIButton(type: .system)
     var onClose: (() -> Void)?
+    var onHide: (() -> Void)?
 
     init(hasFullAccess: Bool) {
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         clipsToBounds = true
-        backgroundColor = UIColor.black.withAlphaComponent(0.24)
-        layer.cornerRadius = 12
-        layer.cornerCurve = .continuous
         accessibilityViewIsModal = true
         accessibilityIdentifier = "speechSetupPanel"
 
-        card.translatesAutoresizingMaskIntoConstraints = false
-        card.layer.cornerRadius = 16
-        card.layer.cornerCurve = .continuous
-        card.clipsToBounds = true
-        addSubview(card)
+        backButton.setTitle("Back", for: .normal)
+        backButton.setImage(UIImage(systemName: "chevron.left"), for: .normal)
+        backButton.titleLabel?.font = .systemFont(ofSize: 14)
+        backButton.accessibilityLabel = "Back to Keyboard"
+        backButton.accessibilityIdentifier = "speechSetupDone"
+        backButton.addAction(UIAction { [weak self] _ in self?.onClose?() }, for: .touchUpInside)
 
+        let hide = UIButton(type: .system)
+        hide.setImage(UIImage(systemName: "keyboard.chevron.compact.down"), for: .normal)
+        hide.setPreferredSymbolConfiguration(.init(pointSize: 14), forImageIn: .normal)
+        hide.accessibilityLabel = "Hide Keyboard"
+        hide.addAction(UIAction { [weak self] _ in self?.onHide?() }, for: .touchUpInside)
+
+        let header = UIStackView(arrangedSubviews: [backButton, UIView(), hide])
+        header.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(header)
+
+        let heading = UILabel()
         heading.text = "အသံဖြင့် စာရိုက်ရန်"
         heading.font = .preferredFont(forTextStyle: .headline)
         heading.adjustsFontForContentSizeCategory = true
+        heading.numberOfLines = 0
+        heading.textAlignment = .center
         heading.accessibilityTraits.insert(.header)
         heading.accessibilityIdentifier = "speechSetupHeading"
-        heading.translatesAutoresizingMaskIntoConstraints = false
-        card.addSubview(heading)
-
-        let close = UIButton(type: .close)
-        close.accessibilityLabel = "Close MSpeech instructions"
-        close.accessibilityIdentifier = "speechSetupDone"
-        close.translatesAutoresizingMaskIntoConstraints = false
-        close.addAction(UIAction { [weak self] _ in self?.onClose?() }, for: .touchUpInside)
-        card.addSubview(close)
 
         var instructions = [(String, String)]()
         if !hasFullAccess {
@@ -43,9 +46,12 @@ final class DictationSetupView: UIView {
         instructions.append(("speechSetupMessage", "MSpeech ကို ဖွင့်ပြီး Start MBoard session ကို နှိပ်ပါ။"))
         instructions.append(("speechSetupReturn", "ကီးဘုတ်သို့ ပြန်လာပြီး မိုက်ကို နှိပ်ပါ။"))
 
-        let steps = UIStackView()
         steps.axis = .vertical
         steps.spacing = 12
+        steps.isLayoutMarginsRelativeArrangement = true
+        steps.directionalLayoutMargins = .init(top: 12, leading: 14, bottom: 12, trailing: 14)
+        steps.layer.cornerRadius = 10
+        steps.layer.cornerCurve = .continuous
         for (index, instruction) in instructions.enumerated() {
             let step = makeGuideTextView(instruction.1, style: .callout, color: .label,
                                          spacing: .paragraph, traits: traitCollection)
@@ -72,45 +78,48 @@ final class DictationSetupView: UIView {
         let scroll = UIScrollView()
         scroll.translatesAutoresizingMaskIntoConstraints = false
         scroll.contentInsetAdjustmentBehavior = .never
-        card.addSubview(scroll)
-        steps.translatesAutoresizingMaskIntoConstraints = false
-        scroll.addSubview(steps)
+        if #available(iOS 26.0, *) {
+            scroll.topEdgeEffect.isHidden = true
+            scroll.bottomEdgeEffect.isHidden = true
+        }
+        addSubview(scroll)
+        let content = UIStackView(arrangedSubviews: [heading, steps])
+        content.axis = .vertical
+        content.spacing = 16
+        content.translatesAutoresizingMaskIntoConstraints = false
+        scroll.addSubview(content)
 
-        // Fit short instructions to their content. Only the steps scroll when space is tight.
-        let fitHeight = scroll.heightAnchor.constraint(equalTo: scroll.contentLayoutGuide.heightAnchor)
-        fitHeight.priority = .defaultHigh
-        let fitWidth = card.widthAnchor.constraint(equalTo: widthAnchor, constant: -24)
-        fitWidth.priority = .defaultHigh
+        let fullWidth = header.widthAnchor.constraint(equalTo: widthAnchor, constant: -16)
+        fullWidth.priority = .defaultHigh
         NSLayoutConstraint.activate([
-            card.centerXAnchor.constraint(equalTo: centerXAnchor),
-            card.centerYAnchor.constraint(equalTo: centerYAnchor),
-            card.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: 6),
-            card.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, constant: -24),
-            card.widthAnchor.constraint(lessThanOrEqualToConstant: 520), fitWidth,
-            heading.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 20),
-            heading.trailingAnchor.constraint(equalTo: close.leadingAnchor, constant: -6),
-            heading.topAnchor.constraint(greaterThanOrEqualTo: card.topAnchor, constant: 6),
-            heading.centerYAnchor.constraint(equalTo: close.centerYAnchor),
-            close.topAnchor.constraint(equalTo: card.topAnchor, constant: 4),
-            close.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -6),
-            close.widthAnchor.constraint(equalToConstant: 44),
-            close.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
-            scroll.topAnchor.constraint(equalTo: close.bottomAnchor, constant: 2),
-            scroll.leadingAnchor.constraint(equalTo: heading.leadingAnchor),
-            scroll.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -20),
-            scroll.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -12),
-            steps.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor),
-            steps.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor),
-            steps.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor),
-            steps.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -4),
-            steps.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor), fitHeight
+            header.topAnchor.constraint(equalTo: topAnchor, constant: KeyboardSizing.topInset),
+            header.centerXAnchor.constraint(equalTo: centerXAnchor),
+            header.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, constant: -16),
+            header.widthAnchor.constraint(lessThanOrEqualToConstant: 760), fullWidth,
+            header.heightAnchor.constraint(equalToConstant: 44),
+            backButton.widthAnchor.constraint(equalToConstant: 60),
+            hide.widthAnchor.constraint(equalToConstant: 44),
+            scroll.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 2),
+            scroll.leadingAnchor.constraint(equalTo: header.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: header.trailingAnchor),
+            scroll.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4),
+            content.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor),
+            content.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor),
+            content.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor),
+            content.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -8),
+            content.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor)
         ])
-        accessibilityElements = [heading, scroll, close]
     }
 
     func applyTheme(_ theme: KeyboardTheme) {
         overrideUserInterfaceStyle = theme.style
-        card.backgroundColor = theme == .system ? .secondarySystemGroupedBackground : theme.palette.letter
+        backgroundColor = theme == .system ? .clear : theme.palette.letter
+        steps.backgroundColor = theme == .system ? .secondarySystemGroupedBackground : theme.palette.modifier
+        if theme == .system {
+            tintColor = nil
+        } else {
+            tintColor = .label
+        }
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }

@@ -1738,7 +1738,7 @@ final class KeyboardViewController: UIInputViewController {
             guard let self, let button else { return }
             accept(candidate, context: context, from: button)
         }) { return }
-        guard speechPreview.isHidden, wordSuggestions, emojiPicker == nil, textDocumentProxy.permitsPersonalSuggestions,
+        guard speechSetup == nil, speechPreview.isHidden, wordSuggestions, emojiPicker == nil, textDocumentProxy.permitsPersonalSuggestions,
               suggestionContext == context else { return }
         cancelAutomaticUndo()
         // Updating the editor can immediately remove the tapped button.
@@ -1861,7 +1861,7 @@ final class KeyboardViewController: UIInputViewController {
             clearSuggestions()
             return
         }
-        guard speechPreview.isHidden, wordSuggestions, emojiPicker == nil, cursorDrag == nil else { clearSuggestions(); return }
+        guard speechSetup == nil, speechPreview.isHidden, wordSuggestions, emojiPicker == nil, cursorDrag == nil else { clearSuggestions(); return }
         let context = observedContext ?? suggestionContext
         let mode = language
         let allCaps = (capsLockDocument != nil && capsLockDocument == context.document)
@@ -2069,7 +2069,7 @@ private extension KeyboardViewController {
 
     func stopObservingDictation() {
         observingSpeech = false
-        speechSetup?.removeFromSuperview()
+        closeDictationSetup()
         if let token = speechObserver { notify_cancel(token) }
         speechObserver = nil
         visibleSpeechContext = nil
@@ -2103,7 +2103,7 @@ private extension KeyboardViewController {
             speechRequest = nil
             return
         }
-        speechSetup?.removeFromSuperview()
+        closeDictationSetup(resumingTyping: true)
         // Notifications deliver drafts immediately. Re-read active sessions if a wake-up is coalesced.
         let interval: TimeInterval = state.phase == .listening || state.phase == .finishing ? 0.75 : 3
         speechTimeout = Timer.scheduledTimer(withTimeInterval: min(interval, max(0.05, state.expires.timeIntervalSinceNow + 0.05)),
@@ -2180,28 +2180,36 @@ private extension KeyboardViewController {
 
     func showDictationSetup() {
         guard speechSetup == nil else { return }
+        cancelGestures()
         let panel = DictationSetupView(hasFullAccess: hasFullAccess)
-        panel.onClose = { [weak self, weak panel] in
-            panel?.removeFromSuperview()
-            UIAccessibility.post(notification: .screenChanged, argument: self?.speechButton)
-        }
+        panel.onClose = { [weak self] in self?.closeDictationSetup(resumingTyping: true) }
+        panel.onHide = { [weak self] in self?.dismissKeyboard() }
         panel.applyTheme(theme)
         board.addSubview(panel)
         speechSetup = panel
         NSLayoutConstraint.activate([
-            panel.leadingAnchor.constraint(equalTo: typingRows.leadingAnchor),
-            panel.trailingAnchor.constraint(equalTo: typingRows.trailingAnchor),
-            panel.topAnchor.constraint(equalTo: typingRows.topAnchor),
-            panel.bottomAnchor.constraint(equalTo: typingRows.bottomAnchor)
+            panel.leadingAnchor.constraint(equalTo: board.safeAreaLayoutGuide.leadingAnchor),
+            panel.trailingAnchor.constraint(equalTo: board.safeAreaLayoutGuide.trailingAnchor),
+            panel.topAnchor.constraint(equalTo: board.topAnchor),
+            panel.bottomAnchor.constraint(equalTo: board.safeAreaLayoutGuide.bottomAnchor)
         ])
-        UIAccessibility.post(notification: .screenChanged, argument: panel.heading)
+        setTypingHidden(true)
+        clearSuggestions()
+        UIAccessibility.post(notification: .screenChanged, argument: panel.backButton)
+    }
+
+    func closeDictationSetup(resumingTyping: Bool = false) {
+        guard let panel = speechSetup else { return }
+        panel.removeFromSuperview()
+        speechSetup = nil
+        setTypingHidden(false)
+        if resumingTyping {
+            updateSuggestions()
+            UIAccessibility.post(notification: .screenChanged, argument: speechButton)
+        }
     }
 
     func tapDictation() {
-        if let speechSetup {
-            speechSetup.removeFromSuperview()
-            return
-        }
         guard observingSpeech, emojiPicker == nil, textDocumentProxy.permitsPersonalSuggestions else { return }
         guard permitsDictation, let bridge = speechBridge, let state = bridge.state() else {
             refreshDictation()
