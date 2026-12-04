@@ -155,7 +155,15 @@ enum KeyboardHeight: String, CaseIterable, Codable {
 }
 
 enum AlternateGesture: String, CaseIterable, Codable {
-    case longPress, doubleTap
+    case doubleTap, doubleTapBurmeseOnly, longPress
+
+    func enablesDoubleTap(for language: Language) -> Bool {
+        switch self {
+        case .doubleTap: return true
+        case .doubleTapBurmeseOnly: return language == .burmese
+        case .longPress: return false
+        }
+    }
 }
 
 enum LongPressDelay: String, CaseIterable, Codable {

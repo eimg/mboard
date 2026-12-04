@@ -72,7 +72,8 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         switch sections[section] {
         case .capitalization: return capitalizationStyles.count
-        case .keyAlternatives, .alternateGesture, .numberRow, .aaCorrection: return enabledStates.count
+        case .alternateGesture: return AlternateGesture.allCases.count
+        case .keyAlternatives, .numberRow, .aaCorrection: return enabledStates.count
         case .haptics: return HapticMode.allCases.count + 1
         case .longPressDelay: return LongPressDelay.allCases.count
         case .keyboardHeight: return KeyboardHeight.allCases.count
@@ -108,10 +109,16 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
                            title: enabled ? "ပြင်ပါ" : "မပြင်ပါနှင့်", example: nil),
                     enabled == activeChoices.correctsAA)
         case .alternateGesture:
-            let enabled = enabledStates[indexPath.row]
-            return (Choice(id: enabled ? "doubleTapAlternates.on" : "doubleTapAlternates.off",
-                           title: enabled ? "အသုံးပြုမည်" : "အသုံးမပြုပါ", example: nil),
-                    enabled == (activeChoices.alternateGesture == .doubleTap))
+            let gesture = AlternateGesture.allCases[indexPath.row]
+            let id: String
+            let title: String
+            switch gesture {
+            case .doubleTap: (id, title) = ("on", "အသုံးပြုမည်")
+            case .doubleTapBurmeseOnly: (id, title) = ("burmeseOnly", "မြန်မာအတွက်သာအသုံးပြုမည်")
+            case .longPress: (id, title) = ("off", "အသုံးမပြုပါ")
+            }
+            return (Choice(id: "doubleTapAlternates." + id, title: title, example: nil),
+                    gesture == activeChoices.alternateGesture)
         case .keyAlternatives:
             let enabled = enabledStates[indexPath.row]
             return (Choice(id: enabled ? "keyAlternatives.on" : "keyAlternatives.off",
@@ -209,7 +216,7 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
         switch sections[indexPath.section] {
         case .aaCorrection: updated.correctsAA = enabledStates[indexPath.row]
         case .capitalization: updated.capitalization = capitalizationStyles[indexPath.row]
-        case .alternateGesture: updated.alternateGesture = enabledStates[indexPath.row] ? .doubleTap : .longPress
+        case .alternateGesture: updated.alternateGesture = AlternateGesture.allCases[indexPath.row]
         case .keyAlternatives: updated.keyAlternatives = enabledStates[indexPath.row]
         case .numberRow: updated.numberRow = enabledStates[indexPath.row]
         case .haptics:

@@ -1740,7 +1740,9 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         openKeyboardPreferences(in: app)
-        let original = preferenceChoice("doubleTapAlternates.on", in: app).isSelected ? "on" : "off"
+        let original = try XCTUnwrap(["on", "burmeseOnly", "off"].first {
+            preferenceChoice("doubleTapAlternates." + $0, in: app).isSelected
+        })
         addTeardownBlock {
             app.launch()
             self.openKeyboardPreferences(in: app)
@@ -1785,6 +1787,15 @@ final class TypingTests: XCTestCase {
         app.buttons["Space"].tap()
         app.buttons.matching(NSPredicate(format: "identifier =[c] 'key.e'")).firstMatch.press(forDuration: 0.65)
         XCTAssertTrue((field.value as? String)?.lowercased().hasSuffix("é") == true)
+
+        openKeyboardPreferences(in: app)
+        preferenceChoice("doubleTapAlternates.burmeseOnly", in: app).tap()
+        returnToPractice(in: app, language: "Burmese")
+        ka.doubleTap()
+        XCTAssertTrue((field.value as? String)?.hasSuffix("ဥ") == true)
+        app.buttons["Switch to English"].tap()
+        app.buttons.matching(NSPredicate(format: "identifier =[c] 'key.e'")).firstMatch.doubleTap()
+        XCTAssertTrue((field.value as? String)?.lowercased().hasSuffix("ee") == true)
     }
 
     func testNumberRowAndEnglishAlternates() {
@@ -2817,9 +2828,11 @@ final class TypingTests: XCTestCase {
         XCTAssertEqual(table.descendants(matching: .any)["keyboardPreferences.header.1"].label, "အစားထိုးအက္ခရာများ")
         captureComposition(app, "Burmese alternative hint options")
 
-        XCTAssertEqual(preferenceChoice("doubleTapAlternates.off", in: app).label, "အသုံးမပြုပါ")
         XCTAssertEqual(preferenceChoice("doubleTapAlternates.on", in: app).label, "အသုံးပြုမည်")
+        XCTAssertEqual(preferenceChoice("doubleTapAlternates.burmeseOnly", in: app).label, "မြန်မာအတွက်သာအသုံးပြုမည်")
+        XCTAssertEqual(preferenceChoice("doubleTapAlternates.off", in: app).label, "အသုံးမပြုပါ")
         XCTAssertEqual(table.descendants(matching: .any)["keyboardPreferences.header.2"].label, "Double-tap နဲ့ အစားထိုးအက္ခရာရွေး")
+        captureComposition(app, "Burmese double-tap options")
         XCTAssertEqual(preferenceChoice("numberRow.on", in: app).label, "ပင်မကီးဘုတ်တွင်ပြပါ")
         XCTAssertEqual(preferenceChoice("numberRow.off", in: app).label, "ပင်မကီးဘုတ်တွင်မပြပါနှင့်")
         XCTAssertEqual(table.descendants(matching: .any)["keyboardPreferences.header.3"].label, "၁၂၃ ဂဏန်းတန်း")

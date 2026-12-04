@@ -520,7 +520,7 @@ final class KeyboardViewController: UIInputViewController {
         if let emojiPicker, emojiPicker.isSearching {
             contentHeight -= toolbarHeight.constant + keyArea.spacing
             // Keep the first query result from moving the keys between taps.
-            let reserveResults = alternateGesture == .doubleTap || emojiPicker.showsResults
+            let reserveResults = alternateGesture.enablesDoubleTap(for: language) || emojiPicker.showsResults
             panelHeight = reserveResults ? (compact ? KeyboardSizing.compactEmojiSearchResultsHeight : KeyboardSizing.emojiSearchResultsHeight) : 42
             panelHeight += keyArea.spacing
         }
@@ -794,7 +794,7 @@ final class KeyboardViewController: UIInputViewController {
             playKeyFeedback(for: .alternatesOnly)
             return
         }
-        guard alternateGesture == .doubleTap, !UIAccessibility.isVoiceOverRunning,
+        guard alternateGesture.enablesDoubleTap(for: language), !UIAccessibility.isVoiceOverRunning,
               letter.alternatives.indices.contains(letter.defaultIndex),
               automaticUndoTask == nil else {
             insert(letter.text)
