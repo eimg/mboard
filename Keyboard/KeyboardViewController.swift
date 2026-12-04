@@ -110,7 +110,7 @@ final class KeyboardViewController: UIInputViewController {
     private var bottomHeight: NSLayoutConstraint?
     private let speechButton = UIButton(type: .system)
     private let speechPreview = UIButton(type: .system)
-    private weak var speechSetup: UIView?
+    private weak var speechSetup: DictationSetupView?
     private lazy var speechBridge = DictationBridge.shared
     private var speechObserver: Int32?
     private var speechTimeout: Timer?
@@ -1137,6 +1137,7 @@ final class KeyboardViewController: UIInputViewController {
         speechPreview.setTitleColor(ink, for: .disabled)
         candidates.tintColor = ink
         menuChevron.tintColor = extendsToToolbar ? ink : .secondaryLabel
+        speechSetup?.applyTheme(theme)
         typingBackdrop.display(theme, includesToolbar: extendsToToolbar)
         rows.overrideUserInterfaceStyle = theme.style
         bottom.overrideUserInterfaceStyle = theme.style
@@ -2179,58 +2180,28 @@ private extension KeyboardViewController {
 
     func showDictationSetup() {
         guard speechSetup == nil else { return }
-        let panel = UIView()
-        panel.translatesAutoresizingMaskIntoConstraints = false
-        panel.backgroundColor = .secondarySystemBackground
-        panel.accessibilityViewIsModal = true
-        board.addSubview(panel)
-        speechSetup = panel
-
-        let scroll = UIScrollView()
-        scroll.translatesAutoresizingMaskIntoConstraints = false
-        scroll.contentInsetAdjustmentBehavior = .never
-        panel.addSubview(scroll)
-
-        let message = UILabel()
-        message.text = hasFullAccess
-            ? "MSpeech ကိုဖွင့်ပြီး Start MBoard session ကို နှိပ်ပါ။ ပြီးလျှင် ဒီနေရာသို့ ပြန်လာပြီး မိုက်ခရိုဖုန်းကို နှိပ်ပါ။"
-            : "Settings → General → Keyboard → Keyboards → MBoard တွင် Allow Full Access ကို ဖွင့်ပါ။ ထို့နောက် MSpeech တွင် Start MBoard session ကို နှိပ်ပါ။"
-        message.accessibilityIdentifier = "speechSetupMessage"
-        message.numberOfLines = 0
-        message.font = .preferredFont(forTextStyle: .body)
-        message.adjustsFontForContentSizeCategory = true
-        let done = UIButton(type: .system)
-        done.setTitle("OK", for: .normal)
-        done.accessibilityIdentifier = "speechSetupDone"
-        done.addAction(UIAction { [weak self, weak panel] _ in
+        let panel = DictationSetupView(hasFullAccess: hasFullAccess)
+        panel.onClose = { [weak self, weak panel] in
             panel?.removeFromSuperview()
             UIAccessibility.post(notification: .screenChanged, argument: self?.speechButton)
-        }, for: .touchUpInside)
-        let content = UIStackView(arrangedSubviews: [message, done])
-        content.axis = .vertical
-        content.spacing = 8
-        content.translatesAutoresizingMaskIntoConstraints = false
-        scroll.addSubview(content)
+        }
+        panel.applyTheme(theme)
+        board.addSubview(panel)
+        speechSetup = panel
         NSLayoutConstraint.activate([
-            panel.topAnchor.constraint(equalTo: board.topAnchor),
-            panel.bottomAnchor.constraint(equalTo: board.bottomAnchor),
-            panel.leadingAnchor.constraint(equalTo: board.leadingAnchor),
-            panel.trailingAnchor.constraint(equalTo: board.trailingAnchor),
-            scroll.topAnchor.constraint(equalTo: typingRows.topAnchor),
-            scroll.bottomAnchor.constraint(equalTo: board.safeAreaLayoutGuide.bottomAnchor),
-            scroll.leadingAnchor.constraint(equalTo: panel.readableContentGuide.leadingAnchor),
-            scroll.trailingAnchor.constraint(equalTo: panel.readableContentGuide.trailingAnchor),
-            content.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor, constant: 4),
-            content.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor, constant: -4),
-            content.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 12),
-            content.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -12),
-            content.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -8),
-            done.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)
+            panel.leadingAnchor.constraint(equalTo: typingRows.leadingAnchor),
+            panel.trailingAnchor.constraint(equalTo: typingRows.trailingAnchor),
+            panel.topAnchor.constraint(equalTo: typingRows.topAnchor),
+            panel.bottomAnchor.constraint(equalTo: typingRows.bottomAnchor)
         ])
-        UIAccessibility.post(notification: .screenChanged, argument: message)
+        UIAccessibility.post(notification: .screenChanged, argument: panel.heading)
     }
 
     func tapDictation() {
+        if let speechSetup {
+            speechSetup.removeFromSuperview()
+            return
+        }
         guard observingSpeech, emojiPicker == nil, textDocumentProxy.permitsPersonalSuggestions else { return }
         guard permitsDictation, let bridge = speechBridge, let state = bridge.state() else {
             refreshDictation()

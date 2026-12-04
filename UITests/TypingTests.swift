@@ -849,6 +849,22 @@ final class TypingTests: XCTestCase {
         XCTAssertEqual(space.frame, previousFrame)
         XCTAssertNotEqual(space.screenshot().pngRepresentation, jadeSpace)
         captureComposition(app, "Harbor typing keyboard")
+        let mic = app.buttons["speechMic"]
+        if mic.label == "MSpeech dictation setup" {
+            mic.tap()
+            let heading = app.staticTexts["speechSetupHeading"]
+            XCTAssertTrue(heading.waitForExistence(timeout: 3))
+            let headerImage = CIImage(cgImage: try XCTUnwrap(heading.screenshot().image.cgImage))
+            var headerPixel = [UInt8](repeating: 0, count: 4)
+            CIContext().render(headerImage, toBitmap: &headerPixel, rowBytes: 4,
+                               bounds: CGRect(x: headerImage.extent.maxX - 2, y: 1, width: 1, height: 1),
+                               format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+            for (actual, expected) in zip(headerPixel, [0x30, 0x4C, 0x59]) {
+                XCTAssertLessThanOrEqual(abs(Int(actual) - expected), 4)
+            }
+            captureComposition(app, "MSpeech instructions in Harbor")
+            app.buttons["speechSetupDone"].tap()
+        }
         app.buttons["key.#"].tap()
         XCTAssertEqual(field.value as? String, "@#")
         app.terminate()
@@ -1044,13 +1060,22 @@ final class TypingTests: XCTestCase {
         XCTAssertGreaterThan(mic.frame.midX, field.frame.midX)
         XCTAssertFalse(app.buttons["Hide Keyboard"].exists)
         let toolbarBottom = mic.frame.maxY
+        let spaceBottom = app.buttons["Space"].frame.maxY
         mic.tap()
         let help = app.staticTexts["speechSetupMessage"]
         XCTAssertTrue(help.waitForExistence(timeout: 3))
         XCTAssertTrue(help.label.contains("Start MBoard session"))
         XCTAssertGreaterThan(help.frame.minY, toolbarBottom)
         let done = app.buttons["speechSetupDone"]
-        XCTAssertGreaterThanOrEqual(done.frame.minY, help.frame.maxY)
+        let panel = app.otherElements["speechSetupPanel"]
+        let heading = app.staticTexts["speechSetupHeading"]
+        XCTAssertGreaterThanOrEqual(panel.frame.minY, toolbarBottom)
+        XCTAssertLessThanOrEqual(panel.frame.maxY, spaceBottom + 8)
+        XCTAssertTrue(panel.frame.contains(done.frame))
+        XCTAssertTrue(panel.frame.contains(heading.frame))
+        XCTAssertGreaterThan(help.frame.minY, heading.frame.maxY)
+        XCTAssertGreaterThan(heading.frame.minX - panel.frame.minX, 24)
+        XCTAssertTrue(app.buttons["MBoard Menu"].exists)
         XCTAssertTrue(done.isHittable)
         captureComposition(app, "MSpeech setup below the toolbar")
         done.tap()

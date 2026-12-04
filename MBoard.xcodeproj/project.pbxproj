@@ -22,6 +22,7 @@
 		B19000000000000000000005 /* KeyboardPreferencesController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B19000000000000000000004 /* KeyboardPreferencesController.swift */; };
 		B19000000000000000000008 /* SupportController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B19000000000000000000007 /* SupportController.swift */; };
 		B1900000000000000000000A /* GuideTextView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B19000000000000000000009 /* GuideTextView.swift */; };
+		B1900000000000000000000B /* GuideTextView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B19000000000000000000009 /* GuideTextView.swift */; };
 		B18000000000000000000001 /* TextReplacements.swift in Sources */ = {isa = PBXBuildFile; fileRef = B18000000000000000000002 /* TextReplacements.swift */; };
 		B24000000000000000000001 /* ArithmeticSuggestion.swift in Sources */ = {isa = PBXBuildFile; fileRef = B24000000000000000000002 /* ArithmeticSuggestion.swift */; };
 		B3D100000000000000000001 /* DictationBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3D100000000000000000002 /* DictationBridge.swift */; };
@@ -73,6 +74,7 @@
 		1D7BDDCC4EE94BFDBFCD8CBF /* BurmeseWords.txt in Resources */ = {isa = PBXBuildFile; fileRef = B43471751BD84EC694A00C3B /* BurmeseWords.txt */; };
 		F6B5B666F51B537393B0DB4B /* TypingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4983AF7AD0CBE901BF268D8 /* TypingTests.swift */; };
 		F895B99EB29FF48250C15A88 /* KeyboardViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0E0314A5653A3734FEFB564 /* KeyboardViewController.swift */; };
+		B3D200000000000000000001 /* DictationSetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3D200000000000000000002 /* DictationSetupView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -149,6 +151,7 @@
 		BEA3BFFABB2915C97979E583 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = System/Library/Frameworks/Foundation.framework; sourceTree = SDKROOT; };
 		C3D8E29B1218917DF918A5B7 /* MBoardUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MBoardUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		D0E0314A5653A3734FEFB564 /* KeyboardViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KeyboardViewController.swift; sourceTree = "<group>"; };
+		B3D200000000000000000002 /* DictationSetupView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DictationSetupView.swift; sourceTree = "<group>"; };
 		D47BC6D89998AE43CC27CF91 /* Emoji.tsv */ = {isa = PBXFileReference; includeInIndex = 1; path = Emoji.tsv; sourceTree = "<group>"; };
 		3728CB7F4C444193BEBF3C99 /* BurmeseWords-LICENSE.txt */ = {isa = PBXFileReference; includeInIndex = 1; path = "../../Core/Resources/BurmeseWords-LICENSE.txt"; sourceTree = "<group>"; };
 		B23000000000000000000005 /* EnglishNextWords.tsv */ = {isa = PBXFileReference; includeInIndex = 1; path = ../../Core/Resources/EnglishNextWords.tsv; sourceTree = "<group>"; };
@@ -299,6 +302,7 @@
 				1FA6FA22C147B663FBCDFDD9 /* KeyButton.swift */,
 				B25000000000000000000002 /* SuggestionButton.swift */,
 				D0E0314A5653A3734FEFB564 /* KeyboardViewController.swift */,
+				B3D200000000000000000002 /* DictationSetupView.swift */,
 				B01000000000000000000001 /* PrivacyInfo.xcprivacy */,
 				BB53284C4A2E48DA948016B8 /* Info.plist */,
 				92EEE2A9D3856B50E2F10BF2 /* EmojiPicker.swift */,
@@ -487,6 +491,8 @@
 				B25000000000000000000001 /* SuggestionButton.swift in Sources */,
 				B15000000000000000000011 /* KeyboardHaptics.swift in Sources */,
 				F895B99EB29FF48250C15A88 /* KeyboardViewController.swift in Sources */,
+				B3D200000000000000000001 /* DictationSetupView.swift in Sources */,
+				B1900000000000000000000B /* GuideTextView.swift in Sources */,
 				D24B1F89DF7858278209C620 /* BurmeseComposition.swift in Sources */,
 				B23000000000000000000002 /* NextWords.swift in Sources */,
 				777F90BAD79D19F37AB68DC8 /* Completions.swift in Sources */,
