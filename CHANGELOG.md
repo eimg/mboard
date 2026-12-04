@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.6 (build 19, in development)
+
+- Photo themes keep only the visible crop in the keyboard and load it off the typing thread.
+
 ## 0.1.5 (build 18, prepared for App Store submission)
 
 - Choose a color or photo background in **Themes**. Drag a photo to position it behind the keys. Choose light or dark keys, or turn **Show keycaps** off to keep only the space bar capped and choose Auto, Light or Dark key labels. Saved themes appear in the keyboard’s logo menu. **Use Theme Behind Toolbar** extends the background behind suggestions and toolbar controls when enabled.

@@ -80,6 +80,50 @@ final class KeyAppearanceTests: XCTestCase {
         }
     }
 
+    func testMenuSwatchReusesRenderingAndReflectsPaletteEdits() {
+        var custom = CustomColorTheme(rgb: 0x447755)
+        let traits = UITraitCollection(userInterfaceStyle: .light)
+        let first = KeyboardTheme.custom(custom).swatch(in: traits)
+        XCTAssertTrue(first === KeyboardTheme.custom(custom).swatch(in: traits))
+        custom.rgb = 0x884433
+        let edited = KeyboardTheme.custom(custom).swatch(in: traits)
+        XCTAssertNotEqual(first.pngData(), edited.pngData())
+        let system = KeyboardTheme.system.swatch(in: traits)
+        XCTAssertNotEqual(system.pngData(), KeyboardTheme.system.swatch(in: UITraitCollection(userInterfaceStyle: .dark)).pngData())
+    }
+
+    func testSavedPhotoRendersOnlyTheVisiblePixelsAtTheSavedPosition() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".jpg")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let format = UIGraphicsImageRendererFormat()
+        format.opaque = true
+        format.scale = 1
+        let original = UIGraphicsImageRenderer(size: CGSize(width: 800, height: 1600), format: format).image { context in
+            UIColor.red.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 800, height: 800))
+            UIColor.blue.setFill()
+            context.fill(CGRect(x: 0, y: 800, width: 800, height: 800))
+        }
+        try XCTUnwrap(original.jpegData(compressionQuality: 0.85)).write(to: url)
+        let ci = CIContext()
+        for y: CGFloat in [0, 1] {
+            let photo = ThemePhoto(y: y, averageRGB: 0)
+            for width in [200, 800, 1600] {
+                let viewport = CGSize(width: width, height: width / 4)
+                let image = try XCTUnwrap(photo.backdrop(at: url, pixels: viewport))
+                // Small views need fewer pixels. Large views use all available source detail.
+                XCTAssertEqual(image.width, min(800, width))
+                XCTAssertEqual(image.height, image.width / 4)
+                var pixel = [UInt8](repeating: 0, count: 4)
+                ci.render(CIImage(cgImage: image), toBitmap: &pixel, rowBytes: 4,
+                          bounds: CGRect(x: image.width / 2, y: image.height / 2, width: 1, height: 1),
+                          format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+                XCTAssertGreaterThan(pixel[y == 0 ? 0 : 2], 245)
+                XCTAssertLessThan(pixel[y == 0 ? 2 : 0], 10)
+            }
+        }
+    }
+
     func testButtonShapesPreserveKeycapRendering() throws {
         try withButtonShapes { setEnabled in
             for style in [UIUserInterfaceStyle.light, .dark] {

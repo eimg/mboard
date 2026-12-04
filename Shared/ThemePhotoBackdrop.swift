@@ -12,24 +12,54 @@ extension ThemePhoto {
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options)
     }
 
-    private static let swatches: NSCache<NSUUID, UIImage> = {
-        let cache = NSCache<NSUUID, UIImage>()
-        cache.countLimit = 48
-        return cache
-    }()
-
-    func drawSwatch(in bounds: CGRect) {
-        let key = id as NSUUID
-        let image: UIImage
-        if let cached = Self.swatches.object(forKey: key) { image = cached }
-        else {
-            guard let file, let cg = Self.thumbnail(at: file, maxPixels: 128) else { return }
-            image = UIImage(cgImage: cg)
-            Self.swatches.setObject(image, forKey: key)
+    /// Imported JPEGs already have their orientation applied. Crop the lazy
+    /// source first, then draw into independent storage so the layer never
+    /// retains the source through a CGImage subimage.
+    func backdrop(at url: URL, pixels: CGSize) -> CGImage? {
+        var options: [CFString: Any] = [kCGImageSourceShouldCache: false]
+        guard pixels.width > 0, pixels.height > 0,
+              let source = CGImageSourceCreateWithURL(url as CFURL, options as CFDictionary),
+              let metadata = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let sourceWidth = metadata[kCGImagePropertyPixelWidth] as? Int,
+              let sourceHeight = metadata[kCGImagePropertyPixelHeight] as? Int else { return nil }
+        let size = CGSize(width: sourceWidth, height: sourceHeight)
+        // JPEG decoders can skip pixels directly when both axes have spare detail.
+        if let factor = [8, 4, 2].first(where: {
+            size.width >= pixels.width * CGFloat($0) && size.height >= pixels.height * CGFloat($0)
+        }) {
+            options[kCGImageSourceSubsampleFactor] = factor
         }
+        guard let image = CGImageSourceCreateImageAtIndex(source, 0, options as CFDictionary) else { return nil }
+        let unitRect = crop(image: size, viewport: pixels)
+        let rect = unitRect.applying(CGAffineTransform(scaleX: CGFloat(image.width), y: CGFloat(image.height)))
+        let enclosing = rect.integral.intersection(CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        guard let cropped = image.cropping(to: enclosing) else { return nil }
+        let width = Int(ceil(min(pixels.width, unitRect.width * size.width)))
+        let height = Int(ceil(min(pixels.height, unitRect.height * size.height)))
+        let rgb = image.colorSpace?.model == .rgb ? image.colorSpace : CGColorSpace(name: CGColorSpace.sRGB)
+        guard let space = rgb,
+              let context = CGContext(data: nil, width: width, height: height,
+                                      bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                                      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        // CGImage crops in whole pixels from the top left. Keep fractional
+        // framing by drawing the enclosing pixels in Quartz's bottom-up space.
+        let scaleX = CGFloat(width) / rect.width, scaleY = CGFloat(height) / rect.height
+        let drawRect = CGRect(x: (enclosing.minX - rect.minX) * scaleX,
+                              y: (rect.maxY - enclosing.maxY) * scaleY,
+                              width: CGFloat(cropped.width) * scaleX,
+                              height: CGFloat(cropped.height) * scaleY)
+        context.interpolationQuality = .high
+        context.draw(cropped, in: drawRect)
+        return context.makeImage()
+    }
+
+    func drawSwatch(in bounds: CGRect) -> Bool {
+        guard let file, let cg = Self.thumbnail(at: file, maxPixels: 128) else { return false }
+        let image = UIImage(cgImage: cg)
         let rect = crop(image: image.size, viewport: bounds.size)
         let width = bounds.width / rect.width, height = bounds.height / rect.height
         image.draw(in: CGRect(x: -rect.minX * width, y: -rect.minY * height, width: width, height: height))
+        return true
     }
 }
 
@@ -37,7 +67,19 @@ final class ThemePhotoBackdrop: UIView {
     private let shade = UIView()
     private let toolbarShade = UIView()
     private var photo: ThemePhoto?
-    private var image: UIImage?
+    private var draftImage: UIImage?
+    private var requestedPixels = CGSize.zero
+    private var render: BlockOperation?
+
+    // Only one JPEG decode at a time, including across rapid theme changes.
+    private static let renderer: OperationQueue = {
+        let queue = OperationQueue()
+        queue.maxConcurrentOperationCount = 1
+        queue.qualityOfService = .userInitiated
+        return queue
+    }()
+
+    deinit { render?.cancel() }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -66,11 +108,15 @@ final class ThemePhotoBackdrop: UIView {
         let custom: CustomColorTheme?
         if case .custom(let value) = theme { custom = value } else { custom = nil }
         let next = custom?.photo
-        if photo?.id != next?.id || (draftImage != nil && draftImage !== image) {
-            image = draftImage ?? next?.file.flatMap { UIImage(contentsOfFile: $0.path) }
-            layer.contents = image?.cgImage
+        if photo != next || self.draftImage !== draftImage {
+            render?.cancel()
+            render = nil
+            requestedPixels = .zero
+            self.draftImage = draftImage
+            photo = next
+            layer.contents = draftImage?.cgImage
+            layer.contentsRect = CGRect(x: 0, y: 0, width: 1, height: 1)
         }
-        photo = next
         backgroundColor = theme.palette.canvas
         shade.backgroundColor = custom?.photoShade
         toolbarShade.backgroundColor = includesToolbar ? theme.toolbarShade : .clear
@@ -88,6 +134,28 @@ final class ThemePhotoBackdrop: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        if let image, let photo { layer.contentsRect = photo.crop(image: image.size, viewport: bounds.size) }
+        guard let photo, !bounds.isEmpty else { return }
+        if let draftImage {
+            layer.contentsRect = photo.crop(image: draftImage.size, viewport: bounds.size)
+            return
+        }
+        let scale = traitCollection.displayScale
+        let pixels = CGSize(width: ceil(bounds.width * scale), height: ceil(bounds.height * scale))
+        guard pixels != requestedPixels, let file = photo.file else { return }
+        requestedPixels = pixels
+        render?.cancel()
+        let operation = BlockOperation()
+        render = operation
+        operation.addExecutionBlock { [weak self, weak operation] in
+            guard let operation, !operation.isCancelled else { return }
+            let image = autoreleasepool { photo.backdrop(at: file, pixels: pixels) }
+            guard !operation.isCancelled else { return }
+            OperationQueue.main.addOperation { [weak self] in
+                guard let self, self.render === operation else { return }
+                self.layer.contents = image
+                self.render = nil
+            }
+        }
+        Self.renderer.addOperation(operation)
     }
 }

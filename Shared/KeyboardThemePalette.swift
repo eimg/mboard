@@ -160,10 +160,39 @@ extension KeyboardTheme {
         }
     }
 
+    private final class Swatch {
+        let theme: KeyboardTheme
+        let traits: UITraitCollection
+        let image: UIImage
+
+        init(theme: KeyboardTheme, traits: UITraitCollection, image: UIImage) {
+            self.theme = theme
+            self.traits = traits
+            self.image = image
+        }
+    }
+
+    // Reuse the finished menu image across selections. Keeping the intermediate
+    // photo thumbnail as well would retain a second bitmap for the same swatch.
+    private static let swatches: NSCache<NSString, Swatch> = {
+        let cache = NSCache<NSString, Swatch>()
+        cache.countLimit = 48
+        cache.totalCostLimit = 2 * 1024 * 1024
+        return cache
+    }()
+
     func swatch(in traits: UITraitCollection) -> UIImage {
+        let key = id as NSString
+        if let cached = Self.swatches.object(forKey: key), cached.theme == self,
+           cached.traits.displayScale == traits.displayScale, cached.traits.displayGamut == traits.displayGamut,
+           !traits.hasDifferentColorAppearance(comparedTo: cached.traits) {
+            return cached.image
+        }
         let colors = palette
         let size = CGSize(width: 42, height: 28)
-        return UIGraphicsImageRenderer(size: size).image { _ in
+        let format = UIGraphicsImageRendererFormat(for: traits)
+        var loadedPhoto = true
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
             func tile(_ color: UIColor, _ rect: CGRect, radius: CGFloat) {
                 color.resolvedColor(with: traits).setFill()
                 UIBezierPath(roundedRect: rect, cornerRadius: radius).fill()
@@ -173,7 +202,7 @@ extension KeyboardTheme {
             if case .custom(let theme) = self, let photo = theme.photo {
                 let bounds = CGRect(origin: .zero, size: size)
                 UIBezierPath(roundedRect: bounds, cornerRadius: 6).addClip()
-                photo.drawSwatch(in: bounds)
+                loadedPhoto = photo.drawSwatch(in: bounds)
                 if let shade = theme.photoShade { tile(shade, bounds, radius: 6) }
             }
             for row in 0..<2 {
@@ -190,5 +219,10 @@ extension KeyboardTheme {
                 }
             }
         }.withRenderingMode(.alwaysOriginal)
+        if loadedPhoto, let bitmap = image.cgImage {
+            let entry = Swatch(theme: self, traits: traits, image: image)
+            Self.swatches.setObject(entry, forKey: key, cost: bitmap.bytesPerRow * bitmap.height)
+        }
+        return image
     }
 }

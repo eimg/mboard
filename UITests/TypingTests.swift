@@ -877,6 +877,10 @@ final class TypingTests: XCTestCase {
             $0.identifier.hasPrefix("theme.") && $0.isSelected
         }?.identifier)
         app.buttons["Create Theme"].tap()
+        let photoTitle = "Test photo " + UUID().uuidString.prefix(8)
+        let name = app.textFields["Theme name"]
+        name.tap()
+        name.typeText(photoTitle + "\n")
         app.cells["chooseThemePhoto"].tap()
         let asset = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo,'")).firstMatch
         XCTAssertTrue(asset.waitForExistence(timeout: 8), app.debugDescription)
@@ -906,6 +910,12 @@ final class TypingTests: XCTestCase {
         for _ in 0..<4 where !field.isHittable { app.tables.firstMatch.swipeDown() }
         field.tap()
         XCTAssertTrue(app.buttons["Show symbols"].waitForExistence(timeout: 12))
+        // Exercise the extension's menu, including releasing and reloading the saved photo.
+        menuChoice("Themes", in: app).tap()
+        XCTAssertTrue(visibleMenuItem(photoTitle, in: app).isSelected)
+        visibleMenuItem("Jade", in: app).tap()
+        menuChoice("Themes", in: app).tap()
+        visibleMenuItem(photoTitle, in: app).tap()
         captureComposition(app, "Photo typing keyboard")
         let portraitSpaceWidth = app.buttons["Space"].frame.width
         XCUIDevice.shared.orientation = .landscapeLeft
