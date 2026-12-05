@@ -2,6 +2,8 @@
 
 ## 0.2.0 (build 20, in development)
 
+- Turn on **Shan Keyboard (တႆး)** in the MBoard logo menu to add a Shan layout based on the Panglong keyboard. The language key then cycles through Burmese, English (when enabled) and Shan. Hold a Shan key for its Shift character. Shan types characters in Unicode order and offers text replacements but no word suggestions yet.
+
 - Start a session in a compatible MSpeech build and tap MBoard’s microphone to dictate Burmese offline. The microphone replaces the toolbar’s Hide Keyboard button and shows setup instructions before a session starts. Hide Keyboard is available in the MBoard logo menu. The suggestion strip previews speech as you talk. The mic becomes a waveform while listening. Pause or tap it to finish. If the caret moves, tap the pending result to insert it. This optional feature requires Full Access.
 - Double Tap for Alternates can now be enabled for Burmese only.
 - Photo themes keep only the visible crop in the keyboard and load it off the typing thread.

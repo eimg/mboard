@@ -43,7 +43,24 @@ struct KeyboardSizing {
 }
 
 enum Language: String {
-    case burmese = "my", english = "en"
-    var title: String { self == .burmese ? "မြန်မာ" : "English" }
-    var letterRowCount: Int { self == .english ? 3 : 4 }
+    case burmese = "my", english = "en", shan = "shn"
+
+    var title: String {
+        switch self {
+        case .burmese: return "မြန်မာ"
+        case .english: return "English"
+        case .shan: return "တႆး"
+        }
+    }
+
+    /// The short label on the key that switches to this language's letters.
+    var lettersLabel: String {
+        switch self {
+        case .burmese: return "ကခ"
+        case .english: return "abc"
+        case .shan: return "ၵၶ"
+        }
+    }
+
+    var letterRowCount: Int { self == .burmese ? 4 : 3 }
 }

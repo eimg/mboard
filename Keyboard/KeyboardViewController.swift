@@ -159,14 +159,47 @@ final class KeyboardViewController: UIInputViewController {
     private enum LanguageChoice: String {
         // Keep the saved values used by earlier bilingual keyboards.
         case burmese = "my", english = "en", burmeseOnly
+        // Shan is opt-in from the keyboard menu and keeps the English Keyboard choice.
+        case shan = "shn", shanWithoutEnglish = "shnOnly"
 
-        static var saved: Self { Self(rawValue: UserDefaults.standard.string(forKey: "language") ?? "") ?? .burmese }
-        var language: Language { self == .english ? .english : .burmese }
+        static var saved: Self {
+            let choice = Self(rawValue: UserDefaults.standard.string(forKey: "language") ?? "") ?? .burmese
+            guard choice.language == .shan, !UserDefaults.standard.bool(forKey: KeyboardViewController.shanPreferenceKey) else { return choice }
+            return choice.includesEnglish ? .burmese : .burmeseOnly
+        }
+
+        var language: Language {
+            switch self {
+            case .english: return .english
+            case .burmese, .burmeseOnly: return .burmese
+            case .shan, .shanWithoutEnglish: return .shan
+            }
+        }
+
+        var includesEnglish: Bool { self != .burmeseOnly && self != .shanWithoutEnglish }
+
+        init(_ language: Language, includesEnglish: Bool) {
+            switch language {
+            case .english: self = .english
+            case .burmese: self = includesEnglish ? .burmese : .burmeseOnly
+            case .shan: self = includesEnglish ? .shan : .shanWithoutEnglish
+            }
+        }
     }
+    private static let shanPreferenceKey = "shanKeyboard"
     private var languageChoice = LanguageChoice.saved
+    private var shanEnabled = UserDefaults.standard.bool(forKey: shanPreferenceKey)
+    /// Languages offered by the switch key, in the order it cycles through them.
+    private var enabledLanguages: [Language] {
+        [.burmese] + (languageChoice.includesEnglish ? [.english] : []) + (shanEnabled ? [.shan] : [])
+    }
     private var emojiSearchLanguage = Language.burmese
+    /// Emoji names exist in Burmese and English, so other layouts search in one of those.
+    private var searchesEmojiSeparately: Bool {
+        isSearchingEmoji && (!languageChoice.includesEnglish || languageChoice.language == .shan)
+    }
     private var language: Language {
-        isSearchingEmoji && languageChoice == .burmeseOnly ? emojiSearchLanguage : languageChoice.language
+        searchesEmojiSeparately ? emojiSearchLanguage : languageChoice.language
     }
     private var capitalizationStyle = KeyboardPreferences.defaultCapitalization
     private var wordSuggestions = UserDefaults.standard.object(forKey: "wordSuggestions") as? Bool ?? true
@@ -569,9 +602,18 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func configureSettingsMenu() {
-        let english = UIAction(title: "English Keyboard", state: languageChoice == .burmeseOnly ? .off : .on) { [weak self] _ in
+        let english = UIAction(title: "English Keyboard", state: languageChoice.includesEnglish ? .on : .off) { [weak self] _ in
             guard let self else { return }
-            chooseLanguage(languageChoice == .burmeseOnly ? .burmese : .burmeseOnly)
+            let current = languageChoice.language == .english ? .burmese : languageChoice.language
+            chooseLanguage(LanguageChoice(current, includesEnglish: !languageChoice.includesEnglish))
+        }
+        let shan = UIAction(title: "Shan Keyboard (တႆး)", state: shanEnabled ? .on : .off) { [weak self] _ in
+            guard let self else { return }
+            shanEnabled.toggle()
+            UserDefaults.standard.set(shanEnabled, forKey: Self.shanPreferenceKey)
+            let next: Language = shanEnabled ? .shan : (languageChoice.language == .shan ? .burmese : languageChoice.language)
+            chooseLanguage(LanguageChoice(next, includesEnglish: languageChoice.includesEnglish))
+            if languageChoice.language == next { rebuild() }
         }
         let suggestions = UIAction(title: "Word Suggestions", state: wordSuggestions ? .on : .off) { [weak self] _ in
             guard let self else { return }
@@ -605,7 +647,7 @@ final class KeyboardViewController: UIInputViewController {
             guard let self else { return }
             if !deferDuringAutomaticUndo({ [weak self] in self?.dismissKeyboard() }) { dismissKeyboard() }
         }
-        menuButton.menu = UIMenu(children: [themes, english, suggestions, replacements, learned, hide])
+        menuButton.menu = UIMenu(children: [themes, english, shan, suggestions, replacements, learned, hide])
     }
 
     private func makeThemeActions() -> [UIAction] {
@@ -671,14 +713,21 @@ final class KeyboardViewController: UIInputViewController {
 
     private func switchTypingLanguage() {
         endEmojiSearchIfHostChanged()
-        if languageChoice != .burmeseOnly {
-            chooseLanguage(language == .burmese ? .english : .burmese)
-        } else if isSearchingEmoji {
+        if searchesEmojiSeparately {
             emojiPicker?.commitQueryComposition()
             emojiSearchLanguage = language == .burmese ? .english : .burmese
             UserDefaults.standard.set(emojiSearchLanguage.rawValue, forKey: "emojiSearchLanguage")
             resetLanguageKeys()
+        } else if enabledLanguages.count > 1 {
+            chooseLanguage(LanguageChoice(nextLanguage, includesEnglish: languageChoice.includesEnglish))
         }
+    }
+
+    private var nextLanguage: Language {
+        if searchesEmojiSeparately { return language == .burmese ? .english : .burmese }
+        let languages = enabledLanguages
+        let index = languages.firstIndex(of: language) ?? 0
+        return languages[(index + 1) % languages.count]
     }
 
     private func applyLanguageChoice(_ choice: LanguageChoice) {
@@ -872,7 +921,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private var numberRowShowsPunctuation: Bool {
-        if language == .burmese { return shift }
+        if language != .english { return shift }
         return shift && manualShiftContext != nil && capsLockDocument == nil
     }
 
@@ -1056,7 +1105,7 @@ final class KeyboardViewController: UIInputViewController {
             } else { rows.addArrangedSubview(row) }
         }
         let symbols = command(symbolPage == nil ? digitsLabel :
-                                (language == .burmese ? "ကခ" : "abc")) { [weak self] in
+                                language.lettersLabel) { [weak self] in
             guard let self else { return }
             if self.isSearchingEmoji { self.emojiPicker?.commitQueryComposition() }
             else { self.finishComposition() }
@@ -1079,7 +1128,7 @@ final class KeyboardViewController: UIInputViewController {
         let punctuation: (leading: String, trailing: LetterKey)
         switch symbolPage {
         case 2: punctuation = ("≤", LetterKey("≥"))
-        case nil where language == .burmese: punctuation = ("၊", KeyboardLayout.burmesePeriod)
+        case nil where language != .english: punctuation = ("၊", KeyboardLayout.burmesePeriod)
         case nil: punctuation = (isSearchingEmoji ? EnglishFieldLayout.text : fieldLayout).letterPunctuation
         case 1 where language == .english && !isSearchingEmoji:
             punctuation = fieldLayout.firstSymbolPunctuation(locale: .current)
@@ -1099,12 +1148,14 @@ final class KeyboardViewController: UIInputViewController {
             }]
         }
         bottom.addArrangedSubview(leadingKey)
-        if languageChoice != .burmeseOnly || isSearchingEmoji {
-            let languages = command(language == .burmese ? "abc" : "ကခ") { [weak self] in
+        if enabledLanguages.count > 1 || isSearchingEmoji {
+            let next = nextLanguage
+            let languages = command(next.lettersLabel) { [weak self] in
                 self?.switchTypingLanguage()
             }
             languages.surface = .accent
-            languages.accessibilityLabel = language == .burmese ? "Switch to English" : "Switch to Burmese"
+            let names: [Language: String] = [.burmese: "Burmese", .english: "English", .shan: "Shan"]
+            languages.accessibilityLabel = "Switch to " + (names[next] ?? next.title)
             bottom.addArrangedSubview(languages)
         }
         let space = command(isSearchingEmoji ? "Emoji search" : language.title) { [weak self] in self?.tapSpace() }
@@ -1259,7 +1310,7 @@ final class KeyboardViewController: UIInputViewController {
             clearRecentTap()
             capsLockDocument = nil
             isSearchingEmoji = picker.isSearching
-            if isSearchingEmoji && languageChoice == .burmeseOnly {
+            if searchesEmojiSeparately {
                 emojiSearchLanguage = Language(rawValue: UserDefaults.standard.string(forKey: "emojiSearchLanguage") ?? "") ?? .burmese
             }
             emojiSearchContext = isSearchingEmoji ? HostContext(textDocumentProxy) : nil
@@ -1555,7 +1606,7 @@ final class KeyboardViewController: UIInputViewController {
             }
             cancelAutomaticUndo()
             let edit = capitalizePronoun(before: " ", at: HostContext(proxy))
-            if (language == .burmese || fieldLayout.usesSentenceShortcuts),
+            if (language != .english || fieldLayout.usesSentenceShortcuts),
                let separator = doubleSpace.separator(for: language, at: edit.context) {
                 caseChoice = nil
                 typingHistory.observe(edit.context)
@@ -1923,6 +1974,8 @@ final class KeyboardViewController: UIInputViewController {
             addSuggestion(Completion(title: replacement.input, suffix: "", action: .keepShortcut(replacement.input)),
                           context: context, language: mode)
         }
+        // Shan has no word list yet, so it offers only the user's text replacements.
+        if mode == .shan { return }
         if mode == .english {
             guard token != nil || prediction != nil, selected.isEmpty else { return }
         } else if before.isEmpty && selected.isEmpty { return }
@@ -1975,7 +2028,7 @@ final class KeyboardViewController: UIInputViewController {
         let button = SuggestionButton(type: .system)
         button.visualInsets = UIEdgeInsets(top: contentTopInset, left: 0, bottom: keyArea.spacing, right: 0)
         button.accessibilityIdentifier = "completion." + candidate.title
-        let font = UIFont.systemFont(ofSize: mode == .burmese ? 16 : 17)
+        let font = UIFont.systemFont(ofSize: mode == .english ? 17 : 16)
         if candidate.isArithmetic {
             button.showArithmetic(candidate, font: font)
         } else {

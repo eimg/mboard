@@ -31,6 +31,8 @@ struct NextWordContext: Equatable {
             words = Self.englishWords(after: lastWord, previous: previousWord)
         case .burmese:
             words = Self.burmese[lastWord] ?? []
+        case .shan:
+            words = []
         }
         return words.prefix(3).map { word in
             let title: String

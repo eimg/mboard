@@ -13,7 +13,7 @@ extension Language {
         switch self {
         case .english:
             return Self.isBurmeseWordScalar(lastScalar) && EnglishToken.isLetter(first)
-        case .burmese:
+        case .burmese, .shan:
             return Self.isBurmeseWordScalar(firstScalar) && EnglishToken.isLetter(last)
         }
     }
@@ -287,6 +287,20 @@ enum KeyboardLayout {
         "ဖ": ["ဇ္ဇ", "ဇ္ဈ"], "လ": ["လ္လ"], "ည": ["ဉ္စ", "ဉ္ဆ", "ဉ္ဇ", "ဉ္ဈ"]
     ]
 
+    // Shan letters follow the Panglong layout (NoerNova, MIT). Each Shift
+    // character is also the hold alternative on the matching base key.
+    // https://github.com/NoerNova/PanglongKeyboard-iOS
+    static let shanBase = [
+        ["ၸ", "တ", "ၼ", "မ", "ႄ", "ပ", "ၵ", "င", "သ", "ၺ"],
+        ["ေ", "ျ", "ိ", "်", "ႂ", "ႉ", "ႈ", "ု", "ူ", "း"],
+        ["ၽ", "ထ", "ၶ", "လ", "ႇ", "ဢ", "ၢ", "ယ"]
+    ]
+    static let shanShifted = [
+        ["ၹ", "ၻ", "ꧣ", "႞", "ၿ", "ြ", "ၷ", "ႀ", "ဝ", "ႁ"],
+        ["ဵ", "ှ", "ီ", "ႅ", "ႂ်", "ံ", "့", "ရ", "႟", "ႊ"],
+        ["ၾ", "ၻ", "ꧠ", "ꩮ", "ႆ", "ွ", "ႃ", "ꧦ"]
+    ]
+
     static let period = LetterKey(".", alternatives: ["&", "%", "+", "\"", "-", ":", "'", "@", ";", "/", "(", ")", "#", "!", ",", "?"], defaultIndex: 14)
     static let burmesePeriod: LetterKey = {
         // Extend left from the trailing key: period stays over the finger,
@@ -348,6 +362,13 @@ enum KeyboardLayout {
 
     static func letters(_ language: Language, shift: Bool, numberRow: Bool = false) -> [[LetterKey]] {
         if language == .english { return shift ? englishUppercase : englishLowercase }
+        if language == .shan {
+            return zip(shanBase, shanShifted).map { letters, shifted in
+                zip(letters, shifted).map { letter, alternate in
+                    shift ? LetterKey(alternate) : LetterKey(letter, alternatives: [alternate])
+                }
+            }
+        }
         return base.enumerated().map { row, letters in
             letters.enumerated().map { col, letter in
                 if shift {

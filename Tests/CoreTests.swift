@@ -455,6 +455,31 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(choices.longPressDelay, .short)
     }
 
+    func testShanPanglongLayout() {
+        let base = KeyboardLayout.letters(.shan, shift: false)
+        let shifted = KeyboardLayout.letters(.shan, shift: true)
+        XCTAssertEqual(base.map(\.count), [10, 10, 8])
+        XCTAssertEqual(Language.shan.letterRowCount, base.count)
+        XCTAssertEqual(base.map { $0.map(\.text) }, KeyboardLayout.shanBase)
+        XCTAssertEqual(shifted.map { $0.map(\.text) }, KeyboardLayout.shanShifted)
+        XCTAssertEqual(base[0].map(\.text).joined(), "ၸတၼမႄပၵငသၺ")
+        for (key, alternate) in zip(base.joined(), KeyboardLayout.shanShifted.joined()) {
+            XCTAssertEqual(key.alternatives, [alternate])
+        }
+        XCTAssertTrue(shifted.joined().allSatisfy(\.alternatives.isEmpty))
+        XCTAssertEqual(KeyboardLayout.numberKeys(.shan, punctuation: false).map(\.text).joined(), "1234567890")
+        XCTAssertEqual(Language(rawValue: "shn"), .shan)
+        XCTAssertEqual(Language.shan.lettersLabel, "ၵၶ")
+    }
+
+    func testShanNeedsSpaceAfterLatinWord() {
+        let context = HostContext(document: UUID(), before: "MBoard", after: "", selection: "")
+        XCTAssertTrue(Language.shan.needsWordSpace(before: "ၵ", at: context))
+        XCTAssertNil(NextWordContext(at: HostContext(document: UUID(), before: "မႂ်ႇ ", after: "", selection: ""),
+                                     language: .shan, pendingEnglishSpace: false)?
+                        .suggestions(shift: false, allCaps: false).first)
+    }
+
     func testReferenceLayout() {
         let rows = KeyboardLayout.letters(.burmese, shift: false)
         XCTAssertEqual(rows.map(\.count), [10,10,10,8])
