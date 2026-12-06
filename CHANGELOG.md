@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Turn on **ခလုတ်နှိပ်သံ** in Keyboard Preferences for a system click when typing in English or Burmese. It starts off.
+
 ## 0.2.1 (build 21, prepared for submission)
 
 - With a compatible version of MSpeech, use **Dictate with MBoard** to dictate one phrase. Pause or trigger the shortcut again to finish. The words appear at the original cursor even after MSpeech releases the microphone. If you moved the cursor, reopened the keyboard or started the shortcut in the emoji picker, tap **စာထည့်ရန်** to insert the phrase where you choose.

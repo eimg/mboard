@@ -407,6 +407,7 @@ final class CoreTests: XCTestCase {
         XCTAssertFalse(fresh.themeBehindToolbar)
         XCTAssertEqual(fresh.alternateGesture, .longPress)
         XCTAssertEqual(fresh.haptics, .everyKeypress)
+        XCTAssertFalse(fresh.tapSound)
         XCTAssertEqual(fresh.longPressDelay, .short)
         XCTAssertFalse(fresh.numberRow)
         XCTAssertEqual(fresh.keyboardHeight, .default)
@@ -421,6 +422,7 @@ final class CoreTests: XCTestCase {
         var choices = preferences.activeChoices(legacy: legacy)
         XCTAssertEqual(choices.capitalization, .firstEnglishWord)
         XCTAssertEqual(choices.keycapFontSize, .default)
+        XCTAssertFalse(choices.tapSound)
         XCTAssertFalse(choices.keyAlternatives)
         XCTAssertTrue(choices.numberRow)
         XCTAssertEqual(choices.keyboardHeight, .taller)
@@ -432,6 +434,7 @@ final class CoreTests: XCTestCase {
         preferences.correctsAA = true
         preferences.alternateGesture = .doubleTap
         preferences.haptics = .alternatesOnly
+        preferences.tapSound = true
         preferences.keycapFontSize = .smaller
         preferences.numberRow = false
         try preferences.save(to: file)
@@ -439,15 +442,18 @@ final class CoreTests: XCTestCase {
         XCTAssertFalse(choices.numberRow)
         XCTAssertEqual(choices.keyboardHeight, .taller)
         XCTAssertEqual(choices.haptics, .alternatesOnly)
+        XCTAssertTrue(choices.tapSound)
         XCTAssertEqual(choices.keycapFontSize, .smaller)
         XCTAssertTrue(choices.correctsAA)
         XCTAssertEqual(choices.alternateGesture, .doubleTap)
         XCTAssertEqual(choices.longPressDelay, .long)
         preferences.longPressDelay = .short
         preferences.keyboardHeight = .default
+        preferences.tapSound = false
         try preferences.save(to: file)
         choices = KeyboardPreferences.load(from: file).activeChoices(legacy: legacy)
         XCTAssertEqual(choices.keyboardHeight, .default)
+        XCTAssertFalse(choices.tapSound)
         XCTAssertFalse(choices.numberRow)
         XCTAssertEqual(choices.capitalization, .firstEnglishWord)
         XCTAssertFalse(choices.keyAlternatives)

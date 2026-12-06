@@ -2513,6 +2513,66 @@ final class TypingTests: XCTestCase {
         expect("hello ကေ ab န c။")
     }
 
+    func testTapSoundPersistsAcrossKeyboardLanguagesAndRelaunch() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        openKeyboardPreferences(in: app)
+        let previous = preferenceChoice("tapSound.on", in: app).isSelected
+        defer {
+            preferenceChoice(previous ? "tapSound.on" : "tapSound.off", in: app).tap()
+        }
+        preferenceChoice("tapSound.on", in: app).tap()
+        preferenceChoice("tapSound.guide", in: app).tap()
+        let guide = app.navigationBars["ခလုတ်နှိပ်သံ ဖွင့်နည်း"]
+        XCTAssertTrue(guide.waitForExistence(timeout: 3))
+        let access = app.descendants(matching: .any)["tapSoundGuide.fullAccess"]
+        XCTAssertEqual(access.label, "Full Access ကို ဖွင့်ထားရန် လိုအပ်ပါသည်။")
+        XCTAssertEqual(access.value as? String, "Settings → General → Keyboard → Keyboards → MBoard → Allow Full Access")
+        let sound = app.descendants(matching: .any)["tapSoundGuide.systemSound"]
+        XCTAssertEqual(sound.label, "စနစ်၏ ခလုတ်နှိပ်သံကို ဖွင့်ထားရန် လိုအပ်ပါသည်။")
+        XCTAssertEqual(sound.value as? String, UIDevice.current.userInterfaceIdiom == .pad
+                       ? "Settings → Sounds → Keyboard Clicks" : "Settings → Sounds & Haptics → Keyboard Feedback → Sound")
+        XCTAssertGreaterThanOrEqual(sound.frame.minY, access.frame.maxY)
+        captureComposition(app, "Tap sound setup guide")
+        guide.buttons.firstMatch.tap()
+        XCTAssertTrue(preferenceChoice("tapSound.on", in: app).isSelected)
+        returnToPractice(in: app, language: "Burmese")
+        app.buttons["key.က"].tap()
+        XCTAssertEqual(app.textViews["practice"].value as? String, "က")
+        selectKeyboard("English", in: app)
+        app.buttons.matching(NSPredicate(format: "identifier =[c] %@", "key.a")).firstMatch.tap()
+        XCTAssertTrue((app.textViews["practice"].value as? String ?? "").lowercased().hasSuffix("a"))
+        app.terminate()
+        app.launch()
+        openKeyboardPreferences(in: app)
+        XCTAssertTrue(preferenceChoice("tapSound.on", in: app).isSelected)
+        preferenceChoice("tapSound.off", in: app).tap()
+        XCTAssertTrue(preferenceChoice("tapSound.off", in: app).isSelected)
+    }
+
+    func testTapSoundGuideFitsAccessibilityText() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        openKeyboardPreferences(in: app)
+        let preferences = app.tables["keyboardPreferences"]
+        let guide = preferences.cells["tapSound.guide"]
+        for _ in 0..<16 where !guide.isHittable { preferences.swipeUp() }
+        guide.tap()
+        XCTAssertTrue(app.navigationBars["ခလုတ်နှိပ်သံ ဖွင့်နည်း"].waitForExistence(timeout: 3))
+        let first = app.descendants(matching: .any)["tapSoundGuide.fullAccess"]
+        XCTAssertGreaterThan(first.frame.height, 150)
+        captureComposition(app, "Tap sound Full Access at accessibility size")
+        let last = app.descendants(matching: .any)["tapSoundGuide.systemSound"]
+        let table = app.tables.firstMatch
+        for _ in 0..<5 where last.frame.maxY > table.frame.maxY { table.swipeUp() }
+        XCTAssertTrue(last.isHittable)
+        XCTAssertLessThanOrEqual(last.frame.maxY, table.frame.maxY + 1)
+        captureComposition(app, "Tap sound system setting at accessibility size")
+    }
+
     func testKeycapFontSizeWhenKeyboardReopens() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -3077,11 +3137,18 @@ final class TypingTests: XCTestCase {
             XCTAssertEqual(table.descendants(matching: .any)["keyboardPreferences.header.6"].label, "ခလုတ်နှိပ်ချိန်တုန်ခါမှု (Haptic Feedback)")
             XCTAssertEqual(preferenceChoice("haptics.alternatesOnly", in: app).label, "ဖိ၍ရွေးချိန်တွင်သာ")
         }
+        XCTAssertEqual(preferenceChoice("tapSound.off", in: app).label, "ပိတ်ထားမည်")
+        XCTAssertEqual(preferenceChoice("tapSound.on", in: app).label, "ဖွင့်ထားမည်")
+        let soundLink = preferenceChoice("tapSound.guide", in: app)
+        XCTAssertEqual(soundLink.label, "ခလုတ်နှိပ်သံ ဖွင့်နည်း")
+        XCTAssertGreaterThan(soundLink.frame.midY, app.cells["tapSound.on"].frame.midY)
+        captureComposition(app, "Tap sound guide row")
+        XCTAssertEqual(table.descendants(matching: .any)["keyboardPreferences.header.7"].label, "ခလုတ်နှိပ်သံ")
         XCTAssertEqual(preferenceChoice("longPressDelay.long", in: app).label, "ရှည်")
         captureComposition(app, "Burmese touch and feedback choices")
         XCTAssertEqual(preferenceChoice("aaCorrection.on", in: app).label, "ပြင်ပါ")
         XCTAssertEqual(preferenceChoice("aaCorrection.off", in: app).label, "မပြင်ပါနှင့်")
-        let header = table.descendants(matching: .any)["keyboardPreferences.header.8"]
+        let header = table.descendants(matching: .any)["keyboardPreferences.header.9"]
         XCTAssertEqual(header.label, "ရေးချ (ာ) နှင့် မောက်ချ (ါ) ကို အလိုအလျောက်")
         captureComposition(app, "Burmese vowel correction")
     }

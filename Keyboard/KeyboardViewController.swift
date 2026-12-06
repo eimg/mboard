@@ -97,6 +97,10 @@ private final class EnglishWordCompletions {
     }
 }
 
+private final class KeyboardInputView: UIInputView, UIInputViewAudioFeedback {
+    var enableInputClicksWhenVisible: Bool { true }
+}
+
 final class KeyboardViewController: UIInputViewController {
     private let board = UIView()
     private let touchSurface = UIView()
@@ -213,6 +217,7 @@ final class KeyboardViewController: UIInputViewController {
     private var editor = BurmeseHostEditor()
     private var editHost: ProxyEditHost { ProxyEditHost(proxy: textDocumentProxy) }
     private var hapticMode = HapticMode.everyKeypress
+    private var tapSound = false
     private var correctsAA = false
     private var alternateGesture = AlternateGesture.longPress
     private enum TapTarget {
@@ -295,6 +300,10 @@ final class KeyboardViewController: UIInputViewController {
     required init?(coder: NSCoder) {
         super.init(coder: coder)
         hasDictationKey = true
+    }
+
+    override func loadView() {
+        inputView = KeyboardInputView(frame: .zero, inputViewStyle: .default)
     }
 
     override func viewDidLoad() {
@@ -432,6 +441,7 @@ final class KeyboardViewController: UIInputViewController {
         correctsAA = choices.correctsAA
         alternateGesture = choices.alternateGesture
         hapticMode = choices.haptics
+        tapSound = choices.tapSound
         numberRow = choices.numberRow
         keyboardHeight = choices.keyboardHeight
         keycapFontSize = choices.keycapFontSize
@@ -461,6 +471,7 @@ final class KeyboardViewController: UIInputViewController {
         correctsAA = choices.correctsAA
         alternateGesture = choices.alternateGesture
         hapticMode = choices.haptics
+        tapSound = choices.tapSound
         let savedHeight = choices.keyboardHeight
         keycapFontSize = choices.keycapFontSize
         if keyboardHeight != savedHeight {
@@ -782,8 +793,11 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func playKeyFeedback(for mode: HapticMode = .everyKeypress) {
-        guard hapticMode == mode, KeyboardHaptics.isSupported, hasFullAccess else { return }
-        keyFeedback.impactOccurred()
+        let click = tapSound && mode == .everyKeypress
+        let vibrate = hapticMode == mode && KeyboardHaptics.isSupported
+        guard click || vibrate, hasFullAccess else { return }
+        if click { UIDevice.current.playInputClick() }
+        if vibrate { keyFeedback.impactOccurred() }
     }
 
     private func command(_ title: String, symbol: String? = nil, action: @escaping () -> Void) -> KeyButton {

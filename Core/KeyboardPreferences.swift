@@ -219,6 +219,7 @@ struct KeyboardPreferences: Codable, Equatable {
         var keyboardHeight = KeyboardHeight.default
         var keycapFontSize = KeycapFontSize.default
         var haptics = HapticMode.everyKeypress
+        var tapSound = false
         var longPressDelay = LongPressDelay.short
         var themeBehindToolbar = false
     }
@@ -237,6 +238,7 @@ struct KeyboardPreferences: Codable, Equatable {
     var keyboardHeight: KeyboardHeight?
     var keycapFontSize: KeycapFontSize?
     var haptics: HapticMode?
+    var tapSound: Bool?
     var longPressDelay: LongPressDelay?
     var themeBehindToolbar: Bool?
 
@@ -260,6 +262,7 @@ struct KeyboardPreferences: Codable, Equatable {
                 keyboardHeight: keyboardHeight ?? legacy?.keyboardHeight ?? .default,
                 keycapFontSize: keycapFontSize ?? .default,
                 haptics: haptics ?? legacy?.haptics ?? .everyKeypress,
+                tapSound: tapSound ?? false,
                 longPressDelay: longPressDelay ?? legacy?.longPressDelay ?? .short,
                 themeBehindToolbar: themeBehindToolbar ?? false)
     }

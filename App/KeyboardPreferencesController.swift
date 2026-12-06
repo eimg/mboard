@@ -7,7 +7,7 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
     private var activeChoices = KeyboardPreferences.Choices()
 
     private enum Section: Int, CaseIterable {
-        case capitalization, keyAlternatives, alternateGesture, numberRow, keyboardHeight, keycapFontSize, haptics, longPressDelay, aaCorrection
+        case capitalization, keyAlternatives, alternateGesture, numberRow, keyboardHeight, keycapFontSize, haptics, tapSound, longPressDelay, aaCorrection
 
         var title: String {
             switch self {
@@ -19,6 +19,7 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
             case .keyboardHeight: return "ကီးဘုတ်အမြင့်"
             case .keycapFontSize: return "စာလုံးအရွယ်အစား"
             case .haptics: return "ခလုတ်နှိပ်ချိန်တုန်ခါမှု (Haptic Feedback)"
+            case .tapSound: return "ခလုတ်နှိပ်သံ"
             case .longPressDelay: return "ဖိထားရန်လိုအပ်ချိန် (Long-press Delay)"
             }
         }
@@ -75,6 +76,7 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
         case .capitalization: return capitalizationStyles.count
         case .alternateGesture: return AlternateGesture.allCases.count
         case .keyAlternatives, .numberRow, .aaCorrection: return enabledStates.count
+        case .tapSound: return enabledStates.count + 1
         case .haptics: return HapticMode.allCases.count + 1
         case .longPressDelay: return LongPressDelay.allCases.count
         case .keyboardHeight: return KeyboardHeight.allCases.count
@@ -142,7 +144,7 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
                            title: size == .default ? "ကြီးမည်" : "သေးမည်", example: nil),
                     size == activeChoices.keycapFontSize)
         case .haptics:
-            if isAccessShortcut(indexPath) {
+            if isNavigationRow(indexPath) {
                 return (Choice(id: "haptics.openFullAccess", title: "Full Access Setting ဖွင့်ရန်", example: nil), false)
             }
             let mode = HapticMode.allCases[indexPath.row]
@@ -153,6 +155,14 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
             case .off: title = "ပိတ်ထားပါ"
             }
             return (Choice(id: "haptics." + mode.rawValue, title: title, example: nil), mode == activeChoices.haptics)
+        case .tapSound:
+            if isNavigationRow(indexPath) {
+                return (Choice(id: "tapSound.guide", title: TapSoundGuideController.guideTitle, example: nil), false)
+            }
+            let enabled = indexPath.row == 1
+            return (Choice(id: enabled ? "tapSound.on" : "tapSound.off",
+                           title: enabled ? "ဖွင့်ထားမည်" : "ပိတ်ထားမည်", example: nil),
+                    enabled == activeChoices.tapSound)
         case .longPressDelay:
             let delay = LongPressDelay.allCases[indexPath.row]
             let title: String
@@ -185,7 +195,7 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let (choice, selected) = choice(at: indexPath)
         let cell = UITableViewCell()
-        let shortcut = isAccessShortcut(indexPath)
+        let shortcut = isNavigationRow(indexPath)
         let title = makeGuideTextView(choice.title, style: .body, color: shortcut ? view.tintColor : .label,
                                      spacing: .primary, traits: traitCollection)
         let stack = UIStackView(arrangedSubviews: [title])
@@ -213,12 +223,24 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
         return cell
     }
 
-    private func isAccessShortcut(_ indexPath: IndexPath) -> Bool {
-        sections[indexPath.section] == .haptics && indexPath.row == HapticMode.allCases.count
+    private func isNavigationRow(_ indexPath: IndexPath) -> Bool {
+        switch sections[indexPath.section] {
+        case .haptics: return indexPath.row == HapticMode.allCases.count
+        case .tapSound: return indexPath.row == enabledStates.count
+        default: return false
+        }
     }
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
+        if isNavigationRow(indexPath) {
+            if sections[indexPath.section] == .tapSound {
+                navigationController?.pushViewController(TapSoundGuideController(style: .insetGrouped), animated: true)
+            } else {
+                openMBoardSystemSettings()
+            }
+            return
+        }
         var updated = preferences
         switch sections[indexPath.section] {
         case .aaCorrection: updated.correctsAA = enabledStates[indexPath.row]
@@ -226,13 +248,9 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
         case .alternateGesture: updated.alternateGesture = AlternateGesture.allCases[indexPath.row]
         case .keyAlternatives: updated.keyAlternatives = enabledStates[indexPath.row]
         case .numberRow: updated.numberRow = enabledStates[indexPath.row]
-        case .haptics:
-            if isAccessShortcut(indexPath) {
-                openMBoardSystemSettings()
-                return
-            }
-            updated.haptics = HapticMode.allCases[indexPath.row]
+        case .haptics: updated.haptics = HapticMode.allCases[indexPath.row]
         case .longPressDelay: updated.longPressDelay = LongPressDelay.allCases[indexPath.row]
+        case .tapSound: updated.tapSound = indexPath.row == 1
         case .keyboardHeight: updated.keyboardHeight = KeyboardHeight.allCases[indexPath.row]
         case .keycapFontSize: updated.keycapFontSize = KeycapFontSize.allCases[indexPath.row]
         }
@@ -255,5 +273,64 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
 
     @objc private func contentSizeDidChange() {
         tableView.reloadData()
+    }
+}
+
+private final class TapSoundGuideController: UITableViewController {
+    static let guideTitle = "ခလုတ်နှိပ်သံ ဖွင့်နည်း"
+
+    private let steps = [
+        (title: "Full Access ကို ဖွင့်ထားရန် လိုအပ်ပါသည်။",
+         path: "Settings → General → Keyboard → Keyboards → MBoard → Allow Full Access"),
+        (title: "စနစ်၏ ခလုတ်နှိပ်သံကို ဖွင့်ထားရန် လိုအပ်ပါသည်။",
+         path: UIDevice.current.userInterfaceIdiom == .pad
+            ? "Settings → Sounds → Keyboard Clicks"
+            : "Settings → Sounds & Haptics → Keyboard Feedback → Sound")
+    ]
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        title = Self.guideTitle
+        tableView.allowsSelection = false
+        tableView.cellLayoutMarginsFollowReadableWidth = true
+        tableView.rowHeight = UITableView.automaticDimension
+        tableView.estimatedRowHeight = 116
+    }
+
+    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { steps.count }
+
+    override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let step = steps[indexPath.row]
+        let heading = makeGuideTextView(step.title, style: .headline, color: .label,
+                                        spacing: .primary, traits: traitCollection)
+        let path = makeGuideTextView(step.path, style: .body, color: .secondaryLabel,
+                                     spacing: .paragraph, traits: traitCollection)
+        let stack = UIStackView(arrangedSubviews: [heading, path])
+        stack.accessibilityElementsHidden = true
+        stack.axis = .vertical
+        stack.spacing = 8
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        let cell = UITableViewCell()
+        cell.contentView.addSubview(stack)
+        let margins = cell.contentView.layoutMarginsGuide
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: margins.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: margins.trailingAnchor),
+            stack.topAnchor.constraint(equalTo: cell.contentView.topAnchor, constant: 14),
+            stack.bottomAnchor.constraint(equalTo: cell.contentView.bottomAnchor, constant: -14)
+        ])
+        cell.isAccessibilityElement = true
+        cell.accessibilityIdentifier = indexPath.row == 0 ? "tapSoundGuide.fullAccess" : "tapSoundGuide.systemSound"
+        cell.accessibilityLabel = step.title
+        cell.accessibilityValue = step.path
+        cell.accessibilityTraits = .staticText
+        return cell
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if isViewLoaded, previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
+            tableView.reloadData()
+        }
     }
 }
