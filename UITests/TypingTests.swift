@@ -1519,7 +1519,10 @@ final class TypingTests: XCTestCase {
         let accessSwitch = settings.switches["Allow Full Access"].firstMatch
         openSystemSwitch()
         if (accessSwitch.value as? String == "1") != enabled {
-            accessSwitch.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+            // Settings can expose the whole row as a switch, especially in the iPad split view.
+            let toggle = accessSwitch.switches.firstMatch
+            if toggle.exists { toggle.tap() }
+            else { accessSwitch.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.5)).tap() }
             if enabled {
                 let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
                 let confirm = settings.buttons["Allow"].firstMatch
@@ -1630,7 +1633,7 @@ final class TypingTests: XCTestCase {
             return command.id
         }
         try publish(.ready)
-        let fullHeight = app.keyboards.firstMatch.frame.height
+        let micTop = app.buttons["speechMic"].frame.minY
         let id = try start()
         try publish(.listening, phrase: id, text: "မြန်", level: 1)
         let transcript = app.descendants(matching: .any)["dictationTranscript"].firstMatch
@@ -1642,8 +1645,8 @@ final class TypingTests: XCTestCase {
         expectLabel("မြန်", on: transcript)
         XCTAssertEqual(record.label, "Finish dictation")
         XCTAssertFalse(app.buttons["Space"].exists)
-        let compactHeight = app.keyboards.firstMatch.frame.height
-        XCTAssertLessThan(compactHeight, fullHeight - 50)
+        let panelTop = app.buttons["dictationKeyboard"].frame.minY
+        XCTAssertGreaterThan(panelTop, micTop + 50)
         XCTAssertEqual(field.value as? String ?? "", "")
         let quietWave = record.screenshot().pngRepresentation
         try publish(.listening, phrase: id, text: "မြန်မာ", level: 8)
@@ -1656,7 +1659,7 @@ final class TypingTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(peer.command()).action, .stop)
         try publish(.finishing, phrase: id, text: "မြန်မာ")
         expectLabel("Transcribing", on: record)
-        XCTAssertEqual(app.keyboards.firstMatch.frame.height, compactHeight, accuracy: 1)
+        XCTAssertEqual(app.buttons["dictationKeyboard"].frame.minY, panelTop, accuracy: 1)
         try peer.save("မြန်မာစာ", for: id)
         try publish(.finished, phrase: id)
         let inserted = NSPredicate(format: "value == %@", "မြန်မာစာ")
@@ -1665,7 +1668,7 @@ final class TypingTests: XCTestCase {
         try publish(.finished, phrase: id)
         expectLabel("Dictate again", on: record)
         expectLabel("မြန်မာစာ", on: transcript)
-        XCTAssertEqual(app.keyboards.firstMatch.frame.height, compactHeight, accuracy: 1)
+        XCTAssertEqual(app.buttons["dictationKeyboard"].frame.minY, panelTop, accuracy: 1)
 
         let second = try start(previous: id)
         try publish(.listening, phrase: second, text: "စာ")
@@ -1686,7 +1689,7 @@ final class TypingTests: XCTestCase {
         expectLabel("စာ", on: transcript)
         app.buttons["dictationKeyboard"].tap()
         XCTAssertEqual(try XCTUnwrap(peer.command()).action, .stop)
-        XCTAssertEqual(app.keyboards.firstMatch.frame.height, fullHeight, accuracy: 1)
+        XCTAssertEqual(app.buttons["speechMic"].frame.minY, micTop, accuracy: 1)
         app.buttons.matching(NSPredicate(format: "identifier =[c] 'key.a'")).firstMatch.tap()
         let changed = field.value as? String ?? ""
         try peer.save("စမ်း", for: third)
