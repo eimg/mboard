@@ -75,6 +75,7 @@
 		F6B5B666F51B537393B0DB4B /* TypingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4983AF7AD0CBE901BF268D8 /* TypingTests.swift */; };
 		F895B99EB29FF48250C15A88 /* KeyboardViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0E0314A5653A3734FEFB564 /* KeyboardViewController.swift */; };
 		B3D200000000000000000001 /* DictationSetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3D200000000000000000002 /* DictationSetupView.swift */; };
+		B3D300000000000000000001 /* DictationPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3D300000000000000000002 /* DictationPanel.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -152,6 +153,7 @@
 		C3D8E29B1218917DF918A5B7 /* MBoardUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MBoardUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		D0E0314A5653A3734FEFB564 /* KeyboardViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KeyboardViewController.swift; sourceTree = "<group>"; };
 		B3D200000000000000000002 /* DictationSetupView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DictationSetupView.swift; sourceTree = "<group>"; };
+		B3D300000000000000000002 /* DictationPanel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DictationPanel.swift; sourceTree = "<group>"; };
 		D47BC6D89998AE43CC27CF91 /* Emoji.tsv */ = {isa = PBXFileReference; includeInIndex = 1; path = Emoji.tsv; sourceTree = "<group>"; };
 		3728CB7F4C444193BEBF3C99 /* BurmeseWords-LICENSE.txt */ = {isa = PBXFileReference; includeInIndex = 1; path = "../../Core/Resources/BurmeseWords-LICENSE.txt"; sourceTree = "<group>"; };
 		B23000000000000000000005 /* EnglishNextWords.tsv */ = {isa = PBXFileReference; includeInIndex = 1; path = ../../Core/Resources/EnglishNextWords.tsv; sourceTree = "<group>"; };
@@ -303,6 +305,7 @@
 				B25000000000000000000002 /* SuggestionButton.swift */,
 				D0E0314A5653A3734FEFB564 /* KeyboardViewController.swift */,
 				B3D200000000000000000002 /* DictationSetupView.swift */,
+				B3D300000000000000000002 /* DictationPanel.swift */,
 				B01000000000000000000001 /* PrivacyInfo.xcprivacy */,
 				BB53284C4A2E48DA948016B8 /* Info.plist */,
 				92EEE2A9D3856B50E2F10BF2 /* EmojiPicker.swift */,
@@ -492,6 +495,7 @@
 				B15000000000000000000011 /* KeyboardHaptics.swift in Sources */,
 				F895B99EB29FF48250C15A88 /* KeyboardViewController.swift in Sources */,
 				B3D200000000000000000001 /* DictationSetupView.swift in Sources */,
+				B3D300000000000000000001 /* DictationPanel.swift in Sources */,
 				B1900000000000000000000B /* GuideTextView.swift in Sources */,
 				D24B1F89DF7858278209C620 /* BurmeseComposition.swift in Sources */,
 				B23000000000000000000002 /* NextWords.swift in Sources */,

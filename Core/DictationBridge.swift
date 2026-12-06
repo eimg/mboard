@@ -91,6 +91,11 @@ struct DictationBridge {
         FileManager.default.fileExists(atPath: result(id).path)
     }
 
+    /// Preview without claiming. Only take(_:) authorizes insertion.
+    func resultPreview(_ id: UUID) -> String? {
+        try? String(contentsOf: result(id), encoding: .utf8)
+    }
+
     /// Rename first so two visible keyboards cannot both accept the same phrase.
     func take(_ id: UUID) -> String? {
         let claimed = file(UUID().uuidString + ".claimed")

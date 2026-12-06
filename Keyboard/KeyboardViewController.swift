@@ -123,6 +123,10 @@ final class KeyboardViewController: UIInputViewController {
             }
         }.withRenderingMode(.alwaysTemplate)
     }
+    private var dictationPanel: DictationPanel?
+    private var panelSession: UUID?
+    private var panelStart: (id: UUID, issued: Date)?
+    private var panelResult: (id: UUID, text: String)?
     private weak var speechSetup: DictationSetupView?
     private lazy var speechBridge = DictationBridge.shared
     private var speechObserver: Int32?
@@ -525,7 +529,8 @@ final class KeyboardViewController: UIInputViewController {
             panelHeight = reserveResults ? (compact ? KeyboardSizing.compactEmojiSearchResultsHeight : KeyboardSizing.emojiSearchResultsHeight) : 42
             panelHeight += keyArea.spacing
         }
-        let requestedHeight = contentTopInset + contentHeight + panelHeight
+        let typingHeight = contentTopInset + contentHeight + panelHeight
+        let requestedHeight = dictationPanel == nil ? typingHeight : min(184, max(compact ? 112 : 144, ceil(typingHeight / 2)))
         if let height {
             if height.constant != requestedHeight { height.constant = requestedHeight }
         } else {
@@ -1768,7 +1773,7 @@ final class KeyboardViewController: UIInputViewController {
             guard let self, let button else { return }
             accept(candidate, context: context, from: button)
         }) { return }
-        guard speechSetup == nil, speechPreview.isHidden, wordSuggestions, emojiPicker == nil, textDocumentProxy.permitsPersonalSuggestions,
+        guard dictationPanel == nil, speechSetup == nil, speechPreview.isHidden, wordSuggestions, emojiPicker == nil, textDocumentProxy.permitsPersonalSuggestions,
               suggestionContext == context else { return }
         cancelAutomaticUndo()
         // Updating the editor can immediately remove the tapped button.
@@ -1891,7 +1896,7 @@ final class KeyboardViewController: UIInputViewController {
             clearSuggestions()
             return
         }
-        guard speechSetup == nil, speechPreview.isHidden, wordSuggestions, emojiPicker == nil, cursorDrag == nil else { clearSuggestions(); return }
+        guard dictationPanel == nil, speechSetup == nil, speechPreview.isHidden, wordSuggestions, emojiPicker == nil, cursorDrag == nil else { clearSuggestions(); return }
         let context = observedContext ?? suggestionContext
         let mode = language
         let allCaps = (capsLockDocument != nil && capsLockDocument == context.document)
@@ -2106,6 +2111,7 @@ private extension KeyboardViewController {
         displayedPendingPhrase = nil
         showingSpeechReminder = false
         speechProgress.stopAnimating()
+        closeDictationPanel()
         closeDictationSetup()
         if let token = speechObserver { notify_cancel(token) }
         speechObserver = nil
@@ -2130,15 +2136,17 @@ private extension KeyboardViewController {
         speechAccess = hasFullAccess
         speechFieldAllowed = textDocumentProxy.permitsPersonalSuggestions
         var pendingPhrase: UUID?
-        let wasPreviewing = !speechPreview.isHidden
+        let wasPreviewing = !speechPreview.isHidden || dictationPanel != nil
         defer {
             if displayedPendingPhrase != pendingPhrase {
                 if speechPreview.isTracking { speechPreview.cancelTracking(with: nil) }
+                if let insert = dictationPanel?.insert, insert.isTracking { insert.cancelTracking(with: nil) }
                 displayedPendingPhrase = pendingPhrase
             }
-            if wasPreviewing && speechPreview.isHidden { updateSuggestions(force: true) }
+            if wasPreviewing && speechPreview.isHidden && dictationPanel == nil { updateSuggestions(force: true) }
         }
         guard permitsDictation, let bridge = speechBridge, let state = bridge.state() else {
+            closeDictationPanel()
             speechProgress.stopAnimating()
             speechButton.setImage(UIImage(systemName: "mic.badge.plus") ?? UIImage(systemName: "mic.circle"), for: .normal)
             speechButton.isEnabled = speechFieldAllowed
@@ -2157,6 +2165,7 @@ private extension KeyboardViewController {
             }
             return
         }
+        if let panelSession, panelSession != state.session { closeDictationPanel() }
         showingSpeechReminder = false
         if state.microphoneReleased != true { closeDictationSetup(resumingTyping: true) }
         // Notifications deliver drafts immediately. Re-read active sessions if a wake-up is coalesced.
@@ -2184,6 +2193,9 @@ private extension KeyboardViewController {
             label = state.phase == .listening ? "Finish dictation" : "Transcribing"
         case .finished:
             if let id = state.phrase, bridge.hasResult(id) {
+                if dictationPanel != nil, panelResult?.id != id, let text = bridge.resultPreview(id) {
+                    panelResult = (id, text)
+                }
                 if !insertDictation(id, from: bridge, automatically: true) {
                     pendingPhrase = id
                     preview = "စာထည့်ရန်"
@@ -2201,7 +2213,15 @@ private extension KeyboardViewController {
         }
         if state.phase == .finishing { speechProgress.startAnimating() } else { speechProgress.stopAnimating() }
         speechButton.accessibilityLabel = label
-        if let preview {
+        if let panel = dictationPanel {
+            speechPreview.isHidden = true
+            if let start = panelStart, start.id == state.phrase || Date().timeIntervalSince(start.issued) >= 5 {
+                panelStart = nil
+            }
+            let final = panelResult.flatMap { $0.id == state.phrase ? $0.text : nil }
+            panel.show(state, starting: panelStart != nil, final: final, pending: pendingPhrase != nil,
+                       image: speechButton.image(for: .normal), canInsert: canInsertDictation)
+        } else if let preview {
             if !wasPreviewing { clearSuggestions() }
             speechPreview.setTitle(preview, for: .normal)
             speechPreview.isEnabled = state.phase == .finished && canInsertDictation
@@ -2250,8 +2270,54 @@ private extension KeyboardViewController {
         refreshDictation()
     }
 
+    func openDictationPanel(session: UUID) {
+        cancelGestures()
+        let panel = DictationPanel(theme: theme)
+        panel.record.addAction(UIAction { [weak self] _ in self?.tapDictation() }, for: .touchUpInside)
+        panel.insert.addAction(UIAction { [weak self] _ in self?.acceptPendingDictation() }, for: .touchUpInside)
+        panel.keyboard.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            // Finish a live phrase, but require an explicit tap to insert after returning to typing.
+            if let bridge = speechBridge, let state = bridge.state(), state.session == panelSession,
+               let id = panelStart?.id ?? (state.phase == .listening ? state.phrase : nil) {
+                try? bridge.send(.init(session: state.session, id: id, previousPhrase: id, action: .stop, issued: Date()))
+            }
+            speechAnchor = nil
+            speechRequest = nil
+            closeDictationPanel()
+            refreshDictation()
+            updateSuggestions(force: true)
+            UIAccessibility.post(notification: .screenChanged, argument: speechButton)
+        }, for: .touchUpInside)
+        dictationPanel = panel
+        panelSession = session
+        board.addSubview(panel)
+        NSLayoutConstraint.activate([
+            panel.leadingAnchor.constraint(equalTo: board.safeAreaLayoutGuide.leadingAnchor),
+            panel.trailingAnchor.constraint(equalTo: board.safeAreaLayoutGuide.trailingAnchor),
+            panel.topAnchor.constraint(equalTo: board.topAnchor),
+            panel.bottomAnchor.constraint(equalTo: board.safeAreaLayoutGuide.bottomAnchor)
+        ])
+        clearSuggestions()
+        setTypingHidden(true)
+        updateKeyboardHeight()
+        UIAccessibility.post(notification: .screenChanged, argument: panel.record)
+    }
+
+    func closeDictationPanel() {
+        guard let panel = dictationPanel else { return }
+        panel.removeFromSuperview()
+        dictationPanel = nil
+        panelSession = nil
+        panelStart = nil
+        panelResult = nil
+        setTypingHidden(false)
+        updateKeyboardHeight()
+    }
+
     func showDictationSetup() {
         guard speechSetup == nil else { return }
+        closeDictationPanel()
         showingSpeechReminder = false
         speechPreview.isHidden = true
         cancelGestures()
@@ -2306,6 +2372,17 @@ private extension KeyboardViewController {
             speechAnchor = anchor.before != nil || anchor.after != nil || !textDocumentProxy.hasText ? anchor : nil
             command = .init(session: state.session, id: id, previousPhrase: state.phrase, action: .start, issued: Date())
         }
-        do { try bridge.send(command) } catch { speechRequest = nil; speechAnchor = nil }
+        do {
+            try bridge.send(command)
+            if command.action == .start {
+                panelStart = (command.id, command.issued)
+                panelResult = nil
+                if dictationPanel == nil { openDictationPanel(session: state.session) }
+                refreshDictation()
+            }
+        } catch {
+            speechRequest = nil
+            speechAnchor = nil
+        }
     }
 }
