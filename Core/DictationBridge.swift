@@ -20,6 +20,8 @@ struct DictationBridge {
         // Optional v1 additions. Older companions still supply a static listening indicator.
         var level: Int? = nil
         var microphoneReleased: Bool? = nil
+        // Only normal completion of a shortcut phrase may auto-insert after release.
+        var shortcutCompleted: Bool? = nil
     }
     struct Command: Codable {
         enum Action: String, Codable { case start, stop }
@@ -51,6 +53,9 @@ struct DictationBridge {
               let state = try? JSONDecoder().decode(State.self, from: data),
               state.expires > now else { return nil }
         if state.microphoneReleased == true {
+            if state.phase == .failed && state.phrase == nil {
+                return state.expires.timeIntervalSince(now) <= 3 ? state : nil
+            }
             guard state.phase == .finished, let id = state.phrase, hasResult(id),
                   state.expires.timeIntervalSince(now) <= 120 else { return nil }
         } else if state.expires.timeIntervalSince(now) > 15 {

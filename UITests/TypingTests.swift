@@ -1669,8 +1669,39 @@ final class TypingTests: XCTestCase {
         expectation(for: NSPredicate(format: "value == %@", changed + "စမ်းပါ"), evaluatedWith: field)
         waitForExpectations(timeout: 4)
 
+        // The shortcut can release the mic before the keyboard sees the final text.
+        let released = UUID()
+        let shortcutStart = Date()
+        try peer.save("။", for: released)
+        let completed = DictationBridge.State(session: session, phrase: released, phase: .finished, preview: "",
+                                               expires: Date().addingTimeInterval(110), externalStart: shortcutStart,
+                                               microphoneReleased: true, shortcutCompleted: true)
+        try peer.publish(completed)
+        let afterShortcut = changed + "စမ်းပါ။"
+        expectation(for: NSPredicate(format: "value == %@", afterShortcut), evaluatedWith: field)
+        waitForExpectations(timeout: 4)
+        try peer.publish(completed)
+        XCTAssertFalse(peer.hasResult(released))
+        XCTAssertEqual(field.value as? String, afterShortcut)
+
+        // If the keyboard is reopened after the shortcut started, offer explicit insertion.
+        try publish(.ready)
+        let moved = UUID()
+        let movedStart = Date()
+        try publish(.listening, phrase: moved, text: "စာ", externalStart: movedStart)
+        XCTAssertTrue(preview.waitForExistence(timeout: 3))
+        menuChoice("Hide Keyboard", in: app).tap()
+        try peer.save("စာ", for: moved)
+        try peer.publish(.init(session: session, phrase: moved, phase: .finished, preview: "",
+                               expires: Date().addingTimeInterval(110), externalStart: movedStart,
+                               microphoneReleased: true, shortcutCompleted: true))
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.20)).tap()
+        XCTAssertTrue(pending.waitForExistence(timeout: 4))
+        XCTAssertEqual(field.value as? String, afterShortcut)
+
         // Reopening a field after a phrase started must require a deliberate insertion.
-        let departed = try start(previous: shortcut)
+        try publish(.ready)
+        let departed = try start()
         try publish(.listening, phrase: departed, text: "စာ")
         XCTAssertTrue(preview.waitForExistence(timeout: 3))
         menuChoice("Hide Keyboard", in: app).tap()
@@ -1678,7 +1709,7 @@ final class TypingTests: XCTestCase {
         try publish(.finished, phrase: departed)
         field.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.20)).tap()
         XCTAssertTrue(pending.waitForExistence(timeout: 4))
-        XCTAssertEqual(field.value as? String, changed + "စမ်းပါ")
+        XCTAssertEqual(field.value as? String, afterShortcut)
 
         // The companion has switched to its own recorder. The pending text remains
         // explicitly insertable and the mic no longer starts a keyboard phrase.
@@ -1690,7 +1721,7 @@ final class TypingTests: XCTestCase {
         waitForExpectations(timeout: 4)
         let neighbors = try XCTUnwrap(field.value as? String).components(separatedBy: "ပြန်")
         XCTAssertEqual(neighbors.count, 2)
-        XCTAssertEqual(neighbors.joined(), changed + "စမ်းပါ")
+        XCTAssertEqual(neighbors.joined(), afterShortcut)
         let mic = app.buttons["speechMic"]
         mic.tap()
         XCTAssertTrue(app.buttons["Space"].isHittable)

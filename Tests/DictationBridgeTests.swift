@@ -37,6 +37,21 @@ final class DictationBridgeTests: XCTestCase {
         XCTAssertNil(bridge.state(now: now))
     }
 
+    func testReleasedShortcutErrorExpiresWithoutAnInsertablePhrase() throws {
+        let bridge = DictationBridge(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        try bridge.prepare()
+        defer { bridge.clear() }
+        let now = Date()
+        var state = DictationBridge.State(session: UUID(), phase: .failed, preview: "အသံ မကြားရပါ။",
+                                          expires: now.addingTimeInterval(3), microphoneReleased: true)
+        try bridge.publish(state)
+        XCTAssertEqual(bridge.state(now: now), state)
+        XCTAssertNil(bridge.state(now: now.addingTimeInterval(4)))
+        state.phrase = UUID()
+        try bridge.publish(state)
+        XCTAssertNil(bridge.state(now: now))
+    }
+
     func testOnlyOneOfTwoKeyboardsCanClaimFinalPhrase() async throws {
         let bridge = DictationBridge(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
         try bridge.prepare()

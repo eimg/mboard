@@ -135,7 +135,7 @@ final class KeyboardViewController: UIInputViewController {
     private var speechAccess = false
     private var speechFieldAllowed = false
     private var displayedPendingPhrase: UUID?
-    private var speechRequest: UUID?
+    private var speechRequest: (session: UUID, phrase: UUID)?
     private let candidates = UIStackView()
     private weak var highlightedSuggestion: UIButton?
     private var theme = KeyboardTheme.current
@@ -2166,7 +2166,7 @@ private extension KeyboardViewController {
             let current = HostContext(textDocumentProxy)
             if speechContextSince <= start, visibleSpeechContext == current, canInsertDictation,
                current.before != nil || current.after != nil || !textDocumentProxy.hasText {
-                speechRequest = id
+                speechRequest = (state.session, id)
                 speechAnchor = current
             }
         }
@@ -2180,10 +2180,7 @@ private extension KeyboardViewController {
             label = state.phase == .listening ? "Finish dictation" : "Transcribing"
         case .finished:
             if let id = state.phrase, bridge.hasResult(id) {
-                if state.microphoneReleased != true, speechRequest == id, let anchor = speechAnchor,
-                   anchor == HostContext(textDocumentProxy), canInsertDictation {
-                    insertDictation(id, from: bridge)
-                } else {
+                if !insertDictation(id, from: bridge, automatically: true) {
                     pendingPhrase = id
                     preview = "စာထည့်ရန်"
                 }
@@ -2216,9 +2213,15 @@ private extension KeyboardViewController {
             && textDocumentProxy.selectedText?.isEmpty != false
     }
 
-    func insertDictation(_ id: UUID, from bridge: DictationBridge) {
-        guard canInsertDictation, let state = bridge.state(), state.phase == .finished, state.phrase == id,
-              let text = bridge.take(id), !text.isEmpty else { return }
+    @discardableResult
+    func insertDictation(_ id: UUID, from bridge: DictationBridge, automatically: Bool = false) -> Bool {
+        guard canInsertDictation, let state = bridge.state(), state.phase == .finished, state.phrase == id else { return false }
+        if automatically {
+            guard state.microphoneReleased != true || (state.shortcutCompleted == true && state.externalStart != nil),
+                  speechRequest?.session == state.session, speechRequest?.phrase == id,
+                  let anchor = speechAnchor, anchor == HostContext(textDocumentProxy) else { return false }
+        }
+        guard let text = bridge.take(id), !text.isEmpty else { return false }
         speechAnchor = nil
         speechRequest = nil
         finishComposition()
@@ -2234,6 +2237,7 @@ private extension KeyboardViewController {
             UserDefaults.standard.set(true, forKey: "hasDictatedWithMSpeech")
         }
         didType()
+        return true
     }
 
     func acceptPendingDictation() {
@@ -2294,7 +2298,7 @@ private extension KeyboardViewController {
             finishComposition()
             let anchor = HostContext(textDocumentProxy)
             let id = UUID()
-            speechRequest = id
+            speechRequest = (state.session, id)
             speechAnchor = anchor.before != nil || anchor.after != nil || !textDocumentProxy.hasText ? anchor : nil
             command = .init(session: state.session, id: id, previousPhrase: state.phrase, action: .start, issued: Date())
         }
