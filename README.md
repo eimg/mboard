@@ -6,7 +6,7 @@ MBoard is an offline English and Burmese (မြန်မာ) keyboard for iPhon
 
 **[Download MBoard on the App Store](https://apps.apple.com/app/id6839504034)** · Requires iOS or iPadOS 16 or later.
 
-**0.2.0** is live on the App Store. The upcoming **0.2.1** improves how MBoard inserts a phrase from the **Dictate with MBoard** shortcut. [Release notes](CHANGELOG.md)
+**0.2.0** is live on the App Store. **0.2.1 (build 21)** has been submitted for App Store review. It improves how MBoard inserts a phrase from the **Dictate with MBoard** shortcut. [Release notes](CHANGELOG.md)
 
 <p>
   <a href="docs/images/iphone/01-burmese-light.png"><img src="docs/images/iphone/01-burmese-light.png" width="30%" alt="Burmese keyboard in system light mode"></a>
@@ -29,7 +29,7 @@ MBoard is an offline English and Burmese (မြန်မာ) keyboard for iPhon
 2. Choose **MBoard**.
 3. In a text field, touch and hold the globe 🌐 and choose **MBoard**.
 
-The practice app’s **Keyboard ထည့်ရန်** guide shows keyboard setup, optional Full Access for MSpeech and tap sounds (and haptics on supported hardware), then the language-switch tip. **Settings ဖွင့်ရန်** opens the app’s Settings page. Tap outside the practice field or drag the list to hide the keyboard. The installed version appears below Support.
+The practice app’s **Keyboard ထည့်ရန်** guide shows keyboard setup, optional Full Access for MSpeech (and haptics on supported hardware), then the language-switch tip. **Settings ဖွင့်ရန်** opens the app’s Settings page. Tap outside the practice field or drag the list to hide the keyboard. The installed version appears below Support.
 
 ## Voice typing with MSpeech
 
@@ -39,9 +39,9 @@ MSpeech is MBoard’s companion app for offline Burmese dictation. MBoard 0.1.5 
 2. Open MSpeech, tap **MBoard တွင် အသံဖြင့် စာရိုက်ရန်**, and allow microphone access. If you see **MBoard ရယူရန်**, tap it to check for a compatible keyboard update.
 3. Return to your text field, select **MBoard** with the globe key, and tap the microphone on its toolbar. Speak in Burmese, then pause or tap the waveform to insert your words.
 
-On iOS 18 or later with the updated MSpeech, assign **Dictate with MBoard** to Double Back Tap for one phrase. Focus a text field and select MBoard before triggering the shortcut. If MBoard is unavailable, the shortcut indicator may appear briefly, then close. The microphone stays off. Speak and pause, or double-back-tap again while speaking to finish early. MSpeech releases the microphone when the phrase finishes. In MBoard 0.2.1, the phrase appears automatically if the typing keyboard was open when you started and the cursor stayed in place.
+With MBoard 0.2.1 and a compatible MSpeech on iOS 18 or later, you can assign **Dictate with MBoard** to Double Back Tap for one phrase. Focus a text field, select MBoard and trigger the shortcut. Speak and pause, or double-back-tap again while speaking to finish early. MSpeech releases the microphone when the phrase finishes. The phrase appears automatically if the typing keyboard was open when you started and the cursor stayed in place.
 
-If you moved the cursor while speaking, tap **စာထည့်ရန်** to insert at the new position. If you started a multi-phrase session inside MSpeech, close its banner when you’re done. [MSpeech dictation guide](https://github.com/eimg/mspeech#dictate-a-phrase)
+If you moved the cursor, reopened the keyboard or started the shortcut in the emoji picker, return to typing and tap **စာထည့်ရန်** to insert the pending phrase at the cursor. If you started a multi-phrase session inside MSpeech, close its banner when you’re done. [MSpeech dictation guide](https://github.com/eimg/mspeech#voice-typing-with-mboard)
 
 ## Typing with MBoard
 
@@ -53,14 +53,14 @@ If you moved the cursor while speaking, tap **စာထည့်ရန်** to i
 - In 0.2.0, with **Word Suggestions** on, type a calculation such as `12+7=` or `၁၂+၇=`. Tap the answer to replace the expression, tap the full equation to append the answer, or press Space to keep typing.
 - In 0.2.0, after an English word, tap Space to see likely next words. You can also tap consecutive suggestions, as in **thank → you → for**. Predictions work offline from first use. Burmese offers a few familiar continuations after a typed space, such as **မနက်ဖြန် → ပြန်တွေ့မယ်**.
 - Tap a suggestion to complete a word, correct a spelling, or restore a missing apostrophe. The top suggestion appears in the center. Tap a quoted English word to remember its spelling and capitalization on this device. One tap makes it eligible for future suggestions. **Word Suggestions** controls suggestions and new learning. Hold a learned suggestion to forget it, or use **Clear Learned Words → Clear for Both Languages** in the keyboard menu.
-- Hold Space and drag left or right by character, or up or down between lines separated by Return. Double-tap Space after a word in ordinary text to end the sentence. English adapts punctuation and action keys to the field. Email and URL fields use literal spaces. Numeric fields start on symbols when iOS allows the extension.
+- Hold Space and drag left or right to move the cursor by character. Double-tap Space after a word in ordinary text to end the sentence. English adapts punctuation and action keys to the field. Email and URL fields use literal spaces. Numeric fields start on symbols when iOS allows the extension.
 - Hold the punctuation key with the smiley and lift to open emoji. Tap a category icon to browse, or search by name in English or Burmese. Recently Used has eight slots above the fixed categories. Hold an emoji for skin tones. Tap **Done** in search to return to typing.
 - In Burmese, hold `။` and release for English period `.`. Slide left for comma `,`, then `? ! : ;`. Tap still enters `။`.
 - Tap the gear in the MBoard app’s header to open **Keyboard Preferences**. The checkmarks show the selected settings for **အင်္ဂလိပ်စာများစာလုံးကြီးနှင့်စခြင်း** (Auto-Capitalization) and **အစားထိုးအက္ခရာများ** (Key Alternatives). The keyboard applies changes when it opens. Choose **ပင်မကီးဘုတ်တွင်ပြပါ** under **အစားထိုးအက္ခရာများ** for a small hint showing the default hold result, such as `ဥ` on `က` or `é` on `e`. Hints start off and apply to both languages.
 - Choose **ဖိထားရန်လိုအပ်ချိန် (Long-press Delay) → တို** (Short, the default), **ပုံမှန်** (Normal) or **ရှည်** (Long) in the app’s **Keyboard Preferences**. A brief hold shows the default alternate. Keep holding to open all choices. The same preference adjusts the emoji shortcut, Space cursor dragging, Delete repeat start and emoji variations.
 - Tap **Themes** on the app’s main screen to preview the seven built-in palettes. Tap **+** to create a theme. Pick a background color or tap **Choose Photo** and drag to frame the part you want behind the keys. In 0.2.0, turn **Show keycaps** off to keep only the space bar capped. Under **Key label color**, choose **Auto** for automatic contrast, **Light** for white labels, or **Dark** for black labels, then save. The info button beside a saved theme opens its editor. System follows the active field’s appearance. Turn on **Use Theme Behind Toolbar** in Themes to extend the background behind suggestions and toolbar controls for all your themes. You can also switch themes while typing from the MBoard logo menu.
-- Tap the MBoard logo for Themes, English Keyboard, Word Suggestions, Auto Text Replacement and Clear Learned Words. Turning off **English Keyboard** selects Burmese and widens Space for typing. Emoji search still offers both languages and remembers its own selection while English Keyboard is off. Open **Typing Tips** below the setup section in the MBoard app for Burmese and English examples.
-- For the iOS keyboard click, choose **Keyboard Preferences → ခလုတ်နှိပ်သံ → ဖွင့်ထားမည်**. The default is **ပိတ်ထားမည်**. Enable **Allow Full Access** for MBoard and keyboard sound in iOS Settings. This choice applies to English and Burmese independently of haptic feedback.
+- Tap the MBoard logo for Themes, English Keyboard, Word Suggestions, Auto Text Replacement, Clear Learned Words and Hide Keyboard. Turning off **English Keyboard** selects Burmese and widens Space for typing. Emoji search still offers both languages and remembers its own selection while English Keyboard is off. Open **Typing Tips** below the setup section in the MBoard app for Burmese and English examples.
+- **Tap Sound (unreleased)** starts off for both languages. To hear an iOS keyboard click, choose **Keyboard Preferences → ခလုတ်နှိပ်သံ → ဖွင့်ထားမည်**. Tap **ခလုတ်နှိပ်သံ ဖွင့်နည်း** in the same section for a Burmese guide to enabling MBoard’s Full Access and the system keyboard sound on your iPhone or iPad. Haptic Feedback has its own setting.
 - On supported iPhones, tap **Full Access Setting ဖွင့်ရန်** in Keyboard Preferences to open Settings, then open MBoard in the **Keyboards** list and turn on **Allow Full Access**. You can choose a feedback mode with permission on or off. In the app’s **Keyboard Preferences**, **ခလုတ်နှိပ်ချိန်တုန်ခါမှု (Haptic Feedback)** defaults to **နှိပ်လိုက်တိုင်း** (Every Keypress), including one light tick when you accept a suggestion. Choose **ဖိ၍ရွေးချိန်တွင်သာ** (Alternates Only) for a tick when the default alternate is ready, or **ပိတ်ထားပါ** (Off) to disable vibration. Typing, suggestions and emoji work with Full Access off. [Full Access and privacy](PRIVACY.md#optional-full-access-for-haptic-feedback)
 
 iOS uses its system keyboard in secure fields and in apps that require it.

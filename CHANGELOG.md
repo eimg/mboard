@@ -2,10 +2,13 @@
 
 ## Unreleased
 
-- Turn on **ခလုတ်နှိပ်သံ** in Keyboard Preferences for a system click when typing in English or Burmese. It starts off.
+- Turn on **ခလုတ်နှိပ်သံ** in Keyboard Preferences for a system click when typing in English or Burmese. It starts off. The Burmese setup guide shows where to enable Full Access and keyboard sound on iPhone or iPad.
+- Hold Space and drag up or down to move between lines separated by Return. The cursor keeps its column where possible and stops at the end of a shorter line.
 - In **Keyboard Preferences → မြန်မာကီးစာလုံးအရွယ်အစား**, choose **သေးမည်** for smaller Burmese-script key labels on the Burmese keyboard or **ကြီးမည်** for the default size. The choice applies the next time the keyboard opens.
+- With a compatible version of MSpeech, **Dictate with MBoard** checks that the typing keyboard was open in a field where you could insert text when you triggered the shortcut. If the check fails, the microphone stays off.
+- The full keyboard stays available while you dictate. The larger toolbar microphone changes to a waveform showing recent audio levels. Tap the waveform to finish the current phrase. If a new phrase starts before you lift your finger, it keeps recording. On supported iPhones with **Every Keypress** enabled, starting, stopping and explicitly inserting a phrase each give one tick. Automatic insertion is silent.
 
-## 0.2.1 (build 21, prepared for submission)
+## 0.2.1 (build 21, submitted for App Store review)
 
 - With a compatible version of MSpeech, use **Dictate with MBoard** to dictate one phrase. Pause or trigger the shortcut again to finish. The words appear at the original cursor even after MSpeech releases the microphone. If you moved the cursor, reopened the keyboard or started the shortcut in the emoji picker, tap **စာထည့်ရန်** to insert the phrase where you choose.
 
@@ -29,7 +32,7 @@
 - Tap a quoted English word to remember its exact spelling and capitalization for future suggestions. When there are no other suggestions, the word appears in quotes in the center. Keeping an iOS text replacement shortcut still skips that expansion for the current occurrence.
 - With **Every Keypress** and Full Access enabled on a supported iPhone, accepting a suggestion gives the same light tick as a typing key.
 
-## 0.1.4 (build 17, submitted for App Store review)
+## 0.1.4 (build 17, released on the App Store)
 
 - Type ံ and ု in either order after a Burmese consonant. Both orders now give ကုံ after က and ပုံ after ပ, including in ဓာတ်ပုံ.
 - Tap the same spot in the emoji grid to insert the same emoji repeatedly. Your choices still update Recents, and the new order appears when you reopen the picker or return from search.
