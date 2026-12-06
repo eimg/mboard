@@ -48,21 +48,17 @@ final class CoreTests: XCTestCase {
         XCTAssertFalse(needsSpace("က", "န", .burmese))
     }
 
-    func testSpacebarDragStepsThroughVisibleCharactersAndReversesAtEdges() {
+    func testSpacebarDragDirectionAndThresholds() {
         let id = UUID()
-        func context(_ before: String, _ after: String) -> HostContext {
-            HostContext(document: id, before: before, after: after, selection: nil)
-        }
-        let syllable = "ကို"
-        let emoji = "👩🏽‍💻"
-        var drag = SpacebarCursorDrag(document: id, x: 100)
-        XCTAssertEqual(drag.steps(to: 95, in: context(syllable + emoji, "")), 0)
-        XCTAssertEqual(drag.steps(to: 90, in: context(syllable + emoji, "")), -1)
-        XCTAssertEqual(drag.steps(to: 70, in: context(syllable, emoji)), -1)
-        XCTAssertEqual(drag.steps(to: 50, in: context("", syllable + emoji)), 0)
-        XCTAssertEqual(drag.steps(to: 70, in: context("", syllable + emoji)), 2)
-        let other = HostContext(document: UUID(), before: "abc", after: "xyz", selection: nil)
-        XCTAssertEqual(drag.steps(to: 10, in: other), 0)
+        var drag = SpacebarCursorDrag(document: id, point: CGPoint(x: 100, y: 50))
+        XCTAssertNil(drag.movement(to: CGPoint(x: 95, y: 50)))
+        XCTAssertEqual(drag.movement(to: CGPoint(x: 90, y: 52)), .characters(-1))
+        XCTAssertEqual(drag.movement(to: CGPoint(x: 70, y: 52)), .characters(-2))
+        XCTAssertNil(drag.movement(to: CGPoint(x: 72, y: 65)))
+        XCTAssertEqual(drag.movement(to: CGPoint(x: 72, y: 76)), .lines(1))
+        XCTAssertEqual(drag.movement(to: CGPoint(x: 72, y: 29)), .lines(-2))
+        XCTAssertEqual(drag.movement(to: CGPoint(x: 92, y: 29)), .characters(2))
+
     }
 
     // Keep committed units separate from the current marked segment, as in the extension.

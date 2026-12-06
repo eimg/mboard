@@ -22,23 +22,114 @@ extension Language {
 /// Convert drag distance to visible characters, regardless of the host’s caret units.
 struct SpacebarCursorDrag {
     let document: UUID
-    private var anchorX: CGFloat
+    private var anchor: CGPoint
     private static let pointsPerCharacter: CGFloat = 10
+    private static let pointsPerLine: CGFloat = 22
 
-    init(document: UUID, x: CGFloat) {
+    init(document: UUID, point: CGPoint) {
         self.document = document
-        anchorX = x
+        anchor = point
     }
 
-    mutating func steps(to x: CGFloat, in context: HostContext) -> Int {
-        guard context.document == document else { return 0 }
-        let steps = Int((x - anchorX) / Self.pointsPerCharacter)
-        guard steps != 0 else { return 0 }
-        anchorX += CGFloat(steps) * Self.pointsPerCharacter
-        if steps < 0 {
-            return -((context.before ?? "").suffix(-steps).count)
+    enum Movement: Equatable {
+        case characters(Int)
+        case lines(Int)
+    }
+
+    static func column(in context: HostContext) -> Int {
+        context.before?.reversed().prefix { !$0.isNewline }.count ?? 0
+    }
+
+    private static func charactersToLineEnd(in context: HostContext) -> Int {
+        context.after?.prefix { !$0.isNewline }.count ?? 0
+    }
+
+    // UIKit can report only the current paragraph. Read the context again at its
+    // edge, then at the adjacent line, before choosing the destination column.
+    @MainActor static func moveLine(down: Bool, column: Int, document: UUID, in host: BurmeseEditHost) async -> Bool {
+        func valid(_ context: HostContext) -> Bool {
+            !Task.isCancelled && context.document == document && context.selection?.isEmpty != false
         }
-        return (context.after ?? "").prefix(steps).count
+        func moveAndSettle(_ offset: Int) async {
+            guard offset != 0 else { return }
+            let correction = move(offset, document: document, in: host)
+            try? await Task.sleep(nanoseconds: 32_000_000)
+            if !Task.isCancelled, correction?.finish(in: host) == true {
+                try? await Task.sleep(nanoseconds: 32_000_000)
+            }
+        }
+
+        let start = host.context
+        guard valid(start), start.before?.isEmpty == false || start.after?.isEmpty == false else { return false }
+        let approach = down ? charactersToLineEnd(in: start) : -Self.column(in: start)
+        await moveAndSettle(approach)
+        let edge = host.context
+        guard valid(edge) else { return false }
+        if approach != 0 {
+            // Verify the crossed text before probing or undoing the approach.
+            // A truncated window can reveal more of the same line at its edge.
+            let crossed = down ? (start.after ?? "").prefix(approach) : (start.before ?? "").suffix(-approach)
+            let arrived = down ? (edge.before ?? "").hasSuffix(crossed) : (edge.after ?? "").hasPrefix(crossed)
+            guard edge != start, arrived else { return false }
+        }
+        let neighbor = down ? edge.after?.first : edge.before?.last
+        if let neighbor, !neighbor.isNewline {
+            await moveAndSettle(-approach)
+            return false
+        }
+        if neighbor?.isNewline == true {
+            await moveAndSettle(down ? 1 : -1)
+        } else if down {
+            // At the end of a UIKit paragraph the newline can be hidden until
+            // we cross it. At the end of the field this one-unit move clamps.
+            host.moveCaret(byUTF16: 1)
+            try? await Task.sleep(nanoseconds: 32_000_000)
+        } else {
+            await moveAndSettle(-approach)
+            return false
+        }
+
+        let adjacent = host.context
+        guard valid(adjacent) else { return false }
+        if adjacent == edge {
+            await moveAndSettle(-approach)
+            return false
+        }
+        if down {
+            let atNextStart = neighbor?.isNewline == true && Self.column(in: adjacent) == 0
+            guard adjacent.before?.last?.isNewline == true || atNextStart else {
+                // A host can hide text after the caret even within a line.
+                // Invert a verified one-unit probe using the same host units.
+                if neighbor == nil, let last = adjacent.before?.last,
+                   adjacent.matchesCaret(in: edge, before: (edge.before ?? "") + String(last), after: adjacent.after ?? "") {
+                    host.moveCaret(byUTF16: -1)
+                    try? await Task.sleep(nanoseconds: 32_000_000)
+                    if !Task.isCancelled, host.context == edge { await moveAndSettle(-approach) }
+                }
+                return false
+            }
+        } else if charactersToLineEnd(in: adjacent) != 0 {
+            return false
+        }
+        let align = down ? min(column, charactersToLineEnd(in: adjacent)) : -max(0, Self.column(in: adjacent) - column)
+        await moveAndSettle(align)
+        return valid(host.context)
+    }
+
+    mutating func movement(to point: CGPoint) -> Movement? {
+        let dx = point.x - anchor.x, dy = point.y - anchor.y
+        if abs(dy) > abs(dx) {
+            let lines = Int(dy / Self.pointsPerLine)
+            guard lines != 0 else { return nil }
+            anchor.y += CGFloat(lines) * Self.pointsPerLine
+            anchor.x = point.x
+            return .lines(lines)
+        }
+        let characters = Int(dx / Self.pointsPerCharacter)
+        guard characters != 0 else { return nil }
+        anchor.x += CGFloat(characters) * Self.pointsPerCharacter
+        anchor.y = point.y
+        return .characters(characters)
     }
 
     struct Correction {

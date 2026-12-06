@@ -1259,7 +1259,7 @@ final class TypingTests: XCTestCase {
             }
             XCTAssertTrue(tip.isHittable)
         }
-        XCTAssertEqual(cursor.label, "Cursor ရွှေ့ရန်. Space ကို ဖိထားပြီး ဘယ်ညာ ရွှေ့ပါ။")
+        XCTAssertEqual(cursor.label, "Cursor ရွှေ့ရန်. Space ကို ဖိထားပြီး ဘယ်ညာ ရွှေ့ပါ။ Return နှိပ်ပြီး ဆင်းထားတဲ့ စာကြောင်းတွေကြားမှာ အပေါ်အောက်လည်း ရွှေ့နိုင်ပါတယ်။")
         XCTAssertEqual(sentence.label, "Double-tap Space. Space ကို Double-tap နှိပ်လျှင် အင်္ဂလိပ်စာအတွက် Full Stop နှင့် Space ကို ရရှိပြီး မြန်မာစာအတွက် ပုဒ်မ နှင့် Space ကို ရရှိသည်။")
         captureComposition(app, "Shared Typing Tips")
         app.navigationBars["Typing Tips"].buttons.firstMatch.tap()
@@ -3549,6 +3549,52 @@ final class TypingTests: XCTestCase {
         space.press(forDuration: 0.6, thenDragTo: space.withOffset(CGVector(dx: 15, dy: 0)))
         app.buttons["key.။"].tap()
         XCTAssertEqual(field.value as? String, "မ။ကို။")
+    }
+
+    func testVerticalSpaceDragInPracticeField() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("Burmese", in: app)
+        for key in ["က", "ု", "ိ", "မ", "လ"] { app.buttons["key." + key].tap() }
+        app.buttons["Return"].firstMatch.tap()
+        app.buttons["key.မ"].tap()
+        let space = app.buttons["Space"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+        space.press(forDuration: 0.65, thenDragTo: space.withOffset(CGVector(dx: 2, dy: -28)))
+        app.buttons["key.ဝ"].tap()
+        XCTAssertEqual(field.value as? String, "ကိုဝမလ\nမ")
+        space.press(forDuration: 0.65, thenDragTo: space.withOffset(CGVector(dx: 0, dy: 28)))
+        app.buttons["key.စ"].tap()
+        XCTAssertEqual(field.value as? String, "ကိုဝမလ\nမစ")
+    }
+
+    func testEnglishVerticalSpaceDragAtLineAndDocumentEdges() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("English", in: app)
+        func type(_ character: String) {
+            app.buttons.matching(NSPredicate(format: "identifier =[c] %@", "key." + character)).firstMatch.tap()
+        }
+        func drag(_ dx: CGFloat, _ dy: CGFloat) {
+            let space = app.buttons["Space"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+            space.press(forDuration: 0.65, thenDragTo: space.withOffset(CGVector(dx: dx, dy: dy)))
+        }
+        for key in ["a", "b", "c"] { type(key) }
+        drag(-15, 0)
+        drag(0, 28)
+        drag(0, -28)
+        type("x")
+        XCTAssertEqual((field.value as? String)?.lowercased(), "abxc")
+        app.buttons["Return"].firstMatch.tap()
+        type("y")
+        drag(0, -28)
+        type("z")
+        XCTAssertEqual((field.value as? String)?.lowercased(), "azbx\nyc")
     }
 
     func testVowelFirstTypingAfterNgaAsat() {

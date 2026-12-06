@@ -17,6 +17,7 @@ private final class EditingHost: BurmeseEditHost {
     var ignoresCaretMoves = false
     var stripsJoiner = false
     var deletesScalar = false
+    var hidesRight = false
     var hidesLeft = false
     var nilAtEmptyEdges = false
     var excludesMark = false
@@ -39,7 +40,7 @@ private final class EditingHost: BurmeseEditHost {
         contextReads += 1
         let visibleLeft = left + (excludesMark ? "" : (marked ?? ""))
         return cachedContext ?? HostContext(document: document, before: hidesLeft || (nilAtEmptyEdges && visibleLeft.isEmpty) ? nil : String(visibleLeft.suffix(limit)),
-                    after: nilAtEmptyEdges && right.isEmpty ? nil : String(right.prefix(limit)), selection: marked == nil ? selected : nil)
+                    after: hidesRight || (nilAtEmptyEdges && right.isEmpty) ? nil : String(right.prefix(limit)), selection: marked == nil ? selected : nil)
     }
 
     func mark(_ text: String) {
@@ -628,6 +629,60 @@ final class HostEditingTests: XCTestCase {
             XCTAssertEqual(host.left, "aကို")
             XCTAssertEqual(host.right, "b")
         }
+    }
+
+    @MainActor func testSpaceDragClampsAtHostEdgesAndIgnoresAnotherDocument() {
+        let host = EditingHost("ကို👩🏽‍💻")
+        host.movesByGrapheme = true
+        SpacebarCursorDrag.move(-5, document: host.document, in: host)
+        XCTAssertEqual(host.left, "")
+        SpacebarCursorDrag.move(1, document: UUID(), in: host)
+        XCTAssertEqual(host.left, "")
+        SpacebarCursorDrag.move(1, document: host.document, in: host)
+        XCTAssertEqual(host.left, "ကို")
+    }
+
+    @MainActor func testVerticalSpaceDragPreservesColumnThroughShortAndBlankLines() async {
+        for grapheme in [true, false] {
+            let text = "ကိုမလ\r\nမ\n\nabc"
+            let host = EditingHost("ကိုမလ", right: "\r\nမ\n\nabc")
+            host.movesByGrapheme = grapheme
+            let column = SpacebarCursorDrag.column(in: host.context)
+            XCTAssertEqual(column, 3)
+            for (down, expected) in [(true, "ကိုမလ\r\nမ"), (true, "ကိုမလ\r\nမ\n"), (true, text),
+                                     (false, "ကိုမလ\r\nမ\n"), (false, "ကိုမလ\r\nမ"), (false, "ကိုမလ")] {
+                let moved = await SpacebarCursorDrag.moveLine(down: down, column: column, document: host.document, in: host)
+                XCTAssertTrue(moved)
+                XCTAssertEqual(host.left, expected)
+                XCTAssertEqual(host.text, text)
+            }
+        }
+    }
+
+    @MainActor func testVerticalSpaceDragStopsAtFieldEdgesAndProtectsSelection() async {
+        let host = EditingHost("ab", right: "cd")
+        for down in [true, false] {
+            let moved = await SpacebarCursorDrag.moveLine(down: down, column: 2, document: host.document, in: host)
+            XCTAssertFalse(moved)
+            XCTAssertEqual(host.left, "ab")
+            XCTAssertEqual(host.right, "cd")
+        }
+        // Seeing the end of a context window is insufficient evidence of a newline.
+        host.limit = 1
+        for down in [true, false] {
+            let moved = await SpacebarCursorDrag.moveLine(down: down, column: 1, document: host.document, in: host)
+            XCTAssertFalse(moved)
+            XCTAssertEqual(host.left, "ab")
+        }
+        host.hidesRight = true
+        let hidden = await SpacebarCursorDrag.moveLine(down: true, column: 1, document: host.document, in: host)
+        XCTAssertFalse(hidden)
+        XCTAssertEqual(host.left, "ab")
+        host.selected = "x"
+        let moves = host.caretMoves
+        let moved = await SpacebarCursorDrag.moveLine(down: true, column: 2, document: host.document, in: host)
+        XCTAssertFalse(moved)
+        XCTAssertEqual(host.caretMoves, moves)
     }
 
     @MainActor func testDeclinedReplacementKeepsExistingText() async {

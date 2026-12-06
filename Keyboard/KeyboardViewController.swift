@@ -194,14 +194,16 @@ final class KeyboardViewController: UIInputViewController {
     private var automaticUndoProbe: HostContext?
     private var automaticUndoTask: Task<Void, Never>?
     private var automaticUndoReturn: (() -> Void)?
-    private var afterAutomaticUndo: [(document: UUID?, action: () -> Void)] = []
+    private var afterCaretAdjustment: [(document: UUID?, action: () -> Void)] = []
     private var manualShiftContext: HostContext?
     private var caseChoice: EnglishCaseChoice?
     private var shift = false
     private var capsLockDocument: UUID?
     private var cursorDrag: SpacebarCursorDrag?
     private var cursorMoveTask: Task<Void, Never>?
-    private var queuedCursorSteps = 0
+    private var queuedCursorMoves: [SpacebarCursorDrag.Movement] = []
+    private var preferredCursorColumn: Int?
+    private var isMovingCursor: Bool { cursorDrag != nil || cursorMoveTask != nil }
     private var doubleSpace = DoubleSpaceShortcut()
     private var deferredSpace = DeferredEnglishSpace()
     private var typingHistory = EnglishTypingHistory()
@@ -598,7 +600,7 @@ final class KeyboardViewController: UIInputViewController {
         automaticUndoReturn?()
         automaticUndoReturn = nil
         automaticUndoTask = nil
-        afterAutomaticUndo.removeAll()
+        afterCaretAdjustment.removeAll()
         lexiconRequest = nil
         textReplacements = TextReplacements()
         automaticReplacement = AutomaticTextReplacement()
@@ -650,7 +652,7 @@ final class KeyboardViewController: UIInputViewController {
         let themes = UIMenu(title: "Themes", image: UIImage(systemName: "paintpalette"), children: [themeChoices])
         let hide = UIAction(title: "Hide Keyboard", image: UIImage(systemName: "keyboard.chevron.compact.down")) { [weak self] _ in
             guard let self else { return }
-            if !deferDuringAutomaticUndo({ [weak self] in self?.dismissKeyboard() }) { dismissKeyboard() }
+            if !deferDuringCaretAdjustment({ [weak self] in self?.dismissKeyboard() }) { dismissKeyboard() }
         }
         menuButton.menu = UIMenu(children: [themes, english, suggestions, replacements, learned, hide])
     }
@@ -697,7 +699,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func updateEnglishShift(at context: HostContext? = nil) {
-        guard isViewLoaded, language == .english, symbolPage == nil, repeatingDelete == nil, cursorDrag == nil else { return }
+        guard isViewLoaded, language == .english, symbolPage == nil, repeatingDelete == nil, !isMovingCursor else { return }
         let wanted = englishShift(for: context ?? HostContext(textDocumentProxy))
         if shift != wanted {
             shift = wanted
@@ -710,7 +712,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func chooseLanguage(_ choice: LanguageChoice) {
-        if deferDuringAutomaticUndo({ [weak self] in self?.chooseLanguage(choice) }) { return }
+        if deferDuringCaretAdjustment({ [weak self] in self?.chooseLanguage(choice) }) { return }
         UserDefaults.standard.set(choice.rawValue, forKey: "language")
         applyLanguageChoice(choice)
         configureSettingsMenu()
@@ -761,9 +763,11 @@ final class KeyboardViewController: UIInputViewController {
     private func cancelGestures(finishingDrag: Bool = false) {
         clearRecentTap()
         if !finishingDrag {
+            if cursorMoveTask != nil { afterCaretAdjustment.removeAll() }
             cursorMoveTask?.cancel()
             cursorMoveTask = nil
-            queuedCursorSteps = 0
+            queuedCursorMoves.removeAll()
+            preferredCursorColumn = nil
         }
         highlightedSuggestion?.removeFromSuperview()
         cursorDrag = nil
@@ -784,7 +788,7 @@ final class KeyboardViewController: UIInputViewController {
         button.addAction(UIAction { [weak self] _ in
             self?.clearRecentTap()
             self?.playKeyFeedback()
-            if self?.deferDuringAutomaticUndo(action) != true { action() }
+            if self?.deferDuringCaretAdjustment(action) != true { action() }
         }, for: .touchUpInside)
         return button
     }
@@ -844,7 +848,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         guard alternateGesture.enablesDoubleTap(for: language), !UIAccessibility.isVoiceOverRunning,
               letter.alternatives.indices.contains(letter.defaultIndex),
-              automaticUndoTask == nil else {
+              automaticUndoTask == nil, cursorMoveTask == nil else {
             insert(letter.text)
             return
         }
@@ -951,7 +955,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     @objc private func tapEnglishShift(_ button: KeyButton, event: UIEvent?) {
-        if deferDuringAutomaticUndo({ [weak self] in self?.tapEnglishShift(button, event: event) }) { return }
+        if deferDuringCaretAdjustment({ [weak self] in self?.tapEnglishShift(button, event: event) }) { return }
         // UIKit counts consecutive taps on this key. A single tap takes effect immediately.
         let taps = event?.touches(for: button)?.first?.tapCount ?? 1
         setEnglishShift(lock: taps == 2 && capsLockDocument == nil)
@@ -1159,7 +1163,7 @@ final class KeyboardViewController: UIInputViewController {
         space.surface = .space
         if isSearchingEmoji { space.accessibilityHint = "Adds a space to the emoji search." }
         if !isSearchingEmoji {
-            space.accessibilityHint = "Hold and drag left or right to move the cursor."
+            space.accessibilityHint = "Hold and drag left or right by character, or up or down between lines separated by Return."
             let hold = UILongPressGestureRecognizer(target: self, action: #selector(holdSpace(_:)))
             hold.minimumPressDuration = longPressDelay.duration
             space.addGestureRecognizer(hold)
@@ -1266,7 +1270,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func openEmoji() {
-        if deferDuringAutomaticUndo({ [weak self] in self?.openEmoji() }) { return }
+        if deferDuringCaretAdjustment({ [weak self] in self?.openEmoji() }) { return }
         cancelAutomaticUndo()
         caseChoice = nil
         finishTypingHistory()
@@ -1384,9 +1388,9 @@ final class KeyboardViewController: UIInputViewController {
         automaticReplacement.cancelUndo()
     }
 
-    private func deferDuringAutomaticUndo(_ action: @escaping () -> Void) -> Bool {
-        guard automaticUndoTask != nil else { return false }
-        afterAutomaticUndo.append((automaticUndoProbe?.document, action))
+    private func deferDuringCaretAdjustment(_ action: @escaping () -> Void) -> Bool {
+        guard automaticUndoTask != nil || cursorMoveTask != nil else { return false }
+        afterCaretAdjustment.append((automaticUndoProbe?.document ?? editHost.context.document, action))
         return true
     }
 
@@ -1473,9 +1477,13 @@ final class KeyboardViewController: UIInputViewController {
         automaticUndoReturn = nil
         automaticReplacement.cancelUndo()
         textDidChange(nil)
-        let actions = afterAutomaticUndo
-        afterAutomaticUndo.removeAll()
-        guard applyQueuedInput else { return }
+        finishQueuedInput(apply: applyQueuedInput)
+    }
+
+    private func finishQueuedInput(apply: Bool) {
+        let actions = afterCaretAdjustment
+        afterCaretAdjustment.removeAll()
+        guard apply else { return }
         for pending in actions {
             let context = editHost.context
             guard viewIfLoaded?.window != nil, let document = pending.document,
@@ -1490,7 +1498,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func insert(_ value: String) {
-        if deferDuringAutomaticUndo({ [weak self] in self?.insert(value) }) { return }
+        if deferDuringCaretAdjustment({ [weak self] in self?.insert(value) }) { return }
         cancelAutomaticUndo()
         let keyLanguage = language
         endEmojiSearchIfHostChanged()
@@ -1520,10 +1528,10 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     @objc private func holdSpace(_ gesture: UILongPressGestureRecognizer) {
-        let x = gesture.location(in: board).x
+        let point = gesture.location(in: board)
         switch gesture.state {
         case .began:
-            guard !isSearchingEmoji, let document = HostContext.identifier(textDocumentProxy) else { return }
+            guard !isSearchingEmoji, automaticUndoTask == nil, let document = HostContext.identifier(textDocumentProxy) else { return }
             automaticReplacement = AutomaticTextReplacement()
             automaticUndoProbe = nil
             finishTypingHistory()
@@ -1532,7 +1540,7 @@ final class KeyboardViewController: UIInputViewController {
             doubleSpace = DoubleSpaceShortcut()
             manualShiftContext = nil
             finishComposition()
-            cursorDrag = SpacebarCursorDrag(document: document, x: x)
+            cursorDrag = SpacebarCursorDrag(document: document, point: point)
             rows.alpha = 0.65
             bottom.alpha = 0.65
             updateSuggestions()
@@ -1540,8 +1548,10 @@ final class KeyboardViewController: UIInputViewController {
             guard cursorDrag != nil else { return }
             let context = HostContext(textDocumentProxy)
             if let document = context.document, cursorDrag?.document == document {
-                let steps = cursorDrag?.steps(to: x, in: context) ?? 0
-                moveCursor(steps, document: document)
+                if let movement = cursorDrag?.movement(to: point) {
+                    queuedCursorMoves.append(movement)
+                    moveCursor(in: document)
+                }
                 if gesture.state == .changed { return }
             }
             finishCursorDrag()
@@ -1551,12 +1561,50 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
 
-    private func moveCursor(_ steps: Int, document: UUID) {
-        queuedCursorSteps += steps
-        guard cursorMoveTask == nil, queuedCursorSteps != 0 else { return }
-        let requested = queuedCursorSteps
-        queuedCursorSteps = 0
-        guard let correction = SpacebarCursorDrag.move(requested, document: document, in: editHost) else { return }
+    private func moveCursor(in document: UUID) {
+        guard cursorMoveTask == nil else { return }
+        while !queuedCursorMoves.isEmpty {
+            let movement = queuedCursorMoves.removeFirst()
+            let context = editHost.context
+            guard context.document == document, context.selection?.isEmpty != false else {
+                queuedCursorMoves.removeAll()
+                finishQueuedInput(apply: false)
+                return
+            }
+            if case .lines(let count) = movement {
+                let column = preferredCursorColumn ?? SpacebarCursorDrag.column(in: context)
+                preferredCursorColumn = column
+                cursorMoveTask = Task { [weak self] in
+                    guard let self else { return }
+                    for _ in 0..<abs(count) {
+                        guard await SpacebarCursorDrag.moveLine(down: count > 0, column: column,
+                                                               document: document, in: editHost) else { break }
+                    }
+                    guard !Task.isCancelled else { return }
+                    cursorMoveTask = nil
+                    moveCursor(in: document)
+                }
+                return
+            }
+            guard case .characters(let steps) = movement else { continue }
+            preferredCursorColumn = nil
+            if let correction = SpacebarCursorDrag.move(steps, document: document, in: editHost) {
+                waitForCursorCorrection(correction, document: document)
+                return
+            }
+        }
+        cursorMovementSettled()
+    }
+
+    private func cursorMovementSettled() {
+        if cursorDrag == nil {
+            updateEnglishShift()
+            updateSuggestions()
+        }
+        finishQueuedInput(apply: true)
+    }
+
+    private func waitForCursorCorrection(_ correction: SpacebarCursorDrag.Correction, document: UUID) {
         // Do not compound provisional positions during a fast drag. Only
         // advance the extra units if the host reports the exact interior caret.
         cursorMoveTask = Task { [weak self] in
@@ -1569,8 +1617,11 @@ final class KeyboardViewController: UIInputViewController {
             }
             guard !Task.isCancelled, let self else { return }
             cursorMoveTask = nil
-            if correction.atDestination(editHost.context) { moveCursor(0, document: document) }
-            else { queuedCursorSteps = 0 }
+            if correction.atDestination(editHost.context) { moveCursor(in: document) }
+            else {
+                queuedCursorMoves.removeAll()
+                cursorMovementSettled()
+            }
         }
     }
 
@@ -1581,7 +1632,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func tapSpace() {
-        if deferDuringAutomaticUndo({ [weak self] in self?.tapSpace() }) { return }
+        if deferDuringCaretAdjustment({ [weak self] in self?.tapSpace() }) { return }
         endEmojiSearchIfHostChanged()
         deferredSpace = DeferredEnglishSpace()
         if isSearchingEmoji {
@@ -1632,7 +1683,7 @@ final class KeyboardViewController: UIInputViewController {
 
     @objc private func tapReturn() {
         clearRecentTap()
-        if deferDuringAutomaticUndo({ [weak self] in self?.tapReturn() }) { return }
+        if deferDuringCaretAdjustment({ [weak self] in self?.tapReturn() }) { return }
         endEmojiSearchIfHostChanged()
         guard canReturn else { return }
         let dismissAfterSearch = !isSearchingEmoji && textDocumentProxy.returnKeyType == .search
@@ -1761,7 +1812,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func backspace() {
-        if deferDuringAutomaticUndo({ [weak self] in self?.backspace() }) { return }
+        if deferDuringCaretAdjustment({ [weak self] in self?.backspace() }) { return }
         endEmojiSearchIfHostChanged()
         doubleSpace = DoubleSpaceShortcut()
         if isSearchingEmoji {
@@ -1811,7 +1862,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func accept(_ candidate: Completion, context: HostContext, from button: SuggestionButton) {
-        if deferDuringAutomaticUndo({ [weak self, weak button] in
+        if deferDuringCaretAdjustment({ [weak self, weak button] in
             guard let self, let button else { return }
             accept(candidate, context: context, from: button)
         }) { return }
@@ -1938,7 +1989,7 @@ final class KeyboardViewController: UIInputViewController {
             clearSuggestions()
             return
         }
-        guard speechSetup == nil, speechPreview.isHidden, wordSuggestions, emojiPicker == nil, cursorDrag == nil else { clearSuggestions(); return }
+        guard speechSetup == nil, speechPreview.isHidden, wordSuggestions, emojiPicker == nil, !isMovingCursor else { clearSuggestions(); return }
         let context = observedContext ?? suggestionContext
         let mode = language
         let allCaps = (capsLockDocument != nil && capsLockDocument == context.document)
@@ -2288,7 +2339,7 @@ private extension KeyboardViewController {
     }
 
     var canInsertDictation: Bool {
-        permitsDictation && automaticUndoTask == nil && cursorDrag == nil
+        permitsDictation && automaticUndoTask == nil && !isMovingCursor
             && textDocumentProxy.selectedText?.isEmpty != false
     }
 
