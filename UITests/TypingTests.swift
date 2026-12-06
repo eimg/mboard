@@ -1263,8 +1263,9 @@ final class TypingTests: XCTestCase {
         install.tap()
         let unavailable = app.alerts["MSpeech ရယူရန်"]
         let storeDone = app.buttons["Done"].firstMatch
+        let storeWelcome = app.staticTexts["Welcome to the iTunes Store"].firstMatch
         let storeResponse = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            unavailable.exists || storeDone.exists
+            unavailable.exists || storeDone.exists || storeWelcome.exists
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [storeResponse], timeout: 30), .completed)
         if unavailable.exists {
@@ -1272,8 +1273,12 @@ final class TypingTests: XCTestCase {
             unavailable.buttons["အသုံးပြုနည်း"].tap()
             XCTAssertTrue(app.tables["typingTips"].waitForExistence(timeout: 3))
             app.navigationBars["Typing Tips"].buttons.firstMatch.tap()
-        } else {
+        } else if storeDone.exists {
             storeDone.tap()
+        } else {
+            // StoreKit owns its first-use sheet. Leave its consent choices untouched.
+            app.terminate()
+            app.launch()
         }
         for _ in 0..<4 where !practice.isHittable { table.swipeDown() }
         XCTAssertTrue(practice.isHittable)
@@ -1683,6 +1688,20 @@ final class TypingTests: XCTestCase {
         try peer.publish(completed)
         XCTAssertFalse(peer.hasResult(released))
         XCTAssertEqual(field.value as? String, afterShortcut)
+
+        // A shortcut started in emoji has no typing caret until the picker closes.
+        openEmoji(in: app)
+        let backToTyping = app.buttons["Back to Keyboard"]
+        XCTAssertTrue(backToTyping.waitForExistence(timeout: 3))
+        let fromEmoji = UUID()
+        try peer.save("စာ", for: fromEmoji)
+        try peer.publish(.init(session: session, phrase: fromEmoji, phase: .finished, preview: "",
+                               expires: Date().addingTimeInterval(110), externalStart: Date(),
+                               microphoneReleased: true, shortcutCompleted: true))
+        backToTyping.tap()
+        XCTAssertTrue(pending.waitForExistence(timeout: 4))
+        XCTAssertEqual(field.value as? String, afterShortcut)
+        XCTAssertTrue(peer.hasResult(fromEmoji))
 
         // If the keyboard is reopened after the shortcut started, offer explicit insertion.
         try publish(.ready)

@@ -6,7 +6,7 @@ MBoard is an offline English and Burmese (မြန်မာ) keyboard for iPhon
 
 **[Download MBoard on the App Store](https://apps.apple.com/app/id6839504034)** · Requires iOS or iPadOS 16 or later.
 
-**0.1.5** is live on the App Store. The upcoming **0.2.0** adds voice typing with the companion app [MSpeech](https://github.com/eimg/mspeech). [Release notes](CHANGELOG.md)
+**0.2.0** is live on the App Store. The upcoming **0.2.1** improves how MBoard inserts a phrase from the **Dictate with MBoard** shortcut. [Release notes](CHANGELOG.md)
 
 <p>
   <a href="docs/images/iphone/01-burmese-light.png"><img src="docs/images/iphone/01-burmese-light.png" width="30%" alt="Burmese keyboard in system light mode"></a>
@@ -39,7 +39,7 @@ MSpeech is MBoard’s companion app for offline Burmese dictation. MBoard 0.1.5 
 2. Open MSpeech, tap **MBoard တွင် အသံဖြင့် စာရိုက်ရန်**, and allow microphone access. If you see **MBoard ရယူရန်**, tap it to check for a compatible keyboard update.
 3. Return to your text field, select **MBoard** with the globe key, and tap the microphone on its toolbar. Speak in Burmese, then pause or tap the waveform to insert your words.
 
-On iOS 18 or later with the updated MSpeech, assign **Dictate with MBoard** to Double Back Tap for one phrase. Speak and pause, or double-back-tap again while speaking to finish early. MSpeech releases the microphone when the phrase finishes.
+On iOS 18 or later with the updated MSpeech, assign **Dictate with MBoard** to Double Back Tap for one phrase. Speak and pause, or double-back-tap again while speaking to finish early. MSpeech releases the microphone when the phrase finishes. In MBoard 0.2.1, the phrase appears automatically if the typing keyboard was open when you started and the cursor stayed in place.
 
 If you moved the cursor while speaking, tap **စာထည့်ရန်** to insert at the new position. If you started a multi-phrase session inside MSpeech, close its banner when you’re done. [MSpeech dictation guide](https://github.com/eimg/mspeech#dictate-a-phrase)
 

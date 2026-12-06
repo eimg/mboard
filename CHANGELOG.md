@@ -1,6 +1,10 @@
 # Changelog
 
-## 0.2.0 (build 20, in development)
+## 0.2.1 (build 21, prepared for submission)
+
+- With a compatible version of MSpeech, use **Dictate with MBoard** to dictate one phrase. Pause or trigger the shortcut again to finish. The words appear at the original cursor even after MSpeech releases the microphone. If you moved the cursor, reopened the keyboard or started the shortcut in the emoji picker, tap **စာထည့်ရန်** to insert the phrase where you choose.
+
+## 0.2.0 (build 20, released on the App Store)
 
 - Start a session in a compatible MSpeech build and tap MBoard’s microphone to dictate Burmese offline. The microphone replaces the toolbar’s Hide Keyboard button and shows setup instructions before a session starts. Hide Keyboard is available in the MBoard logo menu. The suggestion strip previews speech as you talk. The mic becomes a waveform while listening. Pause or tap it to finish. If the caret moves, tap the pending result to insert it. This optional feature requires Full Access.
 - Double Tap for Alternates can now be enabled for Burmese only.

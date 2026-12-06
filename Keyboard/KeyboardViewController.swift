@@ -1242,6 +1242,7 @@ final class KeyboardViewController: UIInputViewController {
         bottom.isActive = true
         pickerBottom = bottom
         emojiPicker = picker
+        visibleSpeechContext = nil
         refreshDictation()
         updateSuggestions()
         setTypingHidden(true)
@@ -1290,7 +1291,10 @@ final class KeyboardViewController: UIInputViewController {
         emojiSearchContext = nil
         if primaryLanguage != language.rawValue { primaryLanguage = language.rawValue }
         setTypingHidden(false)
-        if observingSpeech { refreshDictation() }
+        if observingSpeech {
+            trackSpeechContext(HostContext(textDocumentProxy))
+            refreshDictation()
+        }
         if wasSearching {
             capsLockDocument = nil
             manualShiftContext = nil
