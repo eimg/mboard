@@ -121,6 +121,8 @@ final class KeyboardViewController: UIInputViewController {
     private var insertedPanelCaret: HostContext?
     private weak var speechSetup: DictationSetupView?
     private lazy var speechBridge = DictationBridge.shared
+    private var hostIsActive = true
+    private var shortcutObserver: Int32?
     private var speechObserver: Int32?
     private var speechTimeout: Timer?
     private var speechAnchor: HostContext?
@@ -273,6 +275,11 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        let center = NotificationCenter.default
+        for name in [Notification.Name.NSExtensionHostWillResignActive, .NSExtensionHostDidEnterBackground] {
+            center.addObserver(self, selector: #selector(hostBecameInactive), name: name, object: nil)
+        }
+        center.addObserver(self, selector: #selector(hostBecameActive), name: .NSExtensionHostDidBecomeActive, object: nil)
         board.translatesAutoresizingMaskIntoConstraints = false
         board.clipsToBounds = true
         view.addSubview(board)
@@ -545,6 +552,17 @@ final class KeyboardViewController: UIInputViewController {
         }
         let top = contentTopInset + panelHeight
         if let keyAreaTop, keyAreaTop.constant != top { keyAreaTop.constant = top }
+    }
+
+    @objc private func hostBecameInactive() {
+        hostIsActive = false
+        visibleSpeechContext = nil
+        speechAnchor = nil
+    }
+
+    @objc private func hostBecameActive() {
+        hostIsActive = true
+        trackSpeechContext(HostContext(textDocumentProxy))
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -2101,7 +2119,7 @@ private extension KeyboardViewController {
     }
 
     func trackSpeechContext(_ context: HostContext) {
-        guard observingSpeech, speechAccess, speechFieldAllowed, emojiPicker == nil, context.document != nil else {
+        guard observingSpeech, hostIsActive, speechAccess, speechFieldAllowed, emojiPicker == nil, context.document != nil else {
             visibleSpeechContext = nil
             speechAnchor = nil
             return
@@ -2128,6 +2146,11 @@ private extension KeyboardViewController {
         if notify_register_dispatch(DictationBridge.updates, &token, .main, { [weak self] _ in
             self?.refreshDictation()
         }) == NOTIFY_STATUS_OK { speechObserver = token }
+        if let shortcutObserver { notify_cancel(shortcutObserver) }
+        if notify_register_dispatch(DictationBridge.shortcutChecks, &token, .main, { [weak self] _ in
+            guard let self, hostIsActive, canInsertDictation, observesCurrentCaret else { return }
+            speechBridge?.confirmShortcut(readySince: speechContextSince)
+        }) == NOTIFY_STATUS_OK { shortcutObserver = token }
         refreshDictation()
     }
 
@@ -2140,6 +2163,8 @@ private extension KeyboardViewController {
         closeDictationSetup()
         if let token = speechObserver { notify_cancel(token) }
         speechObserver = nil
+        if let shortcutObserver { notify_cancel(shortcutObserver) }
+        shortcutObserver = nil
         visibleSpeechContext = nil
         observedExternalPhrase = nil
         speechTimeout?.invalidate()
@@ -2202,8 +2227,7 @@ private extension KeyboardViewController {
         if let start = state.externalStart, let id = state.phrase, observedExternalPhrase != id {
             observedExternalPhrase = id
             let current = HostContext(textDocumentProxy)
-            if speechContextSince <= start, visibleSpeechContext == current, canInsertDictation,
-               current.before != nil || current.after != nil || !textDocumentProxy.hasText {
+            if speechContextSince <= start, canInsertDictation, observesCurrentCaret {
                 speechRequest = (state.session, id)
                 speechAnchor = current
             }
@@ -2262,6 +2286,12 @@ private extension KeyboardViewController {
         } else {
             speechPreview.isHidden = true
         }
+    }
+
+    private var observesCurrentCaret: Bool {
+        let current = HostContext(textDocumentProxy)
+        return visibleSpeechContext == current
+            && (current.before != nil || current.after != nil || !textDocumentProxy.hasText)
     }
 
     var canInsertDictation: Bool {

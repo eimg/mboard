@@ -1593,13 +1593,7 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue(session.waitForExistence(timeout: 10))
     }
 
-    func testMSpeechDraftFinalAndChangedCaret() throws {
-        guard let folder = ProcessInfo.processInfo.environment["MBOARD_DICTATION_TEST_GROUP"] else {
-            throw XCTSkip("Pass the dictation App Group path for this simulator as described in CONTRIBUTING.md.")
-        }
-        let peer = DictationBridge(directory: URL(fileURLWithPath: folder).appendingPathComponent("Library/Caches/MSpeech-v1"))
-        continueAfterFailure = false
-        let app = XCUIApplication()
+    private func enableDictationAccess(in app: XCUIApplication) {
         let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
         app.launch()
         let settingsLink = app.cells["openSettings"]
@@ -1609,6 +1603,37 @@ final class TypingTests: XCTestCase {
         let original = settings.switches["Allow Full Access"].firstMatch.value as? String == "1"
         addTeardownBlock { self.setAccess(original) }
         setAccess(true)
+    }
+
+    @MainActor func testShortcutReadinessFollowsTheVisibleKeyboard() async throws {
+        guard let folder = ProcessInfo.processInfo.environment["MBOARD_DICTATION_TEST_GROUP"] else {
+            throw XCTSkip("Requires a simulator with MBoard enabled and Full Access.")
+        }
+        let peer = DictationBridge(directory: URL(fileURLWithPath: folder).appendingPathComponent("Library/Caches/MSpeech-v1"))
+        let app = XCUIApplication()
+        continueAfterFailure = false
+        enableDictationAccess(in: app)
+        app.launch()
+        let beforeFocus = Date()
+        app.textViews["practice"].tap()
+        selectKeyboard("English", in: app)
+        let late = try await peer.keyboardWasReady(at: beforeFocus)
+        XCTAssertFalse(late)
+        let ready = try await peer.keyboardWasReady(at: Date())
+        XCTAssertTrue(ready)
+        XCUIDevice.shared.press(.home)
+        let hidden = try await peer.keyboardWasReady(at: Date())
+        XCTAssertFalse(hidden)
+    }
+
+    func testMSpeechDraftFinalAndChangedCaret() throws {
+        guard let folder = ProcessInfo.processInfo.environment["MBOARD_DICTATION_TEST_GROUP"] else {
+            throw XCTSkip("Pass the dictation App Group path for this simulator as described in CONTRIBUTING.md.")
+        }
+        let peer = DictationBridge(directory: URL(fileURLWithPath: folder).appendingPathComponent("Library/Caches/MSpeech-v1"))
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        enableDictationAccess(in: app)
         app.launch()
         let field = app.textViews["practice"]
         field.tap()
