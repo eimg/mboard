@@ -236,6 +236,7 @@ final class KeyboardViewController: UIInputViewController {
     }()
     private var numberRow = false
     private var keyboardHeight = KeyboardHeight.default
+    private var keycapFontSize = KeycapFontSize.default
     private var showKeyAlternatives = false
     private var publishedLegacyPreferences = false
     private var englishNumberKeys = [KeyButton]()
@@ -399,7 +400,7 @@ final class KeyboardViewController: UIInputViewController {
             speechPreview.bottomAnchor.constraint(equalTo: suggestionSlot.bottomAnchor)
         ])
         speechButton.setImage(UIImage(systemName: "mic"), for: .normal)
-        speechButton.setPreferredSymbolConfiguration(.init(pointSize: 16, weight: .regular), forImageIn: .normal)
+        speechButton.setPreferredSymbolConfiguration(.init(pointSize: 18, weight: .regular), forImageIn: .normal)
         speechButton.accessibilityLabel = "MSpeech dictation setup"
         speechButton.accessibilityIdentifier = "speechMic"
         speechPreview.accessibilityIdentifier = "speechPreview"
@@ -433,6 +434,7 @@ final class KeyboardViewController: UIInputViewController {
         hapticMode = choices.haptics
         numberRow = choices.numberRow
         keyboardHeight = choices.keyboardHeight
+        keycapFontSize = choices.keycapFontSize
         themeBehindToolbar = choices.themeBehindToolbar
         primaryLanguage = language.rawValue
         updateHostLayout(document: HostContext.identifier(textDocumentProxy), rebuildKeys: true)
@@ -460,6 +462,7 @@ final class KeyboardViewController: UIInputViewController {
         alternateGesture = choices.alternateGesture
         hapticMode = choices.haptics
         let savedHeight = choices.keyboardHeight
+        keycapFontSize = choices.keycapFontSize
         if keyboardHeight != savedHeight {
             cancelGestures()
             keyboardHeight = savedHeight
@@ -549,7 +552,7 @@ final class KeyboardViewController: UIInputViewController {
                                     compact: compact, language: language,
                                     numberRow: numberRow && (emojiPicker == nil || isSearchingEmoji),
                                     heightStyle: keyboardHeight, theme: theme)
-        for key in keyArea.keys { key.updateSizing(scale: sizing.keyScale) }
+        for key in keyArea.keys { key.updateSizing(scale: sizing.keyScale, fontSize: keycapFontSize) }
         let inset = sizing.verticalThemeInset
         if typingRows.directionalLayoutMargins.top != inset {
             typingRows.directionalLayoutMargins = .init(top: inset, leading: 0, bottom: inset, trailing: 0)

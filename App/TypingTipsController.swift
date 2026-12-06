@@ -74,7 +74,7 @@ final class TypingTipsController: UIViewController, UITableViewDataSource {
         let body = makeGuideTextView(tip.detail, style: .body, color: .label,
                                     spacing: tip.inlineMicrophoneLabel == nil ? .paragraph : .primary, traits: traitCollection)
         if let label = tip.inlineMicrophoneLabel, let font = body.font {
-            let configuration = UIImage.SymbolConfiguration(font: font)
+            let configuration = UIImage.SymbolConfiguration(font: font.withSize(font.pointSize * 1.125))
             let symbol = UIImage(systemName: "mic.badge.plus", withConfiguration: configuration)
                 ?? UIImage(systemName: "mic.circle", withConfiguration: configuration)
             if let symbol, let range = tip.detail.range(of: label) {

@@ -154,6 +154,12 @@ enum KeyboardHeight: String, CaseIterable, Codable {
     }
 }
 
+enum KeycapFontSize: String, CaseIterable, Codable {
+    case `default`, smaller
+
+    var scale: CGFloat { self == .smaller ? 0.9 : 1 }
+}
+
 enum AlternateGesture: String, CaseIterable, Codable {
     case doubleTap, doubleTapBurmeseOnly, longPress
 
@@ -211,6 +217,7 @@ struct KeyboardPreferences: Codable, Equatable {
         var keyAlternatives = false
         var numberRow = false
         var keyboardHeight = KeyboardHeight.default
+        var keycapFontSize = KeycapFontSize.default
         var haptics = HapticMode.everyKeypress
         var longPressDelay = LongPressDelay.short
         var themeBehindToolbar = false
@@ -228,6 +235,7 @@ struct KeyboardPreferences: Codable, Equatable {
     var keyAlternatives: Bool?
     var numberRow: Bool?
     var keyboardHeight: KeyboardHeight?
+    var keycapFontSize: KeycapFontSize?
     var haptics: HapticMode?
     var longPressDelay: LongPressDelay?
     var themeBehindToolbar: Bool?
@@ -250,6 +258,7 @@ struct KeyboardPreferences: Codable, Equatable {
                 keyAlternatives: keyAlternatives ?? legacy?.keyAlternatives ?? false,
                 numberRow: numberRow ?? legacy?.numberRow ?? false,
                 keyboardHeight: keyboardHeight ?? legacy?.keyboardHeight ?? .default,
+                keycapFontSize: keycapFontSize ?? .default,
                 haptics: haptics ?? legacy?.haptics ?? .everyKeypress,
                 longPressDelay: longPressDelay ?? legacy?.longPressDelay ?? .short,
                 themeBehindToolbar: themeBehindToolbar ?? false)

@@ -2513,6 +2513,39 @@ final class TypingTests: XCTestCase {
         expect("hello ကေ ab န c။")
     }
 
+    func testKeycapFontSizeWhenKeyboardReopens() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        openKeyboardPreferences(in: app)
+        let previous = preferenceChoice("keycapFontSize.smaller", in: app).isSelected ? "smaller" : "default"
+        defer {
+            openKeyboardPreferences(in: app)
+            preferenceChoice("keycapFontSize." + previous, in: app).tap()
+        }
+        func selectSize(_ size: String) {
+            let choice = preferenceChoice("keycapFontSize." + size, in: app)
+            choice.tap()
+            XCTAssertTrue(choice.isSelected)
+            returnToPractice(in: app, language: "Burmese")
+        }
+
+        selectSize("default")
+        let key = app.buttons["key.က"]
+        let usualFrame = key.frame
+        let usualImage = key.screenshot().pngRepresentation
+        openKeyboardPreferences(in: app)
+        selectSize("smaller")
+        XCTAssertEqual(key.frame, usualFrame)
+        XCTAssertNotEqual(key.screenshot().pngRepresentation, usualImage)
+        key.tap()
+        XCTAssertEqual(app.textViews["practice"].value as? String, "က")
+        openKeyboardPreferences(in: app)
+        XCTAssertTrue(preferenceChoice("keycapFontSize.smaller", in: app).isSelected)
+        selectSize("default")
+        XCTAssertEqual(key.screenshot().pngRepresentation, usualImage)
+    }
+
     func testOptionalKeyAlternativeHints() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -3034,17 +3067,21 @@ final class TypingTests: XCTestCase {
         XCTAssertEqual(preferenceChoice("keyboardHeight.taller", in: app).label, "ပိုမြှင့်ထားမည်")
         XCTAssertEqual(table.descendants(matching: .any)["keyboardPreferences.header.4"].label, "ကီးဘုတ်အမြင့်")
         captureComposition(app, "Burmese layout options")
+        XCTAssertEqual(preferenceChoice("keycapFontSize.default", in: app).label, "ကြီးမည်")
+        XCTAssertEqual(preferenceChoice("keycapFontSize.smaller", in: app).label, "သေးမည်")
+        XCTAssertEqual(table.descendants(matching: .any)["keyboardPreferences.header.5"].label, "စာလုံးအရွယ်အစား")
+        captureComposition(app, "Burmese keycap font size choices")
 
         if UIDevice.current.userInterfaceIdiom == .phone {
             XCTAssertEqual(preferenceChoice("haptics.off", in: app).label, "ပိတ်ထားပါ")
-            XCTAssertEqual(table.descendants(matching: .any)["keyboardPreferences.header.5"].label, "ခလုတ်နှိပ်ချိန်တုန်ခါမှု (Haptic Feedback)")
+            XCTAssertEqual(table.descendants(matching: .any)["keyboardPreferences.header.6"].label, "ခလုတ်နှိပ်ချိန်တုန်ခါမှု (Haptic Feedback)")
             XCTAssertEqual(preferenceChoice("haptics.alternatesOnly", in: app).label, "ဖိ၍ရွေးချိန်တွင်သာ")
         }
         XCTAssertEqual(preferenceChoice("longPressDelay.long", in: app).label, "ရှည်")
         captureComposition(app, "Burmese touch and feedback choices")
         XCTAssertEqual(preferenceChoice("aaCorrection.on", in: app).label, "ပြင်ပါ")
         XCTAssertEqual(preferenceChoice("aaCorrection.off", in: app).label, "မပြင်ပါနှင့်")
-        let header = table.descendants(matching: .any)["keyboardPreferences.header.7"]
+        let header = table.descendants(matching: .any)["keyboardPreferences.header.8"]
         XCTAssertEqual(header.label, "ရေးချ (ာ) နှင့် မောက်ချ (ါ) ကို အလိုအလျောက်")
         captureComposition(app, "Burmese vowel correction")
     }

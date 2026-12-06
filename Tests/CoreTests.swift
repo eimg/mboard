@@ -410,6 +410,7 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(fresh.longPressDelay, .short)
         XCTAssertFalse(fresh.numberRow)
         XCTAssertEqual(fresh.keyboardHeight, .default)
+        XCTAssertEqual(fresh.keycapFontSize, .default)
         let migrated = KeyboardPreferences().activeChoices(legacy: legacy)
         XCTAssertEqual(migrated.capitalization, .off)
         XCTAssertTrue(migrated.keyAlternatives)
@@ -419,6 +420,7 @@ final class CoreTests: XCTestCase {
         var preferences = KeyboardPreferences.load(from: file)
         var choices = preferences.activeChoices(legacy: legacy)
         XCTAssertEqual(choices.capitalization, .firstEnglishWord)
+        XCTAssertEqual(choices.keycapFontSize, .default)
         XCTAssertFalse(choices.keyAlternatives)
         XCTAssertTrue(choices.numberRow)
         XCTAssertEqual(choices.keyboardHeight, .taller)
@@ -430,12 +432,14 @@ final class CoreTests: XCTestCase {
         preferences.correctsAA = true
         preferences.alternateGesture = .doubleTap
         preferences.haptics = .alternatesOnly
+        preferences.keycapFontSize = .smaller
         preferences.numberRow = false
         try preferences.save(to: file)
         choices = KeyboardPreferences.load(from: file).activeChoices(legacy: legacy)
         XCTAssertFalse(choices.numberRow)
         XCTAssertEqual(choices.keyboardHeight, .taller)
         XCTAssertEqual(choices.haptics, .alternatesOnly)
+        XCTAssertEqual(choices.keycapFontSize, .smaller)
         XCTAssertTrue(choices.correctsAA)
         XCTAssertEqual(choices.alternateGesture, .doubleTap)
         XCTAssertEqual(choices.longPressDelay, .long)

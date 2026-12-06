@@ -55,6 +55,7 @@ final class ThemePreviewView: UIView {
             icon.widthAnchor.constraint(equalToConstant: 24).isActive = true
         }
         for item in [mark, UIView(), microphone] { toolbar.addArrangedSubview(item) }
+        microphone.transform = CGAffineTransform(scaleX: 1.125, y: 1.125)
         toolbar.isLayoutMarginsRelativeArrangement = true
         toolbar.directionalLayoutMargins = .init(top: 8, leading: 14, bottom: 8, trailing: 14)
         toolbar.heightAnchor.constraint(equalToConstant: 39).isActive = true

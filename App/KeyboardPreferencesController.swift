@@ -7,7 +7,7 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
     private var activeChoices = KeyboardPreferences.Choices()
 
     private enum Section: Int, CaseIterable {
-        case capitalization, keyAlternatives, alternateGesture, numberRow, keyboardHeight, haptics, longPressDelay, aaCorrection
+        case capitalization, keyAlternatives, alternateGesture, numberRow, keyboardHeight, keycapFontSize, haptics, longPressDelay, aaCorrection
 
         var title: String {
             switch self {
@@ -17,6 +17,7 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
             case .alternateGesture: return "Double-tap နဲ့ အစားထိုးအက္ခရာရွေး"
             case .numberRow: return "၁၂၃ ဂဏန်းတန်း"
             case .keyboardHeight: return "ကီးဘုတ်အမြင့်"
+            case .keycapFontSize: return "စာလုံးအရွယ်အစား"
             case .haptics: return "ခလုတ်နှိပ်ချိန်တုန်ခါမှု (Haptic Feedback)"
             case .longPressDelay: return "ဖိထားရန်လိုအပ်ချိန် (Long-press Delay)"
             }
@@ -77,6 +78,7 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
         case .haptics: return HapticMode.allCases.count + 1
         case .longPressDelay: return LongPressDelay.allCases.count
         case .keyboardHeight: return KeyboardHeight.allCases.count
+        case .keycapFontSize: return KeycapFontSize.allCases.count
         }
     }
 
@@ -134,6 +136,11 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
             return (Choice(id: "keyboardHeight." + height.rawValue,
                            title: height == .default ? "ပုံမှန်အတိုင်းထားမည်" : "ပိုမြှင့်ထားမည်", example: nil),
                     height == activeChoices.keyboardHeight)
+        case .keycapFontSize:
+            let size = KeycapFontSize.allCases[indexPath.row]
+            return (Choice(id: "keycapFontSize." + size.rawValue,
+                           title: size == .default ? "ကြီးမည်" : "သေးမည်", example: nil),
+                    size == activeChoices.keycapFontSize)
         case .haptics:
             if isAccessShortcut(indexPath) {
                 return (Choice(id: "haptics.openFullAccess", title: "Full Access Setting ဖွင့်ရန်", example: nil), false)
@@ -227,6 +234,7 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
             updated.haptics = HapticMode.allCases[indexPath.row]
         case .longPressDelay: updated.longPressDelay = LongPressDelay.allCases[indexPath.row]
         case .keyboardHeight: updated.keyboardHeight = KeyboardHeight.allCases[indexPath.row]
+        case .keycapFontSize: updated.keycapFontSize = KeycapFontSize.allCases[indexPath.row]
         }
         guard updated != preferences else { return }
         do {
