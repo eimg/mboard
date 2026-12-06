@@ -6,6 +6,7 @@ final class DictationPanel: UIView {
     let delete = UIButton(type: .system)
     let record = UIButton(type: .system)
     let insert = UIButton(type: .system)
+    private(set) var listeningPhrase: UUID?
     private let meter = UIImageView()
     private let readingArea = UILayoutGuide()
     private let transcript = UITextView(usingTextLayoutManager: false)
@@ -28,6 +29,8 @@ final class DictationPanel: UIView {
         keyboard.accessibilityIdentifier = "dictationKeyboard"
         delete.configuration = .plain()
         delete.configuration?.image = UIImage(systemName: "delete.left")
+        delete.configuration?.preferredSymbolConfigurationForImage = .init(pointSize: 15, weight: .regular)
+        delete.configuration?.baseForegroundColor = .secondaryLabel
         delete.accessibilityLabel = "Backspace"
         delete.accessibilityHint = "Deletes from the active text field."
         delete.accessibilityIdentifier = "dictationDelete"
@@ -110,6 +113,7 @@ final class DictationPanel: UIView {
         let busy = starting || state.phase == .finishing
         if record.accessibilityLabel != action, record.isTracking { record.cancelTracking(with: nil) }
         let listening = state.phase == .listening && !starting
+        listeningPhrase = listening ? state.phrase : nil
         meter.isHidden = !listening
         meter.image = listening ? waveform : nil
         if listening, let level = state.level {
@@ -124,13 +128,6 @@ final class DictationPanel: UIView {
         record.isHidden = pending && !starting
         insert.isHidden = !record.isHidden
         insert.isEnabled = canInsert
-        updateTranscript(text)
-    }
-
-    func showReleasedResult(_ text: String) {
-        record.isHidden = true
-        meter.isHidden = true
-        insert.isHidden = true
         updateTranscript(text)
     }
 
@@ -194,4 +191,47 @@ final class DictationPanel: UIView {
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+}
+
+/// A short history of MSpeech's coarse levels, drawn at toolbar size and scaled by the panel.
+struct SpeechWaveform {
+    private var levels = Array(repeating: 0, count: 13)
+    private var phraseID: UUID?
+    private var lastSampleTime: TimeInterval = 0
+
+    mutating func image(phrase: UUID?, level: Int) -> UIImage {
+        let now = ProcessInfo.processInfo.systemUptime
+        let sample = min(8, max(0, level))
+        if phrase != phraseID || lastSampleTime == 0 {
+            phraseID = phrase
+            levels = Array(repeating: sample, count: levels.count)
+            lastSampleTime = now
+        } else {
+            // State updates are irregular. Fill elapsed intervals with the last
+            // observed level so extra UI refreshes cannot speed up the trace.
+            let steps = min(levels.count, Int((now - lastSampleTime) / 0.15))
+            if steps > 0 {
+                let previous = levels[levels.count - 1]
+                levels.removeFirst(steps)
+                levels.append(contentsOf: repeatElement(previous, count: steps))
+                lastSampleTime = now
+            }
+            levels[levels.count - 1] = sample
+        }
+        let size = CGSize(width: 26, height: 18)
+        return UIGraphicsImageRenderer(size: size).image { _ in
+            let trace = UIBezierPath()
+            trace.lineWidth = 0.9
+            trace.lineCapStyle = .round
+            for (index, value) in levels.enumerated() {
+                let position = CGFloat(index) / CGFloat(levels.count - 1)
+                let taper = 0.45 + 0.55 * sin(.pi * position)
+                let halfHeight = 0.25 + CGFloat(value) * taper
+                let x = CGFloat(index * 2 + 1)
+                trace.move(to: CGPoint(x: x, y: size.height / 2 - halfHeight))
+                trace.addLine(to: CGPoint(x: x, y: size.height / 2 + halfHeight))
+            }
+            trace.stroke()
+        }.withRenderingMode(.alwaysTemplate)
+    }
 }

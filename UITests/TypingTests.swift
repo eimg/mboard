@@ -1724,30 +1724,54 @@ final class TypingTests: XCTestCase {
         try publish(.listening, phrase: shortcut, text: "မြန်", externalStart: invoked)
         expectLabel("မြန်", on: transcript)
         XCTAssertFalse(app.buttons["Space"].exists)
+        // Silence ends a one-shot recording. Typing returns while MSpeech finishes.
+        try publish(.finishing, phrase: shortcut, text: "မြန်", externalStart: invoked)
+        XCTAssertTrue(app.buttons["Space"].waitForExistence(timeout: 3))
+        XCTAssertFalse(record.exists)
         try peer.save("ပါ", for: shortcut)
-        try publish(.finished, phrase: shortcut, externalStart: invoked)
+        try peer.publish(.init(session: session, phrase: shortcut, phase: .finished, preview: "",
+                               expires: Date().addingTimeInterval(110), externalStart: invoked,
+                               microphoneReleased: true, shortcutCompleted: true))
         expectation(for: NSPredicate(format: "value == %@", changed + "စမ်းပါ"), evaluatedWith: field)
         waitForExpectations(timeout: 4)
 
-        app.buttons["dictationKeyboard"].tap()
-        // The shortcut can release the mic before the keyboard sees the final text.
+        // Stop restores typing immediately and preserves the original caret for the final result.
         let released = UUID()
         let shortcutStart = Date()
-        try peer.save("။X", for: released)
+        try publish(.listening, phrase: released, text: "အသံ", externalStart: shortcutStart)
+        expectLabel("အသံ", on: transcript)
+        record.tap()
+        let stop = try XCTUnwrap(peer.command())
+        XCTAssertEqual(stop.action, .stop)
+        XCTAssertEqual(stop.id, released)
+        XCTAssertTrue(app.buttons["Space"].waitForExistence(timeout: 3))
+        try publish(.listening, phrase: released, text: "အသံ", externalStart: shortcutStart)
+        expectLabel("Finish dictation", on: app.buttons["speechMic"])
+        XCTAssertFalse(record.exists)
+        try peer.save("တယ်", for: released)
         let completed = DictationBridge.State(session: session, phrase: released, phase: .finished, preview: "",
                                                expires: Date().addingTimeInterval(110), externalStart: shortcutStart,
                                                microphoneReleased: true, shortcutCompleted: true)
         try peer.publish(completed)
-        let afterShortcut = changed + "စမ်းပါ။"
-        expectation(for: NSPredicate(format: "value == %@", afterShortcut + "X"), evaluatedWith: field)
+        let afterStop = changed + "စမ်းပါတယ်"
+        expectation(for: NSPredicate(format: "value == %@", afterStop), evaluatedWith: field)
         waitForExpectations(timeout: 4)
-        expectLabel("။X", on: transcript)
-        delete.tap()
-        expectLabel("။", on: transcript)
-        app.buttons["dictationKeyboard"].tap()
         try peer.publish(completed)
         XCTAssertFalse(peer.hasResult(released))
-        XCTAssertEqual(field.value as? String, afterShortcut)
+        XCTAssertFalse(record.exists)
+        XCTAssertEqual(field.value as? String, afterStop)
+
+        // A short phrase can finish before the first listening update reaches MBoard.
+        let quick = UUID()
+        try peer.save("။", for: quick)
+        try peer.publish(.init(session: session, phrase: quick, phase: .finished, preview: "",
+                               expires: Date().addingTimeInterval(110), externalStart: Date(),
+                               microphoneReleased: true, shortcutCompleted: true))
+        let afterShortcut = afterStop + "။"
+        expectation(for: NSPredicate(format: "value == %@", afterShortcut), evaluatedWith: field)
+        waitForExpectations(timeout: 4)
+        XCTAssertTrue(app.buttons["Space"].exists)
+        XCTAssertFalse(record.exists)
 
         // A shortcut started in emoji has no typing caret until the picker closes.
         openEmoji(in: app)
@@ -1762,8 +1786,7 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue(pending.waitForExistence(timeout: 4))
         XCTAssertEqual(field.value as? String, afterShortcut)
         XCTAssertTrue(peer.hasResult(fromEmoji))
-        expectLabel("စာ", on: transcript)
-        app.buttons["dictationKeyboard"].tap()
+        XCTAssertTrue(app.buttons["Space"].exists)
 
         // If the keyboard is reopened after the shortcut started, offer explicit insertion.
         try publish(.ready)
@@ -1783,8 +1806,7 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue(pending.waitForExistence(timeout: 4))
         XCTAssertEqual(field.value as? String, afterShortcut)
 
-        expectLabel("စာ", on: transcript)
-        app.buttons["dictationKeyboard"].tap()
+        XCTAssertTrue(app.buttons["Space"].exists)
 
         // Reopening a field after a phrase started must require a deliberate insertion.
         try publish(.ready)
