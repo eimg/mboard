@@ -2321,18 +2321,25 @@ private extension KeyboardViewController {
 
     func acceptPendingDictation() {
         guard let id = displayedPendingPhrase, let bridge = speechBridge else { return }
-        insertDictation(id, from: bridge)
+        if insertDictation(id, from: bridge) { playKeyFeedback() }
         refreshDictation()
     }
 
     func showDictationSetup() {
         guard speechSetup == nil else { return }
+        playKeyFeedback()
         showingSpeechReminder = false
         speechPreview.isHidden = true
         cancelGestures()
         let panel = DictationSetupView(frame: .zero)
-        panel.onClose = { [weak self] in self?.closeDictationSetup(resumingTyping: true) }
-        panel.onHide = { [weak self] in self?.dismissKeyboard() }
+        panel.onClose = { [weak self] in
+            self?.playKeyFeedback()
+            self?.closeDictationSetup(resumingTyping: true)
+        }
+        panel.onHide = { [weak self] in
+            self?.playKeyFeedback()
+            self?.dismissKeyboard()
+        }
         panel.applyTheme(theme)
         board.addSubview(panel)
         speechSetup = panel
@@ -2368,6 +2375,7 @@ private extension KeyboardViewController {
         switch action {
         case .setup:
             if hasDictated && permitsDictation && state == nil && !showingSpeechReminder {
+                playKeyFeedback()
                 showingSpeechReminder = true
                 refreshDictation()
             } else {
@@ -2388,6 +2396,7 @@ private extension KeyboardViewController {
         guard let bridge else { return }
         do {
             try bridge.send(command)
+            playKeyFeedback()
             if command.action == .start {
                 pendingSpeechStart = command
                 refreshDictation()
