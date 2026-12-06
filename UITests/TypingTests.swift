@@ -1634,6 +1634,7 @@ final class TypingTests: XCTestCase {
         }
         try publish(.ready)
         let micTop = app.buttons["speechMic"].frame.minY
+        captureComposition(app, "MBoard dictation key on typing layout")
         let id = try start()
         try publish(.listening, phrase: id, text: "မြန်", level: 1)
         let transcript = app.descendants(matching: .any)["dictationTranscript"].firstMatch
@@ -1648,13 +1649,25 @@ final class TypingTests: XCTestCase {
         let panelTop = app.buttons["dictationKeyboard"].frame.minY
         XCTAssertGreaterThan(panelTop, micTop + 50)
         XCTAssertEqual(field.value as? String ?? "", "")
-        let quietWave = record.screenshot().pngRepresentation
+        let meter = app.images["dictationLevel"]
+        let quietWave = meter.screenshot().pngRepresentation
+        XCTAssertEqual(record.frame.width, 44, accuracy: 1)
+        XCTAssertGreaterThan(record.frame.midX, app.frame.midX)
+        XCTAssertGreaterThan(transcript.frame.minY - record.frame.maxY, 8)
+        XCTAssertEqual(transcript.frame.midX, app.frame.midX, accuracy: 1)
         try publish(.listening, phrase: id, text: "မြန်မာ", level: 8)
         expectLabel("မြန်မာ", on: transcript)
         if !UIAccessibility.isReduceMotionEnabled {
-            XCTAssertNotEqual(quietWave, record.screenshot().pngRepresentation)
+            XCTAssertNotEqual(quietWave, meter.screenshot().pngRepresentation)
         }
         captureComposition(app, "MBoard compact dictation panel")
+        let shortHeight = transcript.frame.height
+        let longDraft = String(repeating: "ဒီနေ့ အစည်းအဝေးမှာ ပြောခဲ့တဲ့ အကြောင်းတွေကို မှတ်ထားမယ်။ ", count: 4) + "နောက်ဆုံးစာကြောင်း။"
+        try publish(.listening, phrase: id, text: longDraft)
+        expectLabel(longDraft, on: transcript)
+        XCTAssertGreaterThan(transcript.frame.height, shortHeight)
+        XCTAssertGreaterThanOrEqual(transcript.frame.minY - record.frame.maxY, 7)
+        captureComposition(app, "MBoard wrapped dictation transcript")
         record.tap()
         XCTAssertEqual(try XCTUnwrap(peer.command()).action, .stop)
         try publish(.finishing, phrase: id, text: "မြန်မာ")

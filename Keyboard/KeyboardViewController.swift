@@ -268,6 +268,17 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
 
+    // UIKit can configure the system strip before it loads the extension view.
+    override init(nibName: String?, bundle: Bundle?) {
+        super.init(nibName: nibName, bundle: bundle)
+        hasDictationKey = true
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        hasDictationKey = true
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         board.translatesAutoresizingMaskIntoConstraints = false
@@ -407,6 +418,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        hasDictationKey = true
         let file = KeyboardPreferences.sharedFile
         let savedTheme = KeyboardTheme.current
         let preferences = KeyboardPreferences.load(from: file)
@@ -2220,7 +2232,7 @@ private extension KeyboardViewController {
             }
             let final = panelResult.flatMap { $0.id == state.phrase ? $0.text : nil }
             panel.show(state, starting: panelStart != nil, final: final, pending: pendingPhrase != nil,
-                       image: speechButton.image(for: .normal), canInsert: canInsertDictation)
+                       waveform: speechButton.image(for: .normal), canInsert: canInsertDictation)
         } else if let preview {
             if !wasPreviewing { clearSuggestions() }
             speechPreview.setTitle(preview, for: .normal)
