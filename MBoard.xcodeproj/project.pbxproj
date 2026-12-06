@@ -76,6 +76,7 @@
 		F895B99EB29FF48250C15A88 /* KeyboardViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0E0314A5653A3734FEFB564 /* KeyboardViewController.swift */; };
 		B3D200000000000000000001 /* DictationSetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3D200000000000000000002 /* DictationSetupView.swift */; };
 		B3D300000000000000000001 /* DictationPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3D300000000000000000002 /* DictationPanel.swift */; };
+		B3D300000000000000000003 /* DictationPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3D300000000000000000002 /* DictationPanel.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -459,6 +460,7 @@
 				B18000000000000000000003 /* TextReplacements.swift in Sources */,
 				B24000000000000000000003 /* ArithmeticSuggestion.swift in Sources */,
 				B3D100000000000000000003 /* DictationBridge.swift in Sources */,
+				B3D300000000000000000003 /* DictationPanel.swift in Sources */,
 				B16000000000000000000007 /* LearnedWords.swift in Sources */,
 
 			);

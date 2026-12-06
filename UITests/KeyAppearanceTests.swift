@@ -5,6 +5,40 @@ import XCTest
 #if targetEnvironment(simulator)
 @MainActor
 final class KeyAppearanceTests: XCTestCase {
+    func testCompactDictationFitsLastBurmeseLineAtLargestTextSize() throws {
+        let host = UIViewController()
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 568, height: 320))
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let panel = DictationPanel(theme: .system)
+        host.view.addSubview(panel)
+        panel.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+        panel.updateTraitsIfNeeded()
+        let height = panel.preferredHeight(typingHeight: 180, compact: true)
+        NSLayoutConstraint.activate([
+            panel.leadingAnchor.constraint(equalTo: host.view.leadingAnchor),
+            panel.topAnchor.constraint(equalTo: host.view.topAnchor),
+            panel.widthAnchor.constraint(equalToConstant: 568),
+            panel.heightAnchor.constraint(equalToConstant: height)
+        ])
+        let draft = String(repeating: "အစည်းအဝေး မှတ်တမ်း ရေးကြမယ်။ ", count: 8)
+        panel.show(.init(session: UUID(), phrase: UUID(), phase: .listening, preview: draft, expires: .distantFuture),
+                   starting: false, final: nil, pending: false, waveform: nil, canInsert: true)
+        host.view.layoutIfNeeded()
+
+        let transcript = try XCTUnwrap(panel.subviews.compactMap { $0 as? UITextView }.first)
+        let manager = transcript.layoutManager
+        manager.ensureLayout(for: transcript.textContainer)
+        guard manager.numberOfGlyphs > 0 else { return XCTFail("Empty transcript at \(transcript.frame) in \(panel.frame)") }
+        let line = manager.lineFragmentRect(forGlyphAt: manager.numberOfGlyphs - 1, effectiveRange: nil)
+            .offsetBy(dx: 0, dy: transcript.textContainerInset.top)
+        XCTAssertGreaterThan(line.height, 36) // Exceeds the former compact reading area.
+        XCTAssertGreaterThanOrEqual(line.minY, transcript.bounds.minY - 1)
+        XCTAssertLessThanOrEqual(line.maxY, transcript.bounds.maxY + 1)
+        XCTAssertLessThanOrEqual(height, 180)
+    }
+
     // These private functions are confined to simulator tests. Shipping targets
     // use only the public UIAccessibility APIs to read the user's preference.
     private func withButtonShapes(_ body: (_ setEnabled: (Bool) -> Void) throws -> Void) throws {

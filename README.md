@@ -37,7 +37,7 @@ MSpeech is MBoard’s companion app for offline Burmese dictation. MBoard 0.1.5 
 
 1. Open MBoard’s entry in **Settings → General → Keyboard → Keyboards** and turn on **Allow Full Access**.
 2. Open MSpeech, tap **MBoard တွင် အသံဖြင့် စာရိုက်ရန်**, and allow microphone access. If you see **MBoard ရယူရန်**, tap it to check for a compatible keyboard update.
-3. Return to your text field, select **MBoard** with the globe key, and tap the microphone on its toolbar. Speak in Burmese, then pause or tap the waveform to insert your words.
+3. Return to your text field, select **MBoard** with the globe key, and tap the microphone on its toolbar. In the compact panel, speak in Burmese, then pause or tap Stop. Use Backspace to edit the inserted words or tap the keyboard icon to resume typing.
 
 On iOS 18 or later with the updated MSpeech, assign **Dictate with MBoard** to Double Back Tap for one phrase. Speak and pause, or double-back-tap again while speaking to finish early. MSpeech releases the microphone when the phrase finishes. In MBoard 0.2.1, the phrase appears automatically if the typing keyboard was open when you started and the cursor stayed in place.
 

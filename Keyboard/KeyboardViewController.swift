@@ -534,7 +534,7 @@ final class KeyboardViewController: UIInputViewController {
             panelHeight += keyArea.spacing
         }
         let typingHeight = contentTopInset + contentHeight + panelHeight
-        let requestedHeight = dictationPanel == nil ? typingHeight : min(184, max(compact ? 112 : 144, ceil(typingHeight / 2)))
+        let requestedHeight = dictationPanel?.preferredHeight(typingHeight: typingHeight, compact: compact) ?? typingHeight
         if let height {
             if height.constant != requestedHeight { height.constant = requestedHeight }
         } else {
@@ -2092,7 +2092,8 @@ private extension KeyboardViewController {
     func observeSpeechField(_ context: HostContext) {
         guard observingSpeech else { return }
         if fieldDocument != context.document || speechFieldAllowed != textDocumentProxy.permitsPersonalSuggestions {
-            if dictationPanel != nil { cancelGestures() }
+            closeDictationPanel()
+            speechRequest = nil
             speechAnchor = nil
             visibleSpeechContext = nil
             refreshDictation()
@@ -2201,6 +2202,9 @@ private extension KeyboardViewController {
         }
         if let start = state.externalStart, let id = state.phrase, observedExternalPhrase != id {
             observedExternalPhrase = id
+            panelStart = nil
+            speechRequest = nil
+            speechAnchor = nil
             let current = HostContext(textDocumentProxy)
             if speechContextSince <= start, visibleSpeechContext == current, canInsertDictation,
                current.before != nil || current.after != nil || !textDocumentProxy.hasText {
@@ -2224,10 +2228,6 @@ private extension KeyboardViewController {
             label = state.phase == .listening ? "Finish dictation" : "Transcribing"
         case .finished:
             if let id = state.phrase, bridge.hasResult(id) {
-                if dictationPanel != nil, panelResult?.id != id, let text = bridge.resultPreview(id) {
-                    insertedPanelCaret = nil
-                    panelResult = (id, text)
-                }
                 if !insertDictation(id, from: bridge, automatically: true) {
                     pendingPhrase = id
                     preview = "စာထည့်ရန်"
@@ -2250,7 +2250,8 @@ private extension KeyboardViewController {
             if let start = panelStart, start.id == state.phrase || Date().timeIntervalSince(start.issued) >= 5 {
                 panelStart = nil
             }
-            let final = panelResult.flatMap { $0.id == state.phrase ? $0.text : nil }
+            let final = pendingPhrase.flatMap { bridge.resultPreview($0) }
+                ?? panelResult.flatMap { $0.id == state.phrase ? $0.text : nil }
             panel.show(state, starting: panelStart != nil, final: final, pending: pendingPhrase != nil,
                        waveform: speechButton.image(for: .normal), canInsert: canInsertDictation)
         } else if let preview {
@@ -2289,6 +2290,7 @@ private extension KeyboardViewController {
         doubleSpace = DoubleSpaceShortcut()
         textDocumentProxy.insertText(text)
         if dictationPanel != nil {
+            panelResult = (id, text)
             insertedPanelCaret = editHost.context
         }
         if !hasDictated {
@@ -2409,11 +2411,12 @@ private extension KeyboardViewController {
             }
             return
         }
-        // A final result can arrive between touch-down and release on Stop.
+        // The companion may replace a phrase before UIKit delivers touch-up.
         if let panel {
-            let listeningPhrase = state.phase == .listening ? state.phrase : nil
-            guard panel === dictationPanel, state.session == panelSession, listeningPhrase == panel.listeningPhrase,
-                  state.externalStart == nil || state.phase == .listening else { refreshDictation(); return }
+            guard panel === dictationPanel, state.session == panelSession,
+                  let action = panel.recordingAction, action == DictationPanel.RecordingAction(state),
+                  !(state.phase == .finished && state.phrase.map(bridge.hasResult) == true)
+            else { refreshDictation(); return }
         }
         let command: DictationBridge.Command
         if state.phase == .listening, let id = state.phrase {

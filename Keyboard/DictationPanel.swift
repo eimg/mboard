@@ -6,7 +6,29 @@ final class DictationPanel: UIView {
     let delete = UIButton(type: .system)
     let record = UIButton(type: .system)
     let insert = UIButton(type: .system)
-    private(set) var listeningPhrase: UUID?
+    enum RecordingAction: Equatable {
+        case start(after: UUID?)
+        case stop(UUID)
+
+        init?(_ state: DictationBridge.State) {
+            guard state.microphoneReleased != true else { return nil }
+            switch state.phase {
+            case .listening:
+                guard let id = state.phrase else { return nil }
+                self = .stop(id)
+            case .ready, .finished, .failed:
+                guard state.externalStart == nil else { return nil }
+                self = .start(after: state.phrase)
+            case .finishing:
+                return nil
+            }
+        }
+    }
+    private(set) var recordingAction: RecordingAction?
+    private let controlsHeight: CGFloat = 44
+    private let topMargin: CGFloat = 6
+    private let readingMargin: CGFloat = 8
+    private let lineHeightMultiple: CGFloat = 1.7
     private let meter = UIImageView()
     private let readingArea = UILayoutGuide()
     private let transcript = UITextView(usingTextLayoutManager: false)
@@ -76,18 +98,26 @@ final class DictationPanel: UIView {
         let meterWidth = meter.widthAnchor.constraint(equalToConstant: 42)
         meterWidth.priority = .defaultHigh
         NSLayoutConstraint.activate([
-            controls.topAnchor.constraint(equalTo: topAnchor, constant: 6),
+            controls.topAnchor.constraint(equalTo: topAnchor, constant: topMargin),
             controls.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
             controls.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
-            controls.heightAnchor.constraint(equalToConstant: 44),
+            controls.heightAnchor.constraint(equalToConstant: controlsHeight),
             keyboard.widthAnchor.constraint(equalToConstant: 48),
             delete.widthAnchor.constraint(equalToConstant: 44),
             meterWidth, recordWidth,
-            readingArea.topAnchor.constraint(equalTo: controls.bottomAnchor, constant: 8),
+            readingArea.topAnchor.constraint(equalTo: controls.bottomAnchor, constant: readingMargin),
             readingArea.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 20),
             readingArea.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -20),
-            readingArea.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8)
+            readingArea.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -readingMargin)
         ])
+    }
+
+    func preferredHeight(typingHeight: CGFloat, compact: Bool) -> CGFloat {
+        let standard = min(184, max(compact ? 112 : 144, ceil(typingHeight / 2)))
+        let font = UIFont.preferredFont(forTextStyle: .subheadline, compatibleWith: traitCollection)
+        let textInsets = transcript.textContainerInset
+        let oneLine = ceil(font.pointSize * lineHeightMultiple) + textInsets.top + textInsets.bottom
+        return max(standard, topMargin + controlsHeight + 2 * readingMargin + oneLine)
     }
 
     func show(_ state: DictationBridge.State, starting: Bool, final: String?, pending: Bool,
@@ -111,9 +141,10 @@ final class DictationPanel: UIView {
             }
         }
         let busy = starting || state.phase == .finishing
-        if record.accessibilityLabel != action, record.isTracking { record.cancelTracking(with: nil) }
+        let nextAction = starting || pending ? nil : RecordingAction(state)
+        if recordingAction != nextAction, record.isTracking { record.cancelTracking(with: nil) }
+        recordingAction = nextAction
         let listening = state.phase == .listening && !starting
-        listeningPhrase = listening ? state.phrase : nil
         meter.isHidden = !listening
         meter.image = listening ? waveform : nil
         if listening, let level = state.level {
@@ -124,7 +155,7 @@ final class DictationPanel: UIView {
         record.configuration?.image = busy ? nil : UIImage(systemName: listening ? "stop.fill" : "mic.fill")
         record.configuration?.showsActivityIndicator = busy
         record.accessibilityLabel = action
-        record.isEnabled = !busy && (state.phase == .listening || canInsert)
+        record.isEnabled = recordingAction != nil && (state.phase == .listening || canInsert)
         record.isHidden = pending && !starting
         insert.isHidden = !record.isHidden
         insert.isEnabled = canInsert
@@ -155,7 +186,7 @@ final class DictationPanel: UIView {
         for style in [UIFont.TextStyle.title3, .body, .subheadline] {
             let font = UIFont.preferredFont(forTextStyle: style, compatibleWith: traitCollection)
             let paragraph = NSMutableParagraphStyle()
-            paragraph.minimumLineHeight = ceil(font.pointSize * 1.7)
+            paragraph.minimumLineHeight = ceil(font.pointSize * lineHeightMultiple)
             paragraph.lineSpacing = 4
             paragraph.alignment = .center
             transcript.attributedText = NSAttributedString(string: displayedText, attributes: [

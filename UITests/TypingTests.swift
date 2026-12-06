@@ -143,9 +143,18 @@ final class TypingTests: XCTestCase {
         let table = app.tables["keyboardPreferences"]
         let choice = table.descendants(matching: .any)[identifier]
         for _ in 0..<4 where !choice.isHittable {
-            let above = choice.exists && !choice.frame.isEmpty
-                ? choice.frame.midY < table.frame.midY : identifier.hasPrefix("capitalization.")
-            if above { table.swipeDown() } else { table.swipeUp() }
+            if choice.exists, !choice.frame.isEmpty {
+                // A full swipe can skip past the same row in both directions in landscape.
+                let distance = (choice.frame.midY - table.frame.midY) / table.frame.height
+                let drag = min(0.65, max(-0.65, distance))
+                let from = table.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5 + drag / 2))
+                let to = table.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5 - drag / 2))
+                from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.2)
+            } else if identifier.hasPrefix("capitalization.") {
+                table.swipeDown()
+            } else {
+                table.swipeUp()
+            }
         }
         XCTAssertTrue(choice.isHittable, identifier)
         return choice
@@ -1865,6 +1874,44 @@ final class TypingTests: XCTestCase {
         expectation(for: NSPredicate(format: "value CONTAINS %@", "ဒုတိယ"), evaluatedWith: field)
         waitForExpectations(timeout: 4)
         XCTAssertFalse(peer.hasResult(replacement))
+
+        try publish(.ready)
+        let localPhrase = try start()
+        try publish(.listening, phrase: localPhrase, text: "စာ")
+        expectLabel("စာ", on: transcript)
+        let unclaimed = UUID()
+        try peer.save("ပထမ", for: unclaimed)
+        try publish(.finished, phrase: unclaimed)
+        XCTAssertTrue(pending.waitForExistence(timeout: 7))
+        expectLabel("ပထမ", on: transcript)
+        let beforeClaim = field.value as? String
+        XCTAssertEqual(peer.take(unclaimed), "ပထမ")
+        expectLabel("Dictate again", on: record)
+        XCTAssertNotEqual(transcript.label, "ပထမ")
+        XCTAssertEqual(field.value as? String, beforeClaim)
+
+        // An external phrase can supersede a start before MSpeech acknowledges it.
+        _ = try start(previous: unclaimed)
+        let firstLive = UUID()
+        try publish(.listening, phrase: firstLive, text: "ပထမ", externalStart: Date())
+        expectLabel("Finish dictation", on: record)
+        let nextLive = UUID()
+        let switched = expectation(description: "Companion replaced the recording during Stop")
+        DispatchQueue.global().asyncAfter(deadline: .now() + 1.5) {
+            defer { switched.fulfill() }
+            do {
+                try peer.publish(.init(session: session, phrase: nextLive, phase: .listening,
+                                       preview: "ဒုတိယ", expires: Date().addingTimeInterval(14), externalStart: Date()))
+            } catch { XCTFail("Could not replace the recording: \(error)") }
+        }
+        record.press(forDuration: 3)
+        wait(for: [switched], timeout: 4)
+        expectLabel("ဒုတိယ", on: transcript)
+        XCTAssertNotEqual(peer.command()?.id, nextLive)
+        record.tap()
+        XCTAssertEqual(peer.command()?.action, .stop)
+        XCTAssertEqual(peer.command()?.id, nextLive)
+        XCTAssertTrue(app.buttons["Space"].waitForExistence(timeout: 3))
     }
     #endif
 
