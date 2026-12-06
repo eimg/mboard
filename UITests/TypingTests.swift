@@ -2594,10 +2594,19 @@ final class TypingTests: XCTestCase {
         let key = app.buttons["key.က"]
         let usualFrame = key.frame
         let usualImage = key.screenshot().pngRepresentation
+        app.buttons["Switch to English"].tap()
+        let englishKey = app.buttons.matching(NSPredicate(format: "identifier =[c] %@", "key.a")).firstMatch
+        let englishImage = englishKey.screenshot().pngRepresentation
+        let switchToBurmese = app.buttons["Switch to Burmese"]
+        let switchImage = switchToBurmese.screenshot().pngRepresentation
         openKeyboardPreferences(in: app)
         selectSize("smaller")
         XCTAssertEqual(key.frame, usualFrame)
         XCTAssertNotEqual(key.screenshot().pngRepresentation, usualImage)
+        app.buttons["Switch to English"].tap()
+        XCTAssertEqual(englishKey.screenshot().pngRepresentation, englishImage)
+        XCTAssertEqual(switchToBurmese.screenshot().pngRepresentation, switchImage)
+        switchToBurmese.tap()
         key.tap()
         XCTAssertEqual(app.textViews["practice"].value as? String, "က")
         openKeyboardPreferences(in: app)
@@ -3129,7 +3138,7 @@ final class TypingTests: XCTestCase {
         captureComposition(app, "Burmese layout options")
         XCTAssertEqual(preferenceChoice("keycapFontSize.default", in: app).label, "ကြီးမည်")
         XCTAssertEqual(preferenceChoice("keycapFontSize.smaller", in: app).label, "သေးမည်")
-        XCTAssertEqual(table.descendants(matching: .any)["keyboardPreferences.header.5"].label, "စာလုံးအရွယ်အစား")
+        XCTAssertEqual(table.descendants(matching: .any)["keyboardPreferences.header.5"].label, "မြန်မာကီးစာလုံးအရွယ်အစား")
         captureComposition(app, "Burmese keycap font size choices")
 
         if UIDevice.current.userInterfaceIdiom == .phone {

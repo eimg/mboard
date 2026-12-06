@@ -158,8 +158,8 @@ final class KeyButton: UIButton {
     }
 
     private func updatePrimaryFont() {
-        keyLabel.font = Self.labelFont(for: keyTitle ?? "", size: (modifier ? 16 : 23) * keyScale * fontSize.scale,
-                                      myanmarScale: modifier ? 0.91 : Self.myanmarCharacterScale)
+        keyLabel.font = Self.labelFont(for: keyTitle ?? "", size: (modifier ? 16 : 23) * keyScale,
+                                      myanmarScale: (modifier ? 0.91 : Self.myanmarCharacterScale) * fontSize.scale)
         updatePrimaryLabelMetrics()
     }
 

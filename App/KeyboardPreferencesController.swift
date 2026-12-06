@@ -17,7 +17,7 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
             case .alternateGesture: return "Double-tap နဲ့ အစားထိုးအက္ခရာရွေး"
             case .numberRow: return "၁၂၃ ဂဏန်းတန်း"
             case .keyboardHeight: return "ကီးဘုတ်အမြင့်"
-            case .keycapFontSize: return "စာလုံးအရွယ်အစား"
+            case .keycapFontSize: return "မြန်မာကီးစာလုံးအရွယ်အစား"
             case .haptics: return "ခလုတ်နှိပ်ချိန်တုန်ခါမှု (Haptic Feedback)"
             case .tapSound: return "ခလုတ်နှိပ်သံ"
             case .longPressDelay: return "ဖိထားရန်လိုအပ်ချိန် (Long-press Delay)"

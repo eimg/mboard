@@ -126,25 +126,26 @@ final class KeyAppearanceTests: XCTestCase {
 
     func testSmallerKeycapFontTracksTitleChangesAndDeviceScale() throws {
         for scale in [CGFloat(1), 1.3] {
-            for (title, nextTitle, modifier) in [("a", "A", false), ("က", "ဥ", false),
-                                                 ("၂", "၆", false), ("abc", "ကခ", true)] {
-                let key = KeyButton(title: title, modifier: modifier)
+            for (latin, burmese, modifier) in [("a", "က", false), ("2", "၂", false), ("abc", "ကခ", true)] {
+                let key = KeyButton(title: latin, modifier: modifier)
                 key.frame = CGRect(x: 0, y: 0, width: 64, height: 60)
                 key.updateSizing(scale: scale)
-                let label = try XCTUnwrap(key.subviews.compactMap { $0 as? UILabel }.first { $0.text == title })
+                let label = try XCTUnwrap(key.subviews.compactMap { $0 as? UILabel }.first { $0.text == latin })
                 let original = try pixels(of: key)
-                let originalSize = label.font.pointSize
+                let latinSize = label.font.pointSize
+                key.setKeyTitle(burmese)
+                let burmeseSize = label.font.pointSize
+                let burmeseImage = try pixels(of: key)
                 key.updateSizing(scale: scale, fontSize: .smaller)
-                XCTAssertLessThan(label.font.pointSize, originalSize)
-                XCTAssertNotEqual(try pixels(of: key), original)
-                key.setKeyTitle(nextTitle)
-                let reference = KeyButton(title: nextTitle, modifier: modifier)
-                reference.updateSizing(scale: scale)
-                let referenceLabel = try XCTUnwrap(reference.subviews.compactMap { $0 as? UILabel }.first { $0.text == nextTitle })
-                XCTAssertLessThan(label.font.pointSize, referenceLabel.font.pointSize)
-                key.setKeyTitle(title)
-                key.updateSizing(scale: scale, fontSize: .default)
+                XCTAssertLessThan(label.font.pointSize, burmeseSize)
+                XCTAssertNotEqual(try pixels(of: key), burmeseImage)
+                key.setKeyTitle(latin)
+                XCTAssertEqual(label.font.pointSize, latinSize)
                 XCTAssertEqual(try pixels(of: key), original)
+                key.setKeyTitle(burmese)
+                XCTAssertLessThan(label.font.pointSize, burmeseSize)
+                key.updateSizing(scale: scale, fontSize: .default)
+                XCTAssertEqual(try pixels(of: key), burmeseImage)
             }
         }
     }

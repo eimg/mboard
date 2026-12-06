@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Turn on **ခလုတ်နှိပ်သံ** in Keyboard Preferences for a system click when typing in English or Burmese. It starts off.
+- In **Keyboard Preferences → မြန်မာကီးစာလုံးအရွယ်အစား**, choose **သေးမည်** for smaller Burmese-script key labels on the Burmese keyboard or **ကြီးမည်** for the default size. The choice applies the next time the keyboard opens.
 
 ## 0.2.1 (build 21, prepared for submission)
 

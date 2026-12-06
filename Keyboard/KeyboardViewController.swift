@@ -563,7 +563,8 @@ final class KeyboardViewController: UIInputViewController {
                                     compact: compact, language: language,
                                     numberRow: numberRow && (emojiPicker == nil || isSearchingEmoji),
                                     heightStyle: keyboardHeight, theme: theme)
-        for key in keyArea.keys { key.updateSizing(scale: sizing.keyScale, fontSize: keycapFontSize) }
+        let fontSize: KeycapFontSize = language == .burmese ? keycapFontSize : .default
+        for key in keyArea.keys { key.updateSizing(scale: sizing.keyScale, fontSize: fontSize) }
         let inset = sizing.verticalThemeInset
         if typingRows.directionalLayoutMargins.top != inset {
             typingRows.directionalLayoutMargins = .init(top: inset, leading: 0, bottom: inset, trailing: 0)
