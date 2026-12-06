@@ -122,6 +122,14 @@ extension CustomColorTheme {
 }
 
 extension KeyboardTheme {
+    var microphoneTint: UIColor {
+        if self == .system { return .systemBlue }
+        // Choose the blue against the toolbar backdrop, independently of the keycap style.
+        return toolbarInk == .black
+            ? UIColor(red: 0.02, green: 0.16, blue: 0.40, alpha: 1)
+            : UIColor(red: 0.72, green: 0.87, blue: 1, alpha: 1)
+    }
+
     var toolbarInk: UIColor {
         switch self {
         case .custom(let theme):

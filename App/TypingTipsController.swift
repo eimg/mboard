@@ -79,7 +79,7 @@ final class TypingTipsController: UIViewController, UITableViewDataSource {
                 ?? UIImage(systemName: "mic.circle", withConfiguration: configuration)
             if let symbol, let range = tip.detail.range(of: label) {
                 let attachment = NSTextAttachment()
-                let ink = UIColor.label.resolvedColor(with: traitCollection)
+                let ink = KeyboardTheme.system.microphoneTint.resolvedColor(with: traitCollection)
                 attachment.image = symbol.withTintColor(ink, renderingMode: .alwaysOriginal)
                 let attributed = NSMutableAttributedString(attributedString: body.attributedText)
                 let word = NSRange(range, in: tip.detail)

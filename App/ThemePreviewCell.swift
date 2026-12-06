@@ -127,7 +127,7 @@ final class ThemePreviewView: UIView {
         accessibilityLabel = theme.title + " keyboard preview"
         keys.overrideUserInterfaceStyle = theme.style
         let themedToolbar = themeBehindToolbar && theme != .system
-        microphone.tintColor = themedToolbar ? theme.toolbarInk : .secondaryLabel
+        microphone.tintColor = (themedToolbar ? theme : .system).microphoneTint
         toolbar.backgroundColor = themedToolbar ? .clear : .secondarySystemGroupedBackground
         keys.backgroundColor = theme == .system ? .systemGray4 : .clear
         backdrop.display(theme, draftImage: draftImage, includesToolbar: themedToolbar)

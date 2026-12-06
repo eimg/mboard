@@ -1226,7 +1226,7 @@ final class KeyboardViewController: UIInputViewController {
             }
         }
         let ink = extendsToToolbar ? theme.toolbarInk : KeyColors.ink
-        speechButton.tintColor = ink
+        speechButton.tintColor = (extendsToToolbar ? theme : .system).microphoneTint
         speechProgress.color = ink
         speechPreview.setTitleColor(ink, for: .normal)
         speechPreview.setTitleColor(ink, for: .disabled)
