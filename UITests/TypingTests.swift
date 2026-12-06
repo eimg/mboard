@@ -1640,8 +1640,8 @@ final class TypingTests: XCTestCase {
         let transcript = app.descendants(matching: .any)["dictationTranscript"].firstMatch
         let record = app.buttons["dictationRecord"]
         func expectLabel(_ text: String, on element: XCUIElement) {
-            expectation(for: NSPredicate(format: "label == %@", text), evaluatedWith: element)
-            waitForExpectations(timeout: 4)
+            let match = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", text), object: element)
+            XCTAssertEqual(XCTWaiter.wait(for: [match], timeout: 4), .completed, element.debugDescription)
         }
         expectLabel("မြန်", on: transcript)
         XCTAssertEqual(record.label, "Finish dictation")
@@ -1673,14 +1673,19 @@ final class TypingTests: XCTestCase {
         try publish(.finishing, phrase: id, text: "မြန်မာ")
         expectLabel("Transcribing", on: record)
         XCTAssertEqual(app.buttons["dictationKeyboard"].frame.minY, panelTop, accuracy: 1)
-        try peer.save("မြန်မာစာ", for: id)
+        try peer.save("မြန်မာစာX", for: id)
         try publish(.finished, phrase: id)
-        let inserted = NSPredicate(format: "value == %@", "မြန်မာစာ")
+        let inserted = NSPredicate(format: "value == %@", "မြန်မာစာX")
         expectation(for: inserted, evaluatedWith: field)
         waitForExpectations(timeout: 4)
         try publish(.finished, phrase: id)
         expectLabel("Dictate again", on: record)
+        captureComposition(app, "Completed dictation before Backspace")
+        expectLabel("မြန်မာစာX", on: transcript)
+        let delete = app.buttons["dictationDelete"]
+        delete.tap()
         expectLabel("မြန်မာစာ", on: transcript)
+        XCTAssertEqual(field.value as? String, "မြန်မာစာ")
         XCTAssertEqual(app.buttons["dictationKeyboard"].frame.minY, panelTop, accuracy: 1)
 
         let second = try start(previous: id)
@@ -1717,23 +1722,29 @@ final class TypingTests: XCTestCase {
         let shortcut = UUID()
         let invoked = Date()
         try publish(.listening, phrase: shortcut, text: "မြန်", externalStart: invoked)
-        XCTAssertTrue(preview.waitForExistence(timeout: 3))
+        expectLabel("မြန်", on: transcript)
+        XCTAssertFalse(app.buttons["Space"].exists)
         try peer.save("ပါ", for: shortcut)
         try publish(.finished, phrase: shortcut, externalStart: invoked)
         expectation(for: NSPredicate(format: "value == %@", changed + "စမ်းပါ"), evaluatedWith: field)
         waitForExpectations(timeout: 4)
 
+        app.buttons["dictationKeyboard"].tap()
         // The shortcut can release the mic before the keyboard sees the final text.
         let released = UUID()
         let shortcutStart = Date()
-        try peer.save("။", for: released)
+        try peer.save("။X", for: released)
         let completed = DictationBridge.State(session: session, phrase: released, phase: .finished, preview: "",
                                                expires: Date().addingTimeInterval(110), externalStart: shortcutStart,
                                                microphoneReleased: true, shortcutCompleted: true)
         try peer.publish(completed)
         let afterShortcut = changed + "စမ်းပါ။"
-        expectation(for: NSPredicate(format: "value == %@", afterShortcut), evaluatedWith: field)
+        expectation(for: NSPredicate(format: "value == %@", afterShortcut + "X"), evaluatedWith: field)
         waitForExpectations(timeout: 4)
+        expectLabel("။X", on: transcript)
+        delete.tap()
+        expectLabel("။", on: transcript)
+        app.buttons["dictationKeyboard"].tap()
         try peer.publish(completed)
         XCTAssertFalse(peer.hasResult(released))
         XCTAssertEqual(field.value as? String, afterShortcut)
@@ -1751,11 +1762,16 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue(pending.waitForExistence(timeout: 4))
         XCTAssertEqual(field.value as? String, afterShortcut)
         XCTAssertTrue(peer.hasResult(fromEmoji))
+        expectLabel("စာ", on: transcript)
+        app.buttons["dictationKeyboard"].tap()
 
         // If the keyboard is reopened after the shortcut started, offer explicit insertion.
         try publish(.ready)
         let moved = UUID()
         let movedStart = Date()
+        try publish(.listening, phrase: moved, text: "စာ", externalStart: movedStart)
+        expectLabel("စာ", on: transcript)
+        app.buttons["dictationKeyboard"].tap()
         try publish(.listening, phrase: moved, text: "စာ", externalStart: movedStart)
         XCTAssertTrue(preview.waitForExistence(timeout: 3))
         menuChoice("Hide Keyboard", in: app).tap()
@@ -1766,6 +1782,9 @@ final class TypingTests: XCTestCase {
         field.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.20)).tap()
         XCTAssertTrue(pending.waitForExistence(timeout: 4))
         XCTAssertEqual(field.value as? String, afterShortcut)
+
+        expectLabel("စာ", on: transcript)
+        app.buttons["dictationKeyboard"].tap()
 
         // Reopening a field after a phrase started must require a deliberate insertion.
         try publish(.ready)

@@ -127,6 +127,8 @@ final class KeyboardViewController: UIInputViewController {
     private var panelSession: UUID?
     private var panelStart: (id: UUID, issued: Date)?
     private var panelResult: (id: UUID, text: String)?
+    private var insertedPanelCaret: HostContext?
+    private var releasedPanelDocument: UUID?
     private weak var speechSetup: DictationSetupView?
     private lazy var speechBridge = DictationBridge.shared
     private var speechObserver: Int32?
@@ -1738,7 +1740,27 @@ final class KeyboardViewController: UIInputViewController {
             emojiPicker?.deleteQueryCharacter()
             return
         }
+        guard dictationPanel != nil else { deleteFromHost(); return }
+        guard permitsDictation else { return }
+        speechAnchor = nil
+        let before = editHost.context
         deleteFromHost()
+        if let caret = insertedPanelCaret, let result = panelResult {
+            let after = editHost.context
+            // The host decides how much Backspace removes (including Myanmar marks).
+            // Mirror only a verified deletion from the end of this inserted result.
+            if before == caret, before.document == after.document, before.after == after.after,
+               let old = before.before, let new = after.before, old.utf8.starts(with: new.utf8),
+               result.text.utf8.suffix(old.utf8.count - new.utf8.count).elementsEqual(old.utf8.dropFirst(new.utf8.count)) {
+                let kept = result.text.utf8.count - (old.utf8.count - new.utf8.count)
+                panelResult = (result.id, String(decoding: result.text.utf8.prefix(kept), as: UTF8.self))
+                insertedPanelCaret = after
+            } else {
+                panelResult = (result.id, "")
+                insertedPanelCaret = nil
+            }
+        }
+        refreshDictation()
     }
 
     private func deleteFromHost(afterProbe: Bool = false) {
@@ -2080,6 +2102,7 @@ private extension KeyboardViewController {
     func observeSpeechField(_ context: HostContext) {
         guard observingSpeech else { return }
         if fieldDocument != context.document || speechFieldAllowed != textDocumentProxy.permitsPersonalSuggestions {
+            if dictationPanel != nil { cancelGestures() }
             speechAnchor = nil
             visibleSpeechContext = nil
             refreshDictation()
@@ -2158,6 +2181,11 @@ private extension KeyboardViewController {
             if wasPreviewing && speechPreview.isHidden && dictationPanel == nil { updateSuggestions(force: true) }
         }
         guard permitsDictation, let bridge = speechBridge, let state = bridge.state() else {
+            if permitsDictation, let document = releasedPanelDocument, document == HostContext.identifier(textDocumentProxy),
+               let panel = dictationPanel, let result = panelResult {
+                panel.showReleasedResult(result.text)
+                return
+            }
             closeDictationPanel()
             speechProgress.stopAnimating()
             speechButton.setImage(UIImage(systemName: "mic.badge.plus") ?? UIImage(systemName: "mic.circle"), for: .normal)
@@ -2194,6 +2222,14 @@ private extension KeyboardViewController {
                 speechRequest = (state.session, id)
                 speechAnchor = current
             }
+            let live = state.phase == .listening || state.phase == .finishing
+            let justFinished = state.phase == .finished && state.shortcutCompleted == true && bridge.hasResult(id)
+            if (live || justFinished), dictationPanel == nil {
+                finishComposition()
+                openDictationPanel(session: state.session)
+            }
+            insertedPanelCaret = nil
+            releasedPanelDocument = nil
         }
         var symbol = state.microphoneReleased == true ? "mic.circle" : "mic"
         var label = state.microphoneReleased == true ? "MSpeech dictation setup" : "Dictate with MSpeech"
@@ -2206,6 +2242,7 @@ private extension KeyboardViewController {
         case .finished:
             if let id = state.phrase, bridge.hasResult(id) {
                 if dictationPanel != nil, panelResult?.id != id, let text = bridge.resultPreview(id) {
+                    insertedPanelCaret = nil
                     panelResult = (id, text)
                 }
                 if !insertDictation(id, from: bridge, automatically: true) {
@@ -2268,6 +2305,12 @@ private extension KeyboardViewController {
         deferredSpace = DeferredEnglishSpace()
         doubleSpace = DoubleSpaceShortcut()
         textDocumentProxy.insertText(text)
+        if dictationPanel != nil {
+            insertedPanelCaret = editHost.context
+            if state.microphoneReleased == true && state.shortcutCompleted == true {
+                releasedPanelDocument = insertedPanelCaret?.document
+            }
+        }
         if !hasDictated {
             hasDictated = true
             UserDefaults.standard.set(true, forKey: "hasDictatedWithMSpeech")
@@ -2283,8 +2326,16 @@ private extension KeyboardViewController {
     }
 
     func openDictationPanel(session: UUID) {
+        closeDictationSetup()
         cancelGestures()
         let panel = DictationPanel(theme: theme)
+        panel.delete.addAction(UIAction { [weak self] _ in
+            self?.playKeyFeedback()
+            self?.backspace()
+        }, for: .touchUpInside)
+        let hold = UILongPressGestureRecognizer(target: self, action: #selector(holdDelete(_:)))
+        hold.minimumPressDuration = longPressDelay.duration(relativeTo: 0.4)
+        panel.delete.addGestureRecognizer(hold)
         panel.record.addAction(UIAction { [weak self] _ in self?.tapDictation() }, for: .touchUpInside)
         panel.insert.addAction(UIAction { [weak self] _ in self?.acceptPendingDictation() }, for: .touchUpInside)
         panel.keyboard.addAction(UIAction { [weak self] _ in
@@ -2318,6 +2369,9 @@ private extension KeyboardViewController {
 
     func closeDictationPanel() {
         guard let panel = dictationPanel else { return }
+        cancelGestures()
+        insertedPanelCaret = nil
+        releasedPanelDocument = nil
         panel.removeFromSuperview()
         dictationPanel = nil
         panelSession = nil
@@ -2387,6 +2441,8 @@ private extension KeyboardViewController {
         do {
             try bridge.send(command)
             if command.action == .start {
+                insertedPanelCaret = nil
+                releasedPanelDocument = nil
                 panelStart = (command.id, command.issued)
                 panelResult = nil
                 if dictationPanel == nil { openDictationPanel(session: state.session) }

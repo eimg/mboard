@@ -1,15 +1,16 @@
 import UIKit
 
-/// Only a deliberate keyboard mic tap enters this mode. Companion shortcuts can
-/// still use the small toolbar preview while someone is typing.
+/// Shared presentation for keyboard and companion-initiated phrases.
 final class DictationPanel: UIView {
     let keyboard = UIButton(type: .system)
+    let delete = UIButton(type: .system)
     let record = UIButton(type: .system)
     let insert = UIButton(type: .system)
     private let meter = UIImageView()
     private let readingArea = UILayoutGuide()
-    private let transcript = UITextView()
-    private var followLatestWords = false
+    private let transcript = UITextView(usingTextLayoutManager: false)
+    private var fittedArea = CGRect.null
+    private var fittedCategory: UIContentSizeCategory?
     private var displayedText = ""
 
     init(theme: KeyboardTheme) {
@@ -25,12 +26,19 @@ final class DictationPanel: UIView {
         keyboard.configuration?.image = UIImage(systemName: "keyboard")
         keyboard.accessibilityLabel = "Back to Keyboard"
         keyboard.accessibilityIdentifier = "dictationKeyboard"
+        delete.configuration = .plain()
+        delete.configuration?.image = UIImage(systemName: "delete.left")
+        delete.accessibilityLabel = "Backspace"
+        delete.accessibilityHint = "Deletes from the active text field."
+        delete.accessibilityIdentifier = "dictationDelete"
         record.configuration = .filled()
         record.configuration?.baseBackgroundColor = .systemBlue
         record.configuration?.cornerStyle = .capsule
-        record.configuration?.preferredSymbolConfigurationForImage = .init(pointSize: 18, weight: .semibold)
-        meter.contentMode = .center
-        meter.tintColor = .secondaryLabel
+        record.configuration?.background.backgroundInsets = .init(top: 7, leading: 7, bottom: 7, trailing: 7)
+        record.configuration?.contentInsets = .zero
+        record.configuration?.preferredSymbolConfigurationForImage = .init(pointSize: 15, weight: .semibold)
+        meter.contentMode = .scaleAspectFit
+        meter.tintColor = .label
         meter.isAccessibilityElement = true
         meter.accessibilityLabel = "Microphone level"
         meter.accessibilityIdentifier = "dictationLevel"
@@ -40,7 +48,7 @@ final class DictationPanel: UIView {
         insert.configuration?.cornerStyle = .capsule
         insert.accessibilityLabel = "Insert dictation"
         insert.isHidden = true
-        let controls = UIStackView(arrangedSubviews: [keyboard, UIView(), meter, insert, record])
+        let controls = UIStackView(arrangedSubviews: [keyboard, delete, UIView(), meter, insert, record])
         controls.setCustomSpacing(8, after: meter)
         controls.translatesAutoresizingMaskIntoConstraints = false
         addSubview(controls)
@@ -57,18 +65,21 @@ final class DictationPanel: UIView {
         transcript.isAccessibilityElement = true
         transcript.accessibilityTraits = .staticText
         transcript.accessibilityIdentifier = "dictationTranscript"
-        transcript.textContainerInset = .zero
+        transcript.textContainerInset = .init(top: 5, left: 0, bottom: 5, right: 0)
         transcript.textContainer.lineFragmentPadding = 0
         addSubview(transcript)
         let recordWidth = record.widthAnchor.constraint(equalToConstant: 44)
         recordWidth.priority = .defaultHigh // The stack collapses this button for Insert.
+        let meterWidth = meter.widthAnchor.constraint(equalToConstant: 42)
+        meterWidth.priority = .defaultHigh
         NSLayoutConstraint.activate([
             controls.topAnchor.constraint(equalTo: topAnchor, constant: 6),
             controls.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
             controls.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
             controls.heightAnchor.constraint(equalToConstant: 44),
             keyboard.widthAnchor.constraint(equalToConstant: 48),
-            recordWidth,
+            delete.widthAnchor.constraint(equalToConstant: 44),
+            meterWidth, recordWidth,
             readingArea.topAnchor.constraint(equalTo: controls.bottomAnchor, constant: 8),
             readingArea.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 20),
             readingArea.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -20),
@@ -113,35 +124,68 @@ final class DictationPanel: UIView {
         record.isHidden = pending && !starting
         insert.isHidden = !record.isHidden
         insert.isEnabled = canInsert
+        updateTranscript(text)
+    }
+
+    func showReleasedResult(_ text: String) {
+        record.isHidden = true
+        meter.isHidden = true
+        insert.isHidden = true
+        updateTranscript(text)
+    }
+
+    private func updateTranscript(_ text: String) {
         guard displayedText != text else { return }
         displayedText = text
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.lineSpacing = 4
-        paragraph.alignment = .center
-        transcript.attributedText = NSAttributedString(string: text, attributes: [
-            .font: UIFont.preferredFont(forTextStyle: .title3), .foregroundColor: UIColor.label,
-            .paragraphStyle: paragraph
-        ])
         transcript.accessibilityLabel = text
-        followLatestWords = true
+        fittedArea = .null
         setNeedsLayout()
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         let area = readingArea.layoutFrame
-        guard area.width > 0, area.height > 0 else { return }
+        let category = traitCollection.preferredContentSizeCategory
+        guard area.width > 0, area.height > 0, fittedArea != area || fittedCategory != category else { return }
+        fittedArea = area
+        fittedCategory = category
         let width = min(620, area.width)
-        let measured = transcript.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
-        let height = min(area.height, ceil(measured.height))
-        let frame = CGRect(x: area.midX - width / 2, y: area.midY - height / 2, width: width, height: height)
-        let resized = transcript.frame != frame
-        if resized { transcript.frame = frame }
-        if followLatestWords || resized {
-            followLatestWords = false
-            let length = transcript.textStorage.length
-            if length > 0 { transcript.scrollRangeToVisible(NSRange(location: length - 1, length: 1)) }
+        let padding = transcript.textContainerInset.top + transcript.textContainerInset.bottom
+        transcript.bounds.size = CGSize(width: width, height: area.height)
+        let manager = transcript.layoutManager
+        let container = transcript.textContainer
+        var height: CGFloat = padding
+        for style in [UIFont.TextStyle.title3, .body, .subheadline] {
+            let font = UIFont.preferredFont(forTextStyle: style, compatibleWith: traitCollection)
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.minimumLineHeight = ceil(font.pointSize * 1.7)
+            paragraph.lineSpacing = 4
+            paragraph.alignment = .center
+            transcript.attributedText = NSAttributedString(string: displayedText, attributes: [
+                .font: font, .foregroundColor: UIColor.label, .paragraphStyle: paragraph
+            ])
+            manager.ensureLayout(for: container)
+            height = ceil(manager.usedRect(for: container).maxY) + padding
+            if height <= area.height { break }
         }
+        // Size an overflowing viewport to whole trailing lines so earlier marks
+        // do not peek into the top edge when the newest words come into view.
+        if height > area.height, manager.numberOfGlyphs > 0 {
+            let bottom = manager.usedRect(for: container).maxY
+            var glyph = manager.numberOfGlyphs - 1
+            height = area.height
+            while glyph >= 0 {
+                var range = NSRange()
+                let line = manager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: &range)
+                let visibleHeight = ceil(bottom - line.minY) + transcript.textContainerInset.bottom
+                guard visibleHeight <= area.height else { break }
+                height = visibleHeight
+                glyph = range.location - 1
+            }
+        }
+        transcript.frame = CGRect(x: area.midX - width / 2, y: area.midY - height / 2, width: width, height: height)
+        transcript.layoutIfNeeded()
+        transcript.setContentOffset(CGPoint(x: 0, y: max(0, transcript.contentSize.height - height)), animated: false)
     }
 
     override func accessibilityPerformEscape() -> Bool {
