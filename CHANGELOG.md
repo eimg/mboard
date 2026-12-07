@@ -1,11 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.2.2 (build 22, prepared for submission)
 
 - Turn on **ခလုတ်နှိပ်သံ** in Keyboard Preferences for a system click when typing in English or Burmese. It starts off. The Burmese setup guide shows where to enable Full Access and keyboard sound on iPhone or iPad.
 - Hold Space and drag up or down to move between lines separated by Return. The cursor keeps its column where possible and stops at the end of a shorter line.
 - In **Keyboard Preferences → မြန်မာကီးစာလုံးအရွယ်အစား**, choose **သေးမည်** for smaller Burmese-script key labels on the Burmese keyboard or **ကြီးမည်** for the default size. The choice applies the next time the keyboard opens.
-- With a compatible version of MSpeech, **Dictate with MBoard** checks that the typing keyboard was open in a field where you could insert text when you triggered the shortcut. If the check fails, the microphone stays off.
+- With a compatible version of MSpeech, **Dictate with MBoard** checks that the typing keyboard was open in a field where you could insert text when you triggered the shortcut. If the check fails, the microphone stays off. On iPhones running iOS 18 or later, the new Burmese Back Tap guide in MBoard shows how to set up the shortcut.
 - The full keyboard stays available while you dictate. The larger toolbar microphone changes to a waveform showing recent audio levels. Tap the waveform to finish the current phrase. If a new phrase starts before you lift your finger, it keeps recording. On supported iPhones with **Every Keypress** enabled, starting, stopping and explicitly inserting a phrase each give one tick. Automatic insertion is silent.
 
 ## 0.2.1 (build 21, submitted for App Store review)

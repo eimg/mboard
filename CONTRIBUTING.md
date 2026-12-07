@@ -58,7 +58,7 @@ For Burmese settings copy, run `testSettingsOptionsUseBurmeseCopy` and inspect t
 
 Device builds need a dedicated App Group shared by the signed MSpeech app, MBoard and its keyboard extension. The default is `group.com.eimg.mboard.dictation`. Keep this separate from MBoard’s preferences and themes group.
 
-Run `swift test` for stale commands, expired sessions and concurrent result claims. The simulator UI regression uses an invented phrase and the real keyboard. Install MBoard first, enable it in Settings and select it in the practice field. On a simulator reserved for testing, run the following commands with its UDID. The tests enable Full Access and restore its prior setting. End any active MSpeech session first. The readiness test checks shortcut presses before focusing a field, while typing and after leaving the app.
+Run `swift test` for stale commands, expired sessions and concurrent result claims. The simulator UI regression uses an invented phrase and the real keyboard. Install MBoard first, enable it in Settings and select it in the practice field. On a simulator reserved for testing, run the following commands with its UDID. The tests enable Full Access and restore its prior setting. End any active MSpeech session first. The readiness test checks shortcut presses before focusing a field, while typing, while the keyboard’s setup guide is open, after closing the guide and after leaving the app.
 
 ```sh
 dictation_group=$(xcrun simctl get_app_container "$device" com.eimg.mboard group.com.eimg.mboard.dictation)

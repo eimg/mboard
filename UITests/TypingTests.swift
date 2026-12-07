@@ -1661,6 +1661,20 @@ final class TypingTests: XCTestCase {
         XCTAssertFalse(late)
         let ready = try await peer.keyboardWasReady(at: Date())
         XCTAssertTrue(ready)
+        try XCTSkipIf(peer.state() != nil, "End any active MSpeech session before checking setup.")
+        app.buttons["speechMic"].tap()
+        let reminder = app.buttons["speechPreview"]
+        if reminder.exists && reminder.isHittable { reminder.tap() }
+        let done = app.buttons["speechSetupDone"]
+        XCTAssertTrue(done.waitForExistence(timeout: 3))
+        let duringSetup = Date()
+        let covered = try await peer.keyboardWasReady(at: duringSetup)
+        XCTAssertFalse(covered)
+        done.tap()
+        let reopened = try await peer.keyboardWasReady(at: duringSetup)
+        XCTAssertFalse(reopened)
+        let backToTyping = try await peer.keyboardWasReady(at: Date())
+        XCTAssertTrue(backToTyping)
         XCUIDevice.shared.press(.home)
         let hidden = try await peer.keyboardWasReady(at: Date())
         XCTAssertFalse(hidden)

@@ -2188,7 +2188,8 @@ private extension KeyboardViewController {
     }
 
     func trackSpeechContext(_ context: HostContext) {
-        guard observingSpeech, hostIsActive, speechAccess, speechFieldAllowed, emojiPicker == nil, context.document != nil else {
+        guard observingSpeech, hostIsActive, speechAccess, speechFieldAllowed,
+              emojiPicker == nil, speechSetup == nil, context.document != nil else {
             visibleSpeechContext = nil
             speechAnchor = nil
             return
@@ -2357,7 +2358,7 @@ private extension KeyboardViewController {
     }
 
     var canInsertDictation: Bool {
-        permitsDictation && automaticUndoTask == nil && !isMovingCursor
+        permitsDictation && hostIsActive && speechSetup == nil && automaticUndoTask == nil && !isMovingCursor
             && textDocumentProxy.selectedText?.isEmpty != false
     }
 
@@ -2412,6 +2413,7 @@ private extension KeyboardViewController {
         panel.applyTheme(theme)
         board.addSubview(panel)
         speechSetup = panel
+        trackSpeechContext(HostContext(textDocumentProxy))
         NSLayoutConstraint.activate([
             panel.leadingAnchor.constraint(equalTo: board.safeAreaLayoutGuide.leadingAnchor),
             panel.trailingAnchor.constraint(equalTo: board.safeAreaLayoutGuide.trailingAnchor),
@@ -2429,6 +2431,7 @@ private extension KeyboardViewController {
         speechSetup = nil
         setTypingHidden(false)
         if resumingTyping {
+            trackSpeechContext(HostContext(textDocumentProxy))
             updateSuggestions()
             UIAccessibility.post(notification: .screenChanged, argument: speechButton)
         }
