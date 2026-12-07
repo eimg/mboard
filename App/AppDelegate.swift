@@ -51,7 +51,7 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         case practice
         case instruction(String)
         case openSettings
-        case themes, getMSpeech, typingTips
+        case backTapGuide, themes, getMSpeech, typingTips
         case privacy
         case support
     }
@@ -64,11 +64,15 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         instructions.append(.instruction("\(features) သုံးလိုပါက Keyboards စာရင်းထဲက MBoard ကို ထပ်နှိပ်ပြီး Allow Full Access ကို ဖွင့်ပါ။"))
         instructions.append(.instruction("စာရိုက်တဲ့အခါ 🌐 ကို ဖိထားပြီး MBoard ကို ရွေးပါ။ English နဲ့ မြန်မာ ပြောင်းဖို့ Space ရဲ့ ဘယ်ဘက်က “abc” ဒါမှမဟုတ် “ကခ” ကို နှိပ်ပါ။"))
         instructions.append(.openSettings)
-        return [
+        var sections: [(title: String?, rows: [SetupRow])] = [
             ("စာရိုက်စမ်းရန်", [.practice]),
-            ("Keyboard ထည့်ရန်", instructions),
-            (nil, [.themes, .getMSpeech, .typingTips, .privacy, .support])
+            ("Keyboard ထည့်ရန်", instructions)
         ]
+        if #available(iOS 18, *), UIDevice.current.userInterfaceIdiom == .phone {
+            sections.append((nil, [.backTapGuide]))
+        }
+        sections.append((nil, [.themes, .getMSpeech, .typingTips, .privacy, .support]))
+        return sections
     }()
 
     override func viewDidLoad() {
@@ -278,6 +282,10 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
             content.textProperties.font = .preferredFont(forTextStyle: .headline)
             content.textProperties.color = view.tintColor
             cell.accessibilityIdentifier = "openSettings"
+        case .backTapGuide:
+            content.text = SetupGuide.backTap.title
+            content.image = UIImage(systemName: "iphone.gen3")
+            cell.accessibilityIdentifier = "openBackTapGuide"
         case .themes:
             content = themeRowContent(for: cell)
             cell.accessibilityIdentifier = "openThemes"
@@ -327,6 +335,9 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         case .openSettings:
             endTyping()
             openMBoardSystemSettings()
+        case .backTapGuide:
+            endTyping()
+            navigationController?.pushViewController(SetupGuideController(.backTap), animated: true)
         case .themes:
             endTyping()
             navigationController?.pushViewController(ThemesController(), animated: true)

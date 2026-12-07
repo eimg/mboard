@@ -157,7 +157,7 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
             return (Choice(id: "haptics." + mode.rawValue, title: title, example: nil), mode == activeChoices.haptics)
         case .tapSound:
             if isNavigationRow(indexPath) {
-                return (Choice(id: "tapSound.guide", title: TapSoundGuideController.guideTitle, example: nil), false)
+                return (Choice(id: "tapSound.guide", title: SetupGuide.tapSound.title, example: nil), false)
             }
             let enabled = indexPath.row == 1
             return (Choice(id: enabled ? "tapSound.on" : "tapSound.off",
@@ -235,7 +235,7 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
         tableView.deselectRow(at: indexPath, animated: true)
         if isNavigationRow(indexPath) {
             if sections[indexPath.section] == .tapSound {
-                navigationController?.pushViewController(TapSoundGuideController(style: .insetGrouped), animated: true)
+                navigationController?.pushViewController(SetupGuideController(.tapSound), animated: true)
             } else {
                 openMBoardSystemSettings()
             }
@@ -273,64 +273,5 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
 
     @objc private func contentSizeDidChange() {
         tableView.reloadData()
-    }
-}
-
-private final class TapSoundGuideController: UITableViewController {
-    static let guideTitle = "ခလုတ်နှိပ်သံ ဖွင့်နည်း"
-
-    private let steps = [
-        (title: "Full Access ကို ဖွင့်ထားရန် လိုအပ်ပါသည်။",
-         path: "Settings → General → Keyboard → Keyboards → MBoard → Allow Full Access"),
-        (title: "စနစ်၏ ခလုတ်နှိပ်သံကို ဖွင့်ထားရန် လိုအပ်ပါသည်။",
-         path: UIDevice.current.userInterfaceIdiom == .pad
-            ? "Settings → Sounds → Keyboard Clicks"
-            : "Settings → Sounds & Haptics → Keyboard Feedback → Sound")
-    ]
-
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        title = Self.guideTitle
-        tableView.allowsSelection = false
-        tableView.cellLayoutMarginsFollowReadableWidth = true
-        tableView.rowHeight = UITableView.automaticDimension
-        tableView.estimatedRowHeight = 116
-    }
-
-    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { steps.count }
-
-    override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let step = steps[indexPath.row]
-        let heading = makeGuideTextView(step.title, style: .headline, color: .label,
-                                        spacing: .primary, traits: traitCollection)
-        let path = makeGuideTextView(step.path, style: .body, color: .secondaryLabel,
-                                     spacing: .paragraph, traits: traitCollection)
-        let stack = UIStackView(arrangedSubviews: [heading, path])
-        stack.accessibilityElementsHidden = true
-        stack.axis = .vertical
-        stack.spacing = 8
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        let cell = UITableViewCell()
-        cell.contentView.addSubview(stack)
-        let margins = cell.contentView.layoutMarginsGuide
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: margins.leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: margins.trailingAnchor),
-            stack.topAnchor.constraint(equalTo: cell.contentView.topAnchor, constant: 14),
-            stack.bottomAnchor.constraint(equalTo: cell.contentView.bottomAnchor, constant: -14)
-        ])
-        cell.isAccessibilityElement = true
-        cell.accessibilityIdentifier = indexPath.row == 0 ? "tapSoundGuide.fullAccess" : "tapSoundGuide.systemSound"
-        cell.accessibilityLabel = step.title
-        cell.accessibilityValue = step.path
-        cell.accessibilityTraits = .staticText
-        return cell
-    }
-
-    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
-        super.traitCollectionDidChange(previousTraitCollection)
-        if isViewLoaded, previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
-            tableView.reloadData()
-        }
     }
 }

@@ -1315,6 +1315,37 @@ final class TypingTests: XCTestCase {
         comma.press(forDuration: 0.55)
     }
 
+    func testBackTapGuideFromSetup() throws {
+        guard #available(iOS 18, *), UIDevice.current.userInterfaceIdiom == .phone else {
+            throw XCTSkip("Back Tap dictation requires iPhone and iOS 18 or later.")
+        }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        let table = app.tables.firstMatch
+        let card = table.cells["openBackTapGuide"]
+        let themes = table.cells["openThemes"]
+        for _ in 0..<6 where !themes.isHittable { table.swipeUp() }
+        XCTAssertLessThanOrEqual(table.cells["openSettings"].frame.maxY, card.frame.minY)
+        XCTAssertLessThanOrEqual(card.frame.maxY, themes.frame.minY)
+        captureComposition(app, "Back Tap guide card")
+        card.tap()
+        let bar = app.navigationBars["အသံဖြင့် အမြန်စာရေးရန်"]
+        XCTAssertTrue(bar.waitForExistence(timeout: 3))
+        let guide = app.tables.firstMatch
+        for (id, heading) in [("prepare", "အကြိုပြင်ဆင်ခြင်း"), ("shortcut", "Shortcut ပြင်ဆင်ခြင်း"), ("assign", "အသံဖြင့် အမြန်ရေးရန်")] {
+            let step = guide.descendants(matching: .any)["backTapGuide." + id]
+            for _ in 0..<8 where !step.isHittable { guide.swipeUp() }
+            XCTAssertTrue(step.isHittable)
+            XCTAssertEqual(step.label, heading)
+        }
+        let assign = guide.descendants(matching: .any)["backTapGuide.assign"]
+        XCTAssertTrue((assign.value as? String)?.contains("Settings → Accessibility → Touch → Back Tap") == true)
+        captureComposition(app, "Back Tap guide in Burmese")
+        bar.buttons.firstMatch.tap()
+        XCTAssertTrue(card.waitForExistence(timeout: 3))
+    }
+
     func testSetupLinksFollowInstructionsAndPolicyOpensLocally() {
         continueAfterFailure = false
         let app = XCUIApplication()
