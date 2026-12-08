@@ -1,14 +1,20 @@
 # MBoard privacy policy
 
-Effective December 6, 2026. This policy covers the MBoard practice app and keyboard extension on iPhone and iPad.
+Effective December 8, 2026. This policy covers the MBoard practice app and keyboard extension on iPhone and iPad.
 
-MBoard processes typing, suggestions, and emoji searches on the device. MBoard has no accounts, analytics, or service that receives keystrokes.
+MBoard processes typing, suggestions, emoji searches and optional offline dictation on the device. MBoard has no accounts, analytics, or service that receives keystrokes or voice recordings.
 
 ## Optional Full Access for haptic feedback
 
-Versions 0.1 and 0.1.1 do not request Full Access. Starting in 0.1.2, you can grant **Allow Full Access** in iOS Settings to feel key taps on a supported iPhone. Granting this permission also gives the keyboard the ability to use the network. MBoard uses it for on-device haptic feedback, optional key tap sounds and optional local communication with MSpeech. The keyboard makes no network requests and does not record which keys produced a vibration.
+Versions 0.1 and 0.1.1 do not request Full Access. Starting in 0.1.2, you can grant **Allow Full Access** in iOS Settings to feel key taps on a supported iPhone. Granting this permission also gives the keyboard the ability to use the network. MBoard uses it for on-device haptic feedback, optional key tap sounds, optional on-device keyboard dictation and optional local communication with MSpeech. The keyboard makes no network requests and does not record which keys produced a vibration.
 
 **နှိပ်လိုက်တိုင်း** (Every Keypress) is the default feedback preference. You can save any haptic choice in Keyboard Preferences. The keyboard checks Full Access before producing feedback. You control the permission separately in **Settings → General → Keyboard → Keyboards → MBoard**. You can leave it off or revoke it at any time and continue typing, using suggestions and selecting alternates. Choosing **ပိတ်ထားပါ** (Off) in the Haptic Feedback section disables vibration. To revoke Full Access, turn it off in iOS Settings.
+
+## Optional on-demand keyboard dictation
+
+You can optionally turn on **ကီးဘုတ်တွင် အသံဖြင့် စာရေးရန်** in the MBoard app to dictate Burmese directly from the keyboard without leaving your current app. Turning this switch on requests iOS Microphone permission in the MBoard app and requires **Allow Full Access** in iOS Settings.
+
+When you tap the microphone key, MBoard captures audio on your device inside an isolated, non-persistent local WebKit view that blocks all external network navigation and transcribes speech completely offline with the bundled Burmese speech model. Audio stays in memory only for the active phrase (up to 15 seconds), is never saved to disk or sent off the device, and is discarded when the phrase ends or is canceled. Dictated text is inserted into the active field and excluded from keyboard learning. Turning the switch off in the MBoard app or revoking Microphone permission or Full Access in iOS Settings disables keyboard dictation.
 
 ## Optional MSpeech dictation
 

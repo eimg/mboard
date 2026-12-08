@@ -1,14 +1,17 @@
 #!/bin/sh
-# Restore the pinned model and static runtime. The optional argument is an MSpeech checkout.
+# Restore the pinned quantized Burmese speech model and minimal static ONNX Runtime.
+# The optional argument is an MSpeech checkout containing Resources/freococo.onnx.
 set -eu
 cd "$(dirname "$0")/.."
 assets=Dictation/Assets
 mkdir -p "$assets"
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
+
 matches() {
     [ -f "$1" ] && printf '%s  %s\n' "$2" "$1" | shasum -a 256 -c --status
 }
+
 model_sha=07f445eb6fd7b558e3d59accd8bdbd579f4af13ef15cd2efb8d271eca0209a3c
 model="${1:-}/Resources/freococo.onnx"
 if ! matches "$model" "$model_sha"; then
@@ -16,30 +19,110 @@ if ! matches "$model" "$model_sha"; then
     curl -fL --retry 2 https://huggingface.co/thura2/freococo-myanmar-asr-onnx/resolve/e5041e673745d9fcd62872710820c22d8ccb9307/freococo.onnx -o "$model"
     matches "$model" "$model_sha"
 fi
-"${ORT_PYTHON:-python3}" - "$model" "$scratch/freococo.ort" <<'PY'
-import sys
+
+run_python() {
+    if [ -n "${ORT_PYTHON:-}" ]; then
+        "$ORT_PYTHON" "$@"
+    elif command -v uv >/dev/null 2>&1; then
+        uv run --with onnxruntime==1.24.2 --with onnx --with onnx-ir --with numpy python3 "$@"
+    else
+        python3 "$@"
+    fi
+}
+
+run_python - "$model" "$scratch/freococo.ort" "$scratch/required_operators.config" <<'PY'
+import logging, os, sys, tempfile
+from pathlib import Path
+import numpy as np
+import onnx
+from onnx import helper, numpy_helper, TensorProto
 import onnxruntime as ort
+from onnxruntime.quantization import matmul_nbits_quantizer
+from onnxruntime.tools.ort_format_model.utils import create_config_from_models
+
 if ort.__version__ != "1.24.2":
     raise SystemExit("Install onnxruntime==1.24.2 for model conversion.")
-options = ort.SessionOptions()
-options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_BASIC
-options.optimized_model_filepath = sys.argv[2]
-ort.InferenceSession(sys.argv[1], sess_options=options, providers=["CPUExecutionProvider"])
+
+logging.getLogger("onnxruntime.quantization").setLevel(logging.WARNING)
+src_model, out_ort, out_config = sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3])
+
+with tempfile.TemporaryDirectory() as tmp:
+    # 1. Run target-independent graph optimizations (FusedConv, FusedMatMul, QuickGelu, constant folding).
+    opt_onnx = os.path.join(tmp, "opt.onnx")
+    opts = ort.SessionOptions()
+    opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_EXTENDED
+    opts.optimized_model_filepath = opt_onnx
+    ort.InferenceSession(src_model, sess_options=opts, providers=["CPUExecutionProvider"])
+
+    # 2. Quantize MatMul weights to 4-bit asymmetric (block_size=32) while keeping activations in FP32.
+    q_onnx = os.path.join(tmp, "q.onnx")
+    quantizer = matmul_nbits_quantizer.MatMulNBitsQuantizer(
+        opt_onnx, bits=4, block_size=32, is_symmetric=False
+    )
+    quantizer.process()
+    quantizer.model.save_model_to_file(q_onnx)
+
+    # 3. Store Conv/FusedConv weights in FP16 with an explicit Cast to FP32 at runtime.
+    m = onnx.load(q_onnx)
+    init_map = {t.name: t for t in m.graph.initializer}
+    conv_weight_names = {
+        n.input[1]
+        for n in m.graph.node
+        if n.op_type in ("Conv", "FusedConv")
+        and len(n.input) >= 2
+        and n.input[1] in init_map
+        and init_map[n.input[1]].data_type == TensorProto.FLOAT
+    }
+    new_inits = []
+    renamed = {}
+    for t in m.graph.initializer:
+        if t.name in conv_weight_names:
+            arr = numpy_helper.to_array(t).astype(np.float16)
+            fp16_name = t.name + "__fp16"
+            new_inits.append(numpy_helper.from_array(arr, name=fp16_name))
+            renamed[t.name] = fp16_name
+        else:
+            new_inits.append(t)
+    del m.graph.initializer[:]
+    m.graph.initializer.extend(new_inits)
+
+    new_nodes = []
+    created_casts = set()
+    for n in m.graph.node:
+        for idx, inp in enumerate(n.input):
+            if inp in renamed:
+                cast_out = inp + "__f32"
+                if inp not in created_casts:
+                    new_nodes.append(
+                        helper.make_node("Cast", [renamed[inp]], [cast_out], to=TensorProto.FLOAT)
+                    )
+                    created_casts.add(inp)
+                n.input[idx] = cast_out
+        new_nodes.append(n)
+    del m.graph.node[:]
+    m.graph.node.extend(new_nodes)
+
+    fp16_onnx = os.path.join(tmp, "fp16.onnx")
+    onnx.save(m, fp16_onnx)
+
+    # 4. Serialize to ORT without constant-folding the FP16 Cast nodes back into FP32 weights.
+    export_opts = ort.SessionOptions()
+    export_opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
+    export_opts.optimized_model_filepath = str(out_ort)
+    ort.InferenceSession(fp16_onnx, sess_options=export_opts, providers=["CPUExecutionProvider"])
+
+    # 5. Record exact operator and data-type requirements for the minimal ONNX Runtime build.
+    create_config_from_models([out_ort], out_config, enable_type_reduction=True)
 PY
-mv "$scratch/freococo.ort" "$assets/"
-valid_runtime() {
-    matches "$1/ios-arm64/onnxruntime.framework/onnxruntime" 53260b33e2de639a1f77c31cccdbbc5f15c254190ced74b7acf4a386a0330e72 &&
-    matches "$1/ios-arm64_x86_64-simulator/onnxruntime.framework/onnxruntime" a49fd2277770009c6bd6db925af1c69f5213214a5058abef5efcb3d13934a39
-}
-if ! valid_runtime "$assets/onnxruntime.xcframework"; then
-    runtime="${1:-}/Vendor/onnxruntime.xcframework"
-    if ! valid_runtime "$runtime"; then
-        curl -fL --retry 2 https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.24.2/microsoft.ml.onnxruntime.1.24.2.nupkg -o "$scratch/package"
-        matches "$scratch/package" 782564d3d68e87269ea1812cc94710ad06fe014faf093f01a6f89d0bd58719d3
-        unzip -p "$scratch/package" runtimes/ios/native/onnxruntime.xcframework.zip > "$scratch/runtime.zip"
-        ditto -x -k "$scratch/runtime.zip" "$scratch"
-        runtime="$scratch/onnxruntime.xcframework"
-        valid_runtime "$runtime"
-    fi
-    ditto "$runtime" "$assets/onnxruntime.xcframework"
+
+mv "$scratch/freococo.ort" "$assets/freococo.ort"
+# Keep deterministic header lines in required_operators.config
+grep -v '^# - ' "$scratch/required_operators.config" > Dictation/required_operators.config
+
+runtime_stamp="$assets/.ort-runtime.sha256"
+if [ ! -f "$assets/onnxruntime.xcframework/Info.plist" ] ||
+   [ ! -f "$runtime_stamp" ] ||
+   ! shasum -a 256 -c --status "$runtime_stamp" ||
+   [ "${REBUILD_ORT:-0}" = "1" ]; then
+    Scripts/build-ort-runtime.sh
 fi

@@ -621,8 +621,16 @@ final class KeyboardViewController: UIInputViewController {
 
     @objc private func hostBecameActive() {
         hostIsActive = true
+        reloadDirectVoicePreference()
         refreshDictation()
         trackSpeechContext(HostContext(textDocumentProxy))
+    }
+
+    override func didReceiveMemoryWarning() {
+        super.didReceiveMemoryWarning()
+        if localVoice.phase == .idle {
+            localVoice.tearDown()
+        }
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -2233,15 +2241,22 @@ private extension KeyboardViewController {
         }
     }
 
-    func observeDictation() {
-        observingSpeech = true
+    func reloadDirectVoicePreference() {
         directVoiceEnabled = KeyboardPreferences.load(from: KeyboardPreferences.sharedFile).onDemandDictation == true
         speechAccess = hasFullAccess
         if directVoiceEnabled && speechAccess {
             localVoice.prepare(in: view)
+        } else if localVoice.phase == .idle {
+            localVoice.tearDown()
         } else {
+            cancelDirectVoice()
             localVoice.tearDown()
         }
+    }
+
+    func observeDictation() {
+        observingSpeech = true
+        reloadDirectVoicePreference()
         speechFieldAllowed = textDocumentProxy.permitsPersonalSuggestions
         visibleSpeechContext = nil
         trackSpeechContext(HostContext(textDocumentProxy))

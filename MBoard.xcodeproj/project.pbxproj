@@ -666,7 +666,7 @@
 				INFOPLIST_FILE = Keyboard/Info.plist;
 				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
 				SWIFT_OBJC_BRIDGING_HEADER = Dictation/Recognizer.h;
-				OTHER_LDFLAGS = ("$(inherited)", "-lc++", "-framework", CoreML, "-framework", Accelerate, "-framework", WebKit);
+				OTHER_LDFLAGS = ("$(inherited)", "-lc++", "-framework", Accelerate, "-framework", WebKit);
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				MARKETING_VERSION = 0.2.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.eimg.mboard.keyboard;
@@ -817,7 +817,7 @@
 				INFOPLIST_FILE = Keyboard/Info.plist;
 				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
 				SWIFT_OBJC_BRIDGING_HEADER = Dictation/Recognizer.h;
-				OTHER_LDFLAGS = ("$(inherited)", "-lc++", "-framework", CoreML, "-framework", Accelerate, "-framework", WebKit);
+				OTHER_LDFLAGS = ("$(inherited)", "-lc++", "-framework", Accelerate, "-framework", WebKit);
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				MARKETING_VERSION = 0.2.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.eimg.mboard.keyboard;

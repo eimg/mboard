@@ -99,7 +99,7 @@ final class LocalDictation {
     }
 
     func start(in hostView: UIView) {
-        cancel()
+        cancel(unloadModel: false)
         guard AVAudioSession.sharedInstance().recordPermission == .granted else {
             fail("MBoard အက်ပ်တွင် မိုက်ခရိုဖုန်း အသုံးပြုခွင့် ပေးပါ။")
             return
@@ -167,7 +167,7 @@ final class LocalDictation {
         }
     }
 
-    func cancel() {
+    func cancel(unloadModel: Bool = true) {
         previewTask?.cancel()
         previewTask = nil
         recognition?.cancel()
@@ -182,7 +182,9 @@ final class LocalDictation {
         meterLevel = 0
         phraseID = nil
         phase = .idle
-        Task { await Transcriber.shared.unload() }
+        if unloadModel {
+            Task { await Transcriber.shared.unload() }
+        }
     }
 
     private func nextPreviewSnapshot() -> Utterance? {
