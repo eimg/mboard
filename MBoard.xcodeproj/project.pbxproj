@@ -90,6 +90,8 @@
 		B3D300000000000000000001 /* SpeechWaveform.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3D300000000000000000002 /* SpeechWaveform.swift */; };
 		D1C710000000000000000001 /* DirectDictationResult.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1C710000000000000000101; };
 		D1C710000000000000000002 /* DirectDictationResult.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1C710000000000000000101; };
+		D1C720000000000000000001 /* DictationUndo.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1C720000000000000000101; };
+		D1C720000000000000000002 /* DictationUndo.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1C720000000000000000101; };
 		D1C710000000000000000003 /* DirectDictationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1C710000000000000000102; };
 		D1C710000000000000000004 /* WebAudioCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1C700000000000000000101; };
 		D1C710000000000000000005 /* LocalDictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1C700000000000000000102; };
@@ -198,6 +200,7 @@
 		E03C7204A53E5071D4E7037F /* BurmeseComposition.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BurmeseComposition.swift; sourceTree = "<group>"; };
 		E4E9C405C2A9F0CF1B3961AA /* KeyboardLayout.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KeyboardLayout.swift; sourceTree = "<group>"; };
 		D1C710000000000000000101 /* DirectDictationResult.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectDictationResult.swift; sourceTree = "<group>"; };
+		D1C720000000000000000101 /* DictationUndo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationUndo.swift; sourceTree = "<group>"; };
 		D1C710000000000000000102 /* DirectDictationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectDictationTests.swift; sourceTree = "<group>"; };
 		D1C710000000000000000103 /* DirectDictationSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectDictationSession.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -317,6 +320,7 @@
 				B24000000000000000000002 /* ArithmeticSuggestion.swift */,
 				B3D100000000000000000002 /* DictationBridge.swift */,
 				D1C710000000000000000101 /* DirectDictationResult.swift */,
+				D1C720000000000000000101 /* DictationUndo.swift */,
 				4AD126C42AE14DAB89518A29 /* LearnedWords.swift */,
 				E4E9C405C2A9F0CF1B3961AA /* KeyboardLayout.swift */,
 				B19000000000000000000000 /* KeyboardPreferences.swift */,
@@ -543,6 +547,7 @@
 				B24000000000000000000003 /* ArithmeticSuggestion.swift in Sources */,
 				B3D100000000000000000003 /* DictationBridge.swift in Sources */,
 				D1C710000000000000000002 /* DirectDictationResult.swift in Sources */,
+				D1C720000000000000000002 /* DictationUndo.swift in Sources */,
 				B16000000000000000000007 /* LearnedWords.swift in Sources */,
 
 			);
@@ -593,6 +598,7 @@
 				B24000000000000000000001 /* ArithmeticSuggestion.swift in Sources */,
 				B3D100000000000000000001 /* DictationBridge.swift in Sources */,
 				D1C710000000000000000001 /* DirectDictationResult.swift in Sources */,
+				D1C720000000000000000001 /* DictationUndo.swift in Sources */,
 				EA290979DFA6445BB39DB7FE /* LearnedWords.swift in Sources */,
 				22A05C65DBFE3332C4F97F63 /* KeyboardLayout.swift in Sources */,
 				B19000000000000000000002 /* KeyboardPreferences.swift in Sources */,

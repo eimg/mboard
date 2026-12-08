@@ -85,6 +85,8 @@ To evaluate quantization quality on a local held-out corpus, create a UTF-8 TSV 
 
 For a requested physical-device check, use real speech in several host apps, both microphone permission states, Full Access off/on, recording interruptions, lock/background, rapid restart, caret moves, selections and explicit recovery. Exercise 15-second phrases and repeated phrases while observing the keyboard process's physical memory footprint. Verify recording stops when leaving the keyboard, and regular typing remains usable throughout.
 
+For dictation Undo, the core suite covers single-use deletion of Burmese and emoji, unchanged-caret and selection guards, clipped or hidden context, bounded context windows and rejected host deletions. `testDictationUndoRemovesOnlyLatestPhraseAndDismissesAfterTyping` checks the visible action with Word Suggestions off, earlier-text preservation, repeated phrases and dismissal after typing. The direct-capture recovery test also checks that explicit and automatic built-in insertions offer Undo.
+
 ## Check MSpeech dictation
 
 Device builds need a dedicated App Group shared by the signed MSpeech app, MBoard and its keyboard extension. The default is `group.com.eimg.mboard.dictation`. Keep this separate from MBoard’s preferences and themes group.
@@ -98,6 +100,7 @@ TEST_RUNNER_MBOARD_DICTATION_TEST_GROUP="$dictation_group" \
 TEST_RUNNER_MBOARD_PREFERENCES_TEST_GROUP="$preferences_group" xcodebuild test -scheme MBoard \
   -destination "id=$device" -parallel-testing-enabled NO \
   -only-testing:MBoardUITests/TypingTests/testShortcutReservationBlocksLocalStartAndRecovers \
+  -only-testing:MBoardUITests/TypingTests/testDictationUndoRemovesOnlyLatestPhraseAndDismissesAfterTyping \
   -only-testing:MBoardUITests/TypingTests/testShortcutReadinessFollowsTheVisibleKeyboard \
   -only-testing:MBoardUITests/TypingTests/testMSpeechDraftFinalAndChangedCaret
 ```

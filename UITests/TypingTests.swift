@@ -1334,7 +1334,7 @@ final class TypingTests: XCTestCase {
         selectKeyboard("English", in: app)
         mic.tap()
         XCTAssertTrue(notice.waitForExistence(timeout: 3))
-        XCTAssertEqual(notice.label, "MBoard အက်ပ်တွင် အသံရေးခြင်း ဖွင့်ပါ။")
+        XCTAssertEqual(notice.label, "MBoard App တွင် အသံဖြင့် စာရေးရန် ဖွင့်ပါ")
         XCTAssertTrue(space.isHittable)
         XCTAssertFalse(app.otherElements["speechSetupPanel"].exists)
         captureComposition(app, "Dictation enable notice in suggestion strip")
@@ -1740,14 +1740,14 @@ final class TypingTests: XCTestCase {
         let recovered = field.value as? String ?? ""
         XCTAssertTrue(recovered.contains(typed), "Explicit insertion preserves the existing text at the current caret.")
         XCTAssertGreaterThan(recovered.count, typed.count)
-        XCTAssertFalse(insert.exists, "The pending phrase is consumed once.")
+        XCTAssertEqual(insert.label, "Undo dictation", "The consumed phrase offers Undo instead of another insertion.")
         waitForMic("Dictate with MBoard")
         mic.tap()
         waitForMic("Finish dictation")
         mic.tap()
         expectation(for: NSPredicate(format: "value != %@", recovered), evaluatedWith: field)
         waitForExpectations(timeout: 10)
-        XCTAssertFalse(insert.exists, "An unchanged caret should receive automatic insertion.")
+        XCTAssertEqual(insert.label, "Undo dictation", "An unchanged caret receives automatic insertion with Undo.")
         if let companion {
             // A live companion takes precedence while the interrupted direct phrase remains recoverable.
             let beforeHandoff = field.value as? String ?? ""
@@ -1871,6 +1871,72 @@ final class TypingTests: XCTestCase {
         XCUIDevice.shared.press(.home)
         let hidden = try await peer.keyboardWasReady(at: Date())
         XCTAssertFalse(hidden)
+    }
+
+    func testDictationUndoRemovesOnlyLatestPhraseAndDismissesAfterTyping() throws {
+        guard let folder = ProcessInfo.processInfo.environment["MBOARD_DICTATION_TEST_GROUP"] else {
+            throw XCTSkip("Pass the dictation App Group path for this simulator.")
+        }
+        let peer = DictationBridge(directory: URL(fileURLWithPath: folder).appendingPathComponent("Library/Caches/MSpeech-v1"))
+        try XCTSkipIf(peer.state() != nil, "End any active companion session before testing Undo.")
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        enableDictationAccess(in: app)
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("English", in: app)
+        let oldSuggestions = setMenuChoice("Word Suggestions", enabled: false, in: app)
+        defer {
+            peer.clear()
+            setMenuChoice("Word Suggestions", enabled: oldSuggestions, in: app)
+        }
+        try peer.prepare()
+        let session = UUID()
+        try peer.publish(.init(session: session, phase: .ready, preview: "", expires: Date().addingTimeInterval(14)))
+        let letter = app.buttons.matching(NSPredicate(format: "identifier IN %@", ["key.a", "key.A"])).firstMatch
+        letter.tap()
+        app.buttons["Space"].tap()
+        let prefix = field.value as? String ?? ""
+        XCTAssertFalse(prefix.isEmpty)
+        let mic = app.buttons["speechMic"]
+        func finishPhrase(_ text: String) throws {
+            try peer.publish(.init(session: session, phase: .ready, preview: "", expires: Date().addingTimeInterval(14)))
+            expectation(for: NSPredicate(format: "label == %@", "Dictate with MSpeech"), evaluatedWith: mic)
+            waitForExpectations(timeout: 5)
+            mic.tap()
+            let command = try XCTUnwrap(peer.command())
+            XCTAssertEqual(command.action, .start)
+            try peer.save(text, for: command.id)
+            try peer.publish(.init(session: session, phrase: command.id, phase: .finished,
+                                   preview: "", expires: Date().addingTimeInterval(14)))
+        }
+        let undo = app.buttons["Undo dictation"]
+        try finishPhrase("မြန်မာစာ")
+        XCTAssertTrue(undo.waitForExistence(timeout: 5))
+        XCTAssertEqual(field.value as? String, prefix + "မြန်မာစာ")
+        XCTAssertTrue(undo.isEnabled)
+        captureComposition(app, "Dictation Undo in suggestion strip with Word Suggestions off")
+        undo.tap()
+        XCTAssertEqual(field.value as? String, prefix)
+        XCTAssertFalse(undo.exists)
+
+        try finishPhrase("ပထမ")
+        XCTAssertTrue(undo.waitForExistence(timeout: 5))
+        XCTAssertEqual(field.value as? String, prefix + "ပထမ")
+        try finishPhrase("ဒုတိယ")
+        expectation(for: NSPredicate(format: "value == %@", prefix + "ပထမဒုတိယ"), evaluatedWith: field)
+        waitForExpectations(timeout: 5)
+        XCTAssertTrue(undo.waitForExistence(timeout: 3))
+        undo.tap()
+        XCTAssertEqual(field.value as? String, prefix + "ပထမ")
+        XCTAssertFalse(undo.exists)
+
+        try finishPhrase("စာ")
+        XCTAssertTrue(undo.waitForExistence(timeout: 5))
+        letter.tap()
+        XCTAssertFalse(undo.exists, "Typing dismisses Undo without deleting the phrase.")
+        XCTAssertTrue((field.value as? String ?? "").contains("ပထမစာ"))
     }
 
     func testMSpeechDraftFinalAndChangedCaret() throws {

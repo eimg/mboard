@@ -155,7 +155,7 @@ struct TextReplacementMatch: Equatable {
               original.selection?.isEmpty != false, let left = original.before,
               !input.isEmpty, !replacement.isEmpty,
               left.hasSuffix(input) else { return false }
-        guard remove(input, anchoredAt: original, in: host) else { return false }
+        guard VerifiedSuffixDeletion.remove(input, anchoredAt: original, in: host) else { return false }
         let insertion = host.context
         host.insert(replacement)
         let result = host.context
@@ -178,12 +178,18 @@ struct TextReplacementMatch: Equatable {
             accepted = prefix
         }
         if accepted == replacement { return true }
-        if let accepted, remove(accepted, anchoredAt: result, in: host) { host.insert(input) }
+        if let accepted, VerifiedSuffixDeletion.remove(accepted, anchoredAt: result, in: host) { host.insert(input) }
         return false
     }
 
+}
+
+/// Delete a verified suffix, checking every host edit and preserving neighboring text.
+enum VerifiedSuffixDeletion {
     @MainActor
-    private func remove(_ suffix: String, anchoredAt original: HostContext, in host: BurmeseEditHost) -> Bool {
+    static func remove(_ suffix: String, anchoredAt original: HostContext, in host: BurmeseEditHost) -> Bool {
+        guard !suffix.isEmpty, original.document != nil, original.selection?.isEmpty != false,
+              original.before?.hasSuffix(suffix) == true, host.context == original else { return false }
         var remaining = suffix
         var deleted = ""
         while !remaining.isEmpty {

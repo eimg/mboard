@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- After dictation inserts, tap the blue **Undo** action in the suggestion area to remove the latest phrase. It works with built-in and MSpeech dictation, including with Word Suggestions off. Typing, moving the cursor or starting another phrase dismisses it. Undo appears only when the host confirms the inserted text and unchanged cursor.
 - Dictate Burmese directly from MBoard's keyboard. The feature starts disabled; choose to enable it in the MBoard app and grant Microphone permission and Full Access to use it. You can leave it off and type normally. Recording starts only when you tap the microphone icon and stops automatically, closing the microphone after the end of your speech. Capture and recognition work fully offline with the embedded model. No audio recording is saved or uploaded. Typing and caret changes preserve a completed phrase’s text for explicit insertion for two minutes, including after hiding and reopening the keyboard. Selected text is protected.
 - Source builds now document preparation of the required dictation assets. The minimal runtime supports both ARM64 and x86_64 simulators, including Release builds.
 - Swipe left or right on Space to switch English and Burmese without inserting text, including in emoji search. Holding Space before dragging still moves the cursor.

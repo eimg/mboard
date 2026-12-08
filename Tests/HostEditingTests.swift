@@ -24,6 +24,7 @@ private final class EditingHost: BurmeseEditHost {
     var maximumLength: Int?
     var rejectedInput: String?
     var hidesLeftAfterDeletion = false
+    var rejectDeletesAfter: Int?
     private(set) var deletions = 0
     private(set) var contextReads = 0
     private(set) var caretMoves = 0
@@ -84,6 +85,7 @@ private final class EditingHost: BurmeseEditHost {
     }
     func deleteBackward() {
         deletions += 1
+        if let rejectDeletesAfter, deletions > rejectDeletesAfter { return }
         if selected != nil { selected = nil }
         else if marked != nil { marked = nil }
         else if !left.isEmpty {
@@ -95,6 +97,112 @@ private final class EditingHost: BurmeseEditHost {
 }
 
 final class HostEditingTests: XCTestCase {
+    @MainActor private func insertDictation(_ text: String, in host: EditingHost) throws -> (DictationUndo, UUID) {
+        let before = host.context
+        let wasEmpty = !host.hasText
+        host.insert(text)
+        var undo = DictationUndo()
+        undo.record(text, from: before, to: host.context, wasEmpty: wasEmpty)
+        return (undo, try XCTUnwrap(undo.available(at: host.context, eligible: true)))
+    }
+
+    @MainActor func testDictationUndoRemovesOnlyTheInsertedPhraseWithScalarOrGraphemeDeletes() throws {
+        for scalar in [false, true] {
+            for prefix in ["", "Earlier phrase. "] {
+                let host = EditingHost(prefix, right: " next")
+                host.nilAtEmptyEdges = true
+                host.deletesScalar = scalar
+                let (record, id) = try insertDictation("မြန်မာစာ 👨‍👩‍👧\nနောက်တစ်ကြောင်း", in: host)
+                var undo = record
+                XCTAssertTrue(undo.undo(id, in: host, eligible: true))
+                XCTAssertEqual(host.text, prefix + " next")
+                let deletions = host.deletions
+                XCTAssertFalse(undo.undo(id, in: host, eligible: true))
+                XCTAssertEqual(host.deletions, deletions)
+            }
+        }
+    }
+
+    @MainActor func testDictationUndoDismissesPermanentlyAfterEditsSelectionFieldOrEligibilityChanges() throws {
+        for kind in 0..<5 {
+            let host = EditingHost("Existing ")
+            var (undo, id) = try insertDictation("စာ", in: host)
+            let original = host.context
+            let changed: HostContext
+            switch kind {
+            case 0: changed = HostContext(document: original.document, before: (original.before ?? "") + "x", after: "", selection: nil)
+            case 1: changed = HostContext(document: original.document, before: "Existing ", after: "စာ", selection: nil)
+            case 2: changed = HostContext(document: original.document, before: "Existing ", after: "", selection: "စာ")
+            case 3: changed = HostContext(document: UUID(), before: original.before, after: original.after, selection: nil)
+            default: changed = original
+            }
+            XCTAssertTrue(undo.observe(changed, eligible: kind != 4))
+            undo.observe(original, eligible: true)
+            XCTAssertNil(undo.available(at: original, eligible: true))
+            XCTAssertFalse(undo.undo(id, in: host, eligible: true))
+            XCTAssertEqual(host.deletions, 0)
+        }
+    }
+
+    @MainActor func testDictationUndoStaleTapCannotRemoveTheNewerPhrase() throws {
+        let host = EditingHost("Before ")
+        var (undo, first) = try insertDictation("ပထမ", in: host)
+        let before = host.context
+        host.insert("ဒုတိယ")
+        undo.record("ဒုတိယ", from: before, to: host.context, wasEmpty: false)
+        let second = try XCTUnwrap(undo.available(at: host.context, eligible: true))
+        XCTAssertFalse(undo.undo(first, in: host, eligible: true))
+        XCTAssertEqual(host.deletions, 0)
+        XCTAssertTrue(undo.undo(second, in: host, eligible: true))
+        XCTAssertEqual(host.text, "Before ပထမ")
+    }
+
+    @MainActor func testDictationUndoRequiresTheCompleteVerifiedInsertion() {
+        for kind in 0..<4 {
+            let host = EditingHost("Before ")
+            if kind == 0 { host.maximumLength = host.left.utf16.count + 1 }
+            if kind == 1 { host.rejectedInput = "မြန်မာစာ" }
+            if kind == 2 { host.limit = 2 }
+            if kind == 3 { host.hidesLeft = true }
+            let before = host.context
+            host.insert("မြန်မာစာ")
+            var undo = DictationUndo()
+            undo.record("မြန်မာစာ", from: before, to: host.context, wasEmpty: false)
+            XCTAssertNil(undo.available(at: host.context, eligible: true))
+            XCTAssertEqual(host.deletions, 0)
+        }
+    }
+
+    @MainActor func testDictationUndoRejectsAChangedCaretEvenWithoutAHostCallback() throws {
+        let host = EditingHost("Before ")
+        var (undo, id) = try insertDictation("စာ", in: host)
+        host.moveCaret(byUTF16: -1)
+        let expected = host.text
+        XCTAssertFalse(undo.undo(id, in: host, eligible: true))
+        XCTAssertEqual(host.text, expected)
+        XCTAssertEqual(host.deletions, 0)
+    }
+
+    @MainActor func testDictationUndoRestoresVerifiedPartialDeletionIfTheHostRejectsFurtherDeletes() throws {
+        let host = EditingHost("Before ")
+        var (undo, id) = try insertDictation("hello", in: host)
+        host.rejectDeletesAfter = 2
+        XCTAssertFalse(undo.undo(id, in: host, eligible: true))
+        XCTAssertEqual(host.text, "Before hello")
+        XCTAssertNil(undo.available(at: host.context, eligible: true))
+    }
+
+    @MainActor func testDictationUndoHandlesABoundedContextWindowAndEmptyDocument() throws {
+        for prefix in ["", String(repeating: "earlier ", count: 20)] {
+            let host = EditingHost(prefix)
+            host.limit = 16
+            host.nilAtEmptyEdges = true
+            var (undo, id) = try insertDictation("မြန်မာစာ", in: host)
+            XCTAssertTrue(undo.undo(id, in: host, eligible: true))
+            XCTAssertEqual(host.text, prefix)
+        }
+    }
+
     @MainActor func testArithmeticAnswerReplacesOnlyTheExpressionAtTheOriginalCaret() throws {
         let host = EditingHost("စုစုပေါင်း ၁၂+၇=", right: " ကျပ်")
         let caret = host.context

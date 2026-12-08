@@ -115,6 +115,8 @@ final class KeyboardViewController: UIInputViewController {
     private let speechButton = UIButton(type: .system)
     private let speechPreview = UIButton(type: .system)
     private var dictationNotice: String?
+    private var dictationUndo = DictationUndo()
+    private var displayedDictationUndo: UUID?
     private let speechProgress = UIActivityIndicatorView(style: .medium)
     private var speechWaveform = SpeechWaveform()
     private let directSession = DirectDictationSession.shared
@@ -415,8 +417,9 @@ final class KeyboardViewController: UIInputViewController {
         speechPreview.titleLabel?.lineBreakMode = .byTruncatingHead
         speechPreview.titleLabel?.font = .preferredFont(forTextStyle: .callout)
         speechPreview.addAction(UIAction { [weak self] _ in
-            guard self?.dictationNotice == nil else { return }
-            self?.acceptPendingDictation()
+            guard let self, self.dictationNotice == nil else { return }
+            if let id = self.displayedDictationUndo { self.undoDictation(id) }
+            else { self.acceptPendingDictation() }
         }, for: .touchUpInside)
         speechProgress.isUserInteractionEnabled = false
         speechProgress.translatesAutoresizingMaskIntoConstraints = false
@@ -614,6 +617,7 @@ final class KeyboardViewController: UIInputViewController {
 
     @objc private func hostBecameInactive() {
         hostIsActive = false
+        dictationUndo.clear()
         guard observingSpeech else { return }
         finishDirectVoice()
         refreshDictation()
@@ -1275,7 +1279,7 @@ final class KeyboardViewController: UIInputViewController {
         let ink = extendsToToolbar ? theme.toolbarInk : KeyColors.ink
         speechButton.tintColor = (extendsToToolbar ? theme : .system).microphoneTint
         speechProgress.color = ink
-        speechPreview.setTitleColor(ink, for: .normal)
+        speechPreview.setTitleColor(displayedDictationUndo == nil ? ink : speechButton.tintColor, for: .normal)
         speechPreview.setTitleColor(ink, for: .disabled)
         candidates.tintColor = ink
         menuChevron.tintColor = extendsToToolbar ? ink : .secondaryLabel
@@ -2241,6 +2245,8 @@ private extension KeyboardViewController {
     }
 
     func trackSpeechContext(_ context: HostContext) {
+        let undoCleared = dictationUndo.observe(context, eligible: canInsertDictation)
+        defer { if undoCleared { refreshDictation() } }
         if visibleSpeechContext != context || !canInsertDictation { releaseShortcutReservation() }
         if visibleSpeechContext != context, dictationNotice != nil {
             dictationNotice = nil
@@ -2308,6 +2314,8 @@ private extension KeyboardViewController {
     }
 
     func stopObservingDictation() {
+        dictationUndo.clear()
+        displayedDictationUndo = nil
         releaseShortcutReservation()
         observingSpeech = false
         dictationNotice = nil
@@ -2340,6 +2348,7 @@ private extension KeyboardViewController {
         guard observingSpeech else { return }
         speechAccess = hasFullAccess
         speechFieldAllowed = textDocumentProxy.permitsPersonalSuggestions
+        dictationUndo.observe(HostContext(textDocumentProxy), eligible: canInsertDictation)
         var pendingPhrase: UUID?
         let wasPreviewing = !speechPreview.isHidden
         speechPreview.titleLabel?.font = .preferredFont(forTextStyle: .callout)
@@ -2360,6 +2369,22 @@ private extension KeyboardViewController {
                 speechPreview.isEnabled = false
                 speechPreview.isHidden = false
             }
+            var undoID: UUID?
+            if speechPreview.isHidden, dictationNotice == nil,
+               let id = dictationUndo.available(at: HostContext(textDocumentProxy), eligible: canInsertDictation) {
+                undoID = id
+                clearSuggestions()
+                speechPreview.setTitle("Undo", for: .normal)
+                speechPreview.accessibilityLabel = "Undo dictation"
+                speechPreview.isEnabled = true
+                speechPreview.isHidden = false
+            }
+            if displayedDictationUndo != undoID {
+                if speechPreview.isTracking { speechPreview.cancelTracking(with: nil) }
+                displayedDictationUndo = undoID
+            }
+            let ink = themeBehindToolbar && theme != .system ? theme.toolbarInk : KeyColors.ink
+            speechPreview.setTitleColor(undoID == nil ? ink : speechButton.tintColor, for: .normal)
             if displayedPendingPhrase != pendingPhrase {
                 if speechPreview.isTracking { speechPreview.cancelTracking(with: nil) }
                 displayedPendingPhrase = pendingPhrase
@@ -2368,6 +2393,9 @@ private extension KeyboardViewController {
         }
         let bridge = permitsDictation ? speechBridge : nil
         let state = bridge?.state()
+        if localVoice.phase != .idle || state?.phase == .listening || state?.phase == .finishing {
+            dictationUndo.clear()
+        }
         if localVoice.phase != .idle { dictationNotice = nil }
         if !canInsertDictation { releaseShortcutReservation() }
         let reservation = bridge?.shortcutReservation()
@@ -2602,6 +2630,7 @@ private extension KeyboardViewController {
     }
 
     func insertRecognizedText(_ text: String) {
+        dictationUndo.clear()
         finishComposition()
         finishTypingHistory()
         clearRecentTap()
@@ -2609,8 +2638,25 @@ private extension KeyboardViewController {
         caseChoice = nil
         deferredSpace = DeferredEnglishSpace()
         doubleSpace = DoubleSpaceShortcut()
+        let before = HostContext(textDocumentProxy)
+        let wasEmpty = !textDocumentProxy.hasText
         textDocumentProxy.insertText(text)
+        dictationUndo.record(text, from: before, to: HostContext(textDocumentProxy), wasEmpty: wasEmpty)
         didType()
+    }
+
+    func undoDictation(_ id: UUID) {
+        let removed = dictationUndo.undo(id, in: editHost, eligible: canInsertDictation)
+        if removed {
+            cancelAutomaticUndo()
+            caseChoice = nil
+            deferredSpace = DeferredEnglishSpace()
+            doubleSpace = DoubleSpaceShortcut()
+            typingHistory = EnglishTypingHistory()
+            playKeyFeedback()
+        }
+        didType()
+        refreshDictation()
     }
 
     func acceptPendingDictation() {
@@ -2642,6 +2688,7 @@ private extension KeyboardViewController {
         if usesDirectVoice(state) {
             switch action {
             case .localStart:
+                dictationUndo.clear()
                 dictationNotice = nil
                 guard canInsertDictation else { return }
                 guard bridge?.shortcutReservation() == nil else { refreshDictation(); return }
@@ -2671,13 +2718,14 @@ private extension KeyboardViewController {
         case .localStart, .localCancel, .localStop: return
         case .setup:
             showDictationNotice(hasFullAccess
-                ? "MBoard အက်ပ်တွင် အသံရေးခြင်း ဖွင့်ပါ။"
+                ? "MBoard App တွင် အသံဖြင့် စာရေးရန် ဖွင့်ပါ"
                 : "Allow Full Access ဖွင့်ပါ။")
             return
         case let .stop(session, phrase):
             command = .init(session: session, id: phrase, previousPhrase: phrase, action: .stop, issued: Date())
         case let .start(session, previous):
             guard canInsertDictation else { return }
+            dictationUndo.clear()
             finishComposition()
             let anchor = HostContext(textDocumentProxy)
             let id = UUID()
