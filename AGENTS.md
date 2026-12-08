@@ -6,4 +6,6 @@ On the maintainer’s Mac, follow `~/AGENTS.md` for developer network access and
 
 Use a simulator for routine validation. Install on a physical device when the maintainer requests it.
 
+WebKit microphone capture is a required part of direct keyboard dictation. Preserve and test this path when changing dictation; keep the offline embedded model and in-keyboard experience working. MSpeech is an additional supported workflow.
+
 Finish commit-and-push work on `main` with a clean working tree and verify that `origin/main` matches.

@@ -8,12 +8,18 @@ struct DictationBridge {
     static let group = "group.com.eimg.mboard.dictation"
     static let updates = "com.eimg.mboard.dictation.state.v1"
     static let requests = "com.eimg.mboard.dictation.command.v1"
-
     static let shortcutChecks = "com.eimg.mboard.dictation.check.v1"
 
     private struct ShortcutCheck: Codable {
         let id: UUID
         let invoked: Date
+        var reservationExpires: Date? = nil
+    }
+
+    /// An optional v1 addition. A keyboard opts in by reserving before acknowledging.
+    struct ShortcutReservation: Codable, Equatable {
+        let id: UUID
+        let expires: Date
     }
 
     enum Phase: String, Codable { case ready, listening, finishing, finished, failed }
@@ -57,25 +63,68 @@ struct DictationBridge {
 
     /// Only a live keyboard can acknowledge this particular invocation.
     @available(macOS 13, *)
-    func keyboardWasReady(at invoked: Date) async throws -> Bool {
-        let check = ShortcutCheck(id: UUID(), invoked: invoked)
+    func keyboardWasReady(at invoked: Date, reservingMicrophone: Bool = false) async throws -> Bool {
+        let check = ShortcutCheck(id: UUID(), invoked: invoked,
+                                  reservationExpires: reservingMicrophone ? Date().addingTimeInterval(5) : nil)
         try prepare()
         try write(JSONEncoder().encode(check), to: file("shortcut-check"))
+        var confirmed = false
+        defer {
+            if !confirmed, let reservation = shortcutReservation(), reservation.id == check.id {
+                releaseShortcutReservation(reservation)
+            }
+        }
         signal(Self.shortcutChecks)
         let expected = Data(check.id.uuidString.utf8)
         let deadline = ContinuousClock.now.advanced(by: .milliseconds(500))
         repeat {
             try await Task.sleep(nanoseconds: 25_000_000)
-            if (try? Data(contentsOf: file("shortcut-ready"))) == expected { return true }
+            if (try? Data(contentsOf: file("shortcut-ready"))) == expected {
+                confirmed = check.reservationExpires.map { $0 > Date() } ?? true
+                return confirmed
+            }
         } while ContinuousClock.now < deadline
         return false
     }
 
-    func confirmShortcut(readySince: Date) {
+    /// Call with `reservingMicrophone: true` only when local capture is idle. The keyboard
+    /// must also check `shortcutReservation()` before starting its own microphone.
+    func confirmShortcut(readySince: Date, reservingMicrophone: Bool = false) {
         guard let data = try? Data(contentsOf: file("shortcut-check")),
               let check = try? JSONDecoder().decode(ShortcutCheck.self, from: data),
               readySince <= check.invoked else { return }
-        try? write(Data(check.id.uuidString.utf8), to: file("shortcut-ready"))
+        do {
+            if reservingMicrophone {
+                let expires = check.reservationExpires ?? Date().addingTimeInterval(5)
+                guard expires > Date(), expires.timeIntervalSinceNow <= 5 else { return }
+                if check.reservationExpires == nil {
+                    guard (0...5).contains(Date().timeIntervalSince(check.invoked)) else { return }
+                }
+                let reservation = ShortcutReservation(id: check.id, expires: expires)
+                try write(JSONEncoder().encode(reservation), to: file("shortcut-reservation"))
+            }
+            // Preserve the UUID response understood by existing MSpeech versions.
+            try write(Data(check.id.uuidString.utf8), to: file("shortcut-ready"))
+        } catch { return }
+    }
+
+    func shortcutReservation(now: Date = Date()) -> ShortcutReservation? {
+        guard let data = try? Data(contentsOf: file("shortcut-reservation")),
+              let reservation = try? JSONDecoder().decode(ShortcutReservation.self, from: data),
+              reservation.expires > now, reservation.expires.timeIntervalSince(now) <= 5,
+              let request = try? Data(contentsOf: file("shortcut-check")),
+              let check = try? JSONDecoder().decode(ShortcutCheck.self, from: request),
+              check.id == reservation.id,
+              check.reservationExpires == nil || check.reservationExpires == reservation.expires else { return nil }
+        return reservation
+    }
+
+    func releaseShortcutReservation(_ reservation: ShortcutReservation) {
+        guard let data = try? Data(contentsOf: file("shortcut-reservation")),
+              let current = try? JSONDecoder().decode(ShortcutReservation.self, from: data),
+              current.id == reservation.id else { return }
+        try? FileManager.default.removeItem(at: file("shortcut-reservation"))
+        signal(Self.updates)
     }
 
     func state(now: Date = Date()) -> State? {

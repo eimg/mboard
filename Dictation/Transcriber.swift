@@ -43,8 +43,11 @@ struct Utterance {
 
 actor Transcriber {
     static let shared = Transcriber()
+    private let bundle: Bundle
     private var model: Recognizer?
     private var vocabulary: [Int: String] = [:]
+
+    init(bundle: Bundle = .main) { self.bundle = bundle }
 
     func unload() {
         model = nil
@@ -56,8 +59,8 @@ actor Transcriber {
         try Task.checkCancellation()
         let samples = try utterance.modelInput()
         if model == nil {
-            guard let graph = Bundle.main.url(forResource: "freococo", withExtension: "ort"),
-                  let tokens = Bundle.main.url(forResource: "vocab", withExtension: "json") else {
+            guard let graph = bundle.url(forResource: "freococo", withExtension: "ort"),
+                  let tokens = bundle.url(forResource: "vocab", withExtension: "json") else {
                 throw SpeechProblem("အသံမှတ်သားစနစ်ကို ဖွင့်၍ မရပါ။")
             }
             let mapping = try JSONDecoder().decode([String: Int].self, from: Data(contentsOf: tokens))

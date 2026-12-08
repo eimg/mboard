@@ -1,48 +1,28 @@
 import UIKit
 
 enum SetupGuide {
-    case tapSound, backTap
+    case tapSound
 
-    var title: String {
-        switch self {
-        case .tapSound: return "ခလုတ်နှိပ်သံ ဖွင့်နည်း"
-        case .backTap: return "အသံဖြင့် အမြန်စာရေးရန်"
-        }
-    }
-
+    var title: String { "ခလုတ်နှိပ်သံ ဖွင့်နည်း" }
     typealias Step = (id: String, title: String, detail: String)
 
     var steps: [Step] {
-        switch self {
-        case .tapSound:
-            return [
-                ("tapSoundGuide.fullAccess", "Full Access ကို ဖွင့်ထားရန် လိုအပ်ပါသည်။",
-                 "Settings → General → Keyboard → Keyboards → MBoard → Allow Full Access"),
-                ("tapSoundGuide.systemSound", "စနစ်၏ ခလုတ်နှိပ်သံကို ဖွင့်ထားရန် လိုအပ်ပါသည်။",
-                 UIDevice.current.userInterfaceIdiom == .pad
-                    ? "Settings → Sounds → Keyboard Clicks"
-                    : "Settings → Sounds & Haptics → Keyboard Feedback → Sound")
-            ]
-        case .backTap:
-            return [
-                ("backTapGuide.prepare", "အကြိုပြင်ဆင်ခြင်း",
-                 "MSpeech ကို ဖွင့်ပြီး “တို့ပြီး ပြောပါ” ကို နှိပ်၍ အသံဖြင့် စာရေးကြည့်ပါ။ မိုက်ခရိုဖုန်း အသုံးပြုခွင့် တောင်းလျှင် ခွင့်ပြုပေးပါ။ MSpeech မရှိသေးပါက MBoard ပင်မစာမျက်နှာရှိ “MSpeech ရယူရန်” ကို နှိပ်ပါ။ MBoard အတွက် Allow Full Access နှင့် MSpeech အတွက် Live Activities ကို ဖွင့်ထားပါ။"),
-                ("backTapGuide.shortcut", "Shortcut ပြင်ဆင်ခြင်း",
-                 "Shortcuts အက်ပ်ကို ဖွင့်ပြီး + ကို နှိပ်ပါ။ MSpeech ကို ရှာပြီး Dictate with MBoard ကို ရွေးပါ။ Shortcut ကို Dictate with MBoard ဟု အမည်ပေး၍ သိမ်းပါ။"),
-                ("backTapGuide.assign", "အသံဖြင့် အမြန်ရေးရန်",
-                 "Settings → Accessibility → Touch → Back Tap သို့ သွားပါ။ Double Tap ကို နှိပ်ပြီး Shortcuts ထဲမှ Dictate with MBoard ကို ရွေးပါ။ စာရေးမည့်နေရာတွင် MBoard ကီးဘုတ်ကို ဖွင့်ထားပြီး iPhone ၏ ကျောဘက်ကို နှစ်ချက်တို့၍ ပြောပါ။ ခဏရပ်လိုက်လျှင် ပြောထားသည့်စာကို ထည့်ပေးပါမည်။")
-            ]
-        }
+        [
+            ("tapSoundGuide.fullAccess", "Full Access ကို ဖွင့်ထားရန် လိုအပ်ပါသည်။",
+             "Settings → General → Keyboard → Keyboards → MBoard → Allow Full Access"),
+            ("tapSoundGuide.systemSound", "စနစ်၏ ခလုတ်နှိပ်သံကို ဖွင့်ထားရန် လိုအပ်ပါသည်။",
+             UIDevice.current.userInterfaceIdiom == .pad
+                ? "Settings → Sounds → Keyboard Clicks"
+                : "Settings → Sounds & Haptics → Keyboard Feedback → Sound")
+        ]
     }
 }
 
 final class SetupGuideController: UITableViewController {
     private let steps: [SetupGuide.Step]
-    private let detailSpacing: GuideTextSpacing
 
     init(_ guide: SetupGuide) {
         steps = guide.steps
-        detailSpacing = guide == .backTap ? .primary : .paragraph
         super.init(style: .insetGrouped)
         title = guide.title
     }
@@ -64,7 +44,7 @@ final class SetupGuideController: UITableViewController {
         let heading = makeGuideTextView(step.title, style: .headline, color: .label,
                                         spacing: .primary, traits: traitCollection)
         let detail = makeGuideTextView(step.detail, style: .body, color: .secondaryLabel,
-                                     spacing: detailSpacing, traits: traitCollection)
+                                     spacing: .paragraph, traits: traitCollection)
         let stack = UIStackView(arrangedSubviews: [heading, detail])
         stack.accessibilityElementsHidden = true
         stack.axis = .vertical

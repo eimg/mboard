@@ -52,7 +52,7 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         case practice
         case instruction(String)
         case openSettings
-        case onDemandDictation, backTapGuide, themes, getMSpeech, typingTips
+        case onDemandDictation, themes, getMSpeech, typingTips
         case privacy
         case support
     }
@@ -61,7 +61,7 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         var instructions: [SetupRow] = [
             .instruction("Settings → General → Keyboard → Keyboards ထဲက Add New Keyboard ကို နှိပ်ပြီး MBoard ကို ရွေးပါ။")
         ]
-        let features = KeyboardHaptics.isSupported ? "MSpeech၊ ခလုတ်နှိပ်သံ သို့မဟုတ် Haptic Feedback" : "MSpeech သို့မဟုတ် ခလုတ်နှိပ်သံ"
+        let features = KeyboardHaptics.isSupported ? "အသံဖြင့် စာရေးခြင်း၊ ခလုတ်နှိပ်သံ သို့မဟုတ် Haptic Feedback" : "အသံဖြင့် စာရေးခြင်း သို့မဟုတ် ခလုတ်နှိပ်သံ"
         instructions.append(.instruction("\(features) သုံးလိုပါက Keyboards စာရင်းထဲက MBoard ကို ထပ်နှိပ်ပြီး Allow Full Access ကို ဖွင့်ပါ။"))
         instructions.append(.instruction("စာရိုက်တဲ့အခါ 🌐 ကို ဖိထားပြီး MBoard ကို ရွေးပါ။ English နဲ့ မြန်မာ ပြောင်းဖို့ Space ရဲ့ ဘယ်ဘက်က “abc” ဒါမှမဟုတ် “ကခ” ကို နှိပ်ပါ။"))
         instructions.append(.openSettings)
@@ -69,12 +69,9 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
             ("စာရိုက်စမ်းရန်", [.practice]),
             ("Keyboard ထည့်ရန်", instructions)
         ]
-        var voiceRows: [SetupRow] = [.onDemandDictation]
-        if #available(iOS 18, *), UIDevice.current.userInterfaceIdiom == .phone {
-            voiceRows.append(.backTapGuide)
-        }
-        sections.append((nil, voiceRows))
-        sections.append((nil, [.themes, .getMSpeech, .typingTips, .privacy, .support]))
+        sections.append((nil, [.onDemandDictation]))
+        sections.append((nil, [.themes, .typingTips, .privacy, .support]))
+        sections.append((nil, [.getMSpeech]))
         return sections
     }()
 
@@ -295,7 +292,23 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
             content.secondaryText = "Allow Full Access ကို ဖွင့်ထားပါ။ မိုက်ခရိုဖုန်းကို တစ်ချက်နှိပ်၍ ပြောပါ။ ပြောပြီး ခဏနားလျှင် အလိုအလျောက် ရပ်ပါမည်။"
             content.textProperties.numberOfLines = 0
             content.secondaryTextProperties.numberOfLines = 0
-            cell.contentConfiguration = content
+            let heading = makeGuideTextView(content.text ?? "", style: .body, color: .label,
+                                            spacing: .primary, traits: traitCollection)
+            heading.accessibilityIdentifier = "dictationOptionTitle"
+            let detail = makeGuideTextView(content.secondaryText ?? "", style: .footnote, color: .secondaryLabel,
+                                           spacing: .secondary, traits: traitCollection)
+            detail.accessibilityIdentifier = "dictationOptionDetail"
+            let stack = UIStackView(arrangedSubviews: [heading, detail])
+            stack.axis = .vertical
+            stack.spacing = 4
+            stack.translatesAutoresizingMaskIntoConstraints = false
+            cell.contentView.addSubview(stack)
+            NSLayoutConstraint.activate([
+                stack.leadingAnchor.constraint(equalTo: cell.contentView.leadingAnchor, constant: 20),
+                stack.trailingAnchor.constraint(equalTo: cell.contentView.trailingAnchor, constant: -12),
+                stack.topAnchor.constraint(equalTo: cell.contentView.topAnchor, constant: 12),
+                stack.bottomAnchor.constraint(equalTo: cell.contentView.bottomAnchor, constant: -12)
+            ])
             let toggle = UISwitch()
             toggle.isOn = directVoiceEnabled
             toggle.accessibilityLabel = content.text
@@ -304,16 +317,39 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
             cell.accessoryView = toggle
             cell.selectionStyle = .none
             return cell
-        case .backTapGuide:
-            content.text = SetupGuide.backTap.title
-            content.image = UIImage(systemName: "iphone.gen3")
-            cell.accessibilityIdentifier = "openBackTapGuide"
         case .themes:
             content = themeRowContent(for: cell)
             cell.accessibilityIdentifier = "openThemes"
         case .getMSpeech:
             content.text = "MSpeech ရယူရန်"
+            content.secondaryText = "ပိုမိုပြည့်စုံသည့် အသံဖြင့်စာရေးစနစ်"
+            let heading = makeGuideTextView(content.text ?? "", style: .body, color: .label,
+                                            spacing: .primary, traits: traitCollection)
+            let detail = makeGuideTextView(content.secondaryText ?? "", style: .footnote, color: .secondaryLabel,
+                                           spacing: .secondary, traits: traitCollection)
+            let stack = UIStackView(arrangedSubviews: [heading, detail])
+            stack.axis = .vertical
+            stack.spacing = 4
+            stack.translatesAutoresizingMaskIntoConstraints = false
+            cell.contentView.addSubview(stack)
+            NSLayoutConstraint.activate([
+                stack.leadingAnchor.constraint(equalTo: cell.contentView.leadingAnchor, constant: 20),
+                stack.trailingAnchor.constraint(equalTo: cell.contentView.trailingAnchor, constant: -12),
+                stack.topAnchor.constraint(equalTo: cell.contentView.topAnchor, constant: 12),
+                stack.bottomAnchor.constraint(equalTo: cell.contentView.bottomAnchor, constant: -12)
+            ])
             cell.accessibilityIdentifier = "getMSpeech"
+            cell.accessibilityLabel = "\(content.text ?? ""). \(content.secondaryText ?? "")"
+            cell.isAccessibilityElement = true
+            stack.accessibilityElementsHidden = true
+            cell.accessibilityTraits.insert(.button)
+            cell.accessoryType = .disclosureIndicator
+            if loadingMSpeechStore {
+                let spinner = UIActivityIndicatorView(style: .medium)
+                spinner.startAnimating()
+                cell.accessoryView = spinner
+            }
+            return cell
         case .typingTips:
             content.text = "Typing Tips"
             cell.accessibilityIdentifier = "openTypingTips"
@@ -334,16 +370,11 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
             content.text = "Privacy Policy"
             cell.accessibilityIdentifier = "privacyPolicy"
         case .support:
-            content.text = "Support"
+            content.text = "Support and Credits"
             cell.accessibilityIdentifier = "support"
         }
         content.textProperties.numberOfLines = 0
         cell.accessoryType = .disclosureIndicator
-        if case .getMSpeech = row, loadingMSpeechStore {
-            let spinner = UIActivityIndicatorView(style: .medium)
-            spinner.startAnimating()
-            cell.accessoryView = spinner
-        }
         cell.accessibilityTraits.insert(.button)
         cell.contentConfiguration = content
         return cell
@@ -357,9 +388,6 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         case .openSettings:
             endTyping()
             openMBoardSystemSettings()
-        case .backTapGuide:
-            endTyping()
-            navigationController?.pushViewController(SetupGuideController(.backTap), animated: true)
         case .themes:
             endTyping()
             navigationController?.pushViewController(ThemesController(), animated: true)

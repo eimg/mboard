@@ -1,6 +1,18 @@
 import UIKit
 import WebKit
 
+@MainActor
+protocol DictationAudioCapture: AnyObject {
+    var onStarted: ((Double) -> Void)? { get set }
+    var onAudio: ((Data, Float) -> Void)? { get set }
+    var onInterrupted: ((String) -> Void)? { get set }
+    var onFailed: ((String) -> Void)? { get set }
+    func attach(to hostView: UIView)
+    func detach()
+    func start(in hostView: UIView)
+    func stop()
+}
+
 /// Captures microphone audio inside a keyboard extension by running `getUserMedia` in a
 /// hidden 1×1 `WKWebView`. WebKit performs capture in its own out-of-process WebContent and
 /// GPU processes under the containing app's microphone permission, avoiding the keyboard
@@ -9,7 +21,7 @@ import WebKit
 /// Loads only inline HTML on a reserved `.invalid` origin and blocks all external navigation.
 /// Emits 16 kHz mono Int16 PCM chunks and RMS energy levels via `onAudio`.
 @MainActor
-final class WebAudioCapture: NSObject {
+final class WebAudioCapture: NSObject, DictationAudioCapture {
     static let sampleRate: Double = 16_000
     private static let originHost = "keyboard-dictation.invalid"
     private static let baseURL = URL(string: "https://\(originHost)/")!
@@ -144,7 +156,7 @@ final class WebAudioCapture: NSObject {
         startTimeout = nil
     }
 
-    fileprivate func handleMessage(_ body: Any) {
+    func handleMessage(_ body: Any) {
         guard let message = body as? [String: Any],
               let type = message["type"] as? String else { return }
         if type == "ready" {

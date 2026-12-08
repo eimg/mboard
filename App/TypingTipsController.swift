@@ -31,7 +31,7 @@ final class TypingTipsController: UIViewController, UITableViewDataSource {
             examples: ["Hello → Hello. ␣", "ဟုတ်ကဲ့ → ဟုတ်ကဲ့။ ␣"],
             identifier: "typingTips.doubleSpace"),
         Tip(title: "အသံဖြင့် စာရေးရန်",
-            detail: "အသံဖြင့် စာရေးရန် MSpeech အက်ပ် လိုအပ်ပါသည်။ မရှိသေးပါက ပင်မစာမျက်နှာရှိ “MSpeech ရယူရန်” ကို နှိပ်ပါ။ MBoard အတွက် Full Access ပေးထားရန်လည်း လိုအပ်ပါသည်။ အားလုံး အဆင်သင့်ဖြစ်လျှင် ကီးဘုတ်ပေါ်ရှိ မိုက်ခရိုဖုန်းခလုတ် ကို နှိပ်ပါ။ ပေါ်လာသည့် လမ်းညွှန်ချက်အတိုင်း ဆောင်ရွက်ပြီးလျှင် အသံဖြင့် စာရေးနိုင်ပါပြီ။",
+            detail: "MBoard အက်ပ်တွင် “ကီးဘုတ်တွင် အသံဖြင့် စာရေးရန်” ကို ဖွင့်ပြီး မိုက်ခရိုဖုန်း အသုံးပြုခွင့် ပေးပါ။ iOS Settings တွင် MBoard အတွက် Allow Full Access ကို ဖွင့်ပါ။ ကီးဘုတ်၏ မိုက်ခရိုဖုန်းခလုတ်ကို နှိပ်၍ ပြောပါ။ ခဏနားလျှင် စာထည့်ပေးပါမည်။ ပြီးစီးရန် မိုက်ခရိုဖုန်းကို ထပ်နှိပ်နိုင်ပါသည်။",
             examples: [],
             identifier: "typingTips.dictation",
             inlineMicrophoneLabel: "မိုက်ခရိုဖုန်းခလုတ်")
@@ -75,7 +75,7 @@ final class TypingTipsController: UIViewController, UITableViewDataSource {
                                     spacing: tip.inlineMicrophoneLabel == nil ? .paragraph : .primary, traits: traitCollection)
         if let label = tip.inlineMicrophoneLabel, let font = body.font {
             let configuration = UIImage.SymbolConfiguration(font: font.withSize(font.pointSize * 1.125))
-            let symbol = UIImage(systemName: "mic.badge.plus", withConfiguration: configuration)
+            let symbol = UIImage(systemName: "mic", withConfiguration: configuration)
                 ?? UIImage(systemName: "mic.circle", withConfiguration: configuration)
             if let symbol, let range = tip.detail.range(of: label) {
                 let attachment = NSTextAttachment()
@@ -99,6 +99,7 @@ final class TypingTipsController: UIViewController, UITableViewDataSource {
         stack.axis = .vertical
         stack.spacing = 8
         stack.isUserInteractionEnabled = false
+        stack.accessibilityElementsHidden = true
         stack.translatesAutoresizingMaskIntoConstraints = false
         let cell = UITableViewCell()
         cell.contentView.addSubview(stack)

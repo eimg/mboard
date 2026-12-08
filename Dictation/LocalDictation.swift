@@ -20,9 +20,12 @@ final class LocalDictation {
     var onMeterChange: (() -> Void)?
     var onPreviewChange: (() -> Void)?
     var onFailure: ((String, String?) -> Void)?
-    var onText: ((String) -> Void)?
+    var onText: ((UUID, String) -> Void)?
 
-    private let capture = WebAudioCapture()
+    private let capture: any DictationAudioCapture
+    private let microphoneAllowed: () -> Bool
+    private let transcribe: (Utterance, Bool) async throws -> [String]
+    private let unload: () async -> Void
     private var samples: [Float] = []
     private var voicedFrames = 0
     private var lastVoiceSampleIndex = 0
@@ -34,7 +37,17 @@ final class LocalDictation {
     private var previewTask: Task<Void, Never>?
     private var recognition: Task<Void, Never>?
 
-    init() {
+    init(capture: (any DictationAudioCapture)? = nil,
+         microphoneAllowed: @escaping () -> Bool = { AVAudioSession.sharedInstance().recordPermission == .granted },
+         transcribe: @escaping (Utterance, Bool) async throws -> [String] = {
+             try await Transcriber.shared.syllables(in: $0, keepLoaded: $1)
+         },
+         unload: @escaping () async -> Void = { await Transcriber.shared.unload() }) {
+        self.capture = capture ?? WebAudioCapture()
+        self.microphoneAllowed = microphoneAllowed
+        self.transcribe = transcribe
+        self.unload = unload
+        let capture = self.capture
         capture.onStarted = { [weak self] hardwareRate in
             guard let self, self.phase == .starting else { return }
             self.phase = .recording
@@ -58,7 +71,7 @@ final class LocalDictation {
                     do { try await Task.sleep(nanoseconds: 700_000_000) } catch { return }
                     guard let self, !Task.isCancelled, self.phase == .recording, self.phraseID == activePhrase,
                           let snapshot = self.nextPreviewSnapshot() else { continue }
-                    guard let words = try? await Transcriber.shared.syllables(in: snapshot, keepLoaded: true),
+                    guard let words = try? await self.transcribe(snapshot, true),
                           !Task.isCancelled, self.phase == .recording, self.phraseID == activePhrase else { continue }
                     let text = words.joined()
                     if !text.isEmpty, text != self.previewText {
@@ -84,7 +97,7 @@ final class LocalDictation {
         capture.onFailed = { [weak self] reason in
             guard let self, self.phase == .starting || self.phase == .recording else { return }
             self.logMemory("capture_failed reason=\(reason)")
-            self.fail("မိုက်ခရိုဖုန်း ဖွင့်၍ မရပါ။ MSpeech ကို အသုံးပြုနိုင်ပါသည်။",
+            self.fail("မိုက်ခရိုဖုန်း ဖွင့်၍ မရပါ။ ပြန်စမ်းပါ။",
                       detail: "WebAudioCapture · \(reason)")
         }
     }
@@ -98,9 +111,9 @@ final class LocalDictation {
         capture.detach()
     }
 
-    func start(in hostView: UIView) {
+    func start(in hostView: UIView, phrase: UUID) {
         cancel(unloadModel: false)
-        guard AVAudioSession.sharedInstance().recordPermission == .granted else {
+        guard microphoneAllowed() else {
             fail("MBoard အက်ပ်တွင် မိုက်ခရိုဖုန်း အသုံးပြုခွင့် ပေးပါ။")
             return
         }
@@ -113,7 +126,7 @@ final class LocalDictation {
         previewText = ""
         meterPeak = 0
         meterLevel = 0
-        phraseID = UUID()
+        phraseID = phrase
         phase = .starting
         logMemory("before_capture")
         onChange?()
@@ -121,7 +134,7 @@ final class LocalDictation {
     }
 
     func finish() {
-        guard phase == .recording else { return }
+        guard phase == .recording, let phrase = phraseID else { return }
         previewTask?.cancel()
         previewTask = nil
         stopCapture()
@@ -134,6 +147,8 @@ final class LocalDictation {
         logMemory("before_inference duration=\(String(format: "%.2f", duration))s")
         onChange?()
 
+        let transcribe = self.transcribe
+        let unload = self.unload
         recognition = Task { [weak self] in
             let started = ContinuousClock.now
             do {
@@ -141,12 +156,12 @@ final class LocalDictation {
                 let input = try Self.simulatorSample()
                 #else
                 guard capturedHasVoice else {
-                    await Transcriber.shared.unload()
+                    await unload()
                     throw SpeechProblem("စကားသံ မကြားရပါ။ ပြန်ပြောကြည့်ပါ။")
                 }
                 let input = Utterance(mono: capturedSamples, sampleRate: WebAudioCapture.sampleRate)
                 #endif
-                let text = try await Transcriber.shared.syllables(in: input, keepLoaded: false).joined()
+                let text = try await transcribe(input, false).joined()
                 try Task.checkCancellation()
                 let elapsed = ContinuousClock.now - started
                 let ms = Int(elapsed.components.seconds * 1000 + elapsed.components.attoseconds / 1_000_000_000_000_000)
@@ -156,10 +171,10 @@ final class LocalDictation {
                 self.phraseID = nil
                 self.previewText = ""
                 self.recognition = nil
-                self.onText?(text)
+                self.onText?(phrase, text)
                 self.onChange?()
             } catch {
-                await Transcriber.shared.unload()
+                await unload()
                 guard !Task.isCancelled else { return }
                 self?.logMemory("inference_failed error=\(error.localizedDescription)")
                 self?.fail((error as? SpeechProblem)?.message ?? "အသံကို စာအဖြစ် ပြောင်း၍ မရပါ။ ပြန်နှိပ်ပါ။")
@@ -183,7 +198,8 @@ final class LocalDictation {
         phraseID = nil
         phase = .idle
         if unloadModel {
-            Task { await Transcriber.shared.unload() }
+            let unload = self.unload
+            Task { await unload() }
         }
     }
 

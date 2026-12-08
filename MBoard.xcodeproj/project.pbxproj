@@ -87,8 +87,19 @@
 		1D7BDDCC4EE94BFDBFCD8CBF /* BurmeseWords.txt in Resources */ = {isa = PBXBuildFile; fileRef = B43471751BD84EC694A00C3B /* BurmeseWords.txt */; };
 		F6B5B666F51B537393B0DB4B /* TypingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4983AF7AD0CBE901BF268D8 /* TypingTests.swift */; };
 		F895B99EB29FF48250C15A88 /* KeyboardViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0E0314A5653A3734FEFB564 /* KeyboardViewController.swift */; };
-		B3D200000000000000000001 /* DictationSetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3D200000000000000000002 /* DictationSetupView.swift */; };
 		B3D300000000000000000001 /* SpeechWaveform.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3D300000000000000000002 /* SpeechWaveform.swift */; };
+		D1C710000000000000000001 /* DirectDictationResult.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1C710000000000000000101; };
+		D1C710000000000000000002 /* DirectDictationResult.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1C710000000000000000101; };
+		D1C710000000000000000003 /* DirectDictationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1C710000000000000000102; };
+		D1C710000000000000000004 /* WebAudioCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1C700000000000000000101; };
+		D1C710000000000000000005 /* LocalDictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1C700000000000000000102; };
+		D1C710000000000000000006 /* Transcriber.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1C700000000000000000103; };
+		D1C710000000000000000007 /* Recognizer.mm in Sources */ = {isa = PBXBuildFile; fileRef = D1C700000000000000000104; };
+		D1C710000000000000000008 /* freococo.ort in Sources */ = {isa = PBXBuildFile; fileRef = D1C700000000000000000106; };
+		D1C710000000000000000009 /* vocab.json in Sources */ = {isa = PBXBuildFile; fileRef = D1C700000000000000000107; };
+		D1C71000000000000000000A /* onnxruntime.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = D1C700000000000000000108; };
+		D1C71000000000000000000B /* DirectDictationSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1C710000000000000000103; };
+		D1C71000000000000000000C /* DirectDictationSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1C710000000000000000103; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -179,7 +190,6 @@
 		BEA3BFFABB2915C97979E583 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = System/Library/Frameworks/Foundation.framework; sourceTree = SDKROOT; };
 		C3D8E29B1218917DF918A5B7 /* MBoardUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MBoardUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		D0E0314A5653A3734FEFB564 /* KeyboardViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KeyboardViewController.swift; sourceTree = "<group>"; };
-		B3D200000000000000000002 /* DictationSetupView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DictationSetupView.swift; sourceTree = "<group>"; };
 		B3D300000000000000000002 /* SpeechWaveform.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SpeechWaveform.swift; sourceTree = "<group>"; };
 		D47BC6D89998AE43CC27CF91 /* Emoji.tsv */ = {isa = PBXFileReference; includeInIndex = 1; path = Emoji.tsv; sourceTree = "<group>"; };
 		3728CB7F4C444193BEBF3C99 /* BurmeseWords-LICENSE.txt */ = {isa = PBXFileReference; includeInIndex = 1; path = "../../Core/Resources/BurmeseWords-LICENSE.txt"; sourceTree = "<group>"; };
@@ -187,6 +197,9 @@
 		B43471751BD84EC694A00C3B /* BurmeseWords.txt */ = {isa = PBXFileReference; includeInIndex = 1; path = ../../Core/Resources/BurmeseWords.txt; sourceTree = "<group>"; };
 		E03C7204A53E5071D4E7037F /* BurmeseComposition.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BurmeseComposition.swift; sourceTree = "<group>"; };
 		E4E9C405C2A9F0CF1B3961AA /* KeyboardLayout.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KeyboardLayout.swift; sourceTree = "<group>"; };
+		D1C710000000000000000101 /* DirectDictationResult.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectDictationResult.swift; sourceTree = "<group>"; };
+		D1C710000000000000000102 /* DirectDictationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectDictationTests.swift; sourceTree = "<group>"; };
+		D1C710000000000000000103 /* DirectDictationSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectDictationSession.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -204,6 +217,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				2CDC9A380B8990E22ED48C6B /* Foundation.framework in Frameworks */,
+				D1C71000000000000000000A /* onnxruntime.xcframework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -223,6 +237,7 @@
 			children = (
 				D1C700000000000000000101 /* WebAudioCapture.swift */,
 				D1C700000000000000000102 /* LocalDictation.swift */,
+				D1C710000000000000000103 /* DirectDictationSession.swift */,
 				D1C700000000000000000103 /* Transcriber.swift */,
 				D1C700000000000000000104 /* Recognizer.mm */,
 				D1C700000000000000000105 /* Recognizer.h */,
@@ -283,6 +298,7 @@
 			isa = PBXGroup;
 			children = (
 				B4983AF7AD0CBE901BF268D8 /* TypingTests.swift */,
+				D1C710000000000000000102 /* DirectDictationTests.swift */,
 				B16000000000000000000002 /* KeyAppearanceTests.swift */,
 				B17000000000000000000002 /* KeyAlternativeHintTests.swift */,
 			);
@@ -300,6 +316,7 @@
 				B18000000000000000000002 /* TextReplacements.swift */,
 				B24000000000000000000002 /* ArithmeticSuggestion.swift */,
 				B3D100000000000000000002 /* DictationBridge.swift */,
+				D1C710000000000000000101 /* DirectDictationResult.swift */,
 				4AD126C42AE14DAB89518A29 /* LearnedWords.swift */,
 				E4E9C405C2A9F0CF1B3961AA /* KeyboardLayout.swift */,
 				B19000000000000000000000 /* KeyboardPreferences.swift */,
@@ -354,7 +371,6 @@
 				1FA6FA22C147B663FBCDFDD9 /* KeyButton.swift */,
 				B25000000000000000000002 /* SuggestionButton.swift */,
 				D0E0314A5653A3734FEFB564 /* KeyboardViewController.swift */,
-				B3D200000000000000000002 /* DictationSetupView.swift */,
 				B3D300000000000000000002 /* SpeechWaveform.swift */,
 				B01000000000000000000001 /* PrivacyInfo.xcprivacy */,
 				BB53284C4A2E48DA948016B8 /* Info.plist */,
@@ -490,6 +506,9 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				D1C710000000000000000008 /* freococo.ort in Resources */,
+				D1C710000000000000000009 /* vocab.json in Resources */,
+
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -501,6 +520,13 @@
 			buildActionMask = 2147483647;
 			files = (
 				F6B5B666F51B537393B0DB4B /* TypingTests.swift in Sources */,
+				D1C710000000000000000003 /* DirectDictationTests.swift in Sources */,
+				D1C710000000000000000004 /* WebAudioCapture.swift in Sources */,
+				D1C710000000000000000005 /* LocalDictation.swift in Sources */,
+				D1C71000000000000000000C /* DirectDictationSession.swift in Sources */,
+				D1C710000000000000000006 /* Transcriber.swift in Sources */,
+				D1C710000000000000000007 /* Recognizer.mm in Sources */,
+
 				B16000000000000000000001 /* KeyAppearanceTests.swift in Sources */,
 				B17000000000000000000001 /* KeyAlternativeHintTests.swift in Sources */,
 				B16000000000000000000003 /* KeyButton.swift in Sources */,
@@ -516,6 +542,7 @@
 				B18000000000000000000003 /* TextReplacements.swift in Sources */,
 				B24000000000000000000003 /* ArithmeticSuggestion.swift in Sources */,
 				B3D100000000000000000003 /* DictationBridge.swift in Sources */,
+				D1C710000000000000000002 /* DirectDictationResult.swift in Sources */,
 				B16000000000000000000007 /* LearnedWords.swift in Sources */,
 
 			);
@@ -550,13 +577,13 @@
 			files = (
 				D1C700000000000000000001 /* WebAudioCapture.swift in Sources */,
 				D1C700000000000000000002 /* LocalDictation.swift in Sources */,
+				D1C71000000000000000000B /* DirectDictationSession.swift in Sources */,
 				D1C700000000000000000003 /* Transcriber.swift in Sources */,
 				D1C700000000000000000004 /* Recognizer.mm in Sources */,
 				52966F44E0EEC36AAF510923 /* KeyButton.swift in Sources */,
 				B25000000000000000000001 /* SuggestionButton.swift in Sources */,
 				B15000000000000000000011 /* KeyboardHaptics.swift in Sources */,
 				F895B99EB29FF48250C15A88 /* KeyboardViewController.swift in Sources */,
-				B3D200000000000000000001 /* DictationSetupView.swift in Sources */,
 				B3D300000000000000000001 /* SpeechWaveform.swift in Sources */,
 				B1900000000000000000000B /* GuideTextView.swift in Sources */,
 				D24B1F89DF7858278209C620 /* BurmeseComposition.swift in Sources */,
@@ -565,6 +592,7 @@
 				B18000000000000000000001 /* TextReplacements.swift in Sources */,
 				B24000000000000000000001 /* ArithmeticSuggestion.swift in Sources */,
 				B3D100000000000000000001 /* DictationBridge.swift in Sources */,
+				D1C710000000000000000001 /* DirectDictationResult.swift in Sources */,
 				EA290979DFA6445BB39DB7FE /* LearnedWords.swift in Sources */,
 				22A05C65DBFE3332C4F97F63 /* KeyboardLayout.swift in Sources */,
 				B19000000000000000000002 /* KeyboardPreferences.swift in Sources */,
@@ -711,6 +739,9 @@
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_TARGET_NAME = MBoard;
+				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
+				SWIFT_OBJC_BRIDGING_HEADER = Dictation/Recognizer.h;
+				OTHER_LDFLAGS = ("$(inherited)", "-lc++", "-framework", Accelerate, "-framework", WebKit);
 				VALIDATE_PRODUCT = YES;
 			};
 			name = Release;
@@ -803,6 +834,9 @@
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_TARGET_NAME = MBoard;
+				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
+				SWIFT_OBJC_BRIDGING_HEADER = Dictation/Recognizer.h;
+				OTHER_LDFLAGS = ("$(inherited)", "-lc++", "-framework", Accelerate, "-framework", WebKit);
 			};
 			name = Debug;
 		};

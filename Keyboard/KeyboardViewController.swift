@@ -114,13 +114,16 @@ final class KeyboardViewController: UIInputViewController {
     private var bottomHeight: NSLayoutConstraint?
     private let speechButton = UIButton(type: .system)
     private let speechPreview = UIButton(type: .system)
-    private var showingSpeechReminder = false
-    private var hasDictated = UserDefaults.standard.bool(forKey: "hasDictatedWithMSpeech")
+    private var dictationNotice: String?
     private let speechProgress = UIActivityIndicatorView(style: .medium)
     private var speechWaveform = SpeechWaveform()
-    private let localVoice = LocalDictation()
+    private let directSession = DirectDictationSession.shared
+    private var localVoice: LocalDictation { directSession.voice }
     private var directVoiceEnabled = false
-    private var directAnchor: HostContext?
+    private var directResult: DirectDictationResult {
+        get { directSession.result }
+        set { directSession.result = newValue }
+    }
     private enum SpeechAction: Equatable {
         case setup, localStart, localCancel, localStop
         case start(session: UUID, previous: UUID?)
@@ -147,7 +150,7 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
     private var pendingSpeechStart: DictationBridge.Command?
-    private weak var speechSetup: DictationSetupView?
+    private var pendingShortcutReservation: DictationBridge.ShortcutReservation?
     private lazy var speechBridge = DictationBridge.shared
     private var hostIsActive = true
     private var shortcutObserver: Int32?
@@ -309,25 +312,26 @@ final class KeyboardViewController: UIInputViewController {
         inputView = KeyboardInputView(frame: .zero, inputViewStyle: .default)
     }
 
+    private func bindDirectVoice() {
+        directSession.onChange = { [weak self] in self?.refreshDictation() }
+        directSession.onMeterChange = { [weak self] in self?.updateDirectVoiceWaveform() }
+        directSession.onPreviewChange = { [weak self] in self?.updateDirectVoicePreview() }
+        directSession.onFailure = { [weak self] message, _ in
+            guard let self else { return }
+            guard self.hostIsActive, self.permitsDictation else { return }
+            self.showDictationNotice(message)
+        }
+        directSession.onResult = { [weak self] phrase in
+            guard let self else { return }
+            if let accepted = self.directResult.take(phrase, at: HostContext(self.textDocumentProxy),
+                    eligible: self.canInsertDictation && self.observesCurrentCaret, automatically: true) {
+                self.insertRecognizedText(accepted)
+            }
+        }
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
-        localVoice.onChange = { [weak self] in self?.refreshDictation() }
-        localVoice.onMeterChange = { [weak self] in self?.updateDirectVoiceWaveform() }
-        localVoice.onPreviewChange = { [weak self] in self?.updateDirectVoicePreview() }
-        localVoice.onFailure = { [weak self] message, detail in
-            guard let self else { return }
-            self.directAnchor = nil
-            guard self.hostIsActive, self.permitsDictation else { return }
-            self.showDictationSetup(errorMessage: message, detail: detail)
-        }
-        localVoice.onText = { [weak self] text in
-            guard let self else { return }
-            let anchor = self.directAnchor
-            self.directAnchor = nil
-            guard self.canInsertDictation, let anchor, anchor == HostContext(self.textDocumentProxy),
-                  self.observesCurrentCaret else { return }
-            self.insertRecognizedText(text)
-        }
         let center = NotificationCenter.default
         for name in [Notification.Name.NSExtensionHostWillResignActive, .NSExtensionHostDidEnterBackground] {
             center.addObserver(self, selector: #selector(hostBecameInactive), name: name, object: nil)
@@ -411,11 +415,8 @@ final class KeyboardViewController: UIInputViewController {
         speechPreview.titleLabel?.lineBreakMode = .byTruncatingHead
         speechPreview.titleLabel?.font = .preferredFont(forTextStyle: .callout)
         speechPreview.addAction(UIAction { [weak self] _ in
-            if self?.showingSpeechReminder == true {
-                self?.showDictationSetup()
-            } else {
-                self?.acceptPendingDictation()
-            }
+            guard self?.dictationNotice == nil else { return }
+            self?.acceptPendingDictation()
         }, for: .touchUpInside)
         speechProgress.isUserInteractionEnabled = false
         speechProgress.translatesAutoresizingMaskIntoConstraints = false
@@ -430,7 +431,7 @@ final class KeyboardViewController: UIInputViewController {
         ])
         speechButton.setImage(UIImage(systemName: "mic"), for: .normal)
         speechButton.setPreferredSymbolConfiguration(.init(pointSize: 18, weight: .regular), forImageIn: .normal)
-        speechButton.accessibilityLabel = "MSpeech dictation setup"
+        speechButton.accessibilityLabel = "Dictation setup"
         speechButton.accessibilityIdentifier = "speechMic"
         speechPreview.accessibilityIdentifier = "speechPreview"
         speechButton.addAction(UIAction { [weak self] _ in self?.tapDictation() }, for: .touchUpInside)
@@ -613,7 +614,8 @@ final class KeyboardViewController: UIInputViewController {
 
     @objc private func hostBecameInactive() {
         hostIsActive = false
-        cancelDirectVoice()
+        guard observingSpeech else { return }
+        finishDirectVoice()
         refreshDictation()
         visibleSpeechContext = nil
         speechAnchor = nil
@@ -621,6 +623,7 @@ final class KeyboardViewController: UIInputViewController {
 
     @objc private func hostBecameActive() {
         hostIsActive = true
+        guard observingSpeech else { return }
         reloadDirectVoicePreference()
         refreshDictation()
         trackSpeechContext(HostContext(textDocumentProxy))
@@ -1276,7 +1279,6 @@ final class KeyboardViewController: UIInputViewController {
         speechPreview.setTitleColor(ink, for: .disabled)
         candidates.tintColor = ink
         menuChevron.tintColor = extendsToToolbar ? ink : .secondaryLabel
-        speechSetup?.applyTheme(theme)
         typingBackdrop.display(theme, includesToolbar: extendsToToolbar)
         rows.overrideUserInterfaceStyle = theme.style
         bottom.overrideUserInterfaceStyle = theme.style
@@ -1935,7 +1937,7 @@ final class KeyboardViewController: UIInputViewController {
             guard let self, let button else { return }
             accept(candidate, context: context, from: button)
         }) { return }
-        guard speechSetup == nil, speechPreview.isHidden, wordSuggestions, emojiPicker == nil, textDocumentProxy.permitsPersonalSuggestions,
+        guard speechPreview.isHidden, wordSuggestions, emojiPicker == nil, textDocumentProxy.permitsPersonalSuggestions,
               suggestionContext == context else { return }
         cancelAutomaticUndo()
         // Updating the editor can immediately remove the tapped button.
@@ -2058,7 +2060,7 @@ final class KeyboardViewController: UIInputViewController {
             clearSuggestions()
             return
         }
-        guard speechSetup == nil, speechPreview.isHidden, wordSuggestions, emojiPicker == nil, !isMovingCursor else { clearSuggestions(); return }
+        guard speechPreview.isHidden, wordSuggestions, emojiPicker == nil, !isMovingCursor else { clearSuggestions(); return }
         let context = observedContext ?? suggestionContext
         let mode = language
         let allCaps = (capsLockDocument != nil && capsLockDocument == context.document)
@@ -2239,22 +2241,23 @@ private extension KeyboardViewController {
     }
 
     func trackSpeechContext(_ context: HostContext) {
-        if displayedSpeechAction == .localStart { speechButton.isEnabled = canInsertDictation }
-        if let directAnchor, directAnchor != context || !canInsertDictation {
-            cancelDirectVoice()
+        if visibleSpeechContext != context || !canInsertDictation { releaseShortcutReservation() }
+        if visibleSpeechContext != context, dictationNotice != nil {
+            dictationNotice = nil
             refreshDictation()
         }
+        if displayedSpeechAction == .localStart {
+            speechButton.isEnabled = canInsertDictation
+            if dictationNotice == nil, directResult.pending() != nil { speechPreview.isEnabled = canInsertDictation }
+        }
+        directResult.observe(context, eligible: canInsertDictation)
         guard observingSpeech, hostIsActive, speechAccess, speechFieldAllowed,
-              emojiPicker == nil, speechSetup == nil, context.document != nil else {
+              emojiPicker == nil, context.document != nil else {
             visibleSpeechContext = nil
             speechAnchor = nil
             return
         }
         if visibleSpeechContext != context {
-            if showingSpeechReminder {
-                showingSpeechReminder = false
-                refreshDictation()
-            }
             visibleSpeechContext = context
             speechContextSince = Date()
             speechAnchor = nil
@@ -2267,15 +2270,18 @@ private extension KeyboardViewController {
         if directVoiceEnabled && speechAccess {
             localVoice.prepare(in: view)
         } else if localVoice.phase == .idle {
+            directResult.reset()
             localVoice.tearDown()
         } else {
             cancelDirectVoice()
+            directResult.reset()
             localVoice.tearDown()
         }
     }
 
     func observeDictation() {
         observingSpeech = true
+        bindDirectVoice()
         reloadDirectVoicePreference()
         speechFieldAllowed = textDocumentProxy.permitsPersonalSuggestions
         visibleSpeechContext = nil
@@ -2288,20 +2294,28 @@ private extension KeyboardViewController {
         if let shortcutObserver { notify_cancel(shortcutObserver) }
         if notify_register_dispatch(DictationBridge.shortcutChecks, &token, .main, { [weak self] _ in
             guard let self, hostIsActive, canInsertDictation, observesCurrentCaret, localVoice.phase == .idle else { return }
-            speechBridge?.confirmShortcut(readySince: speechContextSince)
+            speechBridge?.confirmShortcut(readySince: speechContextSince, reservingMicrophone: true)
+            pendingShortcutReservation = speechBridge?.shortcutReservation()
+            refreshDictation()
         }) == NOTIFY_STATUS_OK { shortcutObserver = token }
         refreshDictation()
     }
 
+    func releaseShortcutReservation() {
+        guard let reservation = pendingShortcutReservation else { return }
+        pendingShortcutReservation = nil
+        speechBridge?.releaseShortcutReservation(reservation)
+    }
+
     func stopObservingDictation() {
+        releaseShortcutReservation()
         observingSpeech = false
-        cancelDirectVoice()
+        dictationNotice = nil
+        finishDirectVoice()
         displayedPendingPhrase = nil
         displayedSpeechAction = nil
         pendingSpeechStart = nil
-        showingSpeechReminder = false
         speechProgress.stopAnimating()
-        closeDictationSetup()
         if let token = speechObserver { notify_cancel(token) }
         speechObserver = nil
         if let shortcutObserver { notify_cancel(shortcutObserver) }
@@ -2328,7 +2342,24 @@ private extension KeyboardViewController {
         speechFieldAllowed = textDocumentProxy.permitsPersonalSuggestions
         var pendingPhrase: UUID?
         let wasPreviewing = !speechPreview.isHidden
+        speechPreview.titleLabel?.font = .preferredFont(forTextStyle: .callout)
+        speechPreview.titleLabel?.numberOfLines = 1
+        speechPreview.titleLabel?.adjustsFontSizeToFitWidth = false
+        speechPreview.titleLabel?.lineBreakMode = .byTruncatingHead
         defer {
+            if let notice = dictationNotice {
+                pendingPhrase = nil
+                clearSuggestions()
+                speechPreview.titleLabel?.font = .preferredFont(forTextStyle: .footnote)
+                speechPreview.titleLabel?.numberOfLines = 1
+                speechPreview.titleLabel?.adjustsFontSizeToFitWidth = true
+                speechPreview.titleLabel?.minimumScaleFactor = 0.7
+                speechPreview.titleLabel?.lineBreakMode = .byTruncatingTail
+                speechPreview.setTitle(notice, for: .normal)
+                speechPreview.accessibilityLabel = notice
+                speechPreview.isEnabled = false
+                speechPreview.isHidden = false
+            }
             if displayedPendingPhrase != pendingPhrase {
                 if speechPreview.isTracking { speechPreview.cancelTracking(with: nil) }
                 displayedPendingPhrase = pendingPhrase
@@ -2337,30 +2368,49 @@ private extension KeyboardViewController {
         }
         let bridge = permitsDictation ? speechBridge : nil
         let state = bridge?.state()
+        if localVoice.phase != .idle { dictationNotice = nil }
+        if !canInsertDictation { releaseShortcutReservation() }
+        let reservation = bridge?.shortcutReservation()
+        if reservation != pendingShortcutReservation { pendingShortcutReservation = nil }
+        if let state, state.microphoneReleased != true {
+            dictationNotice = nil
+            if let reservation { speechBridge?.releaseShortcutReservation(reservation) }
+            pendingShortcutReservation = nil
+        } else if localVoice.phase == .idle, let reservation {
+            dictationNotice = nil
+            displayedSpeechAction = nil
+            speechButton.isEnabled = false
+            speechButton.setImage(nil, for: .normal)
+            speechButton.accessibilityLabel = "Starting dictation"
+            speechProgress.startAnimating()
+            clearSuggestions()
+            speechPreview.setTitle("မိုက်ခရိုဖုန်း ဖွင့်နေသည်…", for: .normal)
+            speechPreview.accessibilityLabel = "Starting dictation"
+            speechPreview.isEnabled = false
+            speechPreview.isHidden = false
+            speechTimeout = Timer.scheduledTimer(withTimeInterval: max(0.05, reservation.expires.timeIntervalSinceNow + 0.05),
+                                                 repeats: false) { [weak self] _ in
+                MainActor.assumeIsolated { self?.refreshDictation() }
+            }
+            return
+        }
+        directResult.discardExpired()
         if usesDirectVoice(state) {
+            if localVoice.phase == .idle { pendingPhrase = directResult.pending()?.id }
             renderDirectVoice()
             return
         }
-        cancelDirectVoice()
+        finishDirectVoice()
         guard let bridge, let state else {
             pendingSpeechStart = nil
             displayedSpeechAction = speechFieldAllowed ? .setup : nil
             speechProgress.stopAnimating()
             speechButton.setImage(UIImage(systemName: "mic.badge.plus") ?? UIImage(systemName: "mic.circle"), for: .normal)
             speechButton.isEnabled = speechFieldAllowed
-            speechButton.accessibilityLabel = speechFieldAllowed ? "MSpeech dictation setup" : "Dictation unavailable in this field"
+            speechButton.accessibilityLabel = speechFieldAllowed ? "Dictation setup" : "Dictation unavailable in this field"
             speechAnchor = nil
             speechRequest = nil
-            if showingSpeechReminder && permitsDictation && speechSetup == nil {
-                clearSuggestions()
-                speechPreview.setTitle("MSpeech ပြန်ဖွင့်ပါ · အကူအညီ", for: .normal)
-                speechPreview.accessibilityLabel = "MSpeech ပြန်ဖွင့်ပါ။ လမ်းညွှန် ကြည့်ရန် နှိပ်ပါ။"
-                speechPreview.isEnabled = true
-                speechPreview.isHidden = false
-            } else {
-                showingSpeechReminder = false
-                speechPreview.isHidden = true
-            }
+            speechPreview.isHidden = true
             return
         }
         // Keep the mic busy until MSpeech acknowledges the start, replaces the phrase or the command expires.
@@ -2369,8 +2419,6 @@ private extension KeyboardViewController {
             || state.phase == .listening || state.microphoneReleased == true || Date().timeIntervalSince(pending.issued) >= 5 {
             pendingSpeechStart = nil
         }
-        showingSpeechReminder = false
-        if state.microphoneReleased != true { closeDictationSetup(resumingTyping: true) }
         // Notifications deliver drafts immediately. Re-read active sessions if a wake-up is coalesced.
         let interval: TimeInterval = pendingSpeechStart != nil || state.phase == .listening || state.phase == .finishing ? 0.75 : 3
         speechTimeout = Timer.scheduledTimer(withTimeInterval: min(interval, max(0.05, state.expires.timeIntervalSinceNow + 0.05)),
@@ -2388,7 +2436,7 @@ private extension KeyboardViewController {
             }
         }
         var symbol = state.microphoneReleased == true ? "mic.circle" : "mic"
-        var label = state.microphoneReleased == true ? "MSpeech dictation setup" : "Dictate with MSpeech"
+        var label = state.microphoneReleased == true ? "Dictation setup" : "Dictate with MSpeech"
         var preview: String?
         switch state.phase {
         case .listening, .finishing:
@@ -2403,6 +2451,7 @@ private extension KeyboardViewController {
                 }
             }
         case .failed:
+            dictationNotice = state.preview
             preview = state.preview
         case .ready: break
         }
@@ -2429,8 +2478,18 @@ private extension KeyboardViewController {
     }
 
     func cancelDirectVoice() {
-        directAnchor = nil
+        directResult.cancel()
         if localVoice.phase != .idle { localVoice.cancel() }
+    }
+
+    /// Release the microphone when leaving typing, but finish recognition for explicit recovery.
+    func finishDirectVoice() {
+        directResult.observe(HostContext(textDocumentProxy), eligible: false)
+        switch localVoice.phase {
+        case .starting: cancelDirectVoice()
+        case .recording: localVoice.finish()
+        case .idle, .transcribing: break
+        }
     }
 
     func usesDirectVoice(_ state: DictationBridge.State?) -> Bool {
@@ -2459,7 +2518,6 @@ private extension KeyboardViewController {
     func renderDirectVoice() {
         speechAnchor = nil
         speechRequest = nil
-        showingSpeechReminder = false
         pendingSpeechStart = nil
         let message: String?
         let label: String
@@ -2467,7 +2525,7 @@ private extension KeyboardViewController {
         let busy: Bool
         switch localVoice.phase {
         case .idle:
-            message = nil
+            message = directResult.pending() == nil ? nil : "စာထည့်ရန်"
             label = "Dictate with MBoard"
             action = .localStart
             busy = false
@@ -2496,15 +2554,22 @@ private extension KeyboardViewController {
             speechButton.setImage(nil, for: .normal)
         }
         displayedSpeechAction = action
-        speechButton.isEnabled = action != nil && (action == .localCancel || canInsertDictation)
+        speechButton.isEnabled = action != nil && (action == .localCancel || action == .localStop || canInsertDictation)
         speechButton.accessibilityLabel = label
         if busy { speechProgress.startAnimating() } else { speechProgress.stopAnimating() }
         if let message {
             clearSuggestions()
             speechPreview.setTitle(message, for: .normal)
-            speechPreview.accessibilityLabel = message
-            speechPreview.isEnabled = false
+            let pending = localVoice.phase == .idle ? directResult.pending() : nil
+            speechPreview.isEnabled = pending != nil && canInsertDictation
+            speechPreview.accessibilityLabel = pending != nil ? "Insert dictation" : message
             speechPreview.isHidden = false
+            if let pending {
+                speechTimeout = Timer.scheduledTimer(withTimeInterval: max(0.05, pending.expires.timeIntervalSinceNow),
+                                                     repeats: false) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.refreshDictation() }
+                }
+            }
         } else {
             speechPreview.isHidden = true
         }
@@ -2517,7 +2582,7 @@ private extension KeyboardViewController {
     }
 
     var canInsertDictation: Bool {
-        permitsDictation && hostIsActive && speechSetup == nil && automaticUndoTask == nil && !isMovingCursor
+        permitsDictation && hostIsActive && automaticUndoTask == nil && !isMovingCursor
             && textDocumentProxy.selectedText?.isEmpty != false
     }
 
@@ -2532,10 +2597,6 @@ private extension KeyboardViewController {
         guard let text = bridge.take(id), !text.isEmpty else { return false }
         speechAnchor = nil
         speechRequest = nil
-        if !hasDictated {
-            hasDictated = true
-            UserDefaults.standard.set(true, forKey: "hasDictatedWithMSpeech")
-        }
         insertRecognizedText(text)
         return true
     }
@@ -2553,51 +2614,23 @@ private extension KeyboardViewController {
     }
 
     func acceptPendingDictation() {
-        guard let id = displayedPendingPhrase, let bridge = speechBridge else { return }
+        guard let id = displayedPendingPhrase else { return }
+        if usesDirectVoice(speechBridge?.state()) {
+            if let text = directResult.take(id, at: HostContext(textDocumentProxy), eligible: canInsertDictation) {
+                insertRecognizedText(text)
+                playKeyFeedback()
+            }
+            refreshDictation()
+            return
+        }
+        guard let bridge = speechBridge else { return }
         if insertDictation(id, from: bridge) { playKeyFeedback() }
         refreshDictation()
     }
 
-    func showDictationSetup(errorMessage: String? = nil, detail: String? = nil) {
-        guard speechSetup == nil else { return }
-        if errorMessage == nil { playKeyFeedback() }
-        showingSpeechReminder = false
-        speechPreview.isHidden = true
-        cancelGestures()
-        let panel = DictationSetupView(errorMessage: errorMessage, detail: detail)
-        panel.onClose = { [weak self] in
-            self?.playKeyFeedback()
-            self?.closeDictationSetup(resumingTyping: true)
-        }
-        panel.onHide = { [weak self] in
-            self?.playKeyFeedback()
-            self?.dismissKeyboard()
-        }
-        panel.applyTheme(theme)
-        board.addSubview(panel)
-        speechSetup = panel
-        trackSpeechContext(HostContext(textDocumentProxy))
-        NSLayoutConstraint.activate([
-            panel.leadingAnchor.constraint(equalTo: board.safeAreaLayoutGuide.leadingAnchor),
-            panel.trailingAnchor.constraint(equalTo: board.safeAreaLayoutGuide.trailingAnchor),
-            panel.topAnchor.constraint(equalTo: board.topAnchor),
-            panel.bottomAnchor.constraint(equalTo: board.safeAreaLayoutGuide.bottomAnchor)
-        ])
-        setTypingHidden(true)
-        clearSuggestions()
-        UIAccessibility.post(notification: .screenChanged, argument: panel.backButton)
-    }
-
-    func closeDictationSetup(resumingTyping: Bool = false) {
-        guard let panel = speechSetup else { return }
-        panel.removeFromSuperview()
-        speechSetup = nil
-        setTypingHidden(false)
-        if resumingTyping {
-            trackSpeechContext(HostContext(textDocumentProxy))
-            updateSuggestions()
-            UIAccessibility.post(notification: .screenChanged, argument: speechButton)
-        }
+    func showDictationNotice(_ message: String) {
+        dictationNotice = message
+        refreshDictation()
     }
 
     func tapDictation() {
@@ -2609,20 +2642,22 @@ private extension KeyboardViewController {
         if usesDirectVoice(state) {
             switch action {
             case .localStart:
+                dictationNotice = nil
                 guard canInsertDictation else { return }
+                guard bridge?.shortcutReservation() == nil else { refreshDictation(); return }
                 finishComposition()
                 let context = HostContext(textDocumentProxy)
                 trackSpeechContext(context)
                 guard observesCurrentCaret else { return }
-                directAnchor = context
+                let phrase = directResult.begin(at: context)
                 playKeyFeedback()
-                localVoice.start(in: view)
+                localVoice.start(in: view, phrase: phrase)
             case .localCancel:
                 playKeyFeedback()
                 cancelDirectVoice()
                 refreshDictation()
             case .localStop:
-                guard canInsertDictation else { return }
+                guard hostIsActive, permitsDictation else { return }
                 playKeyFeedback()
                 localVoice.finish()
             default:
@@ -2635,13 +2670,9 @@ private extension KeyboardViewController {
         switch action {
         case .localStart, .localCancel, .localStop: return
         case .setup:
-            if hasDictated && permitsDictation && state == nil && !showingSpeechReminder {
-                playKeyFeedback()
-                showingSpeechReminder = true
-                refreshDictation()
-            } else {
-                showDictationSetup()
-            }
+            showDictationNotice(hasFullAccess
+                ? "MBoard အက်ပ်တွင် အသံရေးခြင်း ဖွင့်ပါ။"
+                : "Allow Full Access ဖွင့်ပါ။")
             return
         case let .stop(session, phrase):
             command = .init(session: session, id: phrase, previousPhrase: phrase, action: .stop, issued: Date())

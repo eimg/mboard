@@ -41,7 +41,8 @@ cat > "$settings" <<'JSON'
       "arm64"
     ],
     "iphonesimulator": [
-      "arm64"
+      "arm64",
+      "x86_64"
     ]
   },
   "build_params": {

@@ -1,0 +1,147 @@
+import UIKit
+import XCTest
+
+@MainActor
+private final class DictationCaptureFixture: DictationAudioCapture {
+    var onStarted: ((Double) -> Void)?
+    var onAudio: ((Data, Float) -> Void)?
+    var onInterrupted: ((String) -> Void)?
+    var onFailed: ((String) -> Void)?
+    var stopped = true
+    func attach(to hostView: UIView) {}
+    func detach() { stop() }
+    func start(in hostView: UIView) { stopped = false; onStarted?(48_000) }
+    func stop() { stopped = true }
+    func speech() { onAudio?(Array(repeating: Int16(2_000), count: 16_000).withUnsafeBytes { Data($0) }, 0.06) }
+}
+
+final class DirectDictationTests: XCTestCase {
+    @MainActor func testSessionRetainsCompletionWithoutAKeyboardController() async {
+        let capture = DictationCaptureFixture()
+        let voice = LocalDictation(capture: capture, microphoneAllowed: { true },
+                                  transcribe: { _, _ in ["စာ"] }, unload: {})
+        let session = DirectDictationSession(voice: voice)
+        let context = HostContext(document: UUID(), before: "", after: "", selection: nil)
+        let id = session.result.begin(at: context)
+        let finished = expectation(description: "session completed without a view callback")
+        session.onChange = { if voice.phase == .idle { finished.fulfill() } }
+        voice.start(in: UIView(), phrase: id)
+        capture.speech()
+        session.result.observe(context, eligible: false)
+        voice.finish()
+        await fulfillment(of: [finished], timeout: 3)
+        XCTAssertNil(session.result.take(id, at: context, eligible: true, automatically: true))
+        XCTAssertEqual(session.result.take(id, at: context, eligible: true), "စာ")
+    }
+
+    @MainActor func testCaptureFinishesWithItsPhraseIdentityAndReleasesTheMicrophone() async {
+        let capture = DictationCaptureFixture()
+        let dictation = LocalDictation(capture: capture, microphoneAllowed: { true },
+            transcribe: { utterance, _ in
+                XCTAssertEqual(utterance.mono.count, 16_000)
+                XCTAssertEqual(utterance.sampleRate, 16_000)
+                return ["မြန်မာ", "စာ"]
+            }, unload: {})
+        let phrase = UUID()
+        let finished = expectation(description: "phrase recognized")
+        dictation.onText = { id, text in
+            XCTAssertEqual(id, phrase)
+            XCTAssertEqual(text, "မြန်မာစာ")
+            finished.fulfill()
+        }
+        dictation.start(in: UIView(), phrase: phrase)
+        XCTAssertEqual(dictation.phase, .recording)
+        capture.speech()
+        dictation.finish()
+        XCTAssertTrue(capture.stopped)
+        await fulfillment(of: [finished], timeout: 3)
+        XCTAssertEqual(dictation.phase, .idle)
+    }
+
+    @MainActor func testInterruptionAndPermissionFailureReleaseCapture() {
+        let capture = DictationCaptureFixture()
+        var failures = 0
+        let dictation = LocalDictation(capture: capture, microphoneAllowed: { true },
+                                      transcribe: { _, _ in XCTFail("No inference after interruption"); return [] }, unload: {})
+        dictation.onFailure = { _, _ in failures += 1 }
+        dictation.start(in: UIView(), phrase: UUID())
+        capture.onInterrupted?("track-ended")
+        XCTAssertTrue(capture.stopped)
+        XCTAssertEqual(dictation.phase, .idle)
+        XCTAssertEqual(failures, 1)
+        let denied = LocalDictation(capture: capture, microphoneAllowed: { false }, unload: {})
+        denied.onFailure = { _, _ in failures += 1 }
+        denied.start(in: UIView(), phrase: UUID())
+        XCTAssertTrue(capture.stopped)
+        XCTAssertEqual(denied.phase, .idle)
+        XCTAssertEqual(failures, 2)
+    }
+
+    @MainActor func testCanceledInferenceCannotDeliverIntoANewerPhrase() async {
+        let capture = DictationCaptureFixture()
+        let started = expectation(description: "first inference started")
+        let finished = expectation(description: "new phrase delivered")
+        let stale = expectation(description: "old phrase must not be delivered")
+        stale.isInverted = true
+        var release: CheckedContinuation<[String], Never>?
+        var calls = 0
+        let dictation = LocalDictation(capture: capture, microphoneAllowed: { true }, transcribe: { _, _ in
+            calls += 1
+            if calls == 1 {
+                return await withCheckedContinuation { continuation in
+                    release = continuation
+                    started.fulfill()
+                }
+            }
+            return ["new"]
+        }, unload: {})
+        let old = UUID(), new = UUID()
+        dictation.onText = { id, text in
+            if id == old { stale.fulfill() }
+            else { XCTAssertEqual(id, new); XCTAssertEqual(text, "new"); finished.fulfill() }
+        }
+        dictation.start(in: UIView(), phrase: old)
+        capture.speech()
+        dictation.finish()
+        await fulfillment(of: [started], timeout: 3)
+        dictation.cancel()
+        dictation.start(in: UIView(), phrase: new)
+        capture.speech()
+        dictation.finish()
+        release?.resume(returning: ["old"])
+        await fulfillment(of: [finished, stale], timeout: 0.5)
+        XCTAssertEqual(dictation.phase, .idle)
+    }
+
+    @MainActor func testWebKitMessagesRejectOldRecordingTokensAndMalformedAudio() {
+        let capture = WebAudioCapture()
+        defer { capture.detach() }
+        var audioCount = 0, interruptions = 0
+        capture.onAudio = { data, _ in XCTAssertEqual(data, Data([1, 0])); audioCount += 1 }
+        capture.onInterrupted = { _ in interruptions += 1 }
+        capture.start(in: UIView())
+        capture.handleMessage(["type": "audio", "token": 1, "data": "invalid!"])
+        capture.handleMessage(["type": "audio", "token": 1, "data": Data([1, 0]).base64EncodedString()])
+        capture.stop()
+        capture.start(in: UIView())
+        capture.handleMessage(["type": "interrupted", "token": 1])
+        capture.handleMessage(["type": "audio", "token": 1, "data": Data([1, 0]).base64EncodedString()])
+        capture.handleMessage(["type": "interrupted", "token": 2])
+        XCTAssertEqual(audioCount, 1)
+        XCTAssertEqual(interruptions, 1)
+    }
+
+    func testQuantizedModelLoadsAndUnloadsAcrossShortAndMaximumLengthInputs() async throws {
+        let transcriber = Transcriber(bundle: Bundle(for: Self.self))
+        for seconds in [1, 15, 1] {
+            do {
+                _ = try await transcriber.syllables(in: Utterance(mono: Array(repeating: 0, count: seconds * 16_000),
+                                                                 sampleRate: 16_000))
+                XCTFail("Silence should not produce a transcript")
+            } catch let problem as SpeechProblem {
+                // Distinguish successful inference with blank output from missing assets or invalid input.
+                XCTAssertEqual(problem.message, "စကားသံ မကြားရပါ။ ပြန်ပြောကြည့်ပါ။")
+            }
+        }
+    }
+}

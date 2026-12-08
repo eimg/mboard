@@ -859,21 +859,11 @@ final class TypingTests: XCTestCase {
         XCTAssertNotEqual(space.screenshot().pngRepresentation, jadeSpace)
         captureComposition(app, "Harbor typing keyboard")
         let mic = app.buttons["speechMic"]
-        if mic.label == "MSpeech dictation setup" {
+        if mic.label == "Dictation setup" {
             mic.tap()
-            if app.buttons["speechPreview"].exists && app.buttons["speechPreview"].isHittable { app.buttons["speechPreview"].tap() }
-            let heading = app.staticTexts["speechSetupHeading"]
-            XCTAssertTrue(heading.waitForExistence(timeout: 3))
-            let headerImage = CIImage(cgImage: try XCTUnwrap(heading.screenshot().image.cgImage))
-            var headerPixel = [UInt8](repeating: 0, count: 4)
-            CIContext().render(headerImage, toBitmap: &headerPixel, rowBytes: 4,
-                               bounds: CGRect(x: headerImage.extent.maxX - 2, y: 1, width: 1, height: 1),
-                               format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
-            for (actual, expected) in zip(headerPixel, [0x30, 0x4C, 0x59]) {
-                XCTAssertLessThanOrEqual(abs(Int(actual) - expected), 4)
-            }
-            captureComposition(app, "MSpeech instructions in Harbor")
-            app.buttons["speechSetupDone"].tap()
+            XCTAssertTrue(app.buttons["speechPreview"].waitForExistence(timeout: 3))
+            XCTAssertTrue(app.buttons["Space"].isHittable)
+            captureComposition(app, "Inline dictation notice in Harbor")
         }
         app.buttons["key.#"].tap()
         XCTAssertEqual(field.value as? String, "@#")
@@ -1071,38 +1061,18 @@ final class TypingTests: XCTestCase {
         XCTAssertFalse(app.buttons["Hide Keyboard"].exists)
         let toolbarBottom = mic.frame.maxY
         let spaceBottom = app.buttons["Space"].frame.maxY
-        mic.tap()
-        if app.buttons["speechPreview"].exists && app.buttons["speechPreview"].isHittable { app.buttons["speechPreview"].tap() }
-        let help = app.staticTexts["speechSetupMessage"]
-        XCTAssertTrue(help.waitForExistence(timeout: 3))
-        XCTAssertEqual(help.label, "MSpeech App ကို ဖွင့်ပြီး “MBoard တွင် အသံဖြင့် စာရိုက်ရန်” ကို နှိပ်ပါ။")
-        let companion = app.staticTexts["speechSetupCompanion"]
-        XCTAssertEqual(companion.label, "MSpeech မရှိသေးပါက ရယူရန်လင့်ခ်ကို MBoard App တွင် ကြည့်ပါ။")
-        XCTAssertGreaterThan(companion.frame.minY, help.frame.maxY)
-        XCTAssertGreaterThan(help.frame.minY, toolbarBottom)
-        let done = app.buttons["speechSetupDone"]
-        let panel = app.otherElements["speechSetupPanel"]
-        let heading = app.staticTexts["speechSetupHeading"]
-        XCTAssertLessThan(panel.frame.minY, toolbarBottom)
-        XCTAssertLessThanOrEqual(panel.frame.maxY, spaceBottom + 8)
-        XCTAssertTrue(panel.frame.contains(done.frame))
-        XCTAssertTrue(panel.frame.contains(heading.frame))
-        XCTAssertGreaterThan(help.frame.minY, heading.frame.maxY)
-        XCTAssertGreaterThanOrEqual(heading.frame.minY, done.frame.maxY)
-        XCTAssertEqual(heading.frame.midX, panel.frame.midX, accuracy: 2)
-        XCTAssertFalse(app.buttons["MBoard Menu"].exists)
-        XCTAssertFalse(app.buttons["Space"].exists)
-        XCTAssertTrue(app.buttons["Hide Keyboard"].isHittable)
-        XCTAssertTrue(done.isHittable)
-        captureComposition(app, "MSpeech in-keyboard page")
-        done.tap()
+        if mic.label == "Dictation setup" {
+            mic.tap()
+            let notice = app.buttons["speechPreview"]
+            XCTAssertTrue(notice.waitForExistence(timeout: 3))
+            XCTAssertFalse(notice.isEnabled)
+            XCTAssertTrue(app.buttons["Space"].isHittable)
+            XCTAssertEqual(app.buttons["Space"].frame.maxY, spaceBottom, accuracy: 1)
+            XCTAssertLessThanOrEqual(notice.frame.maxY, toolbarBottom)
+            XCTAssertFalse(app.otherElements["speechSetupPanel"].exists)
+        }
         app.buttons["key.က"].tap()
-        mic.tap()
-        if app.buttons["speechPreview"].exists && app.buttons["speechPreview"].isHittable { app.buttons["speechPreview"].tap() }
-        app.buttons["Hide Keyboard"].tap()
-        XCTAssertTrue(panel.waitForNonExistence(timeout: 3))
-        field.tap()
-        XCTAssertTrue(mic.waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["speechPreview"].exists)
         menuChoice("Hide Keyboard", in: app).tap()
         XCTAssertTrue(app.buttons["MBoard Menu"].waitForNonExistence(timeout: 3))
         openTypingTips(in: app)
@@ -1110,7 +1080,8 @@ final class TypingTests: XCTestCase {
         XCTAssertEqual(field.value as? String, "က")
 
         field.tap()
-        XCTAssertTrue(app.buttons["MBoard Menu"].waitForExistence(timeout: 3))
+        selectKeyboard("Burmese", in: app)
+        XCTAssertTrue(app.buttons["MBoard Menu"].waitForExistence(timeout: 8))
         app.buttons["MBoard Menu"].tap()
         XCTAssertTrue(app.buttons["Word Suggestions"].waitForExistence(timeout: 3))
         XCTAssertFalse(app.staticTexts["Typing"].exists)
@@ -1227,8 +1198,10 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue(guide.isHittable)
         XCTAssertTrue(guide.label.hasPrefix("အသံဖြင့် စာရေးရန်"))
         XCTAssertTrue(guide.label.contains("Full Access"))
-        XCTAssertTrue(guide.label.contains("မိုက်ခရိုဖုန်းခလုတ်"))
-        XCTAssertTrue(guide.label.hasSuffix("အသံဖြင့် စာရေးနိုင်ပါပြီ။"))
+        XCTAssertTrue(guide.label.contains("ကီးဘုတ်၏ မိုက်ခရိုဖုန်းခလုတ်ကို နှိပ်၍ ပြောပါ။"), guide.label)
+        XCTAssertTrue(guide.label.contains("Allow Full Access"))
+        XCTAssertFalse(guide.label.contains("MSpeech"))
+        XCTAssertTrue(guide.label.contains("ခဏနားလျှင် စာထည့်ပေးပါမည်။"))
         captureComposition(app, "Burmese voice typing guide")
     }
 
@@ -1267,7 +1240,7 @@ final class TypingTests: XCTestCase {
         let table = app.tables.firstMatch
         let install = table.cells["getMSpeech"]
         for _ in 0..<5 where !install.isHittable { table.swipeUp() }
-        XCTAssertEqual(install.frame.minY, table.cells["openThemes"].frame.maxY, accuracy: 2)
+        XCTAssertGreaterThan(install.frame.minY, table.cells["support"].frame.maxY + 12)
         captureComposition(app, "Themes and MSpeech home rows")
         install.tap()
         let unavailable = app.alerts["MSpeech ရယူရန်"]
@@ -1299,11 +1272,15 @@ final class TypingTests: XCTestCase {
         let globe = app.buttons["Next keyboard"].firstMatch
         if !switches.firstMatch.waitForExistence(timeout: 3), globe.exists {
             globe.press(forDuration: 0.8)
-            let mboard = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'MBoard,'")).firstMatch
-            if mboard.waitForExistence(timeout: 2) { mboard.tap() }
+            let mboardButton = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'MBoard' AND label != 'MBoard Menu'")).firstMatch
+            if mboardButton.waitForExistence(timeout: 2) { mboardButton.tap() }
+            else {
+                let mboard = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'MBoard,'")).firstMatch
+                if mboard.waitForExistence(timeout: 2) { mboard.tap() }
+            }
         }
         // On a cold launch, iPadOS can show the input view before exposing its controls to XCTest.
-        XCTAssertTrue(switches.firstMatch.waitForExistence(timeout: 12), "Enable MBoard in the simulator keyboard settings.")
+        XCTAssertTrue(switches.firstMatch.waitForExistence(timeout: 12), "Enable MBoard in the simulator keyboard settings.\n" + app.debugDescription)
         let toggle = app.buttons["Switch to " + language]
         if toggle.exists { toggle.tap() }
         let destination = language == "English" ? "Burmese" : "English"
@@ -1315,35 +1292,82 @@ final class TypingTests: XCTestCase {
         comma.press(forDuration: 0.55)
     }
 
-    func testBackTapGuideFromSetup() throws {
-        guard #available(iOS 18, *), UIDevice.current.userInterfaceIdiom == .phone else {
-            throw XCTSkip("Back Tap dictation requires iPhone and iOS 18 or later.")
+    func testDirectDictationNoticesStayInSuggestionStrip() throws {
+        guard let preferencesFolder = ProcessInfo.processInfo.environment["MBOARD_PREFERENCES_TEST_GROUP"] else {
+            throw XCTSkip("Requires the simulator preferences App Group path.")
         }
+        let file = URL(fileURLWithPath: preferencesFolder).appendingPathComponent("keyboard-preferences.json")
+        let previous = try? Data(contentsOf: file)
+        addTeardownBlock {
+            if let previous { try previous.write(to: file, options: .atomic) }
+            else { try? FileManager.default.removeItem(at: file) }
+        }
+        var preferences = KeyboardPreferences.load(from: file)
+        preferences.onDemandDictation = false
+        try preferences.save(to: file)
         continueAfterFailure = false
         let app = XCUIApplication()
+        enableDictationAccess(in: app)
+        setAccess(false)
+        app.activate()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("English", in: app)
+        let mic = app.buttons["speechMic"]
+        let notice = app.buttons["speechPreview"]
+        let space = app.buttons["Space"]
+        let originalFrame = space.frame
+        mic.tap()
+        XCTAssertTrue(notice.waitForExistence(timeout: 3))
+        XCTAssertEqual(notice.label, "Allow Full Access ဖွင့်ပါ။")
+        XCTAssertFalse(notice.isEnabled)
+        XCTAssertTrue(space.isHittable)
+        XCTAssertEqual(space.frame, originalFrame)
+        XCTAssertFalse(app.otherElements["speechSetupPanel"].exists)
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+        app.buttons.matching(NSPredicate(format: "identifier IN %@", ["key.a", "key.A"])).firstMatch.tap()
+        XCTAssertFalse(notice.exists)
+        captureComposition(app, "Dictation permission notice dismissed by typing")
+        setAccess(true)
+        app.activate()
+        field.tap()
+        selectKeyboard("English", in: app)
+        mic.tap()
+        XCTAssertTrue(notice.waitForExistence(timeout: 3))
+        XCTAssertEqual(notice.label, "MBoard အက်ပ်တွင် အသံရေးခြင်း ဖွင့်ပါ။")
+        XCTAssertTrue(space.isHittable)
+        XCTAssertFalse(app.otherElements["speechSetupPanel"].exists)
+        captureComposition(app, "Dictation enable notice in suggestion strip")
+    }
+
+    func testDirectDictationSetupAndCredits() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
         app.launch()
         let table = app.tables.firstMatch
-        let card = table.cells["openBackTapGuide"]
-        let themes = table.cells["openThemes"]
-        for _ in 0..<6 where !themes.isHittable { table.swipeUp() }
-        XCTAssertLessThanOrEqual(table.cells["openSettings"].frame.maxY, card.frame.minY)
-        XCTAssertLessThanOrEqual(card.frame.maxY, themes.frame.minY)
-        captureComposition(app, "Back Tap guide card")
-        card.tap()
-        let bar = app.navigationBars["အသံဖြင့် အမြန်စာရေးရန်"]
-        XCTAssertTrue(bar.waitForExistence(timeout: 3))
-        let guide = app.tables.firstMatch
-        for (id, heading) in [("prepare", "အကြိုပြင်ဆင်ခြင်း"), ("shortcut", "Shortcut ပြင်ဆင်ခြင်း"), ("assign", "အသံဖြင့် အမြန်ရေးရန်")] {
-            let step = guide.descendants(matching: .any)["backTapGuide." + id]
-            for _ in 0..<8 where !step.isHittable { guide.swipeUp() }
-            XCTAssertTrue(step.isHittable)
-            XCTAssertEqual(step.label, heading)
-        }
-        let assign = guide.descendants(matching: .any)["backTapGuide.assign"]
-        XCTAssertTrue((assign.value as? String)?.contains("Settings → Accessibility → Touch → Back Tap") == true)
-        captureComposition(app, "Back Tap guide in Burmese")
-        bar.buttons.firstMatch.tap()
-        XCTAssertTrue(card.waitForExistence(timeout: 3))
+        XCTAssertFalse(table.cells["openBackTapGuide"].exists)
+        let toggle = app.switches["onDemandDictation"]
+        for _ in 0..<10 where !toggle.isHittable { table.swipeUp() }
+        XCTAssertTrue(toggle.isHittable)
+        let title = table.textViews["dictationOptionTitle"]
+        let detail = table.textViews["dictationOptionDetail"]
+        XCTAssertTrue(title.exists)
+        XCTAssertTrue(detail.exists)
+        XCTAssertGreaterThan(detail.frame.minY, title.frame.minY)
+        captureComposition(app, "Burmese dictation option line spacing")
+        let support = table.cells["support"]
+        for _ in 0..<8 where !support.isHittable { table.swipeUp() }
+        XCTAssertTrue(support.staticTexts["Support and Credits"].exists)
+        support.tap()
+        XCTAssertTrue(app.navigationBars["Support and Credits"].waitForExistence(timeout: 4))
+        let contacts = app.tables["supportContacts"]
+        let conversion = contacts.cells["speechCredit.2"]
+        for _ in 0..<12 where !conversion.isHittable { contacts.swipeUp() }
+        XCTAssertTrue(conversion.isHittable)
+        XCTAssertTrue(conversion.label.contains("MBoard model conversion"))
+        XCTAssertTrue(conversion.label.contains("4-bit") || (conversion.value as? String)?.contains("4-bit") == true)
+        captureComposition(app, "Quantized speech model credits")
     }
 
     func testSetupLinksFollowInstructionsAndPolicyOpensLocally() {
@@ -1375,7 +1399,7 @@ final class TypingTests: XCTestCase {
         XCTAssertFalse(table.staticTexts["Haptic Feedback သုံးချင်ရင်"].exists)
         let languageTip = table.textViews["setupInstruction.2"]
         let access = table.textViews["setupInstruction.1"]
-        XCTAssertTrue((access.value as? String ?? "").contains("MSpeech"))
+        XCTAssertTrue((access.value as? String ?? "").contains("အသံဖြင့် စာရေးခြင်း"))
         XCTAssertTrue((access.value as? String ?? "").contains("Allow Full Access"))
         XCTAssertLessThanOrEqual(instruction.frame.maxY, access.frame.minY)
         XCTAssertLessThanOrEqual(access.frame.maxY, languageTip.frame.minY)
@@ -1440,7 +1464,7 @@ final class TypingTests: XCTestCase {
         for _ in 0..<4 where !support.isHittable { table.swipeUp() }
         support.tap()
 
-        XCTAssertTrue(app.navigationBars["Support"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Support and Credits"].waitForExistence(timeout: 5))
         let contacts = app.tables["supportContacts"]
         let email = contacts.descendants(matching: .any)["supportEmail"]
         let issues = contacts.descendants(matching: .any)["supportIssues"]
@@ -1539,11 +1563,17 @@ final class TypingTests: XCTestCase {
         if !settings.wait(for: .runningForeground, timeout: 1) { settings.activate() }
         // The Settings landing page varies by iOS version. Some routes
         // lead through the system keyboard list before the MBoard switch.
-        for _ in 0..<7 where !accessSwitch.exists {
+        for _ in 0..<10 where !accessSwitch.exists {
+            let keyboardSwitch = settings.switches["MBoard"].firstMatch
+            if keyboardSwitch.exists && keyboardSwitch.value as? String == "0" {
+                keyboardSwitch.tap()
+                continue
+            }
             let mboard = settings.cells.matching(NSPredicate(format: "label CONTAINS[c] 'MBoard'")).firstMatch
             let keyboards = settings.cells.containing(.staticText, identifier: "Keyboards").firstMatch
             if mboard.exists { mboard.tap() }
             else if keyboards.exists { keyboards.tap() }
+            else if settings.cells["AddNewKeyboard"].exists { settings.cells["AddNewKeyboard"].tap() }
             else if settings.navigationBars["Settings"].exists || settings.navigationBars["General"].exists {
                 let name = settings.navigationBars["General"].exists ? "Keyboard" : "General"
                 let row = settings.cells.containing(.staticText, identifier: name).firstMatch
@@ -1591,6 +1621,14 @@ final class TypingTests: XCTestCase {
         addTeardownBlock { self.setAccess(original) }
         setAccess(true)
         companion.launch()
+        if companion.buttons["appMenu"].waitForExistence(timeout: 3) {
+            companion.buttons["appMenu"].tap()
+            companion.buttons["appInformation"].tap()
+            companion.buttons["backTapGuide"].tap()
+            XCTAssertTrue(companion.navigationBars["MBoard တွင် အသုံးပြုရန်"].waitForExistence(timeout: 3))
+            XCTAssertFalse(companion.buttons["keyboardSession"].exists)
+            return
+        }
         let session = companion.buttons["keyboardSession"]
         XCTAssertTrue(session.waitForExistence(timeout: 5))
         captureComposition(companion, "MSpeech recorder and keyboard action")
@@ -1619,7 +1657,7 @@ final class TypingTests: XCTestCase {
         app.activate()
         app.textViews["practice"].tap()
         XCTAssertTrue(app.buttons["MBoard Menu"].waitForExistence(timeout: 5))
-        expectation(for: NSPredicate(format: "label == %@", "MSpeech dictation setup"), evaluatedWith: mic)
+        expectation(for: NSPredicate(format: "label == %@", "Dictation setup"), evaluatedWith: mic)
         waitForExpectations(timeout: 10)
 
         companion.activate()
@@ -1645,6 +1683,163 @@ final class TypingTests: XCTestCase {
         setAccess(true)
     }
 
+    func testDirectDictationRecoversAfterTypingAndKeyboardDismissal() throws {
+        guard ProcessInfo.processInfo.environment["MBOARD_DIRECT_DICTATION_TEST"] == "1",
+              let folder = ProcessInfo.processInfo.environment["MBOARD_PREFERENCES_TEST_GROUP"] else {
+            throw XCTSkip("Requires the simulator sample build, microphone permission and the preferences App Group path; see CONTRIBUTING.md.")
+        }
+        let directory = URL(fileURLWithPath: folder)
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: directory.appendingPathComponent("dictation-test.mp3").path),
+                          "Install a short speech fixture in the simulator preferences App Group.")
+        var companion: DictationBridge?
+        if let folder = ProcessInfo.processInfo.environment["MBOARD_DICTATION_TEST_GROUP"] {
+            let peer = DictationBridge(directory: URL(fileURLWithPath: folder).appendingPathComponent("Library/Caches/MSpeech-v1"))
+            try XCTSkipIf(peer.state() != nil, "End the companion session before direct-dictation testing.")
+            companion = peer
+        }
+        continueAfterFailure = false
+        let file = directory.appendingPathComponent("keyboard-preferences.json")
+        let previous = try? Data(contentsOf: file)
+        addTeardownBlock {
+            if let previous { try previous.write(to: file, options: .atomic) }
+            else { try? FileManager.default.removeItem(at: file) }
+        }
+        var preferences = KeyboardPreferences.load(from: file)
+        preferences.onDemandDictation = true
+        try preferences.save(to: file)
+        let app = XCUIApplication()
+        enableDictationAccess(in: app)
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("English", in: app)
+        let mic = app.buttons["speechMic"]
+        func waitForMic(_ label: String) {
+            expectation(for: NSPredicate(format: "label == %@", label), evaluatedWith: mic)
+            waitForExpectations(timeout: 8)
+        }
+        waitForMic("Dictate with MBoard")
+        mic.tap()
+        waitForMic("Finish dictation") // Exercises real WebKit getUserMedia before substituting inference audio.
+        app.buttons.matching(NSPredicate(format: "identifier IN %@", ["key.a", "key.A"])).firstMatch.tap()
+        let typed = field.value as? String ?? ""
+        XCTAssertFalse(typed.isEmpty)
+        XCTAssertEqual(mic.label, "Finish dictation", "Typing must preserve the active recording.")
+        mic.tap()
+        let insert = app.buttons["speechPreview"]
+        expectation(for: NSPredicate(format: "label == %@", "Insert dictation"), evaluatedWith: insert)
+        waitForExpectations(timeout: 10)
+        XCTAssertEqual(field.value as? String, typed, "Changed-caret completion must not insert automatically.")
+        menuChoice("Hide Keyboard", in: app).tap()
+        field.tap()
+        XCTAssertTrue(insert.waitForExistence(timeout: 5))
+        XCTAssertEqual(insert.label, "Insert dictation")
+        insert.tap()
+        expectation(for: NSPredicate(format: "value != %@", typed), evaluatedWith: field)
+        waitForExpectations(timeout: 5)
+        let recovered = field.value as? String ?? ""
+        XCTAssertTrue(recovered.contains(typed), "Explicit insertion preserves the existing text at the current caret.")
+        XCTAssertGreaterThan(recovered.count, typed.count)
+        XCTAssertFalse(insert.exists, "The pending phrase is consumed once.")
+        waitForMic("Dictate with MBoard")
+        mic.tap()
+        waitForMic("Finish dictation")
+        mic.tap()
+        expectation(for: NSPredicate(format: "value != %@", recovered), evaluatedWith: field)
+        waitForExpectations(timeout: 10)
+        XCTAssertFalse(insert.exists, "An unchanged caret should receive automatic insertion.")
+        if let companion {
+            // A live companion takes precedence while the interrupted direct phrase remains recoverable.
+            let beforeHandoff = field.value as? String ?? ""
+            waitForMic("Dictate with MBoard")
+            mic.tap()
+            waitForMic("Finish dictation")
+            try companion.prepare()
+            defer { companion.clear() }
+            try companion.publish(.init(session: UUID(), phase: .ready, preview: "", expires: Date().addingTimeInterval(14)))
+            waitForMic("Dictate with MSpeech")
+            companion.clear()
+            expectation(for: NSPredicate(format: "label == %@", "Insert dictation"), evaluatedWith: insert)
+            waitForExpectations(timeout: 10)
+            XCTAssertEqual(field.value as? String, beforeHandoff)
+            insert.tap()
+            expectation(for: NSPredicate(format: "value != %@", beforeHandoff), evaluatedWith: field)
+            waitForExpectations(timeout: 5)
+        }
+        captureComposition(app, "Direct dictation recovered and automatically inserted")
+    }
+
+    @MainActor func testShortcutReservationBlocksLocalStartAndRecovers() async throws {
+        guard let folder = ProcessInfo.processInfo.environment["MBOARD_DICTATION_TEST_GROUP"],
+              let preferencesFolder = ProcessInfo.processInfo.environment["MBOARD_PREFERENCES_TEST_GROUP"] else {
+            throw XCTSkip("Requires an enabled keyboard and both simulator App Group paths.")
+        }
+        let peer = DictationBridge(directory: URL(fileURLWithPath: folder).appendingPathComponent("Library/Caches/MSpeech-v1"))
+        try XCTSkipIf(peer.state() != nil, "End the companion session before reservation testing.")
+        let file = URL(fileURLWithPath: preferencesFolder).appendingPathComponent("keyboard-preferences.json")
+        let previous = try? Data(contentsOf: file)
+        addTeardownBlock {
+            if let previous { try previous.write(to: file, options: .atomic) }
+            else { try? FileManager.default.removeItem(at: file) }
+            peer.clear()
+        }
+        var preferences = KeyboardPreferences.load(from: file)
+        preferences.onDemandDictation = true
+        try preferences.save(to: file)
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        enableDictationAccess(in: app)
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("English", in: app)
+        let mic = app.buttons["speechMic"]
+        func waitForMic(_ label: String) {
+            expectation(for: NSPredicate(format: "label == %@", label), evaluatedWith: mic)
+            waitForExpectations(timeout: 8)
+        }
+        waitForMic("Dictate with MBoard")
+        let legacy = try await peer.keyboardWasReady(at: Date())
+        XCTAssertTrue(legacy)
+        let legacyReservation = try XCTUnwrap(peer.shortcutReservation())
+        waitForMic("Starting dictation")
+        XCTAssertFalse(mic.isEnabled)
+        peer.releaseShortcutReservation(legacyReservation)
+        waitForMic("Dictate with MBoard")
+        let ready = try await peer.keyboardWasReady(at: Date(), reservingMicrophone: true)
+        XCTAssertTrue(ready)
+        let reservation = try XCTUnwrap(peer.shortcutReservation())
+        waitForMic("Starting dictation")
+        XCTAssertFalse(mic.isEnabled)
+        peer.releaseShortcutReservation(reservation)
+        waitForMic("Dictate with MBoard")
+        XCTAssertTrue(mic.isEnabled)
+        let expiring = try await peer.keyboardWasReady(at: Date(), reservingMicrophone: true)
+        XCTAssertTrue(expiring)
+        waitForMic("Starting dictation")
+        waitForMic("Dictate with MBoard")
+        XCTAssertNil(peer.shortcutReservation())
+        let takeover = try await peer.keyboardWasReady(at: Date(), reservingMicrophone: true)
+        XCTAssertTrue(takeover)
+        try peer.publish(.init(session: UUID(), phase: .ready, preview: "", expires: Date().addingTimeInterval(8)))
+        waitForMic("Dictate with MSpeech")
+        XCTAssertNil(peer.shortcutReservation(), "The live session replaces its startup reservation.")
+        peer.clear()
+        waitForMic("Dictate with MBoard")
+        let editing = try await peer.keyboardWasReady(at: Date(), reservingMicrophone: true)
+        XCTAssertTrue(editing)
+        app.buttons.matching(NSPredicate(format: "identifier IN %@", ["key.a", "key.A"])).firstMatch.tap()
+        waitForMic("Dictate with MBoard")
+        XCTAssertNil(peer.shortcutReservation())
+        let closing = try await peer.keyboardWasReady(at: Date(), reservingMicrophone: true)
+        XCTAssertTrue(closing)
+        menuChoice("Hide Keyboard", in: app).tap()
+        XCTAssertNil(peer.shortcutReservation())
+        field.tap()
+        waitForMic("Dictate with MBoard")
+        captureComposition(app, "Local dictation recovered after shortcut reservation")
+    }
+
     @MainActor func testShortcutReadinessFollowsTheVisibleKeyboard() async throws {
         guard let folder = ProcessInfo.processInfo.environment["MBOARD_DICTATION_TEST_GROUP"] else {
             throw XCTSkip("Requires a simulator with MBoard enabled and Full Access.")
@@ -1661,20 +1856,18 @@ final class TypingTests: XCTestCase {
         XCTAssertFalse(late)
         let ready = try await peer.keyboardWasReady(at: Date())
         XCTAssertTrue(ready)
+        if let reservation = peer.shortcutReservation() { peer.releaseShortcutReservation(reservation) }
         try XCTSkipIf(peer.state() != nil, "End any active MSpeech session before checking setup.")
-        app.buttons["speechMic"].tap()
-        let reminder = app.buttons["speechPreview"]
-        if reminder.exists && reminder.isHittable { reminder.tap() }
-        let done = app.buttons["speechSetupDone"]
-        XCTAssertTrue(done.waitForExistence(timeout: 3))
-        let duringSetup = Date()
-        let covered = try await peer.keyboardWasReady(at: duringSetup)
-        XCTAssertFalse(covered)
-        done.tap()
-        let reopened = try await peer.keyboardWasReady(at: duringSetup)
-        XCTAssertFalse(reopened)
-        let backToTyping = try await peer.keyboardWasReady(at: Date())
-        XCTAssertTrue(backToTyping)
+        expectation(for: NSPredicate(format: "label == %@", "Dictation setup"), evaluatedWith: app.buttons["speechMic"])
+        waitForExpectations(timeout: 5)
+        let mic = app.buttons["speechMic"]
+        if mic.label == "Dictation setup" {
+            mic.tap()
+            XCTAssertTrue(app.buttons["speechPreview"].waitForExistence(timeout: 3))
+            XCTAssertFalse(app.otherElements["speechSetupPanel"].exists)
+            let whileNoticeIsVisible = try await peer.keyboardWasReady(at: Date())
+            XCTAssertTrue(whileNoticeIsVisible)
+        }
         XCUIDevice.shared.press(.home)
         let hidden = try await peer.keyboardWasReady(at: Date())
         XCTAssertFalse(hidden)
@@ -1849,9 +2042,8 @@ final class TypingTests: XCTestCase {
         mic.tap()
         XCTAssertTrue(app.buttons["Space"].isHittable)
         XCTAssertTrue(preview.isHittable)
-        preview.tap()
-        XCTAssertTrue(app.staticTexts["speechSetupHeading"].waitForExistence(timeout: 3))
-        app.buttons["speechSetupDone"].tap()
+        XCTAssertFalse(preview.isEnabled)
+        XCTAssertFalse(app.otherElements["speechSetupPanel"].exists)
 
         // If the companion replaces a pending phrase during a press, releasing
         // must not claim the replacement. A fresh tap can still claim it.

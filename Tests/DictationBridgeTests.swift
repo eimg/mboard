@@ -2,6 +2,42 @@ import XCTest
 @testable import MBoardCore
 
 final class DictationBridgeTests: XCTestCase {
+    func testShortcutReservationsKeepLegacyRepliesAndRejectStaleRequests() throws {
+        let bridge = DictationBridge(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        try bridge.prepare()
+        defer { bridge.clear() }
+        let now = Date()
+        func request(_ id: UUID, expires: Date? = nil) throws {
+            var value: [String: Any] = ["id": id.uuidString, "invoked": now.timeIntervalSinceReferenceDate]
+            if let expires { value["reservationExpires"] = expires.timeIntervalSinceReferenceDate }
+            try JSONSerialization.data(withJSONObject: value).write(to: bridge.directory.appendingPathComponent("shortcut-check"))
+        }
+        let legacy = UUID()
+        try request(legacy)
+        bridge.confirmShortcut(readySince: now.addingTimeInterval(-1), reservingMicrophone: true)
+        XCTAssertEqual(try String(contentsOf: bridge.directory.appendingPathComponent("shortcut-ready")), legacy.uuidString)
+        XCTAssertEqual(bridge.shortcutReservation()?.id, legacy)
+        let reserved = UUID()
+        let expires = Date().addingTimeInterval(5)
+        try request(reserved, expires: expires)
+        bridge.confirmShortcut(readySince: now.addingTimeInterval(1), reservingMicrophone: true)
+        XCTAssertNil(bridge.shortcutReservation(), "A later caret cannot approve the request.")
+        bridge.confirmShortcut(readySince: now.addingTimeInterval(-1), reservingMicrophone: true)
+        let reservation = try XCTUnwrap(bridge.shortcutReservation())
+        XCTAssertEqual(reservation.id, reserved)
+        XCTAssertEqual(try String(contentsOf: bridge.directory.appendingPathComponent("shortcut-ready")), reserved.uuidString)
+        XCTAssertNil(bridge.shortcutReservation(now: expires))
+        bridge.releaseShortcutReservation(.init(id: UUID(), expires: expires))
+        XCTAssertEqual(bridge.shortcutReservation(), reservation)
+        bridge.releaseShortcutReservation(reservation)
+        XCTAssertNil(bridge.shortcutReservation())
+        let stale = UUID()
+        try request(stale, expires: now.addingTimeInterval(-1))
+        bridge.confirmShortcut(readySince: .distantPast, reservingMicrophone: true)
+        XCTAssertNil(bridge.shortcutReservation())
+        XCTAssertNotEqual(try String(contentsOf: bridge.directory.appendingPathComponent("shortcut-ready")), stale.uuidString)
+    }
+
     func testExpiredSessionAndStaleKeyboardCommandAreIgnored() throws {
         let bridge = DictationBridge(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
         try bridge.prepare()

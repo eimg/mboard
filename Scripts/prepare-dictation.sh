@@ -24,7 +24,7 @@ run_python() {
     if [ -n "${ORT_PYTHON:-}" ]; then
         "$ORT_PYTHON" "$@"
     elif command -v uv >/dev/null 2>&1; then
-        uv run --with onnxruntime==1.24.2 --with onnx --with onnx-ir --with numpy python3 "$@"
+        uv run --python 3.12 --with onnxruntime==1.24.2 --with onnx==1.23.2 --with onnx-ir==1.2.0 --with numpy==2.5.5 python3 "$@"
     else
         python3 "$@"
     fi
