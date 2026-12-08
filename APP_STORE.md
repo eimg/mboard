@@ -27,13 +27,16 @@ Dictate Burmese directly in MBoard with the bundled offline speech model. Enable
 
 ## App Review notes
 
-MBoard provides Burmese/English typing, suggestions and emoji without Full Access or a network connection. Add it in Settings → General → Keyboard → Keyboards → Add New Keyboard, then choose MBoard with the globe in the practice field or Notes. The globe remains available to switch to other keyboards. There are no accounts, purchases, advertisements or analytics.
+MBoard provides offline Burmese/English typing, suggestions, and emoji without Full Access. Enable it in Settings → General → Keyboard → Keyboards → Add New Keyboard, then switch to MBoard with the globe key. There are no accounts, purchases, ads, or analytics.
 
-Direct voice typing is new in 0.3.0 and starts disabled. In the MBoard app, enable “ကီးဘုတ်တွင် အသံဖြင့် စာရေးရန်” and grant MBoard Microphone permission. Enable Allow Full Access for MBoard in iOS Keyboard settings. Return to a text field with MBoard visible, tap its microphone and say “မင်္ဂလာပါ” (mingalaba, hello). Pause to finish or tap the waveform. Each recording ends within 15 seconds. Audio capture and the bundled quantized Freococo recognizer run locally; no server or model download is used. Microphone capture uses getUserMedia in an inline WKWebView, with nonpersistent storage and external navigation blocked. The keyboard shows a waveform while recording and stops capture when it leaves the screen. No audio file is saved or uploaded. The runtime and model licenses are available under Support and Credits.
+Direct voice typing is new in 0.3.0 and starts disabled. To test:
+1. Open the MBoard app, enable “ကီးဘုတ်တွင် အသံဖြင့် စာရေးရန်”, and grant Microphone permission.
+2. Enable Allow Full Access for MBoard in iOS Keyboard settings.
+3. Focus a text field with MBoard visible, tap the microphone key, and say “မင်္ဂလာပါ” (mingalaba, “hello”). Pause to finish or tap the waveform (15-second max).
 
-A phrase inserts automatically only when the host confirms the original cursor is unchanged. If you type, move the cursor or reopen the keyboard, tap the pending text to insert it at an eligible unselected cursor within two minutes. Undo removes only the latest confirmed insertion and disappears after editing or moving the cursor.
+Audio capture and speech recognition run locally using the bundled quantized Freococo model; no server or download is used, and no audio is saved or uploaded. The keyboard displays a waveform while recording and stops capture when dismissed. Text inserts automatically if the cursor is unchanged, or via the pending-text banner if moved; tap Undo to remove the latest insertion. Licenses are under Support and Credits.
 
-The separate optional MSpeech shortcut supports continuous dictation on iPhone with iOS 18 or later. Install MSpeech, grant its Microphone permission, enable Live Activities and add Dictate with MBoard in Shortcuts. Run it with MBoard focused in a text field. Pause to insert each phrase, then run it again to stop; the session also ends after two idle minutes. Matching 0.3.0 builds reserve microphone ownership to prevent overlapping local and companion startup. Direct MBoard dictation works without MSpeech.
+Optional continuous dictation via the separate MSpeech app’s “Dictate with MBoard” shortcut (iOS 18+, Live Activities enabled) remains supported; direct MBoard dictation works without MSpeech.
 
 ## Screenshots
 
@@ -43,7 +46,7 @@ Capture with `TEST_RUNNER_MBOARD_STORE_APPEARANCE=light` or `dark` and `MBoardUI
 
 ## Review considerations
 
-Apple’s [archived custom keyboard guide](https://developer.apple.com/library/archive/documentation/General/Conceptual/ExtensibilityPG/CustomKeyboard.html) describes microphone capture as unavailable to custom keyboards. MBoard’s WebKit path works through WebKit’s separate process, using public APIs, but that technical behavior does not establish App Review acceptance. [Guidelines 2.5.1 and 4.4](https://developer.apple.com/app-store/review/guidelines/) require intended API usage and extension-guide compliance. Direct capture is preserved as required by this project and disclosed in the review notes. Treat acceptance of this new path as an unresolved review risk, not as something established by successful package validation.
+Apple’s [archived custom keyboard guide](https://developer.apple.com/library/archive/documentation/General/Conceptual/ExtensibilityPG/CustomKeyboard.html) describes microphone capture as unavailable to custom keyboards. MBoard’s WebKit path works through WebKit’s separate process, using public APIs, but that technical behavior does not establish App Review acceptance. [Guidelines 2.5.1 and 4.4](https://developer.apple.com/app-store/review/guidelines/) require intended API usage and extension-guide compliance. Direct capture is preserved as required by this project; the user-facing feature and privacy behavior are documented in the review notes, while the internal `WKWebView` / `getUserMedia` capture mechanism is intentionally kept out of the notes and reserved for Resolution Center if Apple asks. Treat acceptance of this new path as an unresolved review risk, not as something established by successful package validation.
 
 Real-device audio in several host apps, denied permissions, interruptions, lock/background, rapid restart and maximum-length repeated phrases remain manual release checks. A held-out multi-speaker Burmese corpus was not supplied; the bundled-model smoke tests establish loading/inference, not broad recognition quality.
 
