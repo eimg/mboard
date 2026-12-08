@@ -1,0 +1,288 @@
+import AVFoundation
+import Darwin
+import Foundation
+import OSLog
+import UIKit
+
+@MainActor
+final class LocalDictation {
+    nonisolated static let maximumDuration: TimeInterval = 15
+    enum Phase: Equatable { case idle, starting, recording, transcribing }
+
+    private static let logger = Logger(subsystem: "com.eimg.mboard.keyboard", category: "Dictation")
+    private static let voiceThreshold: Float = 0.006
+
+    private(set) var phase = Phase.idle
+    private(set) var phraseID: UUID?
+    private(set) var meterLevel = 0
+    private(set) var previewText = ""
+    var onChange: (() -> Void)?
+    var onMeterChange: (() -> Void)?
+    var onPreviewChange: (() -> Void)?
+    var onFailure: ((String, String?) -> Void)?
+    var onText: ((String) -> Void)?
+
+    private let capture = WebAudioCapture()
+    private var samples: [Float] = []
+    private var voicedFrames = 0
+    private var lastVoiceSampleIndex = 0
+    private var lastPreviewVoiceIndex = 0
+    private var hasVoice: Bool { Double(voicedFrames) >= WebAudioCapture.sampleRate * 0.12 }
+    private var meterPeak: Float = 0
+    private var timer: Timer?
+    private var meterTimer: Timer?
+    private var previewTask: Task<Void, Never>?
+    private var recognition: Task<Void, Never>?
+
+    init() {
+        capture.onStarted = { [weak self] hardwareRate in
+            guard let self, self.phase == .starting else { return }
+            self.phase = .recording
+            self.meterLevel = 0
+            self.meterPeak = 0
+            self.previewText = ""
+            self.lastPreviewVoiceIndex = 0
+            self.logMemory("capture_started hardwareRate=\(Int(hardwareRate))")
+            self.timer?.invalidate()
+            self.timer = Timer.scheduledTimer(withTimeInterval: Self.maximumDuration, repeats: false) { [weak self] _ in
+                MainActor.assumeIsolated { self?.finish() }
+            }
+            self.meterTimer?.invalidate()
+            self.meterTimer = Timer.scheduledTimer(withTimeInterval: 0.15, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.tickMeter() }
+            }
+            let activePhrase = self.phraseID
+            self.previewTask?.cancel()
+            self.previewTask = Task { [weak self] in
+                while !Task.isCancelled {
+                    do { try await Task.sleep(nanoseconds: 700_000_000) } catch { return }
+                    guard let self, !Task.isCancelled, self.phase == .recording, self.phraseID == activePhrase,
+                          let snapshot = self.nextPreviewSnapshot() else { continue }
+                    guard let words = try? await Transcriber.shared.syllables(in: snapshot, keepLoaded: true),
+                          !Task.isCancelled, self.phase == .recording, self.phraseID == activePhrase else { continue }
+                    let text = words.joined()
+                    if !text.isEmpty, text != self.previewText {
+                        self.previewText = text
+                        self.onPreviewChange?()
+                    }
+                }
+            }
+            self.onChange?()
+        }
+
+        capture.onAudio = { [weak self] pcmInt16, rms in
+            self?.append(pcmInt16: pcmInt16, rms: rms)
+        }
+
+        capture.onInterrupted = { [weak self] reason in
+            guard let self, self.phase == .starting || self.phase == .recording else { return }
+            self.logMemory("capture_interrupted reason=\(reason)")
+            self.fail("အသံသွင်းခြင်း ပြတ်တောက်သွားပါသည်။ ပြန်နှိပ်ပါ။",
+                      detail: "WebAudioCapture · \(reason)")
+        }
+
+        capture.onFailed = { [weak self] reason in
+            guard let self, self.phase == .starting || self.phase == .recording else { return }
+            self.logMemory("capture_failed reason=\(reason)")
+            self.fail("မိုက်ခရိုဖုန်း ဖွင့်၍ မရပါ။ MSpeech ကို အသုံးပြုနိုင်ပါသည်။",
+                      detail: "WebAudioCapture · \(reason)")
+        }
+    }
+
+    func prepare(in hostView: UIView) {
+        capture.attach(to: hostView)
+    }
+
+    func tearDown() {
+        cancel()
+        capture.detach()
+    }
+
+    func start(in hostView: UIView) {
+        cancel()
+        guard AVAudioSession.sharedInstance().recordPermission == .granted else {
+            fail("MBoard အက်ပ်တွင် မိုက်ခရိုဖုန်း အသုံးပြုခွင့် ပေးပါ။")
+            return
+        }
+        let capacity = Int(WebAudioCapture.sampleRate * Self.maximumDuration)
+        samples = []
+        samples.reserveCapacity(capacity)
+        voicedFrames = 0
+        lastVoiceSampleIndex = 0
+        lastPreviewVoiceIndex = 0
+        previewText = ""
+        meterPeak = 0
+        meterLevel = 0
+        phraseID = UUID()
+        phase = .starting
+        logMemory("before_capture")
+        onChange?()
+        capture.start(in: hostView)
+    }
+
+    func finish() {
+        guard phase == .recording else { return }
+        previewTask?.cancel()
+        previewTask = nil
+        stopCapture()
+        let capturedSamples = samples
+        let capturedHasVoice = hasVoice
+        samples = []
+        voicedFrames = 0
+        let duration = Double(capturedSamples.count) / WebAudioCapture.sampleRate
+        phase = .transcribing
+        logMemory("before_inference duration=\(String(format: "%.2f", duration))s")
+        onChange?()
+
+        recognition = Task { [weak self] in
+            let started = ContinuousClock.now
+            do {
+                #if DEBUG && targetEnvironment(simulator) && MBOARD_DICTATION_SAMPLE
+                let input = try Self.simulatorSample()
+                #else
+                guard capturedHasVoice else {
+                    await Transcriber.shared.unload()
+                    throw SpeechProblem("စကားသံ မကြားရပါ။ ပြန်ပြောကြည့်ပါ။")
+                }
+                let input = Utterance(mono: capturedSamples, sampleRate: WebAudioCapture.sampleRate)
+                #endif
+                let text = try await Transcriber.shared.syllables(in: input, keepLoaded: false).joined()
+                try Task.checkCancellation()
+                let elapsed = ContinuousClock.now - started
+                let ms = Int(elapsed.components.seconds * 1000 + elapsed.components.attoseconds / 1_000_000_000_000_000)
+                guard let self else { return }
+                self.logMemory("after_inference elapsed=\(ms)ms chars=\(text.count)")
+                self.phase = .idle
+                self.phraseID = nil
+                self.previewText = ""
+                self.recognition = nil
+                self.onText?(text)
+                self.onChange?()
+            } catch {
+                await Transcriber.shared.unload()
+                guard !Task.isCancelled else { return }
+                self?.logMemory("inference_failed error=\(error.localizedDescription)")
+                self?.fail((error as? SpeechProblem)?.message ?? "အသံကို စာအဖြစ် ပြောင်း၍ မရပါ။ ပြန်နှိပ်ပါ။")
+            }
+        }
+    }
+
+    func cancel() {
+        previewTask?.cancel()
+        previewTask = nil
+        recognition?.cancel()
+        recognition = nil
+        stopCapture()
+        samples = []
+        voicedFrames = 0
+        lastVoiceSampleIndex = 0
+        lastPreviewVoiceIndex = 0
+        previewText = ""
+        meterPeak = 0
+        meterLevel = 0
+        phraseID = nil
+        phase = .idle
+        Task { await Transcriber.shared.unload() }
+    }
+
+    private func nextPreviewSnapshot() -> Utterance? {
+        guard hasVoice, lastVoiceSampleIndex > lastPreviewVoiceIndex,
+              Double(samples.count) >= WebAudioCapture.sampleRate * 0.65 else { return nil }
+        lastPreviewVoiceIndex = lastVoiceSampleIndex
+        return Utterance(mono: samples, sampleRate: WebAudioCapture.sampleRate)
+    }
+
+    private func append(pcmInt16: Data, rms: Float) {
+        guard phase == .recording else { return }
+        let limit = Int(WebAudioCapture.sampleRate * Self.maximumDuration)
+        let incomingCount = pcmInt16.count / MemoryLayout<Int16>.size
+        let count = min(limit - samples.count, incomingCount)
+        guard count > 0 else {
+            finish()
+            return
+        }
+        pcmInt16.withUnsafeBytes { raw in
+            guard let base = raw.bindMemory(to: Int16.self).baseAddress else { return }
+            samples.reserveCapacity(samples.count + count)
+            for i in 0..<count {
+                samples.append(Float(base[i]) / 32768.0)
+            }
+        }
+        meterPeak = max(meterPeak, rms)
+        if rms > Self.voiceThreshold {
+            voicedFrames += count
+            lastVoiceSampleIndex = samples.count
+        }
+        let trailingSilence = samples.count - lastVoiceSampleIndex
+        let phraseEnded = hasVoice && Double(trailingSilence) >= WebAudioCapture.sampleRate * 1.7
+        let noSpeech = !hasVoice && Double(samples.count) >= WebAudioCapture.sampleRate * 6
+        if phraseEnded || noSpeech || samples.count >= limit { finish() }
+    }
+
+    private func tickMeter() {
+        guard phase == .recording else { return }
+        let peak = meterPeak
+        meterPeak = 0
+        let level: Int
+        if peak > 0 {
+            let decibels = 20 * log10(Double(peak))
+            let normalized = min(1.0, max(0.0, (decibels + 56.0) / 44.0))
+            level = Int((normalized * 8.0).rounded())
+        } else {
+            level = 0
+        }
+        meterLevel = level
+        onMeterChange?()
+    }
+
+    private func fail(_ message: String, detail: String? = nil) {
+        cancel()
+        onChange?()
+        onFailure?(message, detail)
+    }
+
+    private func stopCapture() {
+        timer?.invalidate()
+        timer = nil
+        meterTimer?.invalidate()
+        meterTimer = nil
+        capture.stop()
+    }
+
+    private func logMemory(_ event: String) {
+        let (currentMB, peakMB) = Self.memoryFootprintMB()
+        Self.logger.notice("[\(event, privacy: .public)] phys_footprint=\(currentMB, format: .fixed(precision: 1))MB peak=\(peakMB, format: .fixed(precision: 1))MB")
+    }
+
+    /// Physical memory footprint (`phys_footprint`) and high-water mark (`ledger_phys_footprint_peak`)
+    /// used by iOS Jetsam to enforce extension caps.
+    private static func memoryFootprintMB() -> (Double, Double) {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+        let status = withUnsafeMutablePointer(to: &info) { pointer in
+            pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+            }
+        }
+        guard status == KERN_SUCCESS else { return (-1, -1) }
+        return (Double(info.phys_footprint) / (1024 * 1024),
+                Double(info.ledger_phys_footprint_peak) / (1024 * 1024))
+    }
+
+    #if DEBUG && targetEnvironment(simulator) && MBOARD_DICTATION_SAMPLE
+    private static func simulatorSample() throws -> Utterance {
+        guard let directory = KeyboardPreferences.sharedFile?.deletingLastPathComponent() else {
+            throw CocoaError(.fileNoSuchFile)
+        }
+        let file = try AVAudioFile(forReading: directory.appendingPathComponent("dictation-test.mp3"))
+        guard file.length > 0, file.length <= Int64(file.processingFormat.sampleRate * maximumDuration),
+              let pcm = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)) else {
+            throw SpeechProblem("Invalid test fixture.")
+        }
+        try file.read(into: pcm)
+        guard let channel = pcm.floatChannelData?[0] else { throw SpeechProblem("Missing audio channel.") }
+        return Utterance(mono: Array(UnsafeBufferPointer(start: channel, count: Int(pcm.frameLength))),
+                         sampleRate: pcm.format.sampleRate)
+    }
+    #endif
+}

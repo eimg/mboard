@@ -230,6 +230,7 @@ struct KeyboardPreferences: Codable, Equatable {
             .appendingPathComponent("keyboard-preferences.json")
     }
 
+    var onDemandDictation: Bool?
     var capitalization: CapitalizationStyle?
     var correctsAA: Bool?
     var alternateGesture: AlternateGesture?

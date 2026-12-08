@@ -1,3 +1,4 @@
+import AVFoundation
 import StoreKit
 import UIKit
 
@@ -51,7 +52,7 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         case practice
         case instruction(String)
         case openSettings
-        case backTapGuide, themes, getMSpeech, typingTips
+        case onDemandDictation, backTapGuide, themes, getMSpeech, typingTips
         case privacy
         case support
     }
@@ -68,9 +69,11 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
             ("စာရိုက်စမ်းရန်", [.practice]),
             ("Keyboard ထည့်ရန်", instructions)
         ]
+        var voiceRows: [SetupRow] = [.onDemandDictation]
         if #available(iOS 18, *), UIDevice.current.userInterfaceIdiom == .phone {
-            sections.append((nil, [.backTapGuide]))
+            voiceRows.append(.backTapGuide)
         }
+        sections.append((nil, voiceRows))
         sections.append((nil, [.themes, .getMSpeech, .typingTips, .privacy, .support]))
         return sections
     }()
@@ -152,6 +155,11 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
     }
 
     @objc private func refreshThemeRow() {
+        for cell in tableView.visibleCells {
+            if let toggle = cell.accessoryView as? UISwitch, toggle.isEnabled {
+                toggle.isOn = directVoiceEnabled
+            }
+        }
         if let cell = tableView.visibleCells.first(where: { $0.accessibilityIdentifier == "openThemes" }) {
             cell.contentConfiguration = themeRowContent(for: cell)
         }
@@ -282,6 +290,20 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
             content.textProperties.font = .preferredFont(forTextStyle: .headline)
             content.textProperties.color = view.tintColor
             cell.accessibilityIdentifier = "openSettings"
+        case .onDemandDictation:
+            content.text = "ကီးဘုတ်တွင် အသံဖြင့် စာရေးရန်"
+            content.secondaryText = "Allow Full Access ကို ဖွင့်ထားပါ။ မိုက်ခရိုဖုန်းကို တစ်ချက်နှိပ်၍ ပြောပါ။ ပြောပြီး ခဏနားလျှင် အလိုအလျောက် ရပ်ပါမည်။"
+            content.textProperties.numberOfLines = 0
+            content.secondaryTextProperties.numberOfLines = 0
+            cell.contentConfiguration = content
+            let toggle = UISwitch()
+            toggle.isOn = directVoiceEnabled
+            toggle.accessibilityLabel = content.text
+            toggle.accessibilityIdentifier = "onDemandDictation"
+            toggle.addTarget(self, action: #selector(changeDirectVoice(_:)), for: .valueChanged)
+            cell.accessoryView = toggle
+            cell.selectionStyle = .none
+            return cell
         case .backTapGuide:
             content.text = SetupGuide.backTap.title
             content.image = UIImage(systemName: "iphone.gen3")
@@ -331,7 +353,7 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         tableView.deselectRow(at: indexPath, animated: true)
         let row = sections[indexPath.section].rows[indexPath.row]
         switch row {
-        case .practice, .instruction: break
+        case .practice, .instruction, .onDemandDictation: break
         case .openSettings:
             endTyping()
             openMBoardSystemSettings()
@@ -358,6 +380,47 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         case .support:
             endTyping()
             navigationController?.pushViewController(SupportController(), animated: true)
+        }
+    }
+
+    private var directVoiceEnabled: Bool {
+        KeyboardPreferences.load(from: KeyboardPreferences.sharedFile).onDemandDictation == true
+            && AVAudioSession.sharedInstance().recordPermission == .granted
+    }
+
+    @objc private func changeDirectVoice(_ toggle: UISwitch) {
+        if toggle.isOn {
+            toggle.isEnabled = false
+            AVAudioSession.sharedInstance().requestRecordPermission { allowed in
+                DispatchQueue.main.async {
+                    toggle.isEnabled = true
+                    self.saveDirectVoice(allowed, toggle: toggle)
+                    if !allowed {
+                        let alert = UIAlertController(title: "မိုက်ခရိုဖုန်း အသုံးပြုခွင့် လိုအပ်ပါသည်",
+                            message: "Settings တွင် MBoard အတွက် Microphone ကို ဖွင့်ပါ။", preferredStyle: .alert)
+                        alert.addAction(UIAlertAction(title: "Settings", style: .default) { _ in openMBoardSystemSettings() })
+                        alert.addAction(UIAlertAction(title: "ပိတ်ရန်", style: .cancel))
+                        self.present(alert, animated: true)
+                    }
+                }
+            }
+        } else {
+            saveDirectVoice(false, toggle: toggle)
+        }
+    }
+
+    private func saveDirectVoice(_ enabled: Bool, toggle: UISwitch) {
+        let file = KeyboardPreferences.sharedFile
+        var preferences = KeyboardPreferences.load(from: file)
+        preferences.onDemandDictation = enabled
+        do {
+            try preferences.save(to: file)
+            toggle.setOn(enabled, animated: true)
+        } catch {
+            toggle.setOn(directVoiceEnabled, animated: true)
+            let alert = UIAlertController(title: "ရွေးချယ်မှုကို မသိမ်းနိုင်ပါ", message: nil, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "ပိတ်ရန်", style: .default))
+            present(alert, animated: true)
         }
     }
 

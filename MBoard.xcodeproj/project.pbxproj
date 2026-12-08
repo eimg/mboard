@@ -7,6 +7,18 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		D1C700000000000000000001 /* WebAudioCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1C700000000000000000101 /* WebAudioCapture.swift */; };
+		D1C700000000000000000002 /* LocalDictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1C700000000000000000102 /* LocalDictation.swift */; };
+		D1C700000000000000000003 /* Transcriber.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1C700000000000000000103 /* Transcriber.swift */; };
+		D1C700000000000000000004 /* Recognizer.mm in Sources */ = {isa = PBXBuildFile; fileRef = D1C700000000000000000104 /* Recognizer.mm */; };
+		D1C700000000000000000005 /* freococo.ort in Resources */ = {isa = PBXBuildFile; fileRef = D1C700000000000000000106 /* freococo.ort */; };
+		D1C700000000000000000006 /* vocab.json in Resources */ = {isa = PBXBuildFile; fileRef = D1C700000000000000000107 /* vocab.json */; };
+		D1C700000000000000000007 /* onnxruntime.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = D1C700000000000000000108 /* onnxruntime.xcframework */; };
+		D1C700000000000000000008 /* Model-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = D1C700000000000000000109 /* Model-LICENSE.txt */; };
+		D1C700000000000000000009 /* MSpeech-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = D1C70000000000000000010A /* MSpeech-LICENSE.txt */; };
+		D1C70000000000000000000A /* Runtime-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = D1C70000000000000000010B /* Runtime-LICENSE.txt */; };
+		D1C70000000000000000000B /* Runtime-Notices.txt in Resources */ = {isa = PBXBuildFile; fileRef = D1C70000000000000000010C /* Runtime-Notices.txt */; };
+		D1C70000000000000000000C /* Attribution.txt in Resources */ = {isa = PBXBuildFile; fileRef = D1C70000000000000000010D /* Attribution.txt */; };
 		B19000000000000000000001 /* KeyboardPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = B19000000000000000000000 /* KeyboardPreferences.swift */; };
 		B22000000000000000000001 /* KeyboardSizing.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22000000000000000000000 /* KeyboardSizing.swift */; };
 		B20000000000000000000001 /* KeyboardThemePalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000000 /* KeyboardThemePalette.swift */; };
@@ -111,6 +123,19 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		D1C700000000000000000101 /* WebAudioCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WebAudioCapture.swift"; sourceTree = "<group>"; };
+		D1C700000000000000000102 /* LocalDictation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LocalDictation.swift"; sourceTree = "<group>"; };
+		D1C700000000000000000103 /* Transcriber.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Transcriber.swift"; sourceTree = "<group>"; };
+		D1C700000000000000000104 /* Recognizer.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = "Recognizer.mm"; sourceTree = "<group>"; };
+		D1C700000000000000000105 /* Recognizer.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Recognizer.h"; sourceTree = "<group>"; };
+		D1C700000000000000000106 /* freococo.ort */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Assets/freococo.ort"; sourceTree = "<group>"; };
+		D1C700000000000000000107 /* vocab.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "vocab.json"; sourceTree = "<group>"; };
+		D1C700000000000000000108 /* onnxruntime.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = "Assets/onnxruntime.xcframework"; sourceTree = "<group>"; };
+		D1C700000000000000000109 /* Model-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Model-LICENSE.txt"; sourceTree = "<group>"; };
+		D1C70000000000000000010A /* MSpeech-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "MSpeech-LICENSE.txt"; sourceTree = "<group>"; };
+		D1C70000000000000000010B /* Runtime-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Runtime-LICENSE.txt"; sourceTree = "<group>"; };
+		D1C70000000000000000010C /* Runtime-Notices.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Runtime-Notices.txt"; sourceTree = "<group>"; };
+		D1C70000000000000000010D /* Attribution.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Attribution.txt"; sourceTree = "<group>"; };
 		B19000000000000000000000 /* KeyboardPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardPreferences.swift; sourceTree = "<group>"; };
 		B22000000000000000000000 /* KeyboardSizing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardSizing.swift; sourceTree = "<group>"; };
 		B20000000000000000000000 /* KeyboardThemePalette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/KeyboardThemePalette.swift; sourceTree = "<group>"; };
@@ -169,6 +194,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				D1C700000000000000000007 /* onnxruntime.xcframework in Frameworks */,
 				124E41D9ABAC7BBADEDE0A50 /* Foundation.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -192,6 +218,26 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		D1C700000000000000000201 /* Dictation */ = {
+			isa = PBXGroup;
+			children = (
+				D1C700000000000000000101 /* WebAudioCapture.swift */,
+				D1C700000000000000000102 /* LocalDictation.swift */,
+				D1C700000000000000000103 /* Transcriber.swift */,
+				D1C700000000000000000104 /* Recognizer.mm */,
+				D1C700000000000000000105 /* Recognizer.h */,
+				D1C700000000000000000106 /* freococo.ort */,
+				D1C700000000000000000107 /* vocab.json */,
+				D1C700000000000000000108 /* onnxruntime.xcframework */,
+				D1C700000000000000000109 /* Model-LICENSE.txt */,
+				D1C70000000000000000010A /* MSpeech-LICENSE.txt */,
+				D1C70000000000000000010B /* Runtime-LICENSE.txt */,
+				D1C70000000000000000010C /* Runtime-Notices.txt */,
+				D1C70000000000000000010D /* Attribution.txt */,
+			);
+			path = Dictation;
+			sourceTree = "<group>";
+		};
 		06FF1F6E6DE850E1E8895094 /* Resources */ = {
 			isa = PBXGroup;
 			children = (
@@ -216,6 +262,7 @@
 		43419975EC12674063921F84 = {
 			isa = PBXGroup;
 			children = (
+				D1C700000000000000000201 /* Dictation */,
 				B35986683965D4B92A8E40B8 /* Products */,
 				C2DD3B0A528ED3E909E626DC /* Frameworks */,
 				888C47AE0BFB8717697084AC /* App */,
@@ -422,6 +469,13 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				D1C700000000000000000005 /* freococo.ort in Resources */,
+				D1C700000000000000000006 /* vocab.json in Resources */,
+				D1C700000000000000000008 /* Model-LICENSE.txt in Resources */,
+				D1C700000000000000000009 /* MSpeech-LICENSE.txt in Resources */,
+				D1C70000000000000000000A /* Runtime-LICENSE.txt in Resources */,
+				D1C70000000000000000000B /* Runtime-Notices.txt in Resources */,
+				D1C70000000000000000000C /* Attribution.txt in Resources */,
 				B02000000000000000000001 /* PrivacyInfo.xcprivacy in Resources */,
 				B11000000000000000000001 /* Brand.xcassets in Resources */,
 				EBFDCE97CE25D0E50DB2062D /* Emoji.tsv in Resources */,
@@ -494,6 +548,10 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				D1C700000000000000000001 /* WebAudioCapture.swift in Sources */,
+				D1C700000000000000000002 /* LocalDictation.swift in Sources */,
+				D1C700000000000000000003 /* Transcriber.swift in Sources */,
+				D1C700000000000000000004 /* Recognizer.mm in Sources */,
 				52966F44E0EEC36AAF510923 /* KeyButton.swift in Sources */,
 				B25000000000000000000001 /* SuggestionButton.swift in Sources */,
 				B15000000000000000000011 /* KeyboardHaptics.swift in Sources */,
@@ -606,6 +664,9 @@
 				CURRENT_PROJECT_VERSION = 22;
 				CODE_SIGN_ENTITLEMENTS = Shared/MBoard.entitlements;
 				INFOPLIST_FILE = Keyboard/Info.plist;
+				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
+				SWIFT_OBJC_BRIDGING_HEADER = Dictation/Recognizer.h;
+				OTHER_LDFLAGS = ("$(inherited)", "-lc++", "-framework", CoreML, "-framework", Accelerate, "-framework", WebKit);
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				MARKETING_VERSION = 0.2.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.eimg.mboard.keyboard;
@@ -754,6 +815,9 @@
 				CURRENT_PROJECT_VERSION = 22;
 				CODE_SIGN_ENTITLEMENTS = Shared/MBoard.entitlements;
 				INFOPLIST_FILE = Keyboard/Info.plist;
+				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
+				SWIFT_OBJC_BRIDGING_HEADER = Dictation/Recognizer.h;
+				OTHER_LDFLAGS = ("$(inherited)", "-lc++", "-framework", CoreML, "-framework", Accelerate, "-framework", WebKit);
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				MARKETING_VERSION = 0.2.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.eimg.mboard.keyboard;
