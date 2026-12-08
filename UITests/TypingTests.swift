@@ -3692,6 +3692,40 @@ final class TypingTests: XCTestCase {
         XCTAssertEqual(field.value as? String, "ကျာ ")
     }
 
+    func testSpaceSwipeSwitchesLanguagesWithoutInsertingText() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("Burmese", in: app)
+        for key in ["ေ", "က", "ျ"] { app.buttons["key." + key].tap() }
+        let composed = field.value as? String
+        app.buttons["Space"].swipeLeft(velocity: .fast)
+        XCTAssertTrue(app.buttons["Switch to Burmese"].waitForExistence(timeout: 3))
+        XCTAssertEqual(field.value as? String, composed)
+        app.buttons["Space"].swipeRight(velocity: .fast)
+        XCTAssertTrue(app.buttons["Switch to English"].waitForExistence(timeout: 3))
+        XCTAssertEqual(field.value as? String, composed)
+        app.buttons["Space"].tap()
+        XCTAssertEqual(field.value as? String, (composed ?? "") + " ")
+
+        // Symbol layouts use the same language choice and return to letters.
+        app.buttons["Show symbols"].tap()
+        app.buttons["Space"].swipeRight(velocity: .fast)
+        XCTAssertTrue(app.buttons["Switch to Burmese"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["key.q"].exists || app.buttons["key.Q"].exists)
+        XCTAssertEqual(field.value as? String, (composed ?? "") + " ")
+
+        openEmoji(in: app)
+        app.buttons["emoji.search.query"].tap()
+        app.buttons["key.c"].tap()
+        app.buttons["Space"].swipeLeft(velocity: .fast)
+        XCTAssertTrue(app.buttons["Switch to English"].waitForExistence(timeout: 3))
+        XCTAssertEqual(app.buttons["emoji.search.query"].value as? String, "c")
+        XCTAssertEqual(field.value as? String, (composed ?? "") + " ")
+    }
+
     func testSpaceDragAcrossBurmeseInPracticeField() {
         continueAfterFailure = false
         let app = XCUIApplication()
