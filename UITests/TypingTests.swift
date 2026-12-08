@@ -3,6 +3,33 @@ import Network
 import XCTest
 
 final class TypingTests: XCTestCase {
+    /// Opt-in capture of the shipping typing and emoji UI with invented sample text.
+    func testCaptureAppStoreScreenshots() throws {
+        let appearance = ProcessInfo.processInfo.environment["MBOARD_STORE_APPEARANCE"]
+        try XCTSkipUnless(appearance == "light" || appearance == "dark", "App Store asset capture only")
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("English", in: app)
+        for letter in ["h", "e", "l", "l", "o"] {
+            app.buttons.matching(NSPredicate(format: "identifier =[c] %@", "key." + letter)).firstMatch.tap()
+        }
+        app.buttons["Space"].tap()
+        selectKeyboard("Burmese", in: app)
+        for letter in ["မ", "ြ", "န", "်", "မ", "ာ"] { app.buttons["key." + letter].tap() }
+        app.buttons["Space"].tap()
+        XCTAssertEqual(field.value as? String, "Hello မြန်မာ ")
+        XCTAssertTrue(app.buttons["speechMic"].exists)
+        captureComposition(app, appearance == "dark" ? "02-burmese-dark" : "01-burmese-light")
+        if appearance == "light" {
+            openEmoji(in: app)
+            XCTAssertTrue(app.buttons["emoji.search.query"].waitForExistence(timeout: 4))
+            captureComposition(app, "03-emoji")
+        }
+    }
+
     private func installTextReplacementFixtures(_ fixtures: [(String, String)]) {
         let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
         settings.terminate()

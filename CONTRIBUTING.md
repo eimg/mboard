@@ -134,3 +134,9 @@ For dictation issues, identify built-in keyboard dictation or the MSpeech workfl
 ## Propose a change
 
 Keep key feedback and text insertion responsive. Preserve surrounding text and Burmese spacing. If a change affects composition, deletion or completion, add a regression case under `Tests/` and try it in the practice field. For new dictionary or emoji data, include its upstream version, provenance and redistribution notices.
+
+## Prepare a store update
+
+Use [App Store preparation](APP_STORE.md) for the current release notes, reviewer instructions, screenshot device sizes and validation limitations. All app and extension targets must share the release version and build number. Preserve the established API/cloud distribution signing path; an account-only command may report no local distribution certificate even when API signing works.
+
+For repeatable screenshot capture, enable MBoard on the simulator, choose the matching light/dark system appearance and set `TEST_RUNNER_MBOARD_STORE_APPEARANCE=light` or `dark` when running `MBoardUITests/TypingTests/testCaptureAppStoreScreenshots`. The opt-in test types invented bilingual text with the real keyboard and captures the typing and emoji UI. It is skipped in ordinary test runs. Export its named PNG attachments from the xcresult bundle and inspect them before replacing the files under `docs/images/iphone` and `docs/images/ipad`.

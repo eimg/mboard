@@ -1,5 +1,8 @@
 # MBoard
 
+The current App Store release is 0.2.2 (build 22). See [App Store preparation](APP_STORE.md) for 0.3.0 listing text, review notes, screenshots and remaining validation.
+
+
 <img src="Shared/Brand.xcassets/MBoardMark.imageset/Light.png" alt="MBoard icon" width="80" height="80">
 
 MBoard is an offline English and Burmese (မြန်မာ) keyboard for iPhone and iPad. You can switch languages without leaving the keyboard, complete a Burmese word in the middle of an unspaced sentence, and search emoji in either language.
@@ -8,7 +11,7 @@ The current source also includes an embedded Burmese speech model for optional d
 
 **[Download MBoard on the App Store](https://apps.apple.com/app/id6839504034)** · Requires iOS or iPadOS 16 or later.
 
-**0.2.2 (build 22)** is prepared for App Store submission. It adds optional tap sounds, vertical cursor movement with Space, smaller Burmese key labels, and a Back Tap dictation guide. Built-in keyboard dictation and Space language swipes are **unreleased** source changes. [Release notes](CHANGELOG.md)
+**0.3.0 (build 23)** is prepared for App Store submission. It adds built-in keyboard dictation, safe Undo for inserted phrases and Space swipes to switch languages. [Release notes](CHANGELOG.md)
 
 <p>
   <a href="docs/images/iphone/01-burmese-light.png"><img src="docs/images/iphone/01-burmese-light.png" width="30%" alt="Burmese keyboard in system light mode"></a>

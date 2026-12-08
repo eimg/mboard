@@ -1,14 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (build 23, prepared for submission)
 
 - After dictation inserts, tap the blue **Undo** action in the suggestion area to remove the latest phrase. It works with built-in and MSpeech dictation, including with Word Suggestions off. Typing, moving the cursor or starting another phrase dismisses it. Undo appears only when the host confirms the inserted text and unchanged cursor.
 - Dictate Burmese directly from MBoard's keyboard. The feature starts disabled; choose to enable it in the MBoard app and grant Microphone permission and Full Access to use it. You can leave it off and type normally. Recording starts only when you tap the microphone icon and stops automatically, closing the microphone after the end of your speech. Capture and recognition work fully offline with the embedded model. No audio recording is saved or uploaded. Typing and caret changes preserve a completed phrase’s text for explicit insertion for two minutes, including after hiding and reopening the keyboard. Selected text is protected.
+- Declare the containing app’s compiled preference-migration UserDefaults access in its privacy manifest. Shared app/keyboard preferences continue to use local files.
 - Source builds now document preparation of the required dictation assets. The minimal runtime supports both ARM64 and x86_64 simulators, including Release builds.
 - Swipe left or right on Space to switch English and Burmese without inserting text, including in emoji search. Holding Space before dragging still moves the cursor.
 - The setup screen puts built-in dictation first and offers MSpeech separately for continuous dictation. Setup and recording errors appear as quiet messages above the typing keys. Support and Credits identifies the embedded model, conversion and runtime. The Back Tap guide is available in MSpeech’s App Information.
 
-## 0.2.2 (build 22, prepared for submission)
+## 0.2.2 (build 22, released on the App Store)
 
 - Turn on **ခလုတ်နှိပ်သံ** in Keyboard Preferences for a system click when typing in English or Burmese. It starts off. The Burmese setup guide shows where to enable Full Access and keyboard sound on iPhone or iPad.
 - Hold Space and drag up or down to move between lines separated by Return. The cursor keeps its column where possible and stops at the end of a shorter line.
@@ -16,7 +17,7 @@
 - With a compatible version of MSpeech, **Dictate with MBoard** checks that the typing keyboard was open in a field where you could insert text when you triggered the shortcut. If the check fails, the microphone stays off. On iPhones running iOS 18 or later, the new Burmese Back Tap guide in MBoard shows how to set up the shortcut.
 - The full keyboard stays available while you dictate. The larger toolbar microphone changes to a waveform showing recent audio levels. Tap the waveform to finish the current phrase. If a new phrase starts before you lift your finger, it keeps recording. On supported iPhones with **Every Keypress** enabled, starting, stopping and explicitly inserting a phrase each give one tick. Automatic insertion is silent.
 
-## 0.2.1 (build 21, submitted for App Store review)
+## 0.2.1 (build 21, released on the App Store)
 
 - With a compatible version of MSpeech, use **Dictate with MBoard** to dictate one phrase. Pause or trigger the shortcut again to finish. The words appear at the original cursor even after MSpeech releases the microphone. If you moved the cursor, reopened the keyboard or started the shortcut in the emoji picker, tap **စာထည့်ရန်** to insert the phrase where you choose.
 
