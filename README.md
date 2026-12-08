@@ -4,9 +4,11 @@
 
 MBoard is an offline English and Burmese (မြန်မာ) keyboard for iPhone and iPad. You can switch languages without leaving the keyboard, complete a Burmese word in the middle of an unspaced sentence, and search emoji in either language.
 
+The current source also includes an embedded Burmese speech model for optional dictation directly in the keyboard. MSpeech remains supported for companion sessions and the **Dictate with MBoard** shortcut.
+
 **[Download MBoard on the App Store](https://apps.apple.com/app/id6839504034)** · Requires iOS or iPadOS 16 or later.
 
-**0.2.2 (build 22)** is prepared for App Store submission. It adds optional tap sounds, vertical cursor movement with Space, smaller Burmese key labels, and a Back Tap dictation guide. [Release notes](CHANGELOG.md)
+**0.2.2 (build 22)** is prepared for App Store submission. It adds optional tap sounds, vertical cursor movement with Space, smaller Burmese key labels, and a Back Tap dictation guide. Built-in keyboard dictation and Space language swipes are **unreleased** source changes. [Release notes](CHANGELOG.md)
 
 <p>
   <a href="docs/images/iphone/01-burmese-light.png"><img src="docs/images/iphone/01-burmese-light.png" width="30%" alt="Burmese keyboard in system light mode"></a>
@@ -29,23 +31,39 @@ MBoard is an offline English and Burmese (မြန်မာ) keyboard for iPhon
 2. Choose **MBoard**.
 3. In a text field, touch and hold the globe 🌐 and choose **MBoard**.
 
-The practice app’s **Keyboard ထည့်ရန်** guide shows keyboard setup, optional Full Access for MSpeech, tap sounds and supported haptics, then the language-switch tip. **Settings ဖွင့်ရန်** opens the app’s Settings page. Tap outside the practice field or drag the list to hide the keyboard. The installed version appears below Support.
+The practice app’s **Keyboard ထည့်ရန်** guide shows keyboard setup, optional Full Access for voice typing, tap sounds and supported haptics, then the language-switch tip. **Settings ဖွင့်ရန်** opens the app’s Settings page. Tap outside the practice field or drag the list to hide the keyboard. The installed version appears below the navigation links, and **MSpeech ရယူရန်** is a separate optional continuous-dictation card.
 
-## Voice typing with MSpeech
+## Dictate directly in the keyboard
 
-MSpeech is MBoard’s companion app for offline Burmese dictation. MBoard 0.1.5 users can record in MSpeech, tap Copy, then paste into a text field. MBoard 0.2.0 or later adds a microphone to the keyboard.
+In the current source build, you can dictate Burmese without leaving the app where you are typing. The speech model ships inside MBoard; no model download, account or MSpeech installation is needed to use this workflow.
 
-1. Open MBoard’s entry in **Settings → General → Keyboard → Keyboards** and turn on **Allow Full Access**.
-2. Open MSpeech, tap **MBoard တွင် အသံဖြင့် စာရိုက်ရန်**, and allow microphone access. If you see **MBoard ရယူရန်**, tap it to check for a compatible keyboard update.
-3. Return to your text field, select **MBoard** with the globe key, and tap the microphone on its toolbar. Speak in Burmese, then pause or tap the waveform to insert your words.
+1. Open the **MBoard app** and turn on **ကီးဘုတ်တွင် အသံဖြင့် စာရေးရန်** below the keyboard setup instructions. Allow MBoard to use the microphone when iOS asks. The switch starts off.
+2. In **Settings → General → Keyboard → Keyboards → MBoard**, turn on **Allow Full Access**.
+3. Return to an ordinary text field, select MBoard, tap its toolbar microphone and speak in Burmese. The keyboard stays available, the waveform shows microphone activity and the suggestion strip previews your words.
+4. Pause to finish the phrase, or tap the waveform to finish early. Each recording ends after at most 15 seconds. Tap the microphone again for another phrase.
 
-On an iPhone running iOS 18 or later with MBoard 0.2.2 and a compatible MSpeech, open **အသံဖြင့် အမြန်စာရေးရန်** on MBoard’s setup screen to assign **Dictate with MBoard** to Double Back Tap. Focus a text field, select MBoard and trigger the shortcut. With MSpeech 0.2.2, start speaking when the phone vibrates or MBoard shows **နားထောင်နေသည်…**. Pause to insert the phrase. When the text appears, speak again or double-back-tap to close the microphone. The session also ends after two idle minutes. Earlier MSpeech shortcut builds close the microphone after one phrase. The phrase appears automatically if the typing keyboard was open when you started and the cursor stayed in place.
+The completed phrase inserts automatically while the original cursor remains unchanged. Typing, moving the cursor or selecting text keeps the result for explicit insertion through **စာထည့်ရန်** for up to two minutes after recognition. Hiding the keyboard stops recording and finishes recognition; the result can survive reopening while the extension process remains alive. Clear any selection before inserting. Starting another phrase replaces the pending result. Turning off direct dictation or Full Access clears it.
 
-The shortcut checks that MBoard’s typing keys are visible at an eligible cursor before recording. If you move the cursor or reopen the keyboard during dictation, tap **စာထည့်ရန်** to insert the finished phrase at the current cursor. If you started a multi-phrase session inside MSpeech, close its banner when you’re done. [MSpeech dictation guide](https://github.com/eimg/mspeech#voice-typing-with-mboard)
+Audio capture uses a local WebKit view and recognition runs offline with the bundled quantized model. Audio stays in memory through recognition and is then discarded; dictated words do not train suggestions. Dictation is unavailable in restricted fields and emoji search. If capture fails, check MBoard’s Microphone permission and Full Access, then retry or use MSpeech. [Dictation privacy](PRIVACY.md#optional-on-demand-keyboard-dictation)
+
+<a id="voice-typing-with-mspeech"></a>
+
+## Companion dictation with MSpeech
+
+MSpeech remains available for continuous Burmese dictation through **Dictate with MBoard**. Its microphone permission is separate from MBoard’s built-in dictation permission. An active MSpeech session or its unclaimed transcript takes precedence over the embedded recognizer. End the companion session and insert its pending result before returning to direct dictation.
+
+1. Allow Microphone access in **MSpeech**, enable its Live Activities, and turn on **Allow Full Access** for MBoard. The MSpeech 0.2.2 shortcut requires iOS 18 or later and MBoard 0.2.2 or later.
+2. In **Shortcuts**, add **MSpeech → Dictate with MBoard**. On a compatible iPhone, assign it under **Settings → Accessibility → Touch → Back Tap → Double Tap**. The current MSpeech source provides instructions under **Menu → App Information → MBoard တွင် အသုံးပြုရန်**.
+3. Focus a text field, select MBoard and trigger the shortcut. Start speaking when MBoard shows **နားထောင်နေသည်…** or you feel the ready vibration. Pause to insert each phrase, then speak again when the text appears.
+4. Trigger the shortcut again to finish and close the microphone, or stop the session from MSpeech’s banner. Two idle minutes also end it.
+
+Finish direct keyboard dictation before triggering the shortcut. It checks that MBoard’s typing keys and an eligible cursor were already active; otherwise the microphone stays off. If you type, move the cursor or reopen the keyboard during a phrase, tap **စာထည့်ရန်** to insert the finished phrase at an eligible cursor with no selection.
+
+Earlier MSpeech builds also offer **MBoard တွင် အသံဖြင့် စာရိုက်ရန်** to start a companion session in the app, compatible with MBoard 0.2.0 or later. Older one-phrase shortcut builds close the microphone after recognition. Standalone MSpeech recordings can still be copied and pasted. [MSpeech dictation guide](https://github.com/eimg/mspeech#voice-typing-with-mboard)
 
 ## Typing with MBoard
 
-- Tap the **abc** or **ကခ** key immediately left of Space to switch languages. Hold a Burmese key for an alternate or slide to choose a compound. Hold an English letter for its accents. To use two quick taps for the default alternate, choose **Double-tap နဲ့ အစားထိုးအက္ခရာရွေး → အသုံးပြုမည်** in Keyboard Preferences, or choose **မြန်မာအတွက်သာအသုံးပြုမည်** to enable it only on the Burmese layout. For example, double-tap **က** for **ဥ**. Pause between taps to repeat the letter, or hold to see more choices. Choose **၁၂၃ ဂဏန်းတန်း → ပင်မကီးဘုတ်တွင်ပြပါ** (Show Number Row) in the MBoard app’s **Keyboard Preferences** for digits in either language. Holding a Myanmar digit enters its ASCII equivalent.
+- Tap the **abc** or **ကခ** key immediately left of Space to switch languages. In the current source build, a quick left or right swipe on Space also switches languages without inserting text; hold before dragging to move the cursor. Hold a Burmese key for an alternate or slide to choose a compound. Hold an English letter for its accents. To use two quick taps for the default alternate, choose **Double-tap နဲ့ အစားထိုးအက္ခရာရွေး → အသုံးပြုမည်** in Keyboard Preferences, or choose **မြန်မာအတွက်သာအသုံးပြုမည်** to enable it only on the Burmese layout. For example, double-tap **က** for **ဥ**. Pause between taps to repeat the letter, or hold to see more choices. Choose **၁၂၃ ဂဏန်းတန်း → ပင်မကီးဘုတ်တွင်ပြပါ** (Show Number Row) in the MBoard app’s **Keyboard Preferences** for digits in either language. Holding a Myanmar digit enters its ASCII equivalent.
 - To have MBoard choose ာ or ါ while typing, open **Keyboard Preferences → ရေးချ (ာ) နှင့် မောက်ချ (ါ) ကို အလိုအလျောက်** and choose **ပြင်ပါ**. The setting starts off. Both vowel keys keep their own forms after ပ္ပ and ဏ္ဍ.
 - Choose **ပုံမှန်အတိုင်းထားမည်** (Default) or **ပိုမြှင့်ထားမည်** (Taller) under **ကီးဘုတ်အမြင့်** (Keyboard Height) in the same preferences. Taller adds up to 20% more vertical tapping room without changing letter sizes. Both layout choices apply the next time the keyboard opens. Short windows limit the extra height, and compact landscape keeps the default size. App settings, tips and privacy text use a centered, readable column on wide iPads.
 - With **Number Row** on, Burmese **Shift** shows symbols above the top letters’ hold alternatives. English automatic capitals and Caps Lock keep digits; manual one-shot Shift shows symbols.

@@ -2,13 +2,14 @@
 
 ## Build from source
 
-1. On a Mac with Xcode and an iOS simulator runtime installed, open `MBoard.xcodeproj`.
-2. Select the **MBoard** scheme and an iPhone or iPad simulator, then choose **Product → Run**. Xcode installs the practice app and its keyboard extension together.
-3. For your own iPhone or iPad, select your development team under **Signing & Capabilities** for both the **MBoard** and **Keyboard** targets. Use a unique app bundle identifier and give the extension the same prefix, for example `org.example.mboard` and `org.example.mboard.keyboard`. Register two App Groups for both targets in `Shared/MBoard.entitlements`. Set the preferences group in `Core/KeyboardPreferences.swift` and the dictation group in `Core/DictationBridge.swift`. To test with your own signed MSpeech build, configure it to use the same dictation group. Select your paired device and run the app.
+1. Install Xcode with an iOS simulator runtime, CMake, and [uv](https://docs.astral.sh/uv/). Select the full Xcode developer directory with `xcode-select` if necessary. The preparation script uses uv to provide Python 3.12 and its conversion/build dependencies; alternatively set `ORT_PYTHON` to a Python 3.12 environment with ONNX Runtime 1.24.2, onnx 1.23.2, onnx-ir 1.2.0, numpy 2.5.5, packaging and flatbuffers installed.
+2. From the repository root, run `Scripts/prepare-dictation.sh`. The model and runtime are generated assets excluded from Git and are required even when direct dictation is turned off. The script verifies the pinned upstream downloads, quantizes the model, and builds the minimal static runtime for ARM64 devices and ARM64/x86_64 simulators. The first runtime build can take several minutes and needs network access for upstream build dependencies. To reuse the pinned source model from a local MSpeech checkout, run `Scripts/prepare-dictation.sh /path/to/mspeech`. `ORT_BUILD_DIR` selects the runtime source/build cache; `REBUILD_ORT=1` forces a rebuild.
+3. Open `MBoard.xcodeproj`, select the **MBoard** scheme and an iPhone or iPad simulator, then choose **Product → Run**. Xcode installs the practice app and its keyboard extension together.
+4. For your own iPhone or iPad, select your development team under **Signing & Capabilities** for both the **MBoard** and **Keyboard** targets. Use a unique app bundle identifier and give the extension the same prefix, for example `org.example.mboard` and `org.example.mboard.keyboard`. Register two App Groups for both targets in `Shared/MBoard.entitlements`. Set the preferences group in `Core/KeyboardPreferences.swift` and the dictation group in `Core/DictationBridge.swift`. To test with your own signed MSpeech build, configure it to use the same dictation group. Select your paired device and run the app.
 
 ## Try a change
 
-The app and extension use UIKit. The Swift package contains the composition, layout and completion logic and can be tested independently from the repository root.
+The app and extension use UIKit. The Swift package contains the composition, layout, completion, dictation bridge and direct-result state logic and can be tested independently from the repository root. WebKit capture and embedded recognition require the Xcode simulator suite below.
 
 ```sh
 swift test
@@ -54,16 +55,49 @@ For app Keyboard Preferences changes, run `testAppCapitalizationPreferenceChange
 
 For Burmese settings copy, run `testSettingsOptionsUseBurmeseCopy` and inspect the captured preference choices for line wrapping.
 
+## Check direct keyboard dictation
+
+WebKit microphone capture and offline embedded recognition are required parts of direct dictation. Run `swift test` for unchanged-caret insertion, recovery after typing or selection, expiry, replacement and single-use claims. Run the native simulator suite against the actual capture, dictation and minimal-runtime sources:
+
+```sh
+xcodebuild test -scheme MBoard -destination "id=$device" -parallel-testing-enabled NO \
+  -only-testing:MBoardUITests/DirectDictationTests
+```
+
+This covers microphone release, permission failure, interruption, stale inference callbacks, WebKit recording tokens, malformed audio, and loading/unloading the bundled quantized model with one- and fifteen-second inputs. Lifecycle tests inject capture/audio and recognition responses to keep timing and permissions deterministic.
+
+`testDirectDictationRecoversAfterTypingAndKeyboardDismissal` additionally exercises real WebKit capture in the keyboard, then substitutes a local speech clip for final inference. Use a dedicated simulator with MBoard enabled, grant Microphone access to MBoard, and end any companion session. Put a 0.45–15 second mono speech clip named `dictation-test.mp3` in the preferences App Group. Build this test with the existing simulator-only sample flag:
+
+```sh
+preferences_group=$(xcrun simctl get_app_container "$device" com.eimg.mboard group.com.eimg.mboard)
+dictation_group=$(xcrun simctl get_app_container "$device" com.eimg.mboard group.com.eimg.mboard.dictation)
+TEST_RUNNER_MBOARD_DIRECT_DICTATION_TEST=1 \
+TEST_RUNNER_MBOARD_PREFERENCES_TEST_GROUP="$preferences_group" \
+TEST_RUNNER_MBOARD_DICTATION_TEST_GROUP="$dictation_group" \
+xcodebuild test -scheme MBoard -destination "id=$device" -parallel-testing-enabled NO \
+  SWIFT_ACTIVE_COMPILATION_CONDITIONS='DEBUG MBOARD_DICTATION_SAMPLE' \
+  -only-testing:MBoardUITests/TypingTests/testDirectDictationRecoversAfterTypingAndKeyboardDismissal
+```
+
+The test restores the direct-dictation preference and Full Access setting. Remove the clip afterward and restore any microphone permission changed for testing. Build normally afterward to remove the simulator-only audio substitution.
+
+To evaluate quantization quality on a local held-out corpus, create a UTF-8 TSV with `audio` and `text` columns. Each audio path is relative to the manifest and points to a 16 kHz mono PCM16 WAV, 0.45–15 seconds long. Run `uv run --python 3.12 --with onnxruntime==1.24.2 --with numpy==2.5.5 python3 Scripts/evaluate-dictation.py /path/to/holdout.tsv --baseline /path/to/mspeech/Resources/freococo.onnx`. The report includes per-clip transcriptions, aggregate Unicode character error rates, inference timings and model size. It fails when the quantized CER exceeds the baseline by more than two percentage points; `--max-cer-regression` sets the acceptance threshold. Keep recordings and transcripts local. Include different speakers, speaking rates, quiet speech and background noise; one successful clip is a smoke check rather than a quality evaluation.
+
+For a requested physical-device check, use real speech in several host apps, both microphone permission states, Full Access off/on, recording interruptions, lock/background, rapid restart, caret moves, selections and explicit recovery. Exercise 15-second phrases and repeated phrases while observing the keyboard process's physical memory footprint. Verify recording stops when leaving the keyboard, and regular typing remains usable throughout.
+
 ## Check MSpeech dictation
 
 Device builds need a dedicated App Group shared by the signed MSpeech app, MBoard and its keyboard extension. The default is `group.com.eimg.mboard.dictation`. Keep this separate from MBoard’s preferences and themes group.
 
-Run `swift test` for stale commands, expired sessions and concurrent result claims. The simulator UI regression uses an invented phrase and the real keyboard. Install MBoard first, enable it in Settings and select it in the practice field. On a simulator reserved for testing, run the following commands with its UDID. The tests enable Full Access and restore its prior setting. End any active MSpeech session first. The readiness test checks shortcut presses before focusing a field, while typing, while the keyboard’s setup guide is open, after closing the guide and after leaving the app.
+Run `swift test` for stale commands, expired sessions, microphone reservations and concurrent result claims. `testShortcutReservationBlocksLocalStartAndRecovers` checks the visible keyboard’s reservation, legacy readiness, release, expiry and transition to a companion session. The simulator UI regressions use invented phrases and the real keyboard. Install MBoard first, enable it in Settings and select it in the practice field. On a simulator reserved for testing, run the following commands with its UDID. The tests enable Full Access and restore its prior setting. End any active MSpeech session first. The readiness test checks shortcut presses before focusing a field, while typing, while an inline setup notice is visible and after leaving the app. Inline notices preserve typing eligibility.
 
 ```sh
 dictation_group=$(xcrun simctl get_app_container "$device" com.eimg.mboard group.com.eimg.mboard.dictation)
-TEST_RUNNER_MBOARD_DICTATION_TEST_GROUP="$dictation_group" xcodebuild test -scheme MBoard \
+preferences_group=$(xcrun simctl get_app_container "$device" com.eimg.mboard group.com.eimg.mboard)
+TEST_RUNNER_MBOARD_DICTATION_TEST_GROUP="$dictation_group" \
+TEST_RUNNER_MBOARD_PREFERENCES_TEST_GROUP="$preferences_group" xcodebuild test -scheme MBoard \
   -destination "id=$device" -parallel-testing-enabled NO \
+  -only-testing:MBoardUITests/TypingTests/testShortcutReservationBlocksLocalStartAndRecovers \
   -only-testing:MBoardUITests/TypingTests/testShortcutReadinessFollowsTheVisibleKeyboard \
   -only-testing:MBoardUITests/TypingTests/testMSpeechDraftFinalAndChangedCaret
 ```
@@ -91,6 +125,8 @@ When upgrading ICU, update the source URL, checksum and [notices](THIRD_PARTY_NO
 ## Report a typing issue
 
 Include the iOS version, host app, keyboard language, and shortest sequence of taps that reproduces the issue. For editing bugs, mark the caret or selection and include the expected and actual text. A made-up example such as `သူကျော|` is enough. For layout issues, identify the key, layer, and whether you tapped or held it.
+
+For dictation issues, identify built-in keyboard dictation or the MSpeech workflow, both apps’ versions when relevant, Microphone and Full Access permission states, and whether you typed, moved the cursor or hid the keyboard before the result appeared. Include the visible error and expected insertion behavior. Use an invented phrase; keep personal recordings and transcripts out of public reports.
 
 ## Propose a change
 

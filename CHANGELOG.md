@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Dictate Burmese directly from MBoard's keyboard with the opt-in app switch, Microphone permission and Full Access. WebKit captures audio locally and the embedded quantized model recognizes it offline. Typing and caret changes preserve a completed phrase for explicit insertion for two minutes, including after hiding and reopening the keyboard. Selected text is protected.
+- Source builds now document preparation of the required dictation assets. The minimal runtime supports both ARM64 and x86_64 simulators, including Release builds.
+- Swipe left or right on Space to switch English and Burmese without inserting text, including in emoji search. Holding Space before dragging still moves the cursor.
+- The setup screen puts built-in dictation first and offers MSpeech separately for continuous dictation. Setup and recording errors appear as quiet messages above the typing keys. Support and Credits identifies the embedded model, conversion and runtime. The Back Tap guide is available in MSpeech’s App Information.
+
 ## 0.2.2 (build 22, prepared for submission)
 
 - Turn on **ခလုတ်နှိပ်သံ** in Keyboard Preferences for a system click when typing in English or Burmese. It starts off. The Burmese setup guide shows where to enable Full Access and keyboard sound on iPhone or iPad.
