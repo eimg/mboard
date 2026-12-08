@@ -1179,12 +1179,25 @@ final class KeyboardViewController: UIInputViewController {
         let space = command(isSearchingEmoji ? "Emoji search" : language.title) { [weak self] in self?.tapSpace() }
         space.accessibilityLabel = "Space"
         space.surface = .space
-        if isSearchingEmoji { space.accessibilityHint = "Adds a space to the emoji search." }
+        var spaceSwipes: [UISwipeGestureRecognizer] = []
+        if languageChoice != .burmeseOnly || isSearchingEmoji {
+            for direction: UISwipeGestureRecognizer.Direction in [.left, .right] {
+                let swipe = UISwipeGestureRecognizer(target: self, action: #selector(swipeSpace(_:)))
+                swipe.direction = direction
+                space.addGestureRecognizer(swipe)
+                spaceSwipes.append(swipe)
+            }
+        }
+        let switchHint = spaceSwipes.isEmpty ? "" : "Swipe left or right to switch English and Burmese. "
+        if isSearchingEmoji { space.accessibilityHint = switchHint + "Adds a space to the emoji search." }
         if !isSearchingEmoji {
-            space.accessibilityHint = "Hold and drag left or right by character, or up or down between lines separated by Return."
+            space.accessibilityHint = switchHint + "Hold and drag left or right by character, or up or down between lines separated by Return."
             let hold = UILongPressGestureRecognizer(target: self, action: #selector(holdSpace(_:)))
             hold.minimumPressDuration = longPressDelay.duration
             space.addGestureRecognizer(hold)
+            // Movement before the hold starts allows a swipe. Once the hold
+            // recognizes, its cursor drag owns the rest of this touch.
+            for swipe in spaceSwipes { swipe.require(toFail: hold) }
         }
         bottom.addArrangedSubview(space)
         bottom.addArrangedSubview(letterButton(punctuation.trailing))
@@ -1543,6 +1556,13 @@ final class KeyboardViewController: UIInputViewController {
         }
         editor.type(value, correctingAA: correctsAA, in: editHost)
         didType()
+    }
+
+    @objc private func swipeSpace(_ gesture: UISwipeGestureRecognizer) {
+        guard gesture.state == .ended else { return }
+        clearRecentTap()
+        playKeyFeedback()
+        switchTypingLanguage()
     }
 
     @objc private func holdSpace(_ gesture: UILongPressGestureRecognizer) {
