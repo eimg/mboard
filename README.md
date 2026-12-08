@@ -35,7 +35,7 @@ The practice app’s **Keyboard ထည့်ရန်** guide shows keyboard set
 
 ## Dictate directly in the keyboard
 
-In the current source build, you can dictate Burmese without leaving the app where you are typing. The speech model ships inside MBoard; no model download, account or MSpeech installation is needed to use this workflow.
+In the current source build, you can dictate Burmese without leaving the app where you are typing. This optional feature is disabled by default and requires your explicit choice to enable it in the MBoard app. Microphone permission and Full Access alone do not enable it. You can leave it off and continue typing normally. The speech model ships inside MBoard; no model download, account or MSpeech installation is needed to use this workflow.
 
 1. Open the **MBoard app** and turn on **ကီးဘုတ်တွင် အသံဖြင့် စာရေးရန်** below the keyboard setup instructions. Allow MBoard to use the microphone when iOS asks. The switch starts off.
 2. In **Settings → General → Keyboard → Keyboards → MBoard**, turn on **Allow Full Access**.
@@ -44,7 +44,7 @@ In the current source build, you can dictate Burmese without leaving the app whe
 
 The completed phrase inserts automatically while the original cursor remains unchanged. Typing, moving the cursor or selecting text keeps the result for explicit insertion through **စာထည့်ရန်** for up to two minutes after recognition. Hiding the keyboard stops recording and finishes recognition; the result can survive reopening while the extension process remains alive. Clear any selection before inserting. Starting another phrase replaces the pending result. Turning off direct dictation or Full Access clears it.
 
-Audio capture uses a local WebKit view and recognition runs offline with the bundled quantized model. Audio stays in memory through recognition and is then discarded; dictated words do not train suggestions. Dictation is unavailable in restricted fields and emoji search. If capture fails, check MBoard’s Microphone permission and Full Access, then retry or use MSpeech. [Dictation privacy](PRIVACY.md#optional-on-demand-keyboard-dictation)
+Built-in dictation records only when you tap the microphone icon. Enabling the switch or opening the keyboard does not start recording. The microphone closes automatically after detecting the end of your speech (about 1.7 seconds of silence); it stays off until you tap again. Capture and recognition work fully offline with the bundled model. No audio recording is saved or uploaded: audio stays in memory through recognition and is then discarded. Dictated words do not train suggestions. Dictation is unavailable in restricted fields and emoji search. If capture fails, check MBoard’s Microphone permission and Full Access, then retry or use MSpeech. [Dictation privacy](PRIVACY.md#optional-on-demand-keyboard-dictation)
 
 <a id="voice-typing-with-mspeech"></a>
 

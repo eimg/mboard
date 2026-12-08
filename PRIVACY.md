@@ -12,11 +12,15 @@ Versions 0.1 and 0.1.1 do not request Full Access. Starting in 0.1.2, you can gr
 
 ## Optional on-demand keyboard dictation
 
-You can optionally turn on **ကီးဘုတ်တွင် အသံဖြင့် စာရေးရန်** in the MBoard app to dictate Burmese directly from the keyboard without leaving your current app. Turning this switch on requests iOS Microphone permission in the MBoard app and requires **Allow Full Access** in iOS Settings.
+Built-in keyboard dictation is optional and disabled by default. It becomes available only if you choose to turn on **ကီးဘုတ်တွင် အသံဖြင့် စာရေးရန်** in the MBoard app, grant MBoard Microphone permission and enable **Allow Full Access** in iOS Settings. Granting either iOS permission alone does not enable the feature. You can leave the app switch off or turn it off at any time and continue using ordinary typing, suggestions and emoji.
 
-The switch starts off and its choice is saved locally in the preferences shared container. The speech model and vocabulary are bundled with MBoard, so enabling dictation requires no model download or MSpeech installation.
+Your switch choice is saved locally in the preferences shared container. Enabling it, granting permission or opening the keyboard does not start recording. Built-in dictation records only after you tap the keyboard’s microphone icon. It does not listen between phrases; tap the microphone again to start another recording.
 
-When you tap the microphone key, MBoard captures audio on your device inside an isolated, non-persistent local WebKit view that blocks all external network navigation and transcribes speech completely offline with the bundled Burmese speech model. Audio stays in memory through recognition of the active phrase (up to 15 seconds of recording), is never saved to disk or sent off the device, and is discarded after recognition or cancellation. Dictated text is inserted into the active field and excluded from keyboard learning. If the cursor changes or the keyboard closes, the completed text remains temporarily in memory for explicit insertion for up to two minutes. Insertion, replacement by a new phrase, or disabling direct dictation clears the pending text. Turning the switch off in the MBoard app or revoking Microphone permission or Full Access in iOS Settings disables keyboard dictation.
+Recording stops automatically and the microphone closes when MBoard detects the end of your speech, after about 1.7 seconds of silence. You can also tap the waveform to stop early. A recording ends after at most 15 seconds, or after six seconds without enough speech. Leaving the keyboard also stops capture.
+
+Built-in dictation works fully offline, including on first use. The speech model and vocabulary are bundled with MBoard, so it requires no model download, internet connection or MSpeech installation. Audio capture uses an isolated, non-persistent local WebKit view that blocks all external network navigation. Audio stays in memory only through recognition of the active phrase. No audio recording is saved to disk, uploaded or retained as history; the audio is discarded after recognition or cancellation.
+
+Dictated text is inserted into the active field and excluded from keyboard learning. If the cursor changes or the keyboard closes, the completed text remains temporarily in memory for explicit insertion for up to two minutes. This pending result contains text, not a saved audio recording. Insertion, replacement by a new phrase, or disabling direct dictation clears the pending text. Turning the switch off in the MBoard app or revoking Microphone permission or Full Access in iOS Settings disables keyboard dictation.
 
 ## Optional MSpeech dictation
 
