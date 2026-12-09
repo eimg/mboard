@@ -7,16 +7,16 @@ final class VoiceNotesTests: XCTestCase {
         app.launchArguments = ["-lastMBoardTab", "keyboard"]
         app.launch()
         let tabs = app.tabBars.buttons
-        XCTAssertLessThan(tabs["MBoard"].frame.midX, tabs["MSpeech Lite"].frame.midX)
+        XCTAssertLessThan(tabs["MBoard"].frame.midX, tabs["MSpeech"].frame.midX)
         XCTAssertTrue(tabs["MBoard"].isSelected)
-        for (title, settings) in [("MBoard", "openKeyboardPreferences"), ("MSpeech Lite", "voiceNotesSettings")] {
+        for (title, settings) in [("MBoard", "openKeyboardPreferences"), ("MSpeech", "voiceNotesSettings")] {
             app.tabBars.buttons[title].tap()
             let bar = app.navigationBars.firstMatch
             XCTAssertTrue(bar.waitForExistence(timeout: 5))
             XCTAssertFalse(bar.buttons["appInformation"].exists)
             let header = bar.descendants(matching: .any)["mboardHeader"].firstMatch
             XCTAssertTrue(header.waitForExistence(timeout: 5))
-            XCTAssertEqual(header.label, title)
+            XCTAssertEqual(header.label, title == "MSpeech" ? "MSpeech Lite" : title)
             XCTAssertGreaterThan(header.frame.width, 100, "The section name must remain visible beside the logo.")
             XCTAssertLessThan(header.frame.midX, bar.frame.midX)
             XCTAssertLessThan(header.frame.maxX, bar.buttons[settings].frame.minX)
@@ -50,13 +50,13 @@ final class VoiceNotesTests: XCTestCase {
                     let guideBar = app.navigationBars[guideTitle]
                     XCTAssertTrue(guideBar.waitForExistence(timeout: 5))
                     XCTAssertTrue(app.staticTexts["Shortcut ထည့်ပါ"].isHittable)
-                    let shortcutPath = NSPredicate(format: "label BEGINSWITH %@", "Shortcuts → + → MSpeech → Dictate with MBoard")
+                    let shortcutPath = NSPredicate(format: "label BEGINSWITH %@", "Shortcuts App → + → MSpeech → Dictate with MBoard")
                     XCTAssertTrue(app.staticTexts.matching(shortcutPath).firstMatch.exists)
                     XCTAssertTrue(app.staticTexts["Back Tap Setting ထည့်ပါ"].exists)
                     XCTAssertTrue(app.staticTexts["အသုံးပြုနိုင်ပါပြီ"].exists)
                     XCTAssertTrue(app.descendants(matching: .any)["getMSpeech"].firstMatch.exists)
                     XCTAssertFalse(app.staticTexts["ကီးဘုတ်တွင် အသံဖြင့် စာရေးရန်"].exists)
-                    XCTAssertTrue(app.staticTexts["MBoard နှင့် ပူးတွဲအသုံးပြုရန်"].exists)
+                    XCTAssertTrue(app.staticTexts["MSpeech နှင့် ပူးတွဲအသုံးပြုရန်"].exists)
                     let shot = XCTAttachment(screenshot: app.screenshot())
                     shot.name = "Back Tap guide"
                     shot.lifetime = .keepAlways
@@ -67,7 +67,7 @@ final class VoiceNotesTests: XCTestCase {
                 XCTAssertFalse(guide.exists)
             }
             XCTAssertTrue(app.buttons["openTypingTips"].exists)
-            if title == "MSpeech Lite" {
+            if title == "MSpeech" {
                 let guides = XCTAttachment(screenshot: app.screenshot())
                 guides.name = "Shared Info guides"
                 guides.lifetime = .keepAlways
@@ -198,7 +198,7 @@ final class VoiceNotesTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["liveTranscript"].waitForExistence(timeout: 5))
         app.tabBars.buttons["MBoard"].tap()
         XCTAssertTrue(app.textViews["practice"].waitForExistence(timeout: 5))
-        app.tabBars.buttons["MSpeech Lite"].tap()
+        app.tabBars.buttons["MSpeech"].tap()
         XCTAssertTrue(record.waitForExistence(timeout: 5))
         XCTAssertEqual(record.label, "တို့ပြီး ပြောပါ")
         XCTAssertFalse(app.staticTexts["liveTranscript"].exists)
@@ -214,7 +214,7 @@ final class VoiceNotesTests: XCTestCase {
         XCTAssertTrue(record.isHittable)
         XCTAssertGreaterThanOrEqual(record.frame.height, 44)
         XCTAssertEqual(record.frame.midX, app.windows.firstMatch.frame.midX, accuracy: 2)
-        let tab = app.tabBars.buttons["MSpeech Lite"]
+        let tab = app.tabBars.buttons["MSpeech"]
         if tab.exists && tab.frame.midY > record.frame.midY {
             XCTAssertGreaterThanOrEqual(tab.frame.minY - record.frame.maxY, 18)
         }
@@ -348,7 +348,7 @@ final class VoiceNotesTests: XCTestCase {
         XCTAssertTrue(transcript.label.hasPrefix("စစ်ကောင်စီ"))
         app.tabBars.buttons["MBoard"].tap()
         XCTAssertTrue(app.textViews["practice"].exists)
-        app.tabBars.buttons["MSpeech Lite"].tap()
+        app.tabBars.buttons["MSpeech"].tap()
         XCTAssertTrue(transcript.waitForExistence(timeout: 5))
         app.tabBars.buttons["MBoard"].tap()
     }

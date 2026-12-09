@@ -33,7 +33,7 @@ final class MBoardTabs: UITabBarController, UITabBarControllerDelegate {
     override func viewDidLoad() {
         super.viewDidLoad()
         let notes = UIHostingController(rootView: VoiceNotesView(session: .shared))
-        notes.tabBarItem = UITabBarItem(title: AppBrand.notes.rawValue, image: UIImage(systemName: "waveform"), tag: 1)
+        notes.tabBarItem = UITabBarItem(title: "MSpeech", image: UIImage(systemName: "waveform"), tag: 1)
         let keyboard = UINavigationController(rootViewController: SetupController())
         keyboard.tabBarItem = UITabBarItem(title: AppBrand.keyboard.rawValue, image: UIImage(systemName: "keyboard"), tag: 0)
         viewControllers = [keyboard, notes]

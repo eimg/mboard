@@ -225,23 +225,27 @@ private struct BackTapGuide: View {
     var body: some View {
         List {
             GetMSpeechLink()
-            step("MBoard နှင့် ပူးတွဲအသုံးပြုရန်",
-                 "ပင်မ MSpeech App တွင် တစ်ကြိမ် အသံဖြင့် စာရေးကြည့်ပါ။ MSpeech အတွက် မိုက်ခရိုဖုန်းနှင့် Live Activities ကို ခွင့်ပြုထားပါ။ MBoard ကီးဘုတ်အတွက် Allow Full Access ကို ဖွင့်ထားပါ။")
-            step("Shortcut ထည့်ပါ",
-                 "Shortcuts → + → MSpeech → Dictate with MBoard ကို ရွေး၍ သိမ်းပါ။")
+            step("MSpeech နှင့် ပူးတွဲအသုံးပြုရန်",
+                 Text("ပင်မ MSpeech App တွင် တစ်ကြိမ် အသံဖြင့် စာရေးကြည့်ပါ။ MSpeech အတွက် မိုက်ခရိုဖုန်းနှင့် Live Activities ကို ခွင့်ပြုထားပါ။ MBoard ကီးဘုတ်အတွက် Allow Full Access ကို ဖွင့်ထားပါ။"))
+            step("Shortcut ထည့်ပါ", shortcutPath)
             step("Back Tap Setting ထည့်ပါ",
-                 "Settings → Accessibility → Touch → Back Tap → Double Tap တွင် Dictate with MBoard ကို ရွေးပါ။")
+                 Text("Settings → Accessibility → Touch → Back Tap → Double Tap တွင် Dictate with MBoard ကို ရွေးပါ။"))
             step("အသုံးပြုနိုင်ပါပြီ",
-                 "MBoard ကီးဘုတ် ဖွင့်ထားချိန်တွင် iPhone ၏ ကျောဘက်ကို နှစ်ချက်တို့ပါ။ “နားထောင်နေသည်…” ပေါ်လာလျှင် စပြောပါ။ နောက်တစ်ကြိမ် ကျောဘက်ကို နှစ်ချက်တို့၍ ပြန်ပိတ်နိုင်ပါသည်။")
+                 Text("MBoard ကီးဘုတ် ဖွင့်ထားချိန်တွင် iPhone ၏ ကျောဘက်ကို နှစ်ချက်တို့ပါ။ “နားထောင်နေသည်…” ပေါ်လာလျှင် စပြောပါ။ နောက်တစ်ကြိမ် ကျောဘက်ကို နှစ်ချက်တို့၍ ပြန်ပိတ်နိုင်ပါသည်။"))
         }
         .navigationTitle(Self.title)
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func step(_ heading: String, _ detail: String) -> some View {
+    private var shortcutPath: Text {
+        let plus = Text("+").font(.title2.bold()).foregroundColor(.blue)
+        return Text("Shortcuts App → \(plus) → MSpeech → Dictate with MBoard ကို ရွေး၍ သိမ်းပါ။")
+    }
+
+    private func step(_ heading: String, _ detail: Text) -> some View {
         VStack(alignment: .leading, spacing: lineSpacing) {
             Text(heading).font(.headline).accessibilityAddTraits(.isHeader)
-            Text(detail).font(.body).foregroundStyle(.secondary)
+            detail.font(.body).foregroundStyle(.secondary)
         }
         .lineSpacing(lineSpacing)
         .fixedSize(horizontal: false, vertical: true)

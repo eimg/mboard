@@ -1297,7 +1297,7 @@ final class TypingTests: XCTestCase {
         let practice = app.textViews["practice"]
         let table = app.tables.firstMatch
         XCTAssertFalse(table.cells["getMSpeech"].exists)
-        app.tabBars.buttons["MSpeech Lite"].tap()
+        app.tabBars.buttons["MSpeech"].tap()
         XCTAssertTrue(app.buttons["record"].waitForExistence(timeout: 5))
         app.tabBars.buttons["MBoard"].tap()
         for _ in 0..<4 where !practice.isHittable { table.swipeDown() }

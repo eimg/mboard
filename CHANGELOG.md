@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-- Record Burmese voice notes offline on the MSpeech Lite tab, browse saved transcripts by date, and copy, share or delete notes. The recorder uses the keyboard’s bundled quantized Freococo model.
+- Record Burmese voice notes offline on the MSpeech tab, browse saved transcripts by date, and copy, share or delete notes. The recorder uses the keyboard’s bundled quantized Freococo model.
 - Open About MSpeech in the MSpeech Lite menu to find the full app. Standalone MSpeech provides optional models and the **Dictate with MBoard** shortcut. See Help & Info for Back Tap setup.
-- The MBoard tab comes first, followed by MSpeech Lite. Find Help & Info below Themes on the MBoard tab or in the MSpeech Lite menu. The MBoard gear opens preferences.
+- The MBoard tab comes first, followed by MSpeech. Find Help & Info below Themes on the MBoard tab or in the MSpeech Lite menu. The MBoard gear opens preferences.
 
 ## 0.3.0 (build 23, prepared for submission)
 

@@ -30,9 +30,9 @@ The current source also includes an embedded Burmese speech model for optional d
 
 ## MSpeech Lite voice notes
 
-Open the **MSpeech Lite** tab in MBoard and tap the microphone to dictate in Burmese. You can do this before installing the keyboard or granting Full Access. The app opens on the **MBoard** tab at first launch and remembers your last tab after that. Leaving the MSpeech Lite tab or backgrounding the app ends a standalone recording. A pause or a tap stops the recording, with a 20-second limit per note.
+Open the **MSpeech** tab in MBoard and tap the microphone to dictate in Burmese. You can do this before installing the keyboard or granting Full Access. The app opens on the **MBoard** tab at first launch and remembers your last tab after that. Leaving the MSpeech tab or backgrounding the app ends a standalone recording. A pause or a tap stops the recording, with a 20-second limit per note.
 
-Freococo works offline immediately. Copy the displayed text or open a note’s menu to share or delete it. The calendar appears after you have notes on seven distinct days. **MSpeech Lite → More (…) → Clear History** asks for confirmation. Keyboard dictation stays out of this history. Notes, downloads and preferences from the standalone MSpeech app stay in that app.
+Freococo works offline immediately. Copy the displayed text or open a note’s menu to share or delete it. The calendar appears after you have notes on seven distinct days. **MSpeech → More (…) → Clear History** asks for confirmation. Keyboard dictation stays out of this history. Notes, downloads and preferences from the standalone MSpeech app stay in that app.
 
 MSpeech Lite and the keyboard use the same bundled quantized Freococo model and minimal ONNX Runtime. The app reads the model, vocabulary and licenses from the embedded keyboard bundle. It releases note audio after recognition. Previously saved transcript versions remain readable and selectable. **More (…) → About MSpeech** explains the difference in Burmese and links to the standalone app for additional models and retranscription.
 
