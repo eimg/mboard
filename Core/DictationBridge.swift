@@ -132,6 +132,13 @@ struct DictationBridge {
         return reservation
     }
 
+    /// A released transcript can remain insertable without owning the microphone.
+    func microphoneInUse(now: Date = Date()) -> Bool {
+        if shortcutReservation(now: now) != nil { return true }
+        guard let session = state(now: now) else { return false }
+        return session.microphoneReleased != true
+    }
+
     func releaseShortcutReservation(_ reservation: ShortcutReservation) {
         guard let data = try? Data(contentsOf: file("shortcut-reservation")),
               let current = try? JSONDecoder().decode(ShortcutReservation.self, from: data),

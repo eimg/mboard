@@ -144,10 +144,13 @@ struct VoiceNotesView: View {
                   secondaryButton: .cancel())
         }
         .onDisappear { session.backgrounded() }
-        .onChange(of: session.message) { if let text = $0 { UIAccessibility.post(notification: .announcement, argument: text) } }
-        .onChange(of: session.entries.first?.id) { _ in
-            if let text = session.entries.first?.text { UIAccessibility.post(notification: .announcement, argument: text) }
+        // Deleting the latest note also changes the first ID. Never read the previous note aloud.
+        .onChange(of: session.entries.count) { [previous = session.entries.count] count in
+            guard count > previous, UIApplication.shared.applicationState == .active,
+                  let latest = session.entries.first else { return }
+            UIAccessibility.post(notification: .announcement, argument: latest.text)
         }
+        .onChange(of: session.message) { if let text = $0 { UIAccessibility.post(notification: .announcement, argument: text) } }
     }
 
     @ViewBuilder private func transcriptContent(days: [TranscriptDay], savedDates: Set<Date>) -> some View {

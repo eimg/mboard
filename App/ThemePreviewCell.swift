@@ -50,14 +50,23 @@ final class ThemePreviewView: UIView {
         mark.layer.cornerRadius = 5
         mark.layer.cornerCurve = .continuous
         mark.clipsToBounds = true
-        for icon in [mark, microphone] {
+        let themes = UIImageView(image: UIImage(systemName: "paintpalette", withConfiguration: UIImage.SymbolConfiguration(pointSize: 17)))
+        let hide = UIImageView(image: UIImage(systemName: "keyboard.chevron.compact.down", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15)))
+        toolbar.distribution = .fillEqually
+        for icon in [mark, themes, hide, microphone] {
+            let slot = UIView()
+            toolbar.addArrangedSubview(slot)
+            slot.addSubview(icon)
+            icon.translatesAutoresizingMaskIntoConstraints = false
             icon.contentMode = .scaleAspectFit
-            icon.widthAnchor.constraint(equalToConstant: 24).isActive = true
+            NSLayoutConstraint.activate([
+                icon.centerXAnchor.constraint(equalTo: slot.centerXAnchor),
+                icon.centerYAnchor.constraint(equalTo: slot.centerYAnchor)
+            ])
         }
-        for item in [mark, UIView(), microphone] { toolbar.addArrangedSubview(item) }
-        microphone.transform = CGAffineTransform(scaleX: 1.125, y: 1.125)
-        toolbar.isLayoutMarginsRelativeArrangement = true
-        toolbar.directionalLayoutMargins = .init(top: 8, leading: 14, bottom: 8, trailing: 14)
+        mark.widthAnchor.constraint(equalToConstant: 23).isActive = true
+        mark.heightAnchor.constraint(equalTo: mark.widthAnchor).isActive = true
+        microphone.preferredSymbolConfiguration = .init(pointSize: 18)
         toolbar.heightAnchor.constraint(equalToConstant: 39).isActive = true
 
         keys.axis = .vertical
@@ -127,7 +136,10 @@ final class ThemePreviewView: UIView {
         accessibilityLabel = theme.title + " keyboard preview"
         keys.overrideUserInterfaceStyle = theme.style
         let themedToolbar = themeBehindToolbar && theme != .system
-        microphone.tintColor = (themedToolbar ? theme : .system).microphoneTint
+        let toolbarTheme = themedToolbar ? theme : .system
+        toolbar.overrideUserInterfaceStyle = toolbarTheme.toolbarStyle
+        toolbar.tintColor = toolbarTheme.toolbarInk
+        microphone.tintColor = toolbarTheme.microphoneTint
         toolbar.backgroundColor = themedToolbar ? .clear : .secondarySystemGroupedBackground
         keys.backgroundColor = theme == .system ? .systemGray4 : .clear
         backdrop.display(theme, draftImage: draftImage, includesToolbar: themedToolbar)

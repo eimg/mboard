@@ -1,12 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (build 24, source checkpoint · December 9, 2026)
 
 - Record Burmese voice notes offline on the MSpeech tab, browse saved transcripts by date, and copy, share or delete notes. The recorder uses the keyboard’s bundled quantized Freococo model.
-- Open About MSpeech in the MSpeech Lite menu to find the full app. Standalone MSpeech provides optional models and the **Dictate with MBoard** shortcut. See Help & Info for Back Tap setup.
+- Open Themes or hide the keyboard with one tap on the idle toolbar. Suggestions, calculations and speech use the center when needed. The logo menu still offers both actions.
+- The MBoard logo follows the toolbar background in the keyboard and theme preview, including when a light theme is used in Dark Mode.
 - The MBoard tab comes first, followed by MSpeech. Find Help & Info below Themes on the MBoard tab or in the MSpeech Lite menu. The MBoard gear opens preferences.
+- Open About MSpeech in the MSpeech Lite menu to find the full app. Standalone MSpeech provides optional models and the **Dictate with MBoard** shortcut. See Help & Info for Back Tap setup.
+- Keep Undo between continuous Back Tap phrases and after stopping during silence. A new draft replaces Undo. MSpeech Lite checks for active companion sessions and shortcut reservations before opening the microphone.
+- Deleting the latest voice note no longer causes VoiceOver to read the preceding transcript aloud.
 
-## 0.3.0 (build 23, prepared for submission)
+## 0.3.0 (build 23, released on the App Store)
 
 - After dictation inserts, tap the blue **Undo** action in the suggestion area to remove the latest phrase. It works with built-in and MSpeech dictation, including with Word Suggestions off. Typing, moving the cursor or starting another phrase dismisses it. Undo appears only when the host confirms the inserted text and unchanged cursor.
 - Dictate Burmese directly from MBoard's keyboard. The feature starts disabled; choose to enable it in the MBoard app and grant Microphone permission and Full Access to use it. You can leave it off and type normally. Recording starts only when you tap the microphone icon and stops automatically, closing the microphone after the end of your speech. Capture and recognition work fully offline with the embedded model. No audio recording is saved or uploaded. Typing and caret changes preserve a completed phrase’s text for explicit insertion for two minutes, including after hiding and reopening the keyboard. Selected text is protected.

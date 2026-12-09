@@ -112,6 +112,12 @@ final class KeyboardViewController: UIInputViewController {
     private let rows = UIStackView()
     private let bottom = UIStackView()
     private var bottomHeight: NSLayoutConstraint?
+    private let idleActions = UIStackView()
+    private let themesButton = UIButton(type: .system)
+    private let hideButton = UIButton(type: .system)
+    private let suggestionSlot = UIView()
+    private lazy var idleMenuWidth = menuButton.widthAnchor.constraint(equalTo: suggestionSlot.widthAnchor, multiplier: 0.5)
+    private lazy var compactMenuWidth = menuButton.widthAnchor.constraint(equalToConstant: 36)
     private let speechButton = UIButton(type: .system)
     private let speechPreview = UIButton(type: .system)
     private var dictationNotice: String?
@@ -391,8 +397,7 @@ final class KeyboardViewController: UIInputViewController {
         rows.distribution = .fillEqually
         rows.spacing = KeyButton.rowSpacing
         toolbar.isLayoutMarginsRelativeArrangement = true
-        toolbar.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: 7, bottom: 0, trailing: 7)
-        toolbar.spacing = 3
+        toolbar.directionalLayoutMargins = .zero
         candidates.distribution = .fillEqually
         for _ in 0..<3 { candidates.addArrangedSubview(UIView()) }
         let mark = UIImageView(image: UIImage(named: "MBoardMark"))
@@ -408,9 +413,22 @@ final class KeyboardViewController: UIInputViewController {
         menuChevron.translatesAutoresizingMaskIntoConstraints = false
         menuButton.addSubview(menuChevron)
         toolbar.addArrangedSubview(menuButton)
-        // The toolbar spacer fixes the label columns. The actual buttons include the
-        // empty strips above and below the bar, up to the first row of typing keys.
-        let suggestionSlot = UIView()
+        themesButton.setImage(UIImage(systemName: "paintpalette"), for: .normal)
+        themesButton.setPreferredSymbolConfiguration(.init(pointSize: 17, weight: .regular), forImageIn: .normal)
+        themesButton.accessibilityIdentifier = "toolbarThemes"
+        themesButton.accessibilityLabel = "Themes"
+        themesButton.showsMenuAsPrimaryAction = true
+        hideButton.setImage(UIImage(systemName: "keyboard.chevron.compact.down"), for: .normal)
+        hideButton.setPreferredSymbolConfiguration(.init(pointSize: 15, weight: .regular), forImageIn: .normal)
+        hideButton.accessibilityIdentifier = "hideKeyboard"
+        hideButton.accessibilityLabel = "Hide Keyboard"
+        hideButton.addAction(UIAction { [weak self] _ in self?.hideKeyboard() }, for: .touchUpInside)
+        idleActions.distribution = .fillEqually
+        idleActions.addArrangedSubview(themesButton)
+        idleActions.addArrangedSubview(hideButton)
+        idleActions.frame = suggestionSlot.bounds
+        idleActions.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        suggestionSlot.addSubview(idleActions)
         speechPreview.translatesAutoresizingMaskIntoConstraints = false
         suggestionSlot.addSubview(speechPreview)
         speechPreview.isHidden = true
@@ -440,6 +458,7 @@ final class KeyboardViewController: UIInputViewController {
         speechButton.addAction(UIAction { [weak self] _ in self?.tapDictation() }, for: .touchUpInside)
         toolbar.addArrangedSubview(suggestionSlot)
         toolbar.addArrangedSubview(speechButton)
+        // Suggestion targets also cover the gaps above and below the toolbar.
         candidates.translatesAutoresizingMaskIntoConstraints = false
         candidates.isHidden = true
         board.addSubview(candidates)
@@ -448,14 +467,14 @@ final class KeyboardViewController: UIInputViewController {
             candidates.trailingAnchor.constraint(equalTo: suggestionSlot.trailingAnchor),
             candidates.topAnchor.constraint(equalTo: toolbar.topAnchor, constant: -contentTopInset),
             candidates.bottomAnchor.constraint(equalTo: typingRows.topAnchor),
-            menuButton.widthAnchor.constraint(equalToConstant: 36),
-            mark.leadingAnchor.constraint(equalTo: menuButton.leadingAnchor, constant: 1),
+            idleMenuWidth,
+            mark.centerXAnchor.constraint(equalTo: menuButton.centerXAnchor, constant: -4.5),
             mark.centerYAnchor.constraint(equalTo: menuButton.centerYAnchor),
             mark.widthAnchor.constraint(equalToConstant: 25),
             mark.heightAnchor.constraint(equalTo: mark.widthAnchor),
-            menuChevron.trailingAnchor.constraint(equalTo: menuButton.trailingAnchor),
+            menuChevron.trailingAnchor.constraint(equalTo: menuButton.centerXAnchor, constant: 18),
             menuChevron.centerYAnchor.constraint(equalTo: mark.centerYAnchor),
-            speechButton.widthAnchor.constraint(equalToConstant: 36)
+            speechButton.widthAnchor.constraint(equalTo: menuButton.widthAnchor)
         ])
         let choices = KeyboardPreferences.load(from: KeyboardPreferences.sharedFile)
             .activeChoices(legacy: KeyboardPreferences.legacyChoices(defaults: .standard))
@@ -668,6 +687,7 @@ final class KeyboardViewController: UIInputViewController {
         finishComposition()
         cancelGestures()
         clearSuggestions()
+        updateToolbarLayout()
     }
 
     private func configureSettingsMenu() {
@@ -703,11 +723,15 @@ final class KeyboardViewController: UIInputViewController {
             completion(self?.makeThemeActions() ?? [])
         }
         let themes = UIMenu(title: "Themes", image: UIImage(systemName: "paintpalette"), children: [themeChoices])
+        themesButton.menu = themes
         let hide = UIAction(title: "Hide Keyboard", image: UIImage(systemName: "keyboard.chevron.compact.down")) { [weak self] _ in
-            guard let self else { return }
-            if !deferDuringCaretAdjustment({ [weak self] in self?.dismissKeyboard() }) { dismissKeyboard() }
+            self?.hideKeyboard()
         }
         menuButton.menu = UIMenu(children: [themes, english, suggestions, replacements, learned, hide])
+    }
+
+    private func hideKeyboard() {
+        if !deferDuringCaretAdjustment({ [weak self] in self?.dismissKeyboard() }) { dismissKeyboard() }
     }
 
     private func makeThemeActions() -> [UIAction] {
@@ -1276,8 +1300,11 @@ final class KeyboardViewController: UIInputViewController {
                 backdropAtKeys.isActive = true
             }
         }
-        let ink = extendsToToolbar ? theme.toolbarInk : KeyColors.ink
-        speechButton.tintColor = (extendsToToolbar ? theme : .system).microphoneTint
+        let toolbarTheme = extendsToToolbar ? theme : .system
+        toolbar.overrideUserInterfaceStyle = toolbarTheme.toolbarStyle
+        let ink = toolbarTheme.toolbarInk
+        speechButton.tintColor = toolbarTheme.microphoneTint
+        idleActions.tintColor = ink
         speechProgress.color = ink
         speechPreview.setTitleColor(displayedDictationUndo == nil ? ink : speechButton.tintColor, for: .normal)
         speechPreview.setTitleColor(ink, for: .disabled)
@@ -2046,6 +2073,27 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
 
+    private func updateToolbarLayout() {
+        let empty = candidates.isHidden && speechPreview.isHidden && pendingSpeechStart == nil
+        // Keep the current widths while a replacement set of suggestions is loading.
+        if empty && lookup != nil { return }
+        guard idleActions.isHidden == empty else { return }
+        for button in [themesButton, hideButton] where button.isTracking {
+            button.cancelTracking(with: nil)
+        }
+        idleActions.isHidden = !empty
+        (empty ? compactMenuWidth : idleMenuWidth).isActive = false
+        (empty ? idleMenuWidth : compactMenuWidth).isActive = true
+        toolbar.spacing = empty ? 0 : 3
+        toolbar.directionalLayoutMargins = empty ? .zero : .init(top: 0, leading: 7, bottom: 0, trailing: 7)
+        if empty && !UIAccessibility.isReduceMotionEnabled {
+            idleActions.alpha = 0
+            UIView.animate(withDuration: 0.12, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState]) {
+                self.idleActions.alpha = 1
+            }
+        }
+    }
+
     private func clearSuggestions() {
         lookup?.cancel()
         lookup = nil
@@ -2058,6 +2106,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func updateSuggestions(at observedContext: HostContext? = nil, force: Bool = false) {
+        defer { updateToolbarLayout() }
         guard textDocumentProxy.permitsPersonalSuggestions else {
             typingHistory = EnglishTypingHistory()
             deferredSpace = DeferredEnglishSpace()
@@ -2109,6 +2158,12 @@ final class KeyboardViewController: UIInputViewController {
             addSuggestion(Completion(title: token.word, suffix: "", action: .keep), context: context, language: mode)
         }
         lookup = Task { [weak self] in
+            defer {
+                if !Task.isCancelled, let self {
+                    self.lookup = nil
+                    self.updateToolbarLayout()
+                }
+            }
             try? await Task.sleep(nanoseconds: 100_000_000)
             guard !Task.isCancelled else { return }
             let results: [Completion]
@@ -2390,6 +2445,7 @@ private extension KeyboardViewController {
                 displayedPendingPhrase = pendingPhrase
             }
             if wasPreviewing && speechPreview.isHidden { updateSuggestions(force: true) }
+            updateToolbarLayout()
         }
         let bridge = permitsDictation ? speechBridge : nil
         let state = bridge?.state()

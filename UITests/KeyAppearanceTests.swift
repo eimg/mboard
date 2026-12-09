@@ -273,11 +273,16 @@ final class KeyAppearanceTests: XCTestCase {
     }
 
     func testToolbarContrastFollowsBackgroundWithOppositeKeyStyle() {
+        XCTAssertEqual(KeyboardTheme.system.toolbarStyle, .unspecified)
+        XCTAssertEqual(KeyboardTheme.builtIn(.jade).toolbarStyle, .light)
+        XCTAssertEqual(KeyboardTheme.builtIn(.harbor).toolbarStyle, .dark)
         var custom = CustomColorTheme(rgb: 0xFFFFFF, keyStyle: .dark)
+        XCTAssertEqual(KeyboardTheme.custom(custom).toolbarStyle, .light)
         XCTAssertEqual(KeyboardTheme.custom(custom).toolbarInk, .black)
         XCTAssertEqual(KeyboardTheme.custom(custom).toolbarShade, .clear)
         custom.photo = ThemePhoto(averageRGB: 0x000000)
         custom.keyStyle = .light
+        XCTAssertEqual(KeyboardTheme.custom(custom).toolbarStyle, .dark)
         XCTAssertEqual(KeyboardTheme.custom(custom).toolbarInk, .white)
         XCTAssertNotEqual(KeyboardTheme.custom(custom).toolbarShade, .clear)
         custom.showsKeycaps = false

@@ -98,7 +98,7 @@ final class TypingTests: XCTestCase {
 
     private func visibleMenuItem(_ title: String, in app: XCUIApplication) -> XCUIElement {
         // UIKit includes the subtitle in the accessibility label of a menu action.
-        let item = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+        let item = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND identifier != 'hideKeyboard' AND identifier != 'toolbarThemes'", title)).firstMatch
         // Native menus may scroll on compact keyboard heights.
         for _ in 0..<4 {
             if item.exists && item.isHittable { return item }
@@ -882,7 +882,18 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue(space.waitForExistence(timeout: 5))
         let jadeFrame = space.frame
         let logo = app.buttons["MBoard Menu"]
-        // A pixel in the empty corner of the hide button should show the Jade canvas.
+        // Sample the tile above the white/blue glyph, clear of the rounded corners.
+        func logoHasBlueBackground() throws -> Bool {
+            let image = CIImage(cgImage: try XCTUnwrap(logo.screenshot().image.cgImage))
+            let scale = image.extent.height / logo.frame.height
+            let sample = CGRect(x: image.extent.midX - 4.5 * scale, y: image.extent.midY + 9 * scale, width: 1, height: 1)
+            var pixel = [UInt8](repeating: 0, count: 4)
+            CIContext().render(image, toBitmap: &pixel, rowBytes: 4, bounds: sample,
+                               format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+            return Int(pixel[2]) - Int(pixel[0]) > 100
+        }
+        XCTAssertTrue(try logoHasBlueBackground(), "Jade uses the light logo even in Dark Mode.")
+        // A pixel in the empty corner of the microphone button should show the Jade canvas.
         let iconImage = CIImage(cgImage: try XCTUnwrap(app.buttons["speechMic"].screenshot().image.cgImage))
         var toolbarPixel = [UInt8](repeating: 0, count: 4)
         CIContext().render(iconImage, toBitmap: &toolbarPixel, rowBytes: 4, bounds: CGRect(x: 2, y: 2, width: 1, height: 1),
@@ -891,7 +902,8 @@ final class TypingTests: XCTestCase {
             XCTAssertLessThanOrEqual(abs(Int(actual) - expected), 4)
         }
         let jadeOffset = jadeFrame.minY - logo.frame.maxY
-        menuChoice("Themes", in: app).tap()
+        app.buttons["toolbarThemes"].tap()
+        XCTAssertTrue(visibleMenuItem("Jade", in: app).isSelected)
         visibleMenuItem("System", in: app).tap()
         XCTAssertEqual(space.frame.height, jadeFrame.height, accuracy: 1)
         XCTAssertEqual(space.frame.width, jadeFrame.width, accuracy: 1)
@@ -912,6 +924,7 @@ final class TypingTests: XCTestCase {
         XCTAssertEqual(field.value as? String, "@")
         XCTAssertEqual(space.frame, previousFrame)
         XCTAssertNotEqual(space.screenshot().pngRepresentation, jadeSpace)
+        XCTAssertFalse(try logoHasBlueBackground(), "Harbor uses the dark logo even in Light Mode.")
         captureComposition(app, "Harbor typing keyboard")
         let mic = app.buttons["speechMic"]
         if mic.label == "Dictation setup" {
@@ -1103,6 +1116,39 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue(app.cells[id].isSelected)
     }
 
+    func testIdleToolbarReturnsAfterSuggestionsAndDismissesWithText() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("English", in: app)
+        let previous = setMenuChoice("Word Suggestions", enabled: true, in: app)
+        let hide = app.buttons["hideKeyboard"]
+        let space = app.buttons["Space"].frame
+        let letter = app.buttons.matching(NSPredicate(format: "identifier =[c] 'key.h'")).firstMatch
+        letter.tap()
+        let suggestion = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'completion.'")).firstMatch
+        XCTAssertTrue(suggestion.waitForExistence(timeout: 4))
+        XCTAssertFalse(hide.exists)
+        XCTAssertFalse(app.buttons["toolbarThemes"].exists)
+        XCTAssertEqual(app.buttons["speechMic"].frame.width, 36, accuracy: 1)
+        app.buttons["Delete"].firstMatch.tap()
+        XCTAssertTrue(hide.waitForExistence(timeout: 3))
+        setMenuChoice("Word Suggestions", enabled: false, in: app)
+        letter.tap()
+        XCTAssertTrue(hide.isHittable)
+        XCTAssertEqual(space, app.buttons["Space"].frame)
+        let text = field.value as? String
+        XCTAssertEqual(text?.lowercased(), "h")
+        hide.tap()
+        XCTAssertTrue(app.buttons["MBoard Menu"].waitForNonExistence(timeout: 3))
+        XCTAssertEqual(field.value as? String, text)
+        field.tap()
+        selectKeyboard("English", in: app)
+        setMenuChoice("Word Suggestions", enabled: previous, in: app)
+    }
+
     func testFlatLogoMenuAndHideKeyboard() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -1113,7 +1159,17 @@ final class TypingTests: XCTestCase {
         let mic = app.buttons["speechMic"]
         XCTAssertTrue(mic.isHittable)
         XCTAssertGreaterThan(mic.frame.midX, field.frame.midX)
-        XCTAssertFalse(app.buttons["Hide Keyboard"].exists)
+        let hide = app.buttons["hideKeyboard"]
+        let menu = app.buttons["MBoard Menu"]
+        let themes = app.buttons["toolbarThemes"]
+        XCTAssertTrue(themes.isHittable)
+        XCTAssertTrue(hide.isHittable)
+        XCTAssertEqual(hide.frame.minX, field.frame.midX, accuracy: 1)
+        for (left, right) in [(menu, themes), (themes, hide), (hide, mic)] {
+            XCTAssertEqual(left.frame.width, right.frame.width, accuracy: 1)
+            XCTAssertEqual(left.frame.maxX, right.frame.minX, accuracy: 1)
+        }
+        captureComposition(app, "Idle toolbar")
         let toolbarBottom = mic.frame.maxY
         let spaceBottom = app.buttons["Space"].frame.maxY
         if mic.label == "Dictation setup" {
@@ -1124,6 +1180,9 @@ final class TypingTests: XCTestCase {
             XCTAssertTrue(app.buttons["Space"].isHittable)
             XCTAssertEqual(app.buttons["Space"].frame.maxY, spaceBottom, accuracy: 1)
             XCTAssertLessThanOrEqual(notice.frame.maxY, toolbarBottom)
+            XCTAssertFalse(hide.exists)
+            XCTAssertFalse(themes.exists)
+            XCTAssertEqual(mic.frame.width, 36, accuracy: 1)
             XCTAssertFalse(app.otherElements["speechSetupPanel"].exists)
         }
         app.buttons["key.က"].tap()
@@ -1754,6 +1813,8 @@ final class TypingTests: XCTestCase {
         waitForMic("Dictate with MBoard")
         mic.tap()
         waitForMic("Finish dictation") // Exercises real WebKit getUserMedia before substituting inference audio.
+        XCTAssertFalse(app.buttons["hideKeyboard"].exists)
+        XCTAssertEqual(mic.frame.width, 36, accuracy: 1)
         app.buttons.matching(NSPredicate(format: "identifier IN %@", ["key.a", "key.A"])).firstMatch.tap()
         let typed = field.value as? String ?? ""
         XCTAssertFalse(typed.isEmpty)
@@ -1774,6 +1835,7 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue(recovered.contains(typed), "Explicit insertion preserves the existing text at the current caret.")
         XCTAssertGreaterThan(recovered.count, typed.count)
         XCTAssertEqual(insert.label, "Undo dictation", "The consumed phrase offers Undo instead of another insertion.")
+        XCTAssertFalse(app.buttons["hideKeyboard"].exists)
         waitForMic("Dictate with MBoard")
         mic.tap()
         waitForMic("Finish dictation")

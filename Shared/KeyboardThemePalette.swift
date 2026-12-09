@@ -125,18 +125,23 @@ extension KeyboardTheme {
     var microphoneTint: UIColor {
         if self == .system { return .systemBlue }
         // Choose the blue against the toolbar backdrop, independently of the keycap style.
-        return toolbarInk == .black
+        return toolbarStyle == .light
             ? UIColor(red: 0.02, green: 0.16, blue: 0.40, alpha: 1)
             : UIColor(red: 0.72, green: 0.87, blue: 1, alpha: 1)
     }
 
+    // The toolbar can have a light canvas with dark keycaps or vice versa.
+    var toolbarStyle: UIUserInterfaceStyle {
+        guard case .custom(let theme) = self else { return style }
+        if theme.photo != nil && !theme.showsKeycaps { return style }
+        return theme.usesDarkCanvasInk ? .light : .dark
+    }
+
     var toolbarInk: UIColor {
-        switch self {
-        case .custom(let theme):
-            let darkInk = theme.photo != nil && !theme.showsKeycaps ? theme.usesLightKeys : theme.usesDarkCanvasInk
-            return darkInk ? .black : .white
-        case .builtIn(.system): return .label
-        default: return style == .dark ? .white : .black
+        switch toolbarStyle {
+        case .light: return .black
+        case .dark: return .white
+        default: return .label
         }
     }
 

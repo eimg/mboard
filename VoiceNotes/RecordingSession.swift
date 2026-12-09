@@ -90,15 +90,10 @@ final class RecordingSession: ObservableObject {
             return
         }
         #endif
+        guard microphoneAvailable() else { return }
         let id = UUID()
         requestID = id
         phase = .requesting
-        if let other = DictationBridge.shared?.state(), other.microphoneReleased != true {
-            requestID = nil
-            phase = .ready
-            message = "ပင်မ MSpeech App တွင် အသံဖြင့် စာရေးခြင်းကို အရင်ရပ်ပါ။"
-            return
-        }
         let audio = AVAudioSession.sharedInstance()
         let allowed = await withCheckedContinuation { continuation in
             audio.requestRecordPermission { continuation.resume(returning: $0) }
@@ -111,6 +106,8 @@ final class RecordingSession: ObservableObject {
             message = "အသံသွင်းရန် မိုက်ခရိုဖုန်း အသုံးပြုခွင့် ပေးပါ။"
             return
         }
+        // A shortcut or companion session can start while the permission prompt is open.
+        guard microphoneAvailable() else { phase = .ready; return }
         do {
             try audio.setCategory(.record, mode: .measurement)
             try audio.setActive(true)
@@ -142,6 +139,12 @@ final class RecordingSession: ObservableObject {
             phase = .ready
             message = "မိုက်ခရိုဖုန်းကို ဖွင့်၍ မရပါ။ ပြန်စမ်းကြည့်ပါ။"
         }
+    }
+
+    private func microphoneAvailable() -> Bool {
+        guard DictationBridge.shared?.microphoneInUse() == true else { return true }
+        message = "ပင်မ MSpeech App တွင် အသံဖြင့် စာရေးခြင်းကို အရင်ရပ်ပါ။"
+        return false
     }
 
     func listen(to capture: SpeechCapture) {
