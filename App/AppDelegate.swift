@@ -102,11 +102,8 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        let header = UIHostingConfiguration { BrandHeader(brand: .keyboard) }
-            .margins(.all, 0).makeContentView()
-        let brand = UIBarButtonItem(customView: header)
-        if #available(iOS 26.0, *) { brand.hidesSharedBackground = true }
-        navigationItem.leftBarButtonItem = brand
+        navigationItem.leftBarButtonItem = BrandHeader.keyboardBarItem()
+        if #available(iOS 26.0, *) { tableView.topEdgeEffect.style = .soft }
         let preferences = UIBarButtonItem(image: UIImage(systemName: "gearshape"), style: .plain,
                                           target: self, action: #selector(openKeyboardPreferences))
         preferences.accessibilityLabel = "Keyboard Preferences"

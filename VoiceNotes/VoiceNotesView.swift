@@ -81,7 +81,7 @@ struct VoiceNotesView: View {
 
     private var header: some ToolbarContent {
         ToolbarItem(placement: .navigationBarLeading) {
-            BrandHeader(brand: .notes)
+            BrandHeader.Speech()
         }
     }
 

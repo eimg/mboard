@@ -6,40 +6,62 @@ enum AppBrand: String {
     case notes = "MSpeech"
 }
 
-struct BrandHeader: View {
-    let brand: AppBrand
-    @Environment(\.colorScheme) private var colorScheme
+enum BrandHeader {
+    private static let markSize: CGFloat = 28
+    private static let markRadius: CGFloat = 7
+    private static let spacing: CGFloat = 9
+    private static let titleSize: CGFloat = 20
 
-    @ViewBuilder private var mark: some View {
-        switch brand {
-        case .keyboard:
-            Image("MBoardMark").renderingMode(.original).resizable()
-        case .notes:
-            // Match the two MBoardMark palettes while keeping the speech glyph vector-based.
-            let dark = colorScheme == .dark
-            Image("SpeechMark")
-                .renderingMode(.template)
-                .resizable()
-                .foregroundStyle(dark ? Color(red: 2/255, green: 140/255, blue: 254/255) : .white)
-                .background(dark ? Color(red: 26/255, green: 26/255, blue: 27/255)
-                                 : Color(red: 0, green: 118/255, blue: 254/255))
-        }
+    // UIKit needs native image and label views to include a custom bar item in its scroll-edge effect.
+    static func keyboardBarItem() -> UIBarButtonItem {
+        let mark = UIImageView(image: UIImage(named: "MBoardMark"))
+        mark.layer.cornerRadius = markRadius
+        mark.layer.cornerCurve = .continuous
+        mark.clipsToBounds = true
+        NSLayoutConstraint.activate([
+            mark.widthAnchor.constraint(equalToConstant: markSize),
+            mark.heightAnchor.constraint(equalToConstant: markSize)
+        ])
+        let title = UILabel()
+        title.text = AppBrand.keyboard.rawValue
+        title.font = .boldSystemFont(ofSize: titleSize)
+        let header = UIStackView(arrangedSubviews: [mark, title])
+        header.alignment = .center
+        header.spacing = spacing
+        header.isAccessibilityElement = true
+        header.accessibilityTraits = .header
+        header.accessibilityLabel = title.text
+        header.accessibilityIdentifier = "mboardHeader"
+        let item = UIBarButtonItem(customView: header)
+        if #available(iOS 26.0, *) { item.hidesSharedBackground = true }
+        return item
     }
 
-    var body: some View {
-        HStack(spacing: 9) {
-            mark
-                .frame(width: 28, height: 28)
-                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .accessibilityHidden(true)
-            Text(verbatim: brand.rawValue)
-                .font(.system(size: 20, weight: .bold))
-                .foregroundStyle(.primary)
+    struct Speech: View {
+        @Environment(\.colorScheme) private var colorScheme
+
+        var body: some View {
+            // Match the two MBoardMark palettes while keeping the speech glyph vector-based.
+            let dark = colorScheme == .dark
+            HStack(spacing: spacing) {
+                Image("SpeechMark")
+                    .renderingMode(.template)
+                    .resizable()
+                    .foregroundStyle(dark ? Color(red: 2/255, green: 140/255, blue: 254/255) : .white)
+                    .background(dark ? Color(red: 26/255, green: 26/255, blue: 27/255)
+                                     : Color(red: 0, green: 118/255, blue: 254/255))
+                    .frame(width: markSize, height: markSize)
+                    .clipShape(RoundedRectangle(cornerRadius: markRadius, style: .continuous))
+                    .accessibilityHidden(true)
+                Text(verbatim: AppBrand.notes.rawValue)
+                    .font(.system(size: titleSize, weight: .bold))
+                    .foregroundStyle(.primary)
+            }
+            .fixedSize()
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("mboardHeader")
         }
-        .fixedSize()
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
-        .accessibilityIdentifier("mboardHeader")
     }
 }
 
@@ -169,7 +191,7 @@ private struct BackTapGuide: View {
     var body: some View {
         List {
             step("Shortcut ထည့်ပါ",
-                 "Shortcuts → + → MBoard → Dictate with MBoard ကို ရွေး၍ သိမ်းပါ။ ရှိပြီးသား shortcut ကို ဆက်သုံးနိုင်ပါသည်။")
+                 "Shortcuts App → + → MBoard → Dictate with MBoard ကို ရွေး၍ သိမ်းပါ။ ရှိပြီးသား shortcut ကို ဆက်သုံးနိုင်ပါသည်။")
             step("Back Tap Setting ထည့်ပါ",
                  "Settings → Accessibility → Touch → Back Tap → Double Tap တွင် Dictate with MBoard ကို ရွေးပါ။")
             step("အသုံးပြုနိုင်ပါပြီ",

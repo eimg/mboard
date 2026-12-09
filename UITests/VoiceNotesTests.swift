@@ -50,6 +50,8 @@ final class VoiceNotesTests: XCTestCase {
                     let guideBar = app.navigationBars[guideTitle]
                     XCTAssertTrue(guideBar.waitForExistence(timeout: 5))
                     XCTAssertTrue(app.staticTexts["Shortcut ထည့်ပါ"].isHittable)
+                    let shortcutPath = NSPredicate(format: "label BEGINSWITH %@", "Shortcuts App → + → MBoard → Dictate with MBoard")
+                    XCTAssertTrue(app.staticTexts.matching(shortcutPath).firstMatch.exists)
                     XCTAssertTrue(app.staticTexts["Back Tap Setting ထည့်ပါ"].exists)
                     XCTAssertTrue(app.staticTexts["အသုံးပြုနိုင်ပါပြီ"].exists)
                     XCTAssertFalse(app.staticTexts["MSpeech"].exists)
