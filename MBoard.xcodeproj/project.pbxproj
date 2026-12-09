@@ -33,7 +33,7 @@
 		B21000000000000000000003 /* ThemePhotoBackdrop.swift in Sources */ = {isa = PBXBuildFile; fileRef = B21000000000000000000000 /* ThemePhotoBackdrop.swift */; };
 		B19000000000000000000005 /* KeyboardPreferencesController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B19000000000000000000004 /* KeyboardPreferencesController.swift */; };
 		B65700000000000000000002 /* SetupGuideController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B65700000000000000000001 /* SetupGuideController.swift */; };
-		B19000000000000000000008 /* SupportController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B19000000000000000000007 /* SupportController.swift */; };
+		B19000000000000000000008 /* AppInformation.swift in Sources */ = {isa = PBXBuildFile; fileRef = B19000000000000000000007 /* AppInformation.swift */; };
 		B1900000000000000000000A /* GuideTextView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B19000000000000000000009 /* GuideTextView.swift */; };
 		B1900000000000000000000B /* GuideTextView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B19000000000000000000009 /* GuideTextView.swift */; };
 		B18000000000000000000001 /* TextReplacements.swift in Sources */ = {isa = PBXBuildFile; fileRef = B18000000000000000000002 /* TextReplacements.swift */; };
@@ -106,7 +106,7 @@
 		585DFD6BC49E5997C21901C3 /* VoiceActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31852F030F8AF0CE6A7F434D /* VoiceActivity.swift */; };
 		67E764735A0B992481EA4BEC /* VoiceAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C1352B516A84F936DEE4EEC /* VoiceAttributes.swift */; };
 		768E0A99342414D6C4C082B7 /* VoiceActivity.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 06A1CFBBED8338631B28627A /* VoiceActivity.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		D48070ADF5FED0D018C3ECA4 /* AppInformation.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE0AD18350BC1D26EC9C578C /* AppInformation.swift */; };
+		D48070ADF5FED0D018C3ECA4 /* SpeechModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE0AD18350BC1D26EC9C578C /* SpeechModels.swift */; };
 		5820520C050B66B9F028744D /* DictateWithMBoard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74DD3837A7C7E46C809C5BDF /* DictateWithMBoard.swift */; };
 		A5CC0621D6A07C5051FC6C17 /* HistoryDatePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2D51C7585ADD97C7C09F1CF /* HistoryDatePicker.swift */; };
 		EAB7C20D8B6EF66F16BD52B7 /* KeyboardDictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDFF649CC165BDAB3637A17D /* KeyboardDictation.swift */; };
@@ -194,7 +194,7 @@
 		B21000000000000000000000 /* ThemePhotoBackdrop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/ThemePhotoBackdrop.swift; sourceTree = "<group>"; };
 		B19000000000000000000004 /* KeyboardPreferencesController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardPreferencesController.swift; sourceTree = "<group>"; };
 		B65700000000000000000001 /* SetupGuideController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupGuideController.swift; sourceTree = "<group>"; };
-		B19000000000000000000007 /* SupportController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupportController.swift; sourceTree = "<group>"; };
+		B19000000000000000000007 /* AppInformation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppInformation.swift; sourceTree = "<group>"; };
 		B19000000000000000000009 /* GuideTextView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuideTextView.swift; sourceTree = "<group>"; };
 		B19000000000000000000006 /* MBoard.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Shared/MBoard.entitlements; sourceTree = "<group>"; };
 		B18000000000000000000002 /* TextReplacements.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextReplacements.swift; sourceTree = "<group>"; };
@@ -246,7 +246,7 @@
 		31852F030F8AF0CE6A7F434D /* VoiceActivity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VoiceActivity.swift; sourceTree = "<group>"; };
 		9C1352B516A84F936DEE4EEC /* VoiceAttributes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VoiceAttributes.swift; sourceTree = "<group>"; };
 		2D13E6878D1E7D743444F55F /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		CE0AD18350BC1D26EC9C578C /* AppInformation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppInformation.swift"; sourceTree = "<group>"; };
+		CE0AD18350BC1D26EC9C578C /* SpeechModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SpeechModels.swift"; sourceTree = "<group>"; };
 		74DD3837A7C7E46C809C5BDF /* DictateWithMBoard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DictateWithMBoard.swift"; sourceTree = "<group>"; };
 		D2D51C7585ADD97C7C09F1CF /* HistoryDatePicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HistoryDatePicker.swift"; sourceTree = "<group>"; };
 		BDFF649CC165BDAB3637A17D /* KeyboardDictation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "KeyboardDictation.swift"; sourceTree = "<group>"; };
@@ -420,7 +420,7 @@
 				EAE000000000000000000002 /* ThemePreviewCell.swift */,
 				B19000000000000000000004 /* KeyboardPreferencesController.swift */,
 				B65700000000000000000001 /* SetupGuideController.swift */,
-				B19000000000000000000007 /* SupportController.swift */,
+				B19000000000000000000007 /* AppInformation.swift */,
 				B19000000000000000000009 /* GuideTextView.swift */,
 				648D41A067A34047B2CD24B3 /* Assets.xcassets */,
 				B01000000000000000000000 /* PrivacyInfo.xcprivacy */,
@@ -480,7 +480,7 @@
 			isa = PBXGroup;
 			children = (
 				5B59731D443518DCD810AF3C /* VoiceActivity */,
-				CE0AD18350BC1D26EC9C578C /* AppInformation.swift */,
+				CE0AD18350BC1D26EC9C578C /* SpeechModels.swift */,
 				74DD3837A7C7E46C809C5BDF /* DictateWithMBoard.swift */,
 				D2D51C7585ADD97C7C09F1CF /* HistoryDatePicker.swift */,
 				BDFF649CC165BDAB3637A17D /* KeyboardDictation.swift */,
@@ -718,7 +718,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				0F3BF7EA64CC221D0613506D /* VoiceAttributes.swift in Sources */,
-				D48070ADF5FED0D018C3ECA4 /* AppInformation.swift in Sources */,
+				D48070ADF5FED0D018C3ECA4 /* SpeechModels.swift in Sources */,
 				5820520C050B66B9F028744D /* DictateWithMBoard.swift in Sources */,
 				A5CC0621D6A07C5051FC6C17 /* HistoryDatePicker.swift in Sources */,
 				EAB7C20D8B6EF66F16BD52B7 /* KeyboardDictation.swift in Sources */,
@@ -741,7 +741,7 @@
 				EAE000000000000000000001 /* ThemePreviewCell.swift in Sources */,
 				B19000000000000000000005 /* KeyboardPreferencesController.swift in Sources */,
 				B65700000000000000000002 /* SetupGuideController.swift in Sources */,
-				B19000000000000000000008 /* SupportController.swift in Sources */,
+				B19000000000000000000008 /* AppInformation.swift in Sources */,
 				B1900000000000000000000A /* GuideTextView.swift in Sources */,
 				B19000000000000000000001 /* KeyboardPreferences.swift in Sources */,
 				B22000000000000000000001 /* KeyboardSizing.swift in Sources */,

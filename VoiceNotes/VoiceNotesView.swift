@@ -25,7 +25,6 @@ struct VoiceNotesView: View {
     @ScaledMetric(relativeTo: .footnote) private var bannerInstructionLeading: CGFloat = 7
     @State private var transcriptToDelete: SavedTranscript?
     @State private var copied: UUID?
-    @ScaledMetric private var markSize = 42.0
     private let blue = Color(uiColor: .systemBlue)
     private let headerBackground = Color(uiColor: .systemBackground)
 
@@ -36,54 +35,69 @@ struct VoiceNotesView: View {
         if !showingDictation, let latest = session.entries.first {
             savedDates.insert(historyCalendar.startOfDay(for: latest.created))
         }
-        return VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 12) {
-                Image("MBoardMark").resizable().aspectRatio(contentMode: .fit)
-                    .frame(width: markSize, height: markSize)
-                    .clipShape(RoundedRectangle(cornerRadius: markSize * 0.24))
-                    .accessibilityHidden(true)
-                Text("Voice Notes").font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                    .alert("History could not be cleared. Try again.", isPresented: $clearFailed) {
-                        Button("OK", role: .cancel) {}
-                    }
-                Spacer()
-                if savedDates.count >= HistoryDatePicker.minimumSavedDays {
-                    Button {
-                        guard let newest = savedDates.max() else { return }
-                        let day = visibleHistory.topDay().flatMap { savedDates.contains($0) ? $0 : nil } ?? newest
-                        calendarStart = .init(day: day)
-                    } label: {
-                        Label("ရက်စွဲအလိုက် ရှာရန်", systemImage: "calendar").labelStyle(.iconOnly)
-                    }.nativeActionButton().accessibilityIdentifier("historyCalendar")
-                        .disabled(session.phase != .ready)
-                }
-                Menu {
-                    Button { showingModels = true } label: {
-                        Label("Speech Models", systemImage: "waveform")
-                    }.accessibilityIdentifier("speechModels")
-                    Button { showingInformation = true } label: {
-                        Label("App Information", systemImage: "info.circle")
-                    }.accessibilityIdentifier("appInformation")
-                    Button(role: .destructive) { confirmingClear = true } label: {
-                        Label("Clear History…", systemImage: "trash")
-                    }
-                    .disabled(session.entries.isEmpty)
-                    .accessibilityIdentifier("clearHistory")
-                } label: {
-                    Label("Menu", systemImage: "ellipsis").labelStyle(.iconOnly)
-                }.nativeActionButton().accessibilityIdentifier("appMenu")
-                    .disabled(session.phase != .ready)
-                    .alert("Clear all history?", isPresented: $confirmingClear) {
-                        Button("Clear History", role: .destructive) {
-                            do { try session.clearHistory() }
-                            catch { clearFailed = true }
+        return NavigationStack {
+            recorder(days: days, savedDates: savedDates)
+                .navigationTitle("Voice Notes")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .navigationBarLeading) {
+                        Button { showingInformation = true } label: {
+                            Label("App Information", systemImage: "info.circle")
                         }
-                        Button("Cancel", role: .cancel) {}
-                    } message: {
-                        Text("This permanently deletes every saved transcript on this device.")
+                        .accessibilityIdentifier("appInformation")
+                        .disabled(session.phase != .ready)
                     }
-            }.padding(.horizontal, 24).padding(.vertical, 16)
-                .background(headerBackground)
+                    ToolbarItemGroup(placement: .navigationBarTrailing) {
+                        if savedDates.count >= HistoryDatePicker.minimumSavedDays {
+                            Button {
+                                guard let newest = savedDates.max() else { return }
+                                let day = visibleHistory.topDay().flatMap { savedDates.contains($0) ? $0 : nil } ?? newest
+                                calendarStart = .init(day: day)
+                            } label: {
+                                Label("ရက်စွဲအလိုက် ရှာရန်", systemImage: "calendar")
+                            }
+                            .accessibilityIdentifier("historyCalendar")
+                            .disabled(session.phase != .ready)
+                        }
+                        settingsMenu
+                    }
+                }
+        }
+        .alert("History could not be cleared. Try again.", isPresented: $clearFailed) {
+            Button("OK", role: .cancel) {}
+        }
+        .alert("Clear all history?", isPresented: $confirmingClear) {
+            Button("Clear History", role: .destructive) {
+                do { try session.clearHistory() }
+                catch { clearFailed = true }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This permanently deletes every saved transcript on this device.")
+        }
+        .sheet(isPresented: $showingInformation) { AppInformation() }
+        .sheet(isPresented: $showingModels) { SpeechModels(session: session) }
+    }
+
+    private var settingsMenu: some View {
+        Menu {
+            Button { showingModels = true } label: {
+                Label("Speech Models", systemImage: "waveform")
+            }.accessibilityIdentifier("speechModels")
+            Button(role: .destructive) { confirmingClear = true } label: {
+                Label("Clear History…", systemImage: "trash")
+            }
+            .disabled(session.entries.isEmpty)
+            .accessibilityIdentifier("clearHistory")
+        } label: {
+            Label("Voice Notes Settings", systemImage: "gearshape")
+        }
+        .accessibilityIdentifier("voiceNotesSettings")
+        .disabled(session.phase != .ready)
+    }
+
+    private func recorder(days: [TranscriptDay], savedDates: Set<Date>) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
             if keyboard.active {
                 keyboardSessionBanner.padding(.horizontal, 20).padding(.bottom, 8)
             }
@@ -123,8 +137,6 @@ struct VoiceNotesView: View {
             }
         }.frame(maxWidth: 640, maxHeight: .infinity)
         .frame(maxWidth: .infinity).tint(blue)
-        .sheet(isPresented: $showingInformation) { AppInformation() }
-        .sheet(isPresented: $showingModels) { SpeechModels(session: session) }
         .alert(item: $transcriptToDelete) { entry in
             Alert(title: Text("Delete transcript?"),
                   message: Text("This deletes this transcript and all its saved versions."),
@@ -405,16 +417,6 @@ struct VoiceNotesView: View {
         if busy { ProgressView().tint(.white) }
         else if listening { RecordingFeedback(readLevel: session.takeMeterLevel, reduceMotion: reduceMotion) }
         else { Image(systemName: "mic.fill") }
-    }
-}
-
-private extension View {
-    @ViewBuilder func nativeActionButton() -> some View {
-        if #available(iOS 26, *) {
-            self.buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
-        } else {
-            self.buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.large)
-        }
     }
 }
 

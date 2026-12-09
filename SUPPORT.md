@@ -1,6 +1,6 @@
 # MBoard support
 
-In the app, **Support and Credits** provides the contact links and embedded speech model/runtime attribution.
+Tap **Info** at the top left of either tab for email support, GitHub Issues, the privacy policy and **Credits and Licenses**.
 
 - For private support, email [eimg@fairwayweb.com](mailto:eimg@fairwayweb.com).
 - For public bug reports and feature requests, use [GitHub Issues](https://github.com/eimg/mboard/issues).

@@ -153,7 +153,7 @@ final class TypingTests: XCTestCase {
     }
 
     private func openKeyboardPreferences(in app: XCUIApplication) {
-        app.navigationBars["MBoard"].buttons["openKeyboardPreferences"].tap()
+        app.navigationBars["Keyboard"].buttons["openKeyboardPreferences"].tap()
         XCTAssertTrue(app.navigationBars["Keyboard Preferences"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.buttons["MBoard Menu"].waitForNonExistence(timeout: 3))
     }
@@ -1364,17 +1364,13 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue(detail.exists)
         XCTAssertGreaterThan(detail.frame.minY, title.frame.minY)
         captureComposition(app, "Burmese dictation option line spacing")
-        let support = table.cells["support"]
-        for _ in 0..<8 where !support.isHittable { table.swipeUp() }
-        XCTAssertTrue(support.staticTexts["Support and Credits"].exists)
-        support.tap()
-        XCTAssertTrue(app.navigationBars["Support and Credits"].waitForExistence(timeout: 4))
-        let contacts = app.tables["supportContacts"]
-        let conversion = contacts.cells["speechCredit.2"]
-        for _ in 0..<12 where !conversion.isHittable { contacts.swipeUp() }
-        XCTAssertTrue(conversion.isHittable)
-        XCTAssertTrue(conversion.label.contains("MBoard model conversion"))
-        XCTAssertTrue(conversion.label.contains("4-bit") || (conversion.value as? String)?.contains("4-bit") == true)
+        app.buttons["appInformation"].tap()
+        let credits = app.buttons["credits"]
+        for _ in 0..<8 where !credits.isHittable { app.swipeUp() }
+        credits.tap()
+        let conversion = app.staticTexts["modelConversion"]
+        XCTAssertTrue(conversion.waitForExistence(timeout: 5))
+        XCTAssertTrue(conversion.label.contains("4-bit"))
         captureComposition(app, "Quantized speech model credits")
     }
 
@@ -1390,10 +1386,10 @@ final class TypingTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(app.textViews["practice"].frame.height, 192)
         }
         captureComposition(app, "Practice screen")
-        let preferences = app.navigationBars["MBoard"].buttons["openKeyboardPreferences"]
+        let preferences = app.navigationBars["Keyboard"].buttons["openKeyboardPreferences"]
         XCTAssertTrue(preferences.isHittable)
         XCTAssertEqual(preferences.label, "Keyboard Preferences")
-        XCTAssertGreaterThan(preferences.frame.midX, app.navigationBars["MBoard"].frame.midX)
+        XCTAssertGreaterThan(preferences.frame.midX, app.navigationBars["Keyboard"].frame.midX)
         XCTAssertEqual(table.cells.matching(identifier: "openKeyboardPreferences").count, 0)
         let settingsLink = table.cells["openSettings"]
         let path = table.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Settings → General → Keyboard → Keyboards")).firstMatch
@@ -1426,13 +1422,13 @@ final class TypingTests: XCTestCase {
         XCTAssertEqual(table.staticTexts.matching(identifier: "Settings ဖွင့်ရန်").count, 1)
         XCTAssertLessThan(settingsLink.frame.midY, table.cells["openTypingTips"].frame.midY)
         table.swipeUp()
-        let version = table.staticTexts["setupVersion"]
-        XCTAssertTrue(version.label.hasPrefix("Version "))
-        XCTAssertGreaterThan(version.frame.height, 0)
-        XCTAssertTrue(app.frame.contains(version.frame))
-        XCTAssertGreaterThan(version.frame.midY, table.cells["support"].frame.midY)
-        table.cells["privacyPolicy"].tap()
-        XCTAssertTrue(app.navigationBars["Privacy Policy"].exists)
+        XCTAssertFalse(table.cells["support"].exists)
+        XCTAssertFalse(table.cells["privacyPolicy"].exists)
+        app.buttons["appInformation"].tap()
+        let policy = app.buttons["privacyPolicy"]
+        for _ in 0..<4 where !policy.isHittable { app.swipeUp() }
+        policy.tap()
+        XCTAssertTrue(app.navigationBars["Privacy Policy"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.textViews["privacyPolicyText"].isHittable)
     }
 
@@ -1468,18 +1464,13 @@ final class TypingTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
-        let table = app.tables.firstMatch
-        let support = table.cells["support"]
-        for _ in 0..<4 where !support.isHittable { table.swipeUp() }
-        support.tap()
-
-        XCTAssertTrue(app.navigationBars["Support and Credits"].waitForExistence(timeout: 5))
-        let contacts = app.tables["supportContacts"]
-        let email = contacts.descendants(matching: .any)["supportEmail"]
-        let issues = contacts.descendants(matching: .any)["supportIssues"]
-        XCTAssertEqual(email.label, "Email Support")
-        XCTAssertEqual(email.value as? String, "eimg@fairwayweb.com")
+        app.buttons["appInformation"].tap()
+        XCTAssertTrue(app.navigationBars["Info"].waitForExistence(timeout: 5))
+        let email = app.descendants(matching: .any)["supportEmail"].firstMatch
+        let issues = app.descendants(matching: .any)["supportIssues"].firstMatch
+        XCTAssertEqual(email.label, "eimg@fairwayweb.com")
         XCTAssertEqual(issues.label, "GitHub Issues")
+        XCTAssertTrue(app.buttons["Copy Email Address"].exists)
         captureComposition(app, "Support contacts")
 
         let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")

@@ -1,17 +1,40 @@
 import XCTest
 
 final class VoiceNotesTests: XCTestCase {
+    func testSharedInformationAndContextualNavigation() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-lastMBoardTab", "keyboard"]
+        app.launch()
+        for (title, settings) in [("Keyboard", "openKeyboardPreferences"), ("Voice Notes", "voiceNotesSettings")] {
+            app.tabBars.buttons[title].tap()
+            let bar = app.navigationBars[title]
+            XCTAssertTrue(bar.waitForExistence(timeout: 5))
+            let info = bar.buttons["appInformation"]
+            XCTAssertLessThan(info.frame.midX, bar.frame.midX)
+            XCTAssertGreaterThan(bar.buttons[settings].frame.midX, bar.frame.midX)
+            info.tap()
+            XCTAssertTrue(app.navigationBars["Info"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.staticTexts["appVersion"].exists)
+            XCTAssertTrue(app.buttons["backTapGuide"].exists)
+            XCTAssertTrue(app.buttons["credits"].exists)
+            app.buttons["closeInformation"].tap()
+            XCTAssertTrue(bar.waitForExistence(timeout: 5))
+        }
+        app.tabBars.buttons["Keyboard"].tap()
+        app.buttons["openKeyboardPreferences"].tap()
+        XCTAssertTrue(app.navigationBars["Keyboard Preferences"].waitForExistence(timeout: 5))
+    }
+
     func testMenuOpensSpeechModels() {
         let app = XCUIApplication()
         app.launchArguments = ["-lastMBoardTab", "notes"]
         app.launch()
-        let menu = app.buttons["appMenu"]
+        let menu = app.buttons["voiceNotesSettings"]
         XCTAssertTrue(menu.waitForExistence(timeout: 10))
-        XCTAssertEqual(menu.label, "Menu")
+        XCTAssertEqual(menu.label, "Voice Notes Settings")
         menu.tap()
         XCTAssertTrue(app.buttons["speechModels"].exists)
-        XCTAssertTrue(app.buttons["appInformation"].exists)
-        XCTAssertEqual(app.buttons["appInformation"].label, "App Information")
         XCTAssertTrue(app.buttons["clearHistory"].exists)
         let menuImage = XCTAttachment(screenshot: app.screenshot())
         menuImage.name = "Home menu"
@@ -55,7 +78,7 @@ final class VoiceNotesTests: XCTestCase {
 
     func testMenuClearHistoryRequiresConfirmation() throws {
         let app = try launchCalendarHistory(days: 1)
-        let menu = app.buttons["appMenu"]
+        let menu = app.buttons["voiceNotesSettings"]
         XCTAssertTrue(menu.waitForExistence(timeout: 10))
         menu.tap()
         XCTAssertTrue(app.buttons["clearHistory"].isEnabled)

@@ -11,6 +11,17 @@ struct AppInformation: View {
     var body: some View {
         NavigationStack {
             List {
+                VStack(spacing: 8) {
+                    Image("MBoardMark").resizable().scaledToFit()
+                        .frame(width: 72, height: 72)
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .accessibilityHidden(true)
+                    Text("MBoard").font(.title2.bold())
+                    Text("Version \(version)").font(.subheadline).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("appVersion")
+                }
+                .frame(maxWidth: .infinity)
+                .listRowBackground(Color.clear)
                 Section {
                     NavigationLink {
                         MBoardGuide()
@@ -42,7 +53,7 @@ struct AppInformation: View {
                 }
                 Section {
                     NavigationLink {
-                        BundledDocument(name: "PRIVACY", ext: "md", title: "Privacy Policy")
+                        PrivacyReader().navigationTitle("Privacy Policy").navigationBarTitleDisplayMode(.inline)
                     } label: {
                         Label("Privacy Policy", systemImage: "hand.raised")
                     }.accessibilityIdentifier("privacyPolicy")
@@ -52,12 +63,8 @@ struct AppInformation: View {
                         Label("Credits and Licenses", systemImage: "doc.text")
                     }.accessibilityIdentifier("credits")
                 }
-                Section {
-                    LabeledContent("Version", value: version)
-                        .accessibilityIdentifier("appVersion")
-                }
             }.accessibilityIdentifier("informationList")
-                .navigationTitle("MBoard").navigationBarTitleDisplayMode(.inline)
+                .navigationTitle("Info").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Done") { dismiss() }.accessibilityIdentifier("closeInformation")
@@ -72,44 +79,15 @@ struct AppInformation: View {
     }
 }
 
-struct SpeechModels: View {
-    @ObservedObject var session: RecordingSession
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Freococo").font(.headline)
-                        Text(verbatim: "freococo/myanmar_asr").font(.subheadline).foregroundStyle(.secondary)
-                        Text("Included · Live dictation").font(.subheadline).foregroundStyle(.secondary)
-                    }
-                    .padding(.vertical, 4)
-                    OptionalModelRow(session: session, assets: .raj)
-                    OptionalModelRow(session: session, assets: .nara)
-                }
-            }
-            .accessibilityIdentifier("speechModelsList")
-            .navigationTitle("Speech Models")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }.accessibilityIdentifier("closeSpeechModels")
-                }
-            }
-        }
-    }
-}
-
 private struct MBoardGuide: View {
-    static let title = "MBoard တွင် အသုံးပြုရန်"
+    static let title = "အသံဖြင့် စာရေးနည်း"
     @ScaledMetric(relativeTo: .body) private var lineSpacing: CGFloat = 10
 
     var body: some View {
         List {
             Section {
-                step("အသံဖြင့်စာအမြန်ရေးရန်", "MBoard ကီးဘုတ်၏ မိုက်ခရိုဖုန်းကို နှိပ်၍ ပြောပါ။")
+                step("Voice Notes", "မိုက်ခရိုဖုန်းကို နှိပ်ပြီး ပြောပါ။ ခဏရပ်လိုက်လျှင် စာသားကို အလိုအလျောက် သိမ်းပေးပါမည်။")
+                step("ကီးဘုတ်တွင် အသံဖြင့် စာရေးရန်", "Keyboard တွင် အသံဖြင့် စာရေးရန် ဖွင့်ပြီး မိုက်ခရိုဖုန်းနှင့် Allow Full Access ကို ခွင့်ပြုပါ။ MBoard ကီးဘုတ်၏ မိုက်ခရိုဖုန်းကို နှိပ်၍ ပြောပါ။")
             }
             if #available(iOS 18, *), UIDevice.current.userInterfaceIdiom == .phone {
                 Section("Back Tap") {
@@ -139,84 +117,16 @@ private struct MBoardGuide: View {
     }
 }
 
-private struct OptionalModelRow: View {
-    @ObservedObject var session: RecordingSession
-    @ObservedObject var assets: ModelAssets
-    @State private var confirmingRemoval = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            VStack(alignment: .leading, spacing: 4) {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) { modelHeading }
-                    VStack(alignment: .leading, spacing: 4) { modelHeading }
-                }
-                Text(verbatim: assets.pack.model.repositoryID)
-                    .font(.subheadline).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 12) {
-                    Text(assets.pack.downloadBytes, format: .byteCount(style: .decimal, allowedUnits: [.mb]))
-                        .font(.subheadline).foregroundStyle(.secondary)
-                    if assets.state == .absent {
-                        Spacer(minLength: 4)
-                        Button("Download") { assets.download() }
-                            .accessibilityIdentifier("download-" + assets.pack.key)
-                            .buttonStyle(.bordered)
-                            .buttonBorderShape(.capsule)
-                    }
-                }
-            }
-            .padding(.vertical, 4)
-
-            switch assets.state {
-            case .absent:
-                EmptyView()
-            case .downloading:
-                ProgressView(value: assets.progress) { Text("Downloading…") }
-                    currentValueLabel: { Text(assets.progress, format: .percent.precision(.fractionLength(0))) }
-                Button("Cancel Download", role: .cancel) { assets.remove() }
-                    .accessibilityIdentifier("cancel-" + assets.pack.key)
-            case .checking:
-                ProgressView("Checking model…")
-            case .failed(let reason):
-                Text(reason).font(.footnote).foregroundStyle(.secondary)
-                Button("Retry Download") { assets.download() }
-                Button("Remove Download", role: .destructive) { confirmingRemoval = true }
-            case .ready:
-                Toggle("Enable model", isOn: Binding(get: { assets.enabled }, set: { enabled in
-                    assets.setEnabled(enabled)
-                    if !enabled { session.disabled(assets.pack.model) }
-                }))
-                Button("Remove model", role: .destructive) { confirmingRemoval = true }
-            }
-        }.buttonStyle(.borderless)
-        .alert("Remove \(assets.pack.model.name)?", isPresented: $confirmingRemoval) {
-            Button("Cancel", role: .cancel) {}
-            Button("Remove", role: .destructive) {
-                let wasEnabled = assets.enabled
-                assets.remove()
-                if wasEnabled { session.disabled(assets.pack.model) }
-            }
-        } message: {
-            Text("You can download this model again.")
-        }
-    }
-
-    @ViewBuilder private var modelHeading: some View {
-        Text(verbatim: assets.pack.model.name).font(.headline)
-        if assets.pack.model == .raj {
-            Text("Recommended")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.tint)
-                .padding(.horizontal, 8).padding(.vertical, 3)
-                .background(.tint.opacity(0.12), in: Capsule())
-        }
-    }
-}
-
 private struct CreditsView: View {
     var body: some View {
         List {
+            Section("MBoard Keyboard") {
+                Text("MBoard model conversion").font(.headline)
+                Text("The keyboard uses 4-bit matrix weights, FP16 convolution weights and a minimal ONNX Runtime for offline recognition.")
+                    .accessibilityIdentifier("modelConversion")
+                Link("MSpeech · Voice Notes and dictation", destination: URL(string: "https://github.com/eimg/mspeech")!)
+                license("MSpeech · MIT License", "MSpeech-LICENSE")
+            }
             Section("Burmese Speech Recognition") {
                 Link("freococo · Myanmar ASR", destination: URL(string: "https://huggingface.co/freococo/myanmar_asr")!)
                 Link("thura2 · ONNX Model and Vocabulary", destination: URL(string: "https://huggingface.co/thura2/freococo-myanmar-asr-onnx")!)
@@ -240,31 +150,28 @@ private struct CreditsView: View {
     }
 
     private func license(_ title: String, _ name: String) -> some View {
-        NavigationLink(title) { BundledDocument(name: name, ext: "txt", title: title) }
+        NavigationLink(title) { BundledDocument(name: name, title: title) }
     }
 }
 
 /// UIKit lays out the runtime's long third-party notice lazily as the reader scrolls.
 private struct BundledDocument: View {
     let name: String
-    let ext: String
     let title: String
     @ScaledMetric(relativeTo: .body) private var fontSize: CGFloat = 17
 
     var body: some View {
-        DocumentText(name: name, ext: ext, fontSize: fontSize)
+        DocumentText(name: name, fontSize: fontSize)
             .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
     }
 }
 
 private struct DocumentText: UIViewRepresentable {
     let name: String
-    let ext: String
     let fontSize: CGFloat
     func makeUIView(context: Context) -> UITextView {
         let view = UITextView()
         view.isEditable = false
-        if ext == "md" { view.dataDetectorTypes = .link }
         view.textContainerInset = UIEdgeInsets(top: 16, left: 16, bottom: 20, right: 16)
         view.accessibilityIdentifier = "document-" + name
         return view
@@ -274,27 +181,19 @@ private struct DocumentText: UIViewRepresentable {
         let key = "\(name)-\(fontSize)"
         guard context.coordinator.key != key else { return }
         context.coordinator.key = key
-        let url = Bundle.main.url(forResource: name, withExtension: ext)
+        let url = Bundle.main.url(forResource: name, withExtension: "txt")
         let text = url.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "This document could not be opened."
         let paragraph = NSMutableParagraphStyle()
-        paragraph.lineSpacing = ext == "md" ? fontSize * 0.55 : 3
+        paragraph.lineSpacing = 3
         let body: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: fontSize), .foregroundColor: UIColor.label, .paragraphStyle: paragraph]
-        if ext == "md" {
-            let result = NSMutableAttributedString()
-            let start = text.range(of: "# MBoard privacy policy", options: .anchored, range: nil) ?? text.range(of: "\n# MBoard privacy policy")
-            let policy = start.map { String(text[$0.lowerBound...]).trimmingCharacters(in: .whitespacesAndNewlines) } ?? text
-            for block in policy.components(separatedBy: "\n\n") {
-                let prefix = block.hasPrefix("## ") ? 3 : block.hasPrefix("# ") ? 2 : 0
-                var attributes = body
-                if prefix > 0 { attributes[.font] = UIFont.boldSystemFont(ofSize: fontSize + 1) }
-                result.append(NSAttributedString(string: String(block.dropFirst(prefix)) + "\n\n", attributes: attributes))
-            }
-            view.attributedText = result
-        } else {
-            view.attributedText = NSAttributedString(string: text, attributes: body)
-        }
+        view.attributedText = NSAttributedString(string: text, attributes: body)
     }
 
     final class Coordinator { var key: String? }
     func makeCoordinator() -> Coordinator { Coordinator() }
+}
+
+private struct PrivacyReader: UIViewRepresentable {
+    func makeUIView(context: Context) -> PrivacyPolicyTextView { PrivacyPolicyTextView() }
+    func updateUIView(_ view: PrivacyPolicyTextView, context: Context) {}
 }

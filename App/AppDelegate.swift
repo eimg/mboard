@@ -81,8 +81,6 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         case instruction(String)
         case openSettings
         case onDemandDictation, themes, typingTips
-        case privacy
-        case support
     }
 
     private let sections: [(title: String?, rows: [SetupRow])] = {
@@ -98,17 +96,20 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
             ("Keyboard ထည့်ရန်", instructions)
         ]
         sections.append((nil, [.onDemandDictation]))
-        sections.append((nil, [.themes, .typingTips, .privacy, .support]))
+        sections.append((nil, [.themes, .typingTips]))
         return sections
     }()
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        navigationItem.title = "MBoard"
-        navigationItem.titleView = makeTitleView()
+        navigationItem.title = "Keyboard"
+        let info = UIBarButtonItem(image: UIImage(systemName: "info.circle"), style: .plain,
+                                   target: self, action: #selector(openInformation))
+        info.accessibilityLabel = "App Information"
+        info.accessibilityIdentifier = "appInformation"
+        navigationItem.leftBarButtonItem = info
         let preferences = UIBarButtonItem(image: UIImage(systemName: "gearshape"), style: .plain,
                                           target: self, action: #selector(openKeyboardPreferences))
-        preferences.tintColor = .secondaryLabel
         preferences.accessibilityLabel = "Keyboard Preferences"
         preferences.accessibilityIdentifier = "openKeyboardPreferences"
         navigationItem.rightBarButtonItem = preferences
@@ -216,30 +217,9 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         return traitCollection.userInterfaceIdiom == .pad && width >= 600 && view.bounds.height >= 600 ? 192 : 128
     }
 
-    private func makeTitleView() -> UIView {
-        let icon = UIImageView(image: UIImage(named: "MBoardMark"))
-        icon.contentMode = .scaleAspectFit
-        icon.clipsToBounds = true
-        icon.layer.cornerRadius = 8
-        icon.layer.cornerCurve = .continuous
-        icon.isAccessibilityElement = false
-        NSLayoutConstraint.activate([
-            icon.widthAnchor.constraint(equalToConstant: 36),
-            icon.heightAnchor.constraint(equalTo: icon.widthAnchor)
-        ])
-
-        let name = UILabel()
-        name.text = navigationItem.title
-        name.font = UIFontMetrics(forTextStyle: .headline).scaledFont(for: .systemFont(ofSize: 19, weight: .semibold))
-        name.adjustsFontForContentSizeCategory = true
-        name.textColor = .label
-        name.accessibilityTraits.insert(.header)
-
-        let stack = UIStackView(arrangedSubviews: [icon, name])
-        stack.alignment = .center
-        stack.spacing = 8
-        stack.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(endTyping)))
-        return stack
+    @objc private func openInformation() {
+        endTyping()
+        present(UIHostingController(rootView: AppInformation()), animated: true)
     }
 
     @objc private func endTyping() { view.endEditing(true) }
@@ -283,24 +263,6 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         header.accessibilityLabel = title
         header.accessibilityTraits = .header
         return header
-    }
-
-    func tableView(_ tableView: UITableView, viewForFooterInSection section: Int) -> UIView? {
-        guard section == sections.count - 1,
-              let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String else { return nil }
-        let footer = UITableViewHeaderFooterView(reuseIdentifier: nil)
-        var content = UIListContentConfiguration.groupedFooter()
-        content.text = "Version " + version
-        content.directionalLayoutMargins.top = 28
-        content.textProperties.alignment = .center
-        content.textProperties.font = .preferredFont(forTextStyle: .caption2)
-        content.textProperties.color = .secondaryLabel
-        footer.contentConfiguration = content
-        footer.isAccessibilityElement = true
-        footer.accessibilityTraits = .staticText
-        footer.accessibilityLabel = content.text
-        footer.accessibilityIdentifier = "setupVersion"
-        return footer
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
@@ -363,12 +325,6 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
                 instruction.bottomAnchor.constraint(equalTo: cell.contentView.bottomAnchor, constant: -12)
             ])
             return cell
-        case .privacy:
-            content.text = "Privacy Policy"
-            cell.accessibilityIdentifier = "privacyPolicy"
-        case .support:
-            content.text = "Support and Credits"
-            cell.accessibilityIdentifier = "support"
         }
         content.textProperties.numberOfLines = 0
         cell.accessoryType = .disclosureIndicator
@@ -391,17 +347,6 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         case .typingTips:
             endTyping()
             navigationController?.pushViewController(TypingTipsController(), animated: true)
-        case .privacy:
-            endTyping()
-            let reader = UIViewController()
-            reader.title = "Privacy Policy"
-            let text = PrivacyPolicyTextView()
-            text.backgroundColor = .systemBackground
-            reader.view = text
-            navigationController?.pushViewController(reader, animated: true)
-        case .support:
-            endTyping()
-            navigationController?.pushViewController(SupportController(), animated: true)
         }
     }
 
