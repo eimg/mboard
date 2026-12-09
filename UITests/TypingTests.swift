@@ -818,6 +818,24 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Themes"].waitForExistence(timeout: 3))
     }
 
+    func testThemesSheetNavigation() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-lastMBoardTab", "keyboard"]
+        app.launch()
+        openThemes(in: app)
+        let bar = app.navigationBars["Themes"]
+        XCTAssertFalse(bar.buttons["BackButton"].exists)
+        XCTAssertTrue(bar.buttons["Create Theme"].isHittable)
+        captureComposition(app, "Themes sheet")
+        bar.buttons["closeThemes"].tap()
+        XCTAssertTrue(app.cells["openThemes"].waitForExistence(timeout: 5))
+        captureComposition(app, "Keyboard after Themes")
+        openThemes(in: app)
+        app.navigationBars["Themes"].swipeDown()
+        XCTAssertTrue(app.cells["openThemes"].waitForExistence(timeout: 5))
+    }
+
     func testThemesSyncBetweenAppAndKeyboard() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -846,7 +864,7 @@ final class TypingTests: XCTestCase {
         toolbarSwitch.tap()
         XCTAssertNotEqual(preview.screenshot().pngRepresentation, nativePreview)
         captureComposition(app, "Theme gallery")
-        app.navigationBars["Themes"].buttons.firstMatch.tap()
+        app.navigationBars["Themes"].buttons["closeThemes"].tap()
         let field = app.textViews["practice"]
         for _ in 0..<4 where !field.isHittable { app.tables.firstMatch.swipeDown() }
         field.tap()
@@ -948,7 +966,7 @@ final class TypingTests: XCTestCase {
             app.alerts.buttons["Delete"].tap()
             app.cells[original].tap()
         }
-        app.navigationBars["Themes"].buttons.firstMatch.tap()
+        app.navigationBars["Themes"].buttons["closeThemes"].tap()
         let field = app.textViews["practice"]
         for _ in 0..<4 where !field.isHittable { app.tables.firstMatch.swipeDown() }
         field.tap()
@@ -1048,7 +1066,7 @@ final class TypingTests: XCTestCase {
             for _ in 0..<4 where !restore.isHittable { app.tables.firstMatch.swipeUp() }
             restore.tap()
         }
-        app.navigationBars["Themes"].buttons.firstMatch.tap()
+        app.navigationBars["Themes"].buttons["closeThemes"].tap()
         let field = app.textViews["practice"]
         for _ in 0..<4 where !field.isHittable { app.tables.firstMatch.swipeDown() }
         field.tap()

@@ -42,7 +42,7 @@ struct VoiceNotesView: View {
                 .toolbar {
                     ToolbarItem(placement: .navigationBarLeading) {
                         Button { showingInformation = true } label: {
-                            Label("App Information", systemImage: "info.circle")
+                            Label("App Information", systemImage: "info")
                         }
                         .accessibilityIdentifier("appInformation")
                         .disabled(session.phase != .ready)
@@ -90,7 +90,7 @@ struct VoiceNotesView: View {
             .disabled(session.entries.isEmpty)
             .accessibilityIdentifier("clearHistory")
         } label: {
-            Label("Voice Notes Settings", systemImage: "gearshape")
+            Label("Voice Notes Settings", systemImage: "ellipsis")
         }
         .accessibilityIdentifier("voiceNotesSettings")
         .disabled(session.phase != .ready)
@@ -115,25 +115,13 @@ struct VoiceNotesView: View {
                     }
                 }
             } else {
-                if showingDictation {
-                    ScrollViewReader { scroll in
-                        ScrollView {
-                            Text(session.draft).font(.title3).lineSpacing(transcriptLineSpacing)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.horizontal, 24).padding(.vertical, 12)
-                                .accessibilityIdentifier("liveTranscript")
-                            Color.clear.frame(height: 1).id("draftEnd").accessibilityHidden(true)
-                        }
-                        .onChange(of: session.draft) { _ in scroll.scrollTo("draftEnd", anchor: .bottom) }
-                    }
-                    .frame(maxHeight: .infinity)
+                if #available(iOS 26.0, *) {
+                    transcriptContent(days: days, savedDates: savedDates)
+                        .safeAreaBar(edge: .bottom, spacing: 0) { recordingControls }
                 } else {
-                    history(days: days, savedDates: savedDates)
+                    transcriptContent(days: days, savedDates: savedDates)
+                    recordingControls
                 }
-                VStack(spacing: 12) {
-                    feedback
-                    dictationControl(compact: true)
-                }.padding(.horizontal, 24).padding(.vertical, 12)
             }
         }.frame(maxWidth: 640, maxHeight: .infinity)
         .frame(maxWidth: .infinity).tint(blue)
@@ -148,6 +136,31 @@ struct VoiceNotesView: View {
         .onChange(of: session.entries.first?.id) { _ in
             if let text = session.entries.first?.text { UIAccessibility.post(notification: .announcement, argument: text) }
         }
+    }
+
+    @ViewBuilder private func transcriptContent(days: [TranscriptDay], savedDates: Set<Date>) -> some View {
+        if showingDictation {
+            ScrollViewReader { scroll in
+                ScrollView {
+                    Text(session.draft).font(.title3).lineSpacing(transcriptLineSpacing)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 24).padding(.vertical, 12)
+                        .accessibilityIdentifier("liveTranscript")
+                    Color.clear.frame(height: 1).id("draftEnd").accessibilityHidden(true)
+                }
+                .onChange(of: session.draft) { _ in scroll.scrollTo("draftEnd", anchor: .bottom) }
+            }
+            .frame(maxHeight: .infinity)
+        } else {
+            history(days: days, savedDates: savedDates)
+        }
+    }
+
+    private var recordingControls: some View {
+        VStack(spacing: 12) {
+            feedback
+            dictationControl(compact: true)
+        }.padding(.horizontal, 24).padding(.vertical, 12)
     }
 
     private var keyboardSessionBanner: some View {

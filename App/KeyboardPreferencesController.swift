@@ -66,8 +66,8 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
             tableView.widthAnchor.constraint(lessThanOrEqualTo: safeArea.widthAnchor),
             tableView.widthAnchor.constraint(lessThanOrEqualToConstant: 760),
             fullWidth,
-            tableView.topAnchor.constraint(equalTo: safeArea.topAnchor),
-            tableView.bottomAnchor.constraint(equalTo: safeArea.bottomAnchor)
+            tableView.topAnchor.constraint(equalTo: view.topAnchor),
+            tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
     }
 

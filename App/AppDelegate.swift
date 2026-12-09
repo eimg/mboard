@@ -103,7 +103,7 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
     override func viewDidLoad() {
         super.viewDidLoad()
         navigationItem.title = "Keyboard"
-        let info = UIBarButtonItem(image: UIImage(systemName: "info.circle"), style: .plain,
+        let info = UIBarButtonItem(image: UIImage(systemName: "info"), style: .plain,
                                    target: self, action: #selector(openInformation))
         info.accessibilityLabel = "App Information"
         info.accessibilityIdentifier = "appInformation"
@@ -124,13 +124,15 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         tableView.delegate = self
         tableView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(tableView)
+        // Follow a docked keyboard, otherwise extend behind the tab bar.
+        if #available(iOS 17.0, *) { view.keyboardLayoutGuide.usesBottomSafeArea = false }
         let fullWidth = tableView.widthAnchor.constraint(equalTo: view.safeAreaLayoutGuide.widthAnchor)
         fullWidth.priority = .defaultHigh
         NSLayoutConstraint.activate([
             tableView.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
             fullWidth,
             tableView.widthAnchor.constraint(lessThanOrEqualToConstant: 760),
-            tableView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            tableView.topAnchor.constraint(equalTo: view.topAnchor),
             tableView.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor)
         ])
         editor.accessibilityLabel = "စာရိုက်စမ်းရန်"
@@ -342,7 +344,11 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
             openMBoardSystemSettings()
         case .themes:
             endTyping()
-            navigationController?.pushViewController(ThemesController(), animated: true)
+            let themes = ThemesController()
+            themes.onThemeChange = { [weak self] in self?.refreshThemeRow() }
+            let sheet = UINavigationController(rootViewController: themes)
+            sheet.modalPresentationStyle = .pageSheet
+            present(sheet, animated: true)
         }
     }
 

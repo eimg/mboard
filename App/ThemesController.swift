@@ -2,7 +2,10 @@ import UIKit
 
 final class ThemesController: UIViewController, UITableViewDataSource, UITableViewDelegate {
     private let table = UITableView(frame: .zero, style: .insetGrouped)
-    private var selected = KeyboardTheme.current
+    var onThemeChange: (() -> Void)?
+    private var selected = KeyboardTheme.current {
+        didSet { if selected != oldValue { onThemeChange?() } }
+    }
     private var customs: [CustomColorTheme] = []
     private let toolbarSwitch = UISwitch()
 
@@ -11,8 +14,11 @@ final class ThemesController: UIViewController, UITableViewDataSource, UITableVi
         title = "Themes"
         toolbarSwitch.accessibilityLabel = "Use Theme Behind Toolbar"
         toolbarSwitch.addTarget(self, action: #selector(updateToolbarPreference), for: .valueChanged)
-        navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .add, target: self, action: #selector(createTheme))
-        navigationItem.rightBarButtonItem?.accessibilityLabel = "Create Theme"
+        navigationItem.leftBarButtonItem = UIBarButtonItem(barButtonSystemItem: .add, target: self, action: #selector(createTheme))
+        navigationItem.leftBarButtonItem?.accessibilityLabel = "Create Theme"
+        let done = UIBarButtonItem(title: "Done", style: .plain, target: self, action: #selector(closeThemes))
+        done.accessibilityIdentifier = "closeThemes"
+        navigationItem.rightBarButtonItem = done
         view.backgroundColor = .systemGroupedBackground
         table.backgroundColor = .clear
         table.dataSource = self
@@ -25,8 +31,8 @@ final class ThemesController: UIViewController, UITableViewDataSource, UITableVi
         NSLayoutConstraint.activate([
             width, table.widthAnchor.constraint(lessThanOrEqualToConstant: 760),
             table.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
-            table.topAnchor.constraint(equalTo: safe.topAnchor),
-            table.bottomAnchor.constraint(equalTo: safe.bottomAnchor)
+            table.topAnchor.constraint(equalTo: view.topAnchor),
+            table.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
         NotificationCenter.default.addObserver(self, selector: #selector(refresh),
                                                name: UIApplication.didBecomeActiveNotification, object: nil)
@@ -36,6 +42,8 @@ final class ThemesController: UIViewController, UITableViewDataSource, UITableVi
         super.viewWillAppear(animated)
         refresh()
     }
+
+    @objc private func closeThemes() { dismiss(animated: true) }
 
     @objc private func createTheme() {
         navigationController?.pushViewController(ColorThemeEditor(theme: nil), animated: true)
