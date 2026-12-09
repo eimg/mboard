@@ -9,6 +9,7 @@ xcuserdata/
 *.mobileprovision
 /screenshots/
 /promo/
+/output/imagegen/
 /releases/
 
 /Dictation/Assets/

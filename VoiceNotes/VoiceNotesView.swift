@@ -204,7 +204,7 @@ struct VoiceNotesView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            Button { keyboard.end() } label: {
+            Button { keyboard.closeShortcut() } label: {
                 Label("မိုက်ပိတ်ရန်", systemImage: "mic.slash.fill")
                     .font(.subheadline.weight(.semibold))
                     .fixedSize(horizontal: false, vertical: true)

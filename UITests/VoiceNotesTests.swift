@@ -128,6 +128,22 @@ final class VoiceNotesTests: XCTestCase {
         XCTAssertEqual(record.label, "တို့ပြီး ပြောပါ")
     }
 
+    func testSwitchingTabsStopsStandaloneRecording() throws {
+        continueAfterFailure = false
+        let app = try launchCalendarHistory(days: 1, liveDraft: "မင်္ဂလာပါ")
+        let record = app.buttons["record"]
+        record.tap()
+        XCTAssertTrue(app.staticTexts["liveTranscript"].waitForExistence(timeout: 5))
+        app.tabBars.buttons["Keyboard"].tap()
+        XCTAssertTrue(app.textViews["practice"].waitForExistence(timeout: 5))
+        app.tabBars.buttons["Voice Notes"].tap()
+        XCTAssertTrue(record.waitForExistence(timeout: 5))
+        XCTAssertEqual(record.label, "တို့ပြီး ပြောပါ")
+        XCTAssertFalse(app.staticTexts["liveTranscript"].exists)
+        XCTAssertEqual(app.staticTexts.matching(identifier: "transcript").count, 1)
+        app.tabBars.buttons["Keyboard"].tap()
+    }
+
     func testHistoryRecordingControlAndSupportEmail() throws {
         continueAfterFailure = false
         let app = try launchCalendarHistory(days: 7)

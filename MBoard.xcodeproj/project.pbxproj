@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		AC5100000000000000000001 /* AppShortcuts.strings in Resources */ = {isa = PBXBuildFile; fileRef = AC5100000000000000000002 /* AppShortcuts.strings */; };
 		D1C700000000000000000001 /* WebAudioCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1C700000000000000000101 /* WebAudioCapture.swift */; };
 		D1C700000000000000000002 /* LocalDictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1C700000000000000000102 /* LocalDictation.swift */; };
 		D1C700000000000000000003 /* Transcriber.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1C700000000000000000103 /* Transcriber.swift */; };
@@ -175,6 +176,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		AC5100000000000000000003 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/AppShortcuts.strings; sourceTree = "<group>"; };
 		D1C700000000000000000101 /* WebAudioCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WebAudioCapture.swift"; sourceTree = "<group>"; };
 		D1C700000000000000000102 /* LocalDictation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LocalDictation.swift"; sourceTree = "<group>"; };
 		D1C700000000000000000103 /* Transcriber.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Transcriber.swift"; sourceTree = "<group>"; };
@@ -423,6 +425,7 @@
 				B19000000000000000000007 /* AppInformation.swift */,
 				B19000000000000000000009 /* GuideTextView.swift */,
 				648D41A067A34047B2CD24B3 /* Assets.xcassets */,
+				AC5100000000000000000002 /* AppShortcuts.strings */,
 				B01000000000000000000000 /* PrivacyInfo.xcprivacy */,
 				BB98C4C5AC5F9406C21D06D1 /* Info.plist */,
 			);
@@ -620,6 +623,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AC5100000000000000000001 /* AppShortcuts.strings in Resources */,
 				B02000000000000000000000 /* PrivacyInfo.xcprivacy in Resources */,
 				B13000000000000000000000 /* PRIVACY.md in Resources */,
 				511D6B9A1D91904D563DE1DC /* Attribution.txt in Resources */,
@@ -817,6 +821,17 @@
 			targetProxy = A562B60E1AFA986AB416B954 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
+
+/* Begin PBXVariantGroup section */
+		AC5100000000000000000002 /* AppShortcuts.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				AC5100000000000000000003 /* en */,
+			);
+			name = AppShortcuts.strings;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
 
 /* Begin XCBuildConfiguration section */
 		17FA9D0FD53A61A3E0B2F318 /* Debug */ = {

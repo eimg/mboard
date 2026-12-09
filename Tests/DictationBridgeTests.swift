@@ -2,6 +2,28 @@ import XCTest
 @testable import MBoardCore
 
 final class DictationBridgeTests: XCTestCase {
+    @available(macOS 13, *)
+    func testShortcutStartRequiresItsOwnLiveReservation() async throws {
+        for reserve in [false, true] {
+            let bridge = DictationBridge(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+            defer { bridge.clear() }
+            let request = Task { try await bridge.reserveMicrophone(at: Date()) }
+            let check = bridge.directory.appendingPathComponent("shortcut-check")
+            for _ in 0..<100 where !FileManager.default.fileExists(atPath: check.path) {
+                try await Task.sleep(nanoseconds: 1_000_000)
+            }
+            bridge.confirmShortcut(readySince: .distantPast, reservingMicrophone: reserve)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: bridge.directory.appendingPathComponent("shortcut-ready").path))
+            let result = try await request.value
+            if reserve {
+                XCTAssertNotNil(result)
+                XCTAssertEqual(result, bridge.shortcutReservation())
+            } else {
+                XCTAssertNil(result, "A readiness reply alone must never open the microphone.")
+            }
+        }
+    }
+
     func testShortcutReservationsKeepLegacyRepliesAndRejectStaleRequests() throws {
         let bridge = DictationBridge(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
         try bridge.prepare()
@@ -50,6 +72,25 @@ final class DictationBridgeTests: XCTestCase {
         try bridge.send(.init(session: session, id: UUID(), previousPhrase: nil, action: .start, issued: now))
         XCTAssertNotNil(bridge.command(now: now))
         XCTAssertNil(bridge.command(now: now.addingTimeInterval(6)))
+    }
+
+    func testSessionCleanupRemovesExpiredTextAndPreservesOtherOwners() throws {
+        let bridge = DictationBridge(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        try bridge.prepare()
+        defer { bridge.clear() }
+        let session = UUID(), phrase = UUID()
+        try bridge.save("စာ", for: phrase)
+        try bridge.publish(.init(session: session, phrase: phrase, phase: .finished,
+                                 preview: "", expires: .distantPast))
+        XCTAssertNil(bridge.state())
+        bridge.clearSession(UUID())
+        XCTAssertTrue(bridge.hasResult(phrase))
+        let check = bridge.directory.appendingPathComponent("shortcut-check")
+        try Data("next request".utf8).write(to: check)
+        bridge.clearSession(session)
+        XCTAssertFalse(bridge.hasResult(phrase))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: bridge.directory.appendingPathComponent("state").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: check.path))
     }
 
     func testReleasedMicrophoneOffersOnlyAnUnclaimedFinalUntilExpiry() throws {

@@ -86,10 +86,10 @@ final class KeyboardDictation: ObservableObject {
         guard !checkingShortcut, !starting else { throw SpeechProblem("Dictation is starting.") }
         checkingShortcut = true
         defer { checkingShortcut = false }
-        guard let bridge, try await bridge.keyboardWasReady(at: invoked, reservingMicrophone: true) else { return false }
-        shortcutReservation = bridge.shortcutReservation()
+        guard let bridge, let reservation = try await bridge.reserveMicrophone(at: invoked) else { return false }
+        shortcutReservation = reservation
         defer {
-            if let reservation = shortcutReservation { bridge.releaseShortcutReservation(reservation) }
+            bridge.releaseShortcutReservation(reservation)
             shortcutReservation = nil
         }
         try Task.checkCancellation()
@@ -122,7 +122,7 @@ final class KeyboardDictation: ObservableObject {
                 await activity.update(content, alertConfiguration: alert, timestamp: changed)
             }
         }
-        if !active { await start() }
+        if !active { await start(reservation: reservation) }
         guard active else {
             end()
             throw SpeechProblem(message ?? "Open MBoard to start a microphone session.")
@@ -133,7 +133,7 @@ final class KeyboardDictation: ObservableObject {
         return true
     }
 
-    private func closeShortcut() {
+    func closeShortcut() {
         guard !closingShortcut else { return }
         closingShortcut = true
         if state?.phase == .finished { state?.shortcutCompleted = true }
@@ -146,7 +146,7 @@ final class KeyboardDictation: ObservableObject {
         }
     }
 
-    func start() async {
+    private func start(reservation: DictationBridge.ShortcutReservation) async {
         guard !active, !starting, RecordingSession.shared.phase == .ready else { return }
         guard let bridge else { message = "MBoard နှင့် ချိတ်ဆက်၍ မရပါ။ အက်ပ်နှစ်ခုလုံးကို အပ်ဒိတ်လုပ်ပြီး ပြန်စမ်းပါ။"; return }
         let attempt = UUID()
@@ -161,7 +161,9 @@ final class KeyboardDictation: ObservableObject {
         guard activation == attempt else { return }
         guard allowed else { message = "Settings တွင် MBoard အတွက် မိုက်ခရိုဖုန်း သုံးခွင့်ပေးပါ။"; return }
         guard !Task.isCancelled else { return }
-        if let reservation = shortcutReservation, bridge.shortcutReservation() != reservation {
+        let other = bridge.state()
+        guard bridge.shortcutReservation() == reservation,
+              other == nil || (other?.microphoneReleased == true && other?.phase == .failed) else {
             message = "MBoard ကီးဘုတ်တွင် ပြန်စမ်းပါ။"
             return
         }
@@ -466,8 +468,8 @@ final class KeyboardDictation: ObservableObject {
                 try bridge.publish(retained)
                 scheduleCleanup(for: retained)
             } catch { message = "MBoard အတွက် စာကို ခေတ္တသိမ်း၍ မရပါ။" }
-        } else if let state, bridge?.state()?.session == state.session {
-            bridge?.clear()
+        } else if let state {
+            bridge?.clearSession(state.session)
         }
         state = nil
     }

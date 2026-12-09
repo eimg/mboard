@@ -63,9 +63,22 @@ struct DictationBridge {
 
     /// Only a live keyboard can acknowledge this particular invocation.
     @available(macOS 13, *)
-    func keyboardWasReady(at invoked: Date, reservingMicrophone: Bool = false) async throws -> Bool {
-        let check = ShortcutCheck(id: UUID(), invoked: invoked,
-                                  reservationExpires: reservingMicrophone ? Date().addingTimeInterval(5) : nil)
+    func keyboardWasReady(at invoked: Date) async throws -> Bool {
+        try await confirm(ShortcutCheck(id: UUID(), invoked: invoked))
+    }
+
+    /// A readiness reply can outlive its reservation if the user moves the caret.
+    /// Never adopt another shortcut's reservation after waiting for our reply.
+    @available(macOS 13, *)
+    func reserveMicrophone(at invoked: Date) async throws -> ShortcutReservation? {
+        let reservation = ShortcutReservation(id: UUID(), expires: Date().addingTimeInterval(5))
+        let check = ShortcutCheck(id: reservation.id, invoked: invoked, reservationExpires: reservation.expires)
+        guard try await confirm(check), shortcutReservation() == reservation else { return nil }
+        return reservation
+    }
+
+    @available(macOS 13, *)
+    private func confirm(_ check: ShortcutCheck) async throws -> Bool {
         try prepare()
         try write(JSONEncoder().encode(check), to: file("shortcut-check"))
         var confirmed = false
@@ -127,10 +140,13 @@ struct DictationBridge {
         signal(Self.updates)
     }
 
+    private func storedState() -> State? {
+        guard let data = try? Data(contentsOf: file("state")) else { return nil }
+        return try? JSONDecoder().decode(State.self, from: data)
+    }
+
     func state(now: Date = Date()) -> State? {
-        guard let data = try? Data(contentsOf: file("state")),
-              let state = try? JSONDecoder().decode(State.self, from: data),
-              state.expires > now else { return nil }
+        guard let state = storedState(), state.expires > now else { return nil }
         if state.microphoneReleased == true {
             if state.phase == .failed && state.phrase == nil {
                 return state.expires.timeIntervalSince(now) <= 3 ? state : nil
@@ -179,6 +195,15 @@ struct DictationBridge {
     }
 
     func discard(_ id: UUID) { try? FileManager.default.removeItem(at: result(id)) }
+
+    /// The idle timer may fire after the last heartbeat expires. Remove our text
+    /// even then, without clearing a newer session or a pending shortcut check.
+    func clearSession(_ session: UUID) {
+        guard let stored = storedState(), stored.session == session else { return }
+        if let phrase = stored.phrase { discard(phrase) }
+        try? FileManager.default.removeItem(at: file("state"))
+        signal(Self.updates)
+    }
 
     /// Only the producer clears this protocol-specific directory at session boundaries.
     func clear() {
