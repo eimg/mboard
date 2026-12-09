@@ -159,9 +159,9 @@ final class TypingTests: XCTestCase {
     }
 
     private func openTypingTips(in app: XCUIApplication) {
-        let table = app.tables.firstMatch
-        let tips = table.cells["openTypingTips"]
-        for _ in 0..<4 where !tips.isHittable { table.swipeUp() }
+        app.buttons["appInformation"].tap()
+        let tips = app.buttons["openTypingTips"]
+        XCTAssertTrue(tips.waitForExistence(timeout: 4))
         tips.tap()
         XCTAssertTrue(app.navigationBars["Typing Tips"].waitForExistence(timeout: 3))
     }
@@ -188,7 +188,7 @@ final class TypingTests: XCTestCase {
     }
 
     private func returnToPractice(in app: XCUIApplication, language: String? = nil) {
-        app.navigationBars["Keyboard Preferences"].buttons.firstMatch.tap()
+        app.navigationBars["Keyboard Preferences"].buttons["closeKeyboardPreferences"].tap()
         // These tests type one line. Tap past its end to place the caret where
         // typing should resume after the practice field regains focus.
         let field = app.textViews["practice"]
@@ -1104,6 +1104,7 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue(app.buttons["MBoard Menu"].waitForNonExistence(timeout: 3))
         openTypingTips(in: app)
         app.navigationBars["Typing Tips"].buttons.firstMatch.tap()
+        app.buttons["closeInformation"].tap()
         XCTAssertEqual(field.value as? String, "က")
 
         field.tap()
@@ -1264,6 +1265,7 @@ final class TypingTests: XCTestCase {
         XCTAssertEqual(sentence.label, "Double-tap Space. Space ကို Double-tap နှိပ်လျှင် အင်္ဂလိပ်စာအတွက် Full Stop နှင့် Space ကို ရရှိပြီး မြန်မာစာအတွက် ပုဒ်မ နှင့် Space ကို ရရှိသည်။")
         captureComposition(app, "Shared Typing Tips")
         app.navigationBars["Typing Tips"].buttons.firstMatch.tap()
+        app.buttons["closeInformation"].tap()
         let practice = app.textViews["practice"]
         let table = app.tables.firstMatch
         XCTAssertFalse(table.cells["getMSpeech"].exists)
@@ -1420,7 +1422,8 @@ final class TypingTests: XCTestCase {
                                                options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil).height
         XCTAssertGreaterThanOrEqual(languageTip.frame.height, ceil(guideHeight), "The entire wrapped guide must fit.")
         XCTAssertEqual(table.staticTexts.matching(identifier: "Settings ဖွင့်ရန်").count, 1)
-        XCTAssertLessThan(settingsLink.frame.midY, table.cells["openTypingTips"].frame.midY)
+        XCTAssertLessThan(settingsLink.frame.midY, table.cells["openThemes"].frame.midY)
+        XCTAssertFalse(table.cells["openTypingTips"].exists)
         table.swipeUp()
         XCTAssertFalse(table.cells["support"].exists)
         XCTAssertFalse(table.cells["privacyPolicy"].exists)

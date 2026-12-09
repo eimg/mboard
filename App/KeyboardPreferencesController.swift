@@ -35,9 +35,16 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
     private let capitalizationStyles = CapitalizationStyle.allCases
     private let enabledStates = [true, false]
 
+    @objc private func closePreferences() {
+        dismiss(animated: true)
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         title = "Keyboard Preferences"
+        let done = UIBarButtonItem(title: "Done", style: .plain, target: self, action: #selector(closePreferences))
+        done.accessibilityIdentifier = "closeKeyboardPreferences"
+        navigationItem.rightBarButtonItem = done
         view.backgroundColor = .systemGroupedBackground
         tableView.backgroundColor = .clear
         tableView.accessibilityIdentifier = "keyboardPreferences"

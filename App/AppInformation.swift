@@ -26,11 +26,19 @@ struct AppInformation: View {
                     NavigationLink {
                         MBoardGuide()
                     } label: {
-                        Label(MBoardGuide.title, systemImage: "keyboard")
+                        Label(MBoardGuide.title, systemImage: "mic")
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.vertical, instructionLineSpacing / 2)
                     }
                     .accessibilityIdentifier("backTapGuide")
+                    NavigationLink {
+                        TypingTipsReader()
+                            .navigationTitle("Typing Tips")
+                            .navigationBarTitleDisplayMode(.inline)
+                    } label: {
+                        Label("Typing Tips", systemImage: "keyboard")
+                    }
+                    .accessibilityIdentifier("openTypingTips")
                 }
                 Section {
                     Link(destination: URL(string: "mailto:" + email)!) {
@@ -191,6 +199,11 @@ private struct DocumentText: UIViewRepresentable {
 
     final class Coordinator { var key: String? }
     func makeCoordinator() -> Coordinator { Coordinator() }
+}
+
+private struct TypingTipsReader: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> TypingTipsController { TypingTipsController() }
+    func updateUIViewController(_ controller: TypingTipsController, context: Context) {}
 }
 
 private struct PrivacyReader: UIViewRepresentable {

@@ -17,13 +17,31 @@ final class VoiceNotesTests: XCTestCase {
             XCTAssertTrue(app.navigationBars["Info"].waitForExistence(timeout: 5))
             XCTAssertTrue(app.staticTexts["appVersion"].exists)
             XCTAssertTrue(app.buttons["backTapGuide"].exists)
+            XCTAssertTrue(app.buttons["openTypingTips"].exists)
+            if title == "Voice Notes" {
+                let guides = XCTAttachment(screenshot: app.screenshot())
+                guides.name = "Shared Info guides"
+                guides.lifetime = .keepAlways
+                add(guides)
+                app.buttons["openTypingTips"].tap()
+                XCTAssertTrue(app.tables["typingTips"].waitForExistence(timeout: 5))
+                app.navigationBars["Typing Tips"].buttons.firstMatch.tap()
+            }
             XCTAssertTrue(app.buttons["credits"].exists)
             app.buttons["closeInformation"].tap()
             XCTAssertTrue(bar.waitForExistence(timeout: 5))
         }
         app.tabBars.buttons["Keyboard"].tap()
         app.buttons["openKeyboardPreferences"].tap()
-        XCTAssertTrue(app.navigationBars["Keyboard Preferences"].waitForExistence(timeout: 5))
+        let preferences = app.navigationBars["Keyboard Preferences"]
+        XCTAssertTrue(preferences.waitForExistence(timeout: 5))
+        XCTAssertFalse(preferences.buttons["BackButton"].exists)
+        let sheet = XCTAttachment(screenshot: app.screenshot())
+        sheet.name = "Keyboard Preferences sheet"
+        sheet.lifetime = .keepAlways
+        add(sheet)
+        preferences.buttons["closeKeyboardPreferences"].tap()
+        XCTAssertTrue(app.textViews["practice"].waitForExistence(timeout: 5))
     }
 
     func testMenuOpensSpeechModels() {

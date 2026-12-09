@@ -80,7 +80,7 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         case practice
         case instruction(String)
         case openSettings
-        case onDemandDictation, themes, typingTips
+        case onDemandDictation, themes
     }
 
     private let sections: [(title: String?, rows: [SetupRow])] = {
@@ -96,7 +96,7 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
             ("Keyboard ထည့်ရန်", instructions)
         ]
         sections.append((nil, [.onDemandDictation]))
-        sections.append((nil, [.themes, .typingTips]))
+        sections.append((nil, [.themes]))
         return sections
     }()
 
@@ -226,7 +226,9 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
 
     @objc private func openKeyboardPreferences() {
         endTyping()
-        navigationController?.pushViewController(KeyboardPreferencesController(), animated: true)
+        let preferences = UINavigationController(rootViewController: KeyboardPreferencesController())
+        preferences.modalPresentationStyle = .pageSheet
+        present(preferences, animated: true)
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
@@ -309,9 +311,6 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         case .themes:
             content = themeRowContent(for: cell)
             cell.accessibilityIdentifier = "openThemes"
-        case .typingTips:
-            content.text = "Typing Tips"
-            cell.accessibilityIdentifier = "openTypingTips"
         case .instruction(let text):
             cell.selectionStyle = .none
             let instruction = makeGuideTextView(text, style: .body, color: .label,
@@ -344,9 +343,6 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         case .themes:
             endTyping()
             navigationController?.pushViewController(ThemesController(), animated: true)
-        case .typingTips:
-            endTyping()
-            navigationController?.pushViewController(TypingTipsController(), animated: true)
         }
     }
 

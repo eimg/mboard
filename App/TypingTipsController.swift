@@ -39,7 +39,6 @@ final class TypingTipsController: UIViewController, UITableViewDataSource {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "Typing Tips"
         view.backgroundColor = .systemGroupedBackground
         tableView.backgroundColor = .clear
         tableView.accessibilityIdentifier = "typingTips"
