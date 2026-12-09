@@ -11,7 +11,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("English", in: app)
         for letter in ["h", "e", "l", "l", "o"] {
             app.buttons.matching(NSPredicate(format: "identifier =[c] %@", "key." + letter)).firstMatch.tap()
@@ -153,19 +153,9 @@ final class TypingTests: XCTestCase {
     }
 
     private func openKeyboardPreferences(in app: XCUIApplication) {
-        if app.buttons["closePractice"].exists { app.buttons["closePractice"].tap() }
-        if app.navigationBars["Keyboard Setup"].exists {
-            app.navigationBars["Keyboard Setup"].buttons.firstMatch.tap()
-        }
-        if !app.tables["keyboardPreferences"].exists { app.buttons["Keyboard"].firstMatch.tap() }
-        XCTAssertTrue(app.tables["keyboardPreferences"].waitForExistence(timeout: 5))
-    }
-
-    private func openPractice(in app: XCUIApplication) {
-        if app.textViews["practice"].exists { return }
-        openKeyboardPreferences(in: app)
-        app.buttons["openPractice"].tap()
-        XCTAssertTrue(app.textViews["practice"].waitForExistence(timeout: 5))
+        app.navigationBars["Keyboard"].buttons["openKeyboardPreferences"].tap()
+        XCTAssertTrue(app.navigationBars["Keyboard Preferences"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["MBoard Menu"].waitForNonExistence(timeout: 3))
     }
 
     private func openTypingTips(in app: XCUIApplication) {
@@ -198,7 +188,7 @@ final class TypingTests: XCTestCase {
     }
 
     private func returnToPractice(in app: XCUIApplication, language: String? = nil) {
-        openPractice(in: app)
+        app.navigationBars["Keyboard Preferences"].buttons["closeKeyboardPreferences"].tap()
         // These tests type one line. Tap past its end to place the caret where
         // typing should resume after the practice field regains focus.
         let field = app.textViews["practice"]
@@ -229,7 +219,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("English", in: app)
         let oldAutomatic = setMenuChoice("Auto Text Replacement", enabled: false, in: app)
         let oldSuggestions = setMenuChoice("Word Suggestions", enabled: true, in: app)
@@ -266,7 +256,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("English", in: app)
         let oldAutomatic = setMenuChoice("Auto Text Replacement", enabled: false, in: app)
         addTeardownBlock {
@@ -401,7 +391,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("English", in: app)
         let oldAutomatic = setMenuChoice("Auto Text Replacement", enabled: true, in: app)
         let oldSuggestions = setMenuChoice("Word Suggestions", enabled: true, in: app)
@@ -504,7 +494,7 @@ final class TypingTests: XCTestCase {
             app.terminate()
             app.launchEnvironment["MBOARD_TEST_KEYBOARD_TYPE"] = String(keyboardType.rawValue)
             app.launch()
-            openPractice(in: app)
+            field.tap()
             selectKeyboard("English", in: app)
             if app.buttons["Show letters"].exists { app.buttons["Show letters"].tap() }
             type(shortcut, in: app)
@@ -514,7 +504,7 @@ final class TypingTests: XCTestCase {
         app.launchEnvironment.removeValue(forKey: "MBOARD_TEST_KEYBOARD_TYPE")
         app.terminate()
         app.launch()
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("English", in: app)
         type(shortcut, in: app)
         app.buttons["Space"].tap()
@@ -734,7 +724,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("English", in: app)
 
         func toggleSuggestions(in host: XCUIApplication) {
@@ -774,7 +764,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["MBOARD_TEST_AUTOMATIC_RETURN"] = "1"
         app.launch()
-        openPractice(in: app)
+        app.textViews["practice"].tap()
         selectKeyboard("English", in: app)
         let send = app.buttons["Send"]
         XCTAssertFalse(send.isEnabled)
@@ -790,7 +780,7 @@ final class TypingTests: XCTestCase {
         app.launchEnvironment["MBOARD_TEST_KEYBOARD_TYPE"] = String(UIKeyboardType.numbersAndPunctuation.rawValue)
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("Burmese", in: app)
         app.buttons["key.က"].tap()
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'completion.'")).firstMatch.waitForExistence(timeout: 1))
@@ -811,7 +801,7 @@ final class TypingTests: XCTestCase {
         app.launchEnvironment["MBOARD_TEST_KEYBOARD_TYPE"] = String(UIKeyboardType.emailAddress.rawValue)
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("Burmese", in: app)
         XCTAssertTrue(app.buttons["key.၊"].exists)
         app.buttons["Switch to English"].tap()
@@ -821,10 +811,9 @@ final class TypingTests: XCTestCase {
     }
 
     private func openThemes(in app: XCUIApplication) {
-        openKeyboardPreferences(in: app)
         let table = app.tables.firstMatch
         let themes = table.cells["openThemes"]
-        for _ in 0..<4 where !themes.isHittable { table.swipeDown() }
+        for _ in 0..<4 where !themes.isHittable { table.swipeUp() }
         themes.tap()
         XCTAssertTrue(app.navigationBars["Themes"].waitForExistence(timeout: 3))
     }
@@ -859,7 +848,8 @@ final class TypingTests: XCTestCase {
         captureComposition(app, "Theme gallery")
         app.navigationBars["Themes"].buttons.firstMatch.tap()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        for _ in 0..<4 where !field.isHittable { app.tables.firstMatch.swipeDown() }
+        field.tap()
         let space = app.buttons["Space"]
         XCTAssertTrue(space.waitForExistence(timeout: 5))
         let jadeFrame = space.frame
@@ -960,7 +950,8 @@ final class TypingTests: XCTestCase {
         }
         app.navigationBars["Themes"].buttons.firstMatch.tap()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        for _ in 0..<4 where !field.isHittable { app.tables.firstMatch.swipeDown() }
+        field.tap()
         XCTAssertTrue(app.buttons["Show symbols"].waitForExistence(timeout: 12))
         // Exercise the extension's menu, including releasing and reloading the saved photo.
         menuChoice("Themes", in: app).tap()
@@ -1059,7 +1050,8 @@ final class TypingTests: XCTestCase {
         }
         app.navigationBars["Themes"].buttons.firstMatch.tap()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        for _ in 0..<4 where !field.isHittable { app.tables.firstMatch.swipeDown() }
+        field.tap()
         XCTAssertTrue(app.buttons["MBoard Menu"].waitForExistence(timeout: 12))
         menuChoice("Themes", in: app).tap()
         XCTAssertTrue(visibleMenuItem(title, in: app).isSelected)
@@ -1088,7 +1080,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("Burmese", in: app)
         let mic = app.buttons["speechMic"]
         XCTAssertTrue(mic.isHittable)
@@ -1110,11 +1102,9 @@ final class TypingTests: XCTestCase {
         XCTAssertFalse(app.buttons["speechPreview"].exists)
         menuChoice("Hide Keyboard", in: app).tap()
         XCTAssertTrue(app.buttons["MBoard Menu"].waitForNonExistence(timeout: 3))
-        openKeyboardPreferences(in: app)
         openTypingTips(in: app)
         app.navigationBars["Typing Tips"].buttons.firstMatch.tap()
         app.buttons["closeInformation"].tap()
-        openPractice(in: app)
         XCTAssertEqual(field.value as? String, "က")
 
         field.tap()
@@ -1142,7 +1132,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         let menu = app.buttons["MBoard Menu"]
         XCTAssertTrue(menu.waitForExistence(timeout: 8))
         let toEnglish = app.buttons["Switch to English"]
@@ -1204,7 +1194,7 @@ final class TypingTests: XCTestCase {
         XCTAssertEqual(field.value as? String, "1🐱")
         app.terminate()
         app.launch()
-        openPractice(in: app)
+        field.tap()
         XCTAssertTrue(ka.waitForExistence(timeout: 8))
         XCTAssertFalse(toEnglish.exists)
         openEmoji(in: app)
@@ -1276,12 +1266,14 @@ final class TypingTests: XCTestCase {
         captureComposition(app, "Shared Typing Tips")
         app.navigationBars["Typing Tips"].buttons.firstMatch.tap()
         app.buttons["closeInformation"].tap()
+        let practice = app.textViews["practice"]
         let table = app.tables.firstMatch
         XCTAssertFalse(table.cells["getMSpeech"].exists)
-        app.buttons["Voice Notes"].firstMatch.tap()
+        app.tabBars.buttons["Voice Notes"].tap()
         XCTAssertTrue(app.buttons["record"].waitForExistence(timeout: 5))
-        app.buttons["Keyboard"].firstMatch.tap()
-        XCTAssertTrue(app.tables["keyboardPreferences"].isHittable)
+        app.tabBars.buttons["Keyboard"].tap()
+        for _ in 0..<4 where !practice.isHittable { table.swipeDown() }
+        XCTAssertTrue(practice.isHittable)
     }
 
     private func selectKeyboard(_ language: String, in app: XCUIApplication) {
@@ -1329,7 +1321,7 @@ final class TypingTests: XCTestCase {
         setAccess(false)
         app.activate()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("English", in: app)
         let mic = app.buttons["speechMic"]
         let notice = app.buttons["speechPreview"]
@@ -1392,19 +1384,25 @@ final class TypingTests: XCTestCase {
         let table = app.tables.firstMatch
         XCTAssertLessThanOrEqual(table.frame.width, 760)
         XCTAssertEqual(table.frame.midX, app.windows.firstMatch.frame.midX, accuracy: 1)
-        XCTAssertTrue(table.cells["openThemes"].exists)
-        XCTAssertFalse(table.cells["openTypingTips"].exists)
-        XCTAssertFalse(table.cells["support"].exists)
-        XCTAssertFalse(table.cells["privacyPolicy"].exists)
-        table.cells["openKeyboardSetup"].tap()
-        XCTAssertTrue(app.tables["keyboardSetup"].waitForExistence(timeout: 4))
-        captureComposition(app, "Keyboard setup")
+        if UIDevice.current.userInterfaceIdiom == .pad && table.frame.width >= 600 && app.windows.firstMatch.frame.height >= 600 {
+            XCTAssertGreaterThanOrEqual(app.textViews["practice"].frame.height, 192)
+        }
+        captureComposition(app, "Practice screen")
+        let preferences = app.navigationBars["Keyboard"].buttons["openKeyboardPreferences"]
+        XCTAssertTrue(preferences.isHittable)
+        XCTAssertEqual(preferences.label, "Keyboard Preferences")
+        XCTAssertGreaterThan(preferences.frame.midX, app.navigationBars["Keyboard"].frame.midX)
+        XCTAssertEqual(table.cells.matching(identifier: "openKeyboardPreferences").count, 0)
         let settingsLink = table.cells["openSettings"]
         let path = table.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Settings → General → Keyboard → Keyboards")).firstMatch
         XCTAssertFalse(path.exists)
         XCTAssertFalse(table.staticTexts["Mboard ထည့်ရန်"].exists)
+        let heading = table.descendants(matching: .any).matching(identifier: "setupHeading.1").firstMatch
+        XCTAssertTrue(table.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Keyboard ထည့်ရန်")).firstMatch.exists)
         let instruction = table.textViews["setupInstruction.0"]
         XCTAssertTrue(instruction.exists)
+        XCTAssertLessThan(app.textViews["practice"].frame.midY, heading.frame.midY)
+        XCTAssertLessThan(heading.frame.midY, instruction.frame.minY)
         XCTAssertFalse(table.staticTexts["Haptic Feedback သုံးချင်ရင်"].exists)
         let languageTip = table.textViews["setupInstruction.2"]
         let access = table.textViews["setupInstruction.1"]
@@ -1424,7 +1422,11 @@ final class TypingTests: XCTestCase {
                                                options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil).height
         XCTAssertGreaterThanOrEqual(languageTip.frame.height, ceil(guideHeight), "The entire wrapped guide must fit.")
         XCTAssertEqual(table.staticTexts.matching(identifier: "Settings ဖွင့်ရန်").count, 1)
-        app.navigationBars["Keyboard Setup"].buttons.firstMatch.tap()
+        XCTAssertLessThan(settingsLink.frame.midY, table.cells["openThemes"].frame.midY)
+        XCTAssertFalse(table.cells["openTypingTips"].exists)
+        table.swipeUp()
+        XCTAssertFalse(table.cells["support"].exists)
+        XCTAssertFalse(table.cells["privacyPolicy"].exists)
         app.buttons["appInformation"].tap()
         let policy = app.buttons["privacyPolicy"]
         for _ in 0..<4 where !policy.isHittable { app.swipeUp() }
@@ -1439,7 +1441,6 @@ final class TypingTests: XCTestCase {
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
         let table = app.tables.firstMatch
-        table.cells["openKeyboardSetup"].tap()
         let guide = table.textViews["setupInstruction.2"]
         for _ in 0..<8 where !guide.isHittable { table.swipeUp() }
         XCTAssertTrue(guide.exists)
@@ -1485,7 +1486,6 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
         app.launch()
-        app.cells["openKeyboardSetup"].tap()
         let link = app.cells["openSettings"]
         if !link.isHittable { app.tables.firstMatch.swipeUp() }
         link.tap()
@@ -1497,7 +1497,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("Burmese", in: app)
         for key in ["က", "မ", "လ", "က"] { app.buttons["key." + key].tap() }
         openEmoji(in: app)
@@ -1513,12 +1513,12 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         let field = app.textViews["practice"]
         app.launch()
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("Burmese", in: app)
         let original = selectLongPressDelay("short", in: app)
         addTeardownBlock {
             app.activate()
-            if app.tables["keyboardPreferences"].exists { self.returnToPractice(in: app) }
+            if app.navigationBars["Keyboard Preferences"].exists { self.returnToPractice(in: app) }
             self.selectLongPressDelay(original, in: app)
         }
         for (delay, briefHold) in [("short", 0.28), ("normal", 0.45), ("long", 0.60)] {
@@ -1542,7 +1542,7 @@ final class TypingTests: XCTestCase {
         returnToPractice(in: app, language: "English")
         app.terminate()
         app.launch()
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("English", in: app)
         openKeyboardPreferences(in: app)
         XCTAssertTrue(preferenceChoice("longPressDelay.long", in: app).isSelected)
@@ -1616,7 +1616,6 @@ final class TypingTests: XCTestCase {
         let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
         let companion = XCUIApplication(bundleIdentifier: "com.eimg.burmesespeech")
         app.launch()
-        app.cells["openKeyboardSetup"].tap()
         let settingsLink = app.cells["openSettings"]
         for _ in 0..<5 where !settingsLink.isHittable { app.tables.firstMatch.swipeUp() }
         settingsLink.tap()
@@ -1648,7 +1647,7 @@ final class TypingTests: XCTestCase {
             if end.exists { end.tap() }
         }
         app.launch()
-        openPractice(in: app)
+        app.textViews["practice"].tap()
         selectKeyboard("English", in: app)
         let mic = app.buttons["speechMic"]
         XCTAssertTrue(mic.waitForExistence(timeout: 6), app.debugDescription)
@@ -1659,7 +1658,7 @@ final class TypingTests: XCTestCase {
         end.tap()
         XCTAssertTrue(companion.buttons["keyboardSession"].waitForExistence(timeout: 5), companion.debugDescription)
         app.activate()
-        openPractice(in: app)
+        app.textViews["practice"].tap()
         XCTAssertTrue(app.buttons["MBoard Menu"].waitForExistence(timeout: 5))
         expectation(for: NSPredicate(format: "label == %@", "Dictation setup"), evaluatedWith: mic)
         waitForExpectations(timeout: 10)
@@ -1678,7 +1677,6 @@ final class TypingTests: XCTestCase {
     private func enableDictationAccess(in app: XCUIApplication) {
         let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
         app.launch()
-        app.cells["openKeyboardSetup"].tap()
         let settingsLink = app.cells["openSettings"]
         for _ in 0..<5 where !settingsLink.isHittable { app.tables.firstMatch.swipeUp() }
         settingsLink.tap()
@@ -1716,7 +1714,7 @@ final class TypingTests: XCTestCase {
         enableDictationAccess(in: app)
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("English", in: app)
         let mic = app.buttons["speechMic"]
         func waitForMic(_ label: String) {
@@ -1796,7 +1794,7 @@ final class TypingTests: XCTestCase {
         enableDictationAccess(in: app)
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("English", in: app)
         let mic = app.buttons["speechMic"]
         func waitForMic(_ label: String) {
@@ -1855,7 +1853,7 @@ final class TypingTests: XCTestCase {
         enableDictationAccess(in: app)
         app.launch()
         let beforeFocus = Date()
-        openPractice(in: app)
+        app.textViews["practice"].tap()
         selectKeyboard("English", in: app)
         let late = try await peer.keyboardWasReady(at: beforeFocus)
         XCTAssertFalse(late)
@@ -1889,7 +1887,7 @@ final class TypingTests: XCTestCase {
         enableDictationAccess(in: app)
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("English", in: app)
         let oldSuggestions = setMenuChoice("Word Suggestions", enabled: false, in: app)
         defer {
@@ -1954,7 +1952,7 @@ final class TypingTests: XCTestCase {
         enableDictationAccess(in: app)
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("English", in: app)
 
         try XCTSkipIf(peer.state() != nil, "End any actual MSpeech session on the test simulator first.")
@@ -2305,7 +2303,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("English", in: app)
         let originalDelay = selectLongPressDelay("short", in: app)
         defer { selectLongPressDelay(originalDelay, in: app) }
@@ -2447,7 +2445,7 @@ final class TypingTests: XCTestCase {
             returnToPractice(in: app)
         }
         app.launch()
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("Burmese", in: app)
         openKeyboardPreferences(in: app)
         assertPreferencesFit()
@@ -2463,7 +2461,7 @@ final class TypingTests: XCTestCase {
             app.activate()
             if app.buttons["emoji.search.done"].exists { app.buttons["emoji.search.done"].tap() }
             if app.buttons["Back to Keyboard"].exists { app.buttons["Back to Keyboard"].tap() }
-            if app.tables["keyboardPreferences"].exists { self.returnToPractice(in: app) }
+            if app.navigationBars["Keyboard Preferences"].exists { self.returnToPractice(in: app) }
             // Tapping an already focused field can open iOS's editing menu,
             // which interferes with the keyboard menu used to restore settings.
             if !app.buttons["MBoard Menu"].exists { field.tap() }
@@ -2513,7 +2511,7 @@ final class TypingTests: XCTestCase {
 
         app.terminate()
         app.launch()
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("English", in: app)
         openKeyboardPreferences(in: app)
         XCTAssertTrue(preferenceChoice("keyboardHeight.taller", in: app).isSelected)
@@ -2553,7 +2551,7 @@ final class TypingTests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()
         app.launch()
-        openPractice(in: app)
+        app.textViews["practice"].tap()
         let originalLanguage = app.buttons["Switch to English"].exists ? "Burmese" : "English"
         selectKeyboard("English", in: app)
         let menu = app.buttons["MBoard Menu"]
@@ -2568,13 +2566,13 @@ final class TypingTests: XCTestCase {
             returnToPractice(in: app, language: "English")
         }
         addTeardownBlock {
-            if !app.tables["keyboardPreferences"].exists { self.openKeyboardPreferences(in: app) }
+            if !app.navigationBars["Keyboard Preferences"].exists { self.openKeyboardPreferences(in: app) }
             apply(originalHeight, numbers: originalNumbers)
             self.selectKeyboard(originalLanguage, in: app)
         }
 
         for (height, numbers) in [("default", false), ("taller", false), ("taller", true), ("default", true)] {
-            if !app.tables["keyboardPreferences"].exists { openKeyboardPreferences(in: app) }
+            if !app.navigationBars["Keyboard Preferences"].exists { openKeyboardPreferences(in: app) }
             apply(height, numbers: numbers)
             XCTAssertEqual(digit.exists, numbers)
             let top = menu.frame.minY
@@ -2603,7 +2601,7 @@ final class TypingTests: XCTestCase {
             throw XCTSkip("Checks the spacious iPad layout.")
         }
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("Burmese", in: app)
         let startedWithNumbers = app.buttons["numberRow.၁"].exists
         func toggleNumbers() {
@@ -2661,7 +2659,7 @@ final class TypingTests: XCTestCase {
         XCTAssertGreaterThan(app.buttons["Space"].frame.height, 70)
         XCTAssertLessThanOrEqual(field.frame.maxY, app.tables.firstMatch.frame.maxY)
         // The wide screen's empty side margin should dismiss typing too.
-        app.buttons["dismissPracticeKeyboard"].tap()
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 20, dy: field.frame.midY)).tap()
         XCTAssertTrue(app.buttons["MBoard Menu"].waitForNonExistence(timeout: 3))
         field.tap()
         XCTAssertTrue(app.buttons["Space"].waitForExistence(timeout: 3))
@@ -2672,7 +2670,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("Burmese", in: app)
         let one = app.buttons["numberRow.၁"]
         let wasEnabled = one.exists
@@ -2687,7 +2685,7 @@ final class TypingTests: XCTestCase {
         }
         app.terminate()
         app.launch()
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("Burmese", in: app)
         XCTAssertTrue(one.isHittable)
         func checkShiftedNumberRow() {
@@ -2754,7 +2752,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         func key(_ letter: String) -> CGRect {
             app.buttons.matching(NSPredicate(format: "identifier =[c] %@", "key." + letter)).firstMatch.frame
         }
@@ -2780,7 +2778,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("English", in: app)
         let h = app.buttons["key.H"]
         (h.exists ? h : app.buttons["key.h"]).tap()
@@ -2928,7 +2926,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("Burmese", in: app)
         let ka = app.buttons["key.က"]
         let startedWithNumbers = app.buttons["numberRow.၁"].exists
@@ -3000,7 +2998,7 @@ final class TypingTests: XCTestCase {
         XCTAssertEqual(field.value as? String, "ကဥ.éÉ2")
         app.terminate()
         app.launch()
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("Burmese", in: app)
         XCTAssertEqual(ka.value as? String, "Hold for ဥ")
         XCTAssertEqual(app.buttons["numberRow.၂"].value as? String, "Hold for 2")
@@ -3022,7 +3020,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("Burmese", in: app)
         let originalDelay = selectLongPressDelay("short", in: app)
         defer { selectLongPressDelay(originalDelay, in: app) }
@@ -3075,7 +3073,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("Burmese", in: app)
         let originalDelay = selectLongPressDelay("short", in: app)
         defer { selectLongPressDelay(originalDelay, in: app) }
@@ -3112,7 +3110,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("English", in: app)
         let name = "ZqxBoard"
         func type(_ letters: String) {
@@ -3145,7 +3143,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("English", in: app)
         let previous = setMenuChoice("Word Suggestions", enabled: true, in: app)
         defer { setMenuChoice("Word Suggestions", enabled: previous, in: app) }
@@ -3195,7 +3193,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("English", in: app)
         let previous = setMenuChoice("Word Suggestions", enabled: true, in: app)
         defer { setMenuChoice("Word Suggestions", enabled: previous, in: app) }
@@ -3234,7 +3232,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("English", in: app)
         func type(_ keys: String) {
             for key in keys {
@@ -3276,7 +3274,7 @@ final class TypingTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
-        openPractice(in: app)
+        app.textViews["practice"].tap()
         selectKeyboard("English", in: app)
         let startedWithNumbers = app.buttons["key.1"].exists
         func toggleNumbers() {
@@ -3319,7 +3317,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("English", in: app)
         let shift = app.buttons["Shift"]
         shift.doubleTap()
@@ -3339,7 +3337,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("English", in: app)
         func type(_ letters: String) {
             for letter in letters {
@@ -3368,7 +3366,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("English", in: app)
         let delete = app.buttons["Delete"].firstMatch
         let space = app.buttons["Space"]
@@ -3505,7 +3503,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("English", in: app)
 
         let previous = setCapitalization("off", in: app)
@@ -3554,7 +3552,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("English", in: app)
         for key in "say i think it is i," {
             if key == " " { app.buttons["Space"].tap() }
@@ -3568,7 +3566,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("English", in: app)
         for (keys, title) in [("im", "I'm"), ("dont", "don't")] {
             for key in keys {
@@ -3591,7 +3589,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("Burmese", in: app)
         app.buttons["key.က"].tap()
         app.buttons["Space"].doubleTap()
@@ -3613,7 +3611,7 @@ final class TypingTests: XCTestCase {
     func testEmojiBackReturnsToActiveKeyboard() {
         let app = XCUIApplication()
         app.launch()
-        openPractice(in: app)
+        app.textViews["practice"].tap()
         selectKeyboard("Burmese", in: app)
         openEmoji(in: app)
         let back = app.buttons["Back to Keyboard"]
@@ -3635,7 +3633,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("English", in: app)
         let lower = app.buttons["key.h"]
         (lower.exists ? lower : app.buttons["key.H"]).tap()
@@ -3656,7 +3654,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("English", in: app)
         for letter in "hello" {
             let key = app.buttons["key." + String(letter)]
@@ -3681,7 +3679,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("English", in: app)
         for text in ["", "hi"] {
             for character in text {
@@ -3704,7 +3702,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("English", in: app)
         for character in "hi red go" {
             if character == " " { app.buttons["Space"].tap(); continue }
@@ -3725,7 +3723,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("English", in: app)
         let menu = app.buttons["MBoard Menu"]
         let mic = app.buttons["speechMic"]
@@ -3761,7 +3759,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("English", in: app)
         openEmoji(in: app)
 
@@ -3812,7 +3810,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("English", in: app)
         openEmoji(in: app)
 
@@ -3863,7 +3861,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("English", in: app)
         openEmoji(in: app)
         let search = app.buttons["emoji.search.query"]
@@ -3903,7 +3901,7 @@ final class TypingTests: XCTestCase {
         app.buttons["Back to Keyboard"].tap()
         app.terminate()
         app.launch()
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("English", in: app)
         openEmoji(in: app)
         let grid = app.collectionViews["emoji.grid"]
@@ -3920,7 +3918,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("English", in: app)
         for character in "hi red go" {
             if character == " " { app.buttons["Space"].tap(); continue }
@@ -3945,7 +3943,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("Burmese", in: app)
         for key in ["ေ", "က", "ျ"] { app.buttons["key." + key].tap() }
         app.buttons["Delete"].firstMatch.tap()
@@ -3960,7 +3958,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("Burmese", in: app)
         for key in ["ေ", "က", "ျ"] { app.buttons["key." + key].tap() }
         let composed = field.value as? String
@@ -3994,7 +3992,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("Burmese", in: app)
         for key in ["မ", "က", "ု", "ိ"] { app.buttons["key." + key].tap() }
         let space = app.buttons["Space"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
@@ -4011,7 +4009,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("Burmese", in: app)
         for key in ["က", "ု", "ိ", "မ", "လ"] { app.buttons["key." + key].tap() }
         app.buttons["Return"].firstMatch.tap()
@@ -4030,7 +4028,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("English", in: app)
         func type(_ character: String) {
             app.buttons.matching(NSPredicate(format: "identifier =[c] %@", "key." + character)).firstMatch.tap()
@@ -4057,7 +4055,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("Burmese", in: app)
         for (key, expected) in [("အ","အ"), ("ဆ","အဆ"), ("င","အဆင"), ("်","အဆင်"),
                                 ("ေ","အဆင်\u{200C}ေ"), ("ပ","အဆင်ပေ"), ("ြ","အဆင်ပြေ")] {
@@ -4077,7 +4075,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("Burmese", in: app)
         var expected = ""
         for (keys, word) in [(["က"], "ကုံ"), (["မ"], "မုံ"), (["ဓ", "ာ", "တ", "်", "ပ"], "ဓာတ်ပုံ")] {
@@ -4106,7 +4104,7 @@ final class TypingTests: XCTestCase {
         #endif
         app.launch()
         let field = app.textViews["practice"]
-        openPractice(in: app)
+        field.tap()
         selectKeyboard("Burmese", in: app)
 
         let steps = [("ေ", "\u{200C}ေ"), ("က", "ကေ"), ("ျ", "ကျေ"), ("ာ", "ကျော"), ("့", "ကျော့")]
@@ -4125,10 +4123,10 @@ final class TypingTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
-        openPractice(in: app)
         let field = app.textViews["practice"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         XCTAssertEqual(field.label, "စာရိုက်စမ်းရန်")
+        field.tap()
 
         selectKeyboard("English", in: app)
         let previousCapitalization = setCapitalization("everyEnglishWord", in: app)
@@ -4192,14 +4190,14 @@ final class TypingTests: XCTestCase {
         app.buttons["Delete"].firstMatch.tap()
         XCTAssertEqual(field.value as? String, mixedText)
 
-        app.buttons["dismissPracticeKeyboard"].tap()
+        app.navigationBars.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertFalse(cKey.isHittable)
         XCTAssertEqual(field.value as? String, mixedText)
-        XCTAssertTrue(app.buttons["closePractice"].isHittable)
+        XCTAssertTrue(app.cells["openSettings"].isHittable)
 
         field.tap()
         XCTAssertTrue(cKey.waitForExistence(timeout: 3))
-        let start = field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
+        let start = field.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 12, dy: -10))
         start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 130)))
         XCTAssertFalse(cKey.isHittable)
         XCTAssertEqual(field.value as? String, mixedText)

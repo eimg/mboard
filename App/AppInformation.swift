@@ -24,14 +24,6 @@ struct AppInformation: View {
                 .listRowBackground(Color.clear)
                 Section {
                     NavigationLink {
-                        KeyboardSetupReader()
-                            .navigationTitle("Keyboard Setup")
-                            .navigationBarTitleDisplayMode(.inline)
-                    } label: {
-                        Label("Keyboard Setup", systemImage: "keyboard.badge.ellipsis")
-                    }
-                    .accessibilityIdentifier("keyboardSetupGuide")
-                    NavigationLink {
                         MBoardGuide()
                     } label: {
                         Label(MBoardGuide.title, systemImage: "mic")
@@ -207,11 +199,6 @@ private struct DocumentText: UIViewRepresentable {
 
     final class Coordinator { var key: String? }
     func makeCoordinator() -> Coordinator { Coordinator() }
-}
-
-private struct KeyboardSetupReader: UIViewControllerRepresentable {
-    func makeUIViewController(context: Context) -> KeyboardSetupController { KeyboardSetupController() }
-    func updateUIViewController(_ controller: KeyboardSetupController, context: Context) {}
 }
 
 private struct TypingTipsReader: UIViewControllerRepresentable {

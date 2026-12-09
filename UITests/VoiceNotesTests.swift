@@ -6,8 +6,8 @@ final class VoiceNotesTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-lastMBoardTab", "keyboard"]
         app.launch()
-        for (title, settings) in [("Keyboard", "openPractice"), ("Voice Notes", "voiceNotesSettings")] {
-            app.buttons[title].firstMatch.tap()
+        for (title, settings) in [("Keyboard", "openKeyboardPreferences"), ("Voice Notes", "voiceNotesSettings")] {
+            app.tabBars.buttons[title].tap()
             let bar = app.navigationBars[title]
             XCTAssertTrue(bar.waitForExistence(timeout: 5))
             let info = bar.buttons["appInformation"]
@@ -27,35 +27,21 @@ final class VoiceNotesTests: XCTestCase {
                 XCTAssertTrue(app.tables["typingTips"].waitForExistence(timeout: 5))
                 app.navigationBars["Typing Tips"].buttons.firstMatch.tap()
             }
-            app.buttons["keyboardSetupGuide"].tap()
-            XCTAssertTrue(app.tables["keyboardSetup"].waitForExistence(timeout: 5))
-            app.navigationBars["Keyboard Setup"].buttons.firstMatch.tap()
+            XCTAssertTrue(app.buttons["credits"].exists)
             app.buttons["closeInformation"].tap()
             XCTAssertTrue(bar.waitForExistence(timeout: 5))
         }
-        app.buttons["Keyboard"].firstMatch.tap()
-        let preferences = app.tables["keyboardPreferences"]
+        app.tabBars.buttons["Keyboard"].tap()
+        app.buttons["openKeyboardPreferences"].tap()
+        let preferences = app.navigationBars["Keyboard Preferences"]
         XCTAssertTrue(preferences.waitForExistence(timeout: 5))
-        XCTAssertTrue(preferences.cells["openThemes"].isHittable)
-        XCTAssertTrue(app.switches["onDemandDictation"].exists)
-        XCTAssertFalse(app.textViews["practice"].exists)
-        func capture(_ name: String) {
-            let image = XCTAttachment(screenshot: app.screenshot())
-            image.name = name
-            image.lifetime = .keepAlways
-            add(image)
-        }
-        capture("Keyboard tab")
-        app.buttons["openPractice"].tap()
-        let field = app.textViews["practice"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["MBoard Menu"].waitForExistence(timeout: 3) || app.keyboards.firstMatch.waitForExistence(timeout: 5))
-        capture("Try Keyboard")
-        app.buttons["closePractice"].tap()
-        XCTAssertTrue(preferences.waitForExistence(timeout: 5))
-        app.buttons["openPractice"].tap()
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
-        app.buttons["closePractice"].tap()
+        XCTAssertFalse(preferences.buttons["BackButton"].exists)
+        let sheet = XCTAttachment(screenshot: app.screenshot())
+        sheet.name = "Keyboard Preferences sheet"
+        sheet.lifetime = .keepAlways
+        add(sheet)
+        preferences.buttons["closeKeyboardPreferences"].tap()
+        XCTAssertTrue(app.textViews["practice"].waitForExistence(timeout: 5))
     }
 
     func testMenuOpensSpeechModels() {
@@ -181,11 +167,11 @@ final class VoiceNotesTests: XCTestCase {
         let transcript = app.staticTexts["transcript"].firstMatch
         XCTAssertTrue(transcript.waitForExistence(timeout: 15))
         XCTAssertTrue(transcript.label.hasPrefix("စစ်ကောင်စီ"))
-        app.buttons["Keyboard"].firstMatch.tap()
-        XCTAssertTrue(app.tables["keyboardPreferences"].exists)
-        app.buttons["Voice Notes"].firstMatch.tap()
+        app.tabBars.buttons["Keyboard"].tap()
+        XCTAssertTrue(app.textViews["practice"].exists)
+        app.tabBars.buttons["Voice Notes"].tap()
         XCTAssertTrue(transcript.waitForExistence(timeout: 5))
-        app.buttons["Keyboard"].firstMatch.tap()
+        app.tabBars.buttons["Keyboard"].tap()
     }
     #endif
 }
