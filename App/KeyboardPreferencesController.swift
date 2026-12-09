@@ -1,9 +1,10 @@
+import AVFoundation
+import SwiftUI
 import UIKit
 
 final class KeyboardPreferencesController: UIViewController, UITableViewDataSource, UITableViewDelegate {
     private let tableView = UITableView(frame: .zero, style: .insetGrouped)
     private let file = KeyboardPreferences.sharedFile
-    private var preferences = KeyboardPreferences()
     private var activeChoices = KeyboardPreferences.Choices()
 
     private enum Section: Int, CaseIterable {
@@ -35,16 +36,30 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
     private let capitalizationStyles = CapitalizationStyle.allCases
     private let enabledStates = [true, false]
 
-    @objc private func closePreferences() {
-        dismiss(animated: true)
+    private enum Tool: Int, CaseIterable { case setup, themes, onDemandDictation }
+    private lazy var practice = UINavigationController(rootViewController: KeyboardPracticeController())
+
+    @objc private func openPractice() {
+        present(practice, animated: true)
+    }
+
+    @objc private func openInformation() {
+        present(UIHostingController(rootView: AppInformation()), animated: true)
     }
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "Keyboard Preferences"
-        let done = UIBarButtonItem(title: "Done", style: .plain, target: self, action: #selector(closePreferences))
-        done.accessibilityIdentifier = "closeKeyboardPreferences"
-        navigationItem.rightBarButtonItem = done
+        navigationItem.title = "Keyboard"
+        let info = UIBarButtonItem(image: UIImage(systemName: "info.circle"), style: .plain,
+                                   target: self, action: #selector(openInformation))
+        info.accessibilityLabel = "App Information"
+        info.accessibilityIdentifier = "appInformation"
+        navigationItem.leftBarButtonItem = info
+        let test = UIBarButtonItem(image: UIImage(systemName: "keyboard"), style: .plain,
+                                   target: self, action: #selector(openPractice))
+        test.accessibilityLabel = "Try Keyboard"
+        test.accessibilityIdentifier = "openPractice"
+        navigationItem.rightBarButtonItem = test
         view.backgroundColor = .systemGroupedBackground
         tableView.backgroundColor = .clear
         tableView.accessibilityIdentifier = "keyboardPreferences"
@@ -76,10 +91,11 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
         reloadChoices()
     }
 
-    func numberOfSections(in tableView: UITableView) -> Int { sections.count }
+    func numberOfSections(in tableView: UITableView) -> Int { sections.count + 1 }
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        switch sections[section] {
+        if section == 0 { return Tool.allCases.count }
+        switch sections[section - 1] {
         case .capitalization: return capitalizationStyles.count
         case .alternateGesture: return AlternateGesture.allCases.count
         case .keyAlternatives, .numberRow, .aaCorrection: return enabledStates.count
@@ -92,13 +108,14 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
     }
 
     func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+        guard section > 0 else { return nil }
         let header = UITableViewHeaderFooterView(reuseIdentifier: nil)
-        let title = sections[section].title
+        let title = sections[section - 1].title
         let label = makeGuideTextView(title, style: .footnote, color: .secondaryLabel,
                                       spacing: .primary, traits: traitCollection)
         label.isAccessibilityElement = true
         label.accessibilityLabel = title
-        label.accessibilityIdentifier = "keyboardPreferences.header.\(sections[section].rawValue)"
+        label.accessibilityIdentifier = "keyboardPreferences.header.\(sections[section - 1].rawValue)"
         label.accessibilityTraits.insert(.header)
         header.contentView.addSubview(label)
         let margins = header.contentView.layoutMarginsGuide
@@ -112,7 +129,7 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
     }
 
     private func choice(at indexPath: IndexPath) -> (Choice, selected: Bool) {
-        let section = sections[indexPath.section]
+        let section = sections[indexPath.section - 1]
         switch section {
         case .aaCorrection:
             let enabled = enabledStates[indexPath.row]
@@ -200,6 +217,7 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        if indexPath.section == 0 { return toolCell(Tool.allCases[indexPath.row]) }
         let (choice, selected) = choice(at: indexPath)
         let cell = UITableViewCell()
         let shortcut = isNavigationRow(indexPath)
@@ -231,7 +249,7 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
     }
 
     private func isNavigationRow(_ indexPath: IndexPath) -> Bool {
-        switch sections[indexPath.section] {
+        switch sections[indexPath.section - 1] {
         case .haptics: return indexPath.row == HapticMode.allCases.count
         case .tapSound: return indexPath.row == enabledStates.count
         default: return false
@@ -240,16 +258,25 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
+        if indexPath.section == 0 {
+            switch Tool.allCases[indexPath.row] {
+            case .setup: navigationController?.pushViewController(KeyboardSetupController(), animated: true)
+            case .themes: navigationController?.pushViewController(ThemesController(), animated: true)
+            case .onDemandDictation: break
+            }
+            return
+        }
         if isNavigationRow(indexPath) {
-            if sections[indexPath.section] == .tapSound {
+            if sections[indexPath.section - 1] == .tapSound {
                 navigationController?.pushViewController(SetupGuideController(.tapSound), animated: true)
             } else {
                 openMBoardSystemSettings()
             }
             return
         }
-        var updated = preferences
-        switch sections[indexPath.section] {
+        let current = KeyboardPreferences.load(from: file)
+        var updated = current
+        switch sections[indexPath.section - 1] {
         case .aaCorrection: updated.correctsAA = enabledStates[indexPath.row]
         case .capitalization: updated.capitalization = capitalizationStyles[indexPath.row]
         case .alternateGesture: updated.alternateGesture = AlternateGesture.allCases[indexPath.row]
@@ -261,7 +288,7 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
         case .keyboardHeight: updated.keyboardHeight = KeyboardHeight.allCases[indexPath.row]
         case .keycapFontSize: updated.keycapFontSize = KeycapFontSize.allCases[indexPath.row]
         }
-        guard updated != preferences else { return }
+        guard updated != current else { return }
         do {
             try updated.save(to: file)
             reloadChoices()
@@ -273,12 +300,106 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
     }
 
     @objc private func reloadChoices() {
-        preferences = KeyboardPreferences.load(from: file)
+        let preferences = KeyboardPreferences.load(from: file)
         activeChoices = preferences.activeChoices(from: file)
         tableView.reloadData()
     }
 
     @objc private func contentSizeDidChange() {
         tableView.reloadData()
+    }
+
+    private func toolCell(_ row: Tool) -> UITableViewCell {
+        let cell = UITableViewCell()
+        var content = cell.defaultContentConfiguration()
+        switch row {
+        case .setup:
+            content.text = "Keyboard ထည့်ရန်"
+            content.image = UIImage(systemName: "keyboard.badge.ellipsis")
+            cell.accessibilityIdentifier = "openKeyboardSetup"
+        case .themes:
+            let theme = KeyboardTheme.current
+            content.text = "Themes"
+            content.image = theme.swatch(in: traitCollection)
+            content.secondaryText = theme.title
+            content.secondaryTextProperties.color = .secondaryLabel
+            cell.accessibilityIdentifier = "openThemes"
+        case .onDemandDictation:
+            content.text = "ကီးဘုတ်တွင် အသံဖြင့် စာရေးရန်"
+            content.secondaryText = "Allow Full Access ကို ဖွင့်ထားပါ။ မိုက်ခရိုဖုန်းကို တစ်ချက်နှိပ်၍ ပြောပါ။ ပြောပြီး ခဏနားလျှင် အလိုအလျောက် ရပ်ပါမည်။"
+            content.textProperties.numberOfLines = 0
+            content.secondaryTextProperties.numberOfLines = 0
+            let heading = makeGuideTextView(content.text ?? "", style: .body, color: .label,
+                                            spacing: .primary, traits: traitCollection)
+            heading.accessibilityIdentifier = "dictationOptionTitle"
+            let detail = makeGuideTextView(content.secondaryText ?? "", style: .footnote, color: .secondaryLabel,
+                                           spacing: .secondary, traits: traitCollection)
+            detail.accessibilityIdentifier = "dictationOptionDetail"
+            let stack = UIStackView(arrangedSubviews: [heading, detail])
+            stack.axis = .vertical
+            stack.spacing = 4
+            stack.translatesAutoresizingMaskIntoConstraints = false
+            cell.contentView.addSubview(stack)
+            NSLayoutConstraint.activate([
+                stack.leadingAnchor.constraint(equalTo: cell.contentView.leadingAnchor, constant: 20),
+                stack.trailingAnchor.constraint(equalTo: cell.contentView.trailingAnchor, constant: -12),
+                stack.topAnchor.constraint(equalTo: cell.contentView.topAnchor, constant: 12),
+                stack.bottomAnchor.constraint(equalTo: cell.contentView.bottomAnchor, constant: -12)
+            ])
+            let toggle = UISwitch()
+            toggle.isOn = directVoiceEnabled
+            toggle.accessibilityLabel = content.text
+            toggle.accessibilityIdentifier = "onDemandDictation"
+            toggle.addTarget(self, action: #selector(changeDirectVoice(_:)), for: .valueChanged)
+            cell.accessoryView = toggle
+            cell.selectionStyle = .none
+            return cell
+        }
+        content.textProperties.numberOfLines = 0
+        cell.accessoryType = .disclosureIndicator
+        cell.accessibilityTraits.insert(.button)
+        cell.contentConfiguration = content
+        return cell
+    }
+
+    private var directVoiceEnabled: Bool {
+        KeyboardPreferences.load(from: KeyboardPreferences.sharedFile).onDemandDictation == true
+            && AVAudioSession.sharedInstance().recordPermission == .granted
+    }
+
+    @objc private func changeDirectVoice(_ toggle: UISwitch) {
+        if toggle.isOn {
+            toggle.isEnabled = false
+            AVAudioSession.sharedInstance().requestRecordPermission { allowed in
+                DispatchQueue.main.async {
+                    toggle.isEnabled = true
+                    self.saveDirectVoice(allowed, toggle: toggle)
+                    if !allowed {
+                        let alert = UIAlertController(title: "မိုက်ခရိုဖုန်း အသုံးပြုခွင့် လိုအပ်ပါသည်",
+                            message: "Settings တွင် MBoard အတွက် Microphone ကို ဖွင့်ပါ။", preferredStyle: .alert)
+                        alert.addAction(UIAlertAction(title: "Settings", style: .default) { _ in openMBoardSystemSettings() })
+                        alert.addAction(UIAlertAction(title: "ပိတ်ရန်", style: .cancel))
+                        self.present(alert, animated: true)
+                    }
+                }
+            }
+        } else {
+            saveDirectVoice(false, toggle: toggle)
+        }
+    }
+
+    private func saveDirectVoice(_ enabled: Bool, toggle: UISwitch) {
+        var preferences = KeyboardPreferences.load(from: file)
+        preferences.onDemandDictation = enabled
+        do {
+            try preferences.save(to: file)
+            toggle.setOn(enabled, animated: true)
+            reloadChoices()
+        } catch {
+            toggle.setOn(directVoiceEnabled, animated: true)
+            let alert = UIAlertController(title: "ရွေးချယ်မှုကို မသိမ်းနိုင်ပါ", message: nil, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "ပိတ်ရန်", style: .default))
+            present(alert, animated: true)
+        }
     }
 }

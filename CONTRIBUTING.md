@@ -18,7 +18,7 @@ The app hosts SwiftUI Voice Notes inside a UIKit tab controller. The keyboard us
 swift test
 ```
 
-For the UI tests, use an iPhone simulator running iOS 17 or later. Run the practice app once, enable MBoard in iOS Settings, and select it in the practice field using the globe. Make sure the software keyboard is visible, then choose **Product → Test** in Xcode with the **MBoard** scheme.
+For the UI tests, use an iPhone simulator running iOS 17 or later. Enable MBoard in iOS Settings. Open the Keyboard tab, tap the top-right keyboard icon and select MBoard in the practice field using the globe. Make sure the software keyboard is visible, then choose **Product → Test** in Xcode with the **MBoard** scheme.
 
 For keyboard-height changes, run `swift test` and `testKeyboardHeightAcrossLayersSearchRotationAndRelaunch` on both iPhone and 13-inch iPad simulators. The UI test checks Default/Taller selection, both languages, Number Row, symbol pages, populated emoji search, rotation, the app preferences column width and control bounds, and actual key-height persistence after relaunch, restoring its saved preferences afterward. It also rotates while the choices remain open to check the readable column and compact scrolling. Inspect the attached choices, typing and search screenshots. Core sizing tests cover compact heights and short windows, including limits that reserve room for the host and search results.
 
@@ -48,7 +48,7 @@ Run `testHapticModesPersistAcrossLanguagesAndRelaunch` on an English-language iP
 
 With a compatible MSpeech installed, compare ordinary keypresses before opening a microphone session, while listening, between phrases and after ending the session. Check that Start, Stop and explicit Insert each tick once in Every Keypress and that automatic insertion is silent. Repeat with Alternates Only and Off. Check the recorded phrase for audible tap noise.
 
-For practice guide changes, run `testSetupLinksFollowInstructionsAndPolicyOpensLocally` and `testPracticeGuideFitsAtAccessibilityTextSize` on iPhone and iPad. Inspect the complete language-switch instruction, including its final Burmese sentence ending, at ordinary and accessibility text sizes.
+For Keyboard Setup guide changes, run `testSetupLinksFollowInstructionsAndPolicyOpensLocally` and `testPracticeGuideFitsAtAccessibilityTextSize` on iPhone and iPad. Inspect the complete language-switch instruction, including its final Burmese sentence ending, at ordinary and accessibility text sizes.
 
 For Typing Tips or keyboard menu changes, run `testTypingTipsShowsSharedShortcutsInBurmese` and `testFlatLogoMenuAndHideKeyboard`. Inspect the screenshots on iPhone and iPad for Burmese wrapping and the readable column width.
 
