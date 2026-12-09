@@ -75,6 +75,12 @@ final class RecordingSession: ObservableObject {
         message = nil
         needsSettings = false
         #if DEBUG && targetEnvironment(simulator)
+        if let text = ProcessInfo.processInfo.environment["MBOARD_TEST_LIVE_DRAFT"] {
+            // Exercise the recording UI and stop action without opening a real microphone.
+            listen(to: SpeechCapture(rate: 16_000))
+            showPreview([text], progressively: false)
+            return
+        }
         if ProcessInfo.processInfo.environment["MBOARD_TEST_NOTE"] == "1" {
             do {
                 let file = try AVAudioFile(forReading: URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("tmp/voice-note-test.mp3"))

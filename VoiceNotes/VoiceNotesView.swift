@@ -163,7 +163,9 @@ struct VoiceNotesView: View {
                 ScrollView {
                     Text(session.draft).font(.title3).lineSpacing(transcriptLineSpacing)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 24).padding(.vertical, 12)
+                        .padding(.horizontal, 24)
+                        .padding(.top, 24)
+                        .padding(.bottom, 12)
                         .accessibilityIdentifier("liveTranscript")
                     Color.clear.frame(height: 1).id("draftEnd").accessibilityHidden(true)
                 }
@@ -240,22 +242,6 @@ struct VoiceNotesView: View {
         }
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
-    }
-
-    @ViewBuilder private func dictationControl(compact: Bool) -> some View {
-        if !compact {
-            recordButton(compact: false).buttonStyle(.plain)
-        } else if #available(iOS 26.0, *) {
-            recordButton(compact: true)
-                .buttonStyle(.glassProminent)
-                .buttonBorderShape(.capsule)
-                .controlSize(.extraLarge)
-        } else {
-            recordButton(compact: true)
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.capsule)
-                .controlSize(.large)
-        }
     }
 
     private var showingDictation: Bool {
@@ -433,32 +419,31 @@ struct VoiceNotesView: View {
         }
     }
 
-    private func recordButton(compact: Bool) -> some View {
+    private func dictationControl(compact: Bool) -> some View {
+        let diameter: CGFloat = compact ? 64 : 112
+        let ring: CGFloat = compact ? 8 : 13
         let listening = session.phase == .recording
         let busy = session.phase == .requesting || session.phase == .transcribing
         return Button {
             if listening { session.stop() } else { Task { await session.record() } }
         } label: {
-            if compact {
-                HStack(spacing: 10) {
-                    glyph(busy: busy, listening: listening).font(.title3)
-                    Text(label).font(.headline)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(.horizontal, 8)
-            } else {
-                VStack(spacing: 24) {
-                    ZStack {
-                        Circle().fill(blue.opacity(0.06)).frame(width: 164, height: 164)
-                        Circle().fill(blue.opacity(0.10)).frame(width: 138, height: 138)
-                        Circle().fill(blue).frame(width: 112, height: 112)
-                        glyph(busy: busy, listening: listening).font(.system(size: 44, weight: .medium)).foregroundStyle(.white)
-                    }
+            VStack(spacing: 24) {
+                glyph(busy: busy, listening: listening)
+                    .font(.system(size: compact ? 26 : 44, weight: .medium))
+                    .foregroundStyle(.white)
+                    .frame(width: diameter, height: diameter)
+                    .background(blue, in: Circle())
+                    .padding(ring)
+                    .background(blue.opacity(0.10), in: Circle())
+                    .padding(ring)
+                    .background(blue.opacity(0.06), in: Circle())
+                    .contentShape(Circle())
+                if !compact {
                     Text(label).font(.title2.bold()).foregroundStyle(.primary)
                 }
             }
         }
+        .buttonStyle(.plain)
         .disabled(busy || session.unsaved != nil)
         .accessibilityIdentifier("record")
         .accessibilityLabel(listening ? "အသံသွင်းခြင်း ရပ်ရန်" : label)
@@ -503,7 +488,8 @@ private struct TranscriptActionButton: UIViewRepresentable {
 struct RecordingFeedback: View {
     let readLevel: () -> CGFloat
     let reduceMotion: Bool
-    @State private var levels = Array(repeating: CGFloat.zero, count: 7)
+    private static let restingHeights: [CGFloat] = [4, 9, 6, 14, 7, 10, 4]
+    @State private var levels = Array(repeating: CGFloat.zero, count: Self.restingHeights.count)
 
     var body: some View {
         Group {
@@ -512,7 +498,8 @@ struct RecordingFeedback: View {
             } else {
                 HStack(spacing: 2) {
                     ForEach(levels.indices, id: \.self) { index in
-                        Capsule().frame(width: 2.5, height: 4 + levels[index] * 17)
+                        let base = Self.restingHeights[index]
+                        Capsule().frame(width: 2.5, height: base + levels[index] * (22 - base))
                     }
                 }
                 .task {

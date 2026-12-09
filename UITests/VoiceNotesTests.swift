@@ -81,7 +81,7 @@ final class VoiceNotesTests: XCTestCase {
 
     #if DEBUG && targetEnvironment(simulator)
     // The debug simulator app stores this fixture in its own temporary directory.
-    private func launchCalendarHistory(days: Int, largeText: Bool = false) throws -> XCUIApplication {
+    private func launchCalendarHistory(days: Int, largeText: Bool = false, liveDraft: String? = nil) throws -> XCUIApplication {
         let calendar = Calendar(identifier: .gregorian)
         let newest = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 3, day: 1, hour: 12)))
         var entries = [[String: Any]]()
@@ -93,6 +93,7 @@ final class VoiceNotesTests: XCTestCase {
             }
         }
         let app = XCUIApplication()
+        app.launchEnvironment["MBOARD_TEST_LIVE_DRAFT"] = liveDraft
         app.launchEnvironment["MSPEECH_UI_TEST_TRANSCRIPTS"] = String(decoding: try JSONSerialization.data(withJSONObject: entries), as: UTF8.self)
         app.launchArguments = ["-lastMBoardTab", "notes"]
         if largeText {
@@ -100,6 +101,31 @@ final class VoiceNotesTests: XCTestCase {
         }
         app.launch()
         return app
+    }
+
+    func testCircularRecordingControlAndLiveDraft() throws {
+        continueAfterFailure = false
+        let text = "မင်္ဂလာပါ။ ဒီနေ့ ရာသီဥတု သာယာပါတယ်။"
+        let app = try launchCalendarHistory(days: 1, liveDraft: text)
+        let record = app.buttons["record"]
+        XCTAssertTrue(record.waitForExistence(timeout: 8))
+        let idle = record.frame
+        XCTAssertEqual(idle.width, idle.height, accuracy: 1)
+        XCTAssertEqual(record.label, "တို့ပြီး ပြောပါ")
+        record.tap()
+        let draft = app.staticTexts["liveTranscript"]
+        XCTAssertTrue(draft.waitForExistence(timeout: 5))
+        XCTAssertEqual(draft.label, text)
+        XCTAssertEqual(record.label, "အသံသွင်းခြင်း ရပ်ရန်")
+        XCTAssertEqual(record.frame, idle)
+        XCTAssertGreaterThanOrEqual(draft.frame.minY - app.navigationBars["Voice Notes"].frame.maxY, 20)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Live draft and waveform"
+        shot.lifetime = .keepAlways
+        add(shot)
+        record.tap()
+        XCTAssertTrue(draft.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(record.label, "တို့ပြီး ပြောပါ")
     }
 
     func testHistoryRecordingControlAndSupportEmail() throws {
