@@ -2,8 +2,12 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<key>UIBackgroundModes</key>
+	<array><string>audio</string></array>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>ကီးဘုတ်တွင် အသံဖြင့် စာရေးရန် မိုက်ခရိုဖုန်း အသုံးပြုခွင့် လိုအပ်ပါသည်။</string>
+	<string>အသံမှတ်စုများ ဖန်တီးရန်နှင့် ကီးဘုတ်တွင် အသံဖြင့် စာရေးရန် မိုက်ခရိုဖုန်း အသုံးပြုခွင့် လိုအပ်ပါသည်။</string>
 	<key>CFBundleDisplayName</key>
 	<string>MBoard</string>
 	<key>CFBundleExecutable</key>

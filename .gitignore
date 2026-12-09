@@ -12,3 +12,8 @@ xcuserdata/
 /releases/
 
 /Dictation/Assets/
+
+/VoiceNotes/Resources/freococo.onnx
+/VoiceNotes/Vendor/*.xcframework/
+/VoiceNotes/Vendor/RajHeaders/
+/VoiceNotes/Tests/example.mp3

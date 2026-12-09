@@ -28,13 +28,23 @@ The current source also includes an embedded Burmese speech model for optional d
 </p>
 </details>
 
+## Voice Notes
+
+Open **Voice Notes** and tap the microphone to dictate in Burmese. You can do this before installing the keyboard or granting Full Access. The first launch opens **Keyboard**, then MBoard remembers the tab you choose. Leaving Voice Notes or backgrounding the app ends a standalone recording. A pause or a tap stops the recording, with a 20-second limit per note.
+
+Freococo works offline immediately. Copy the displayed text or open a note’s menu to share or delete it. The calendar appears after you have notes on seven distinct days. **Menu → Clear History** asks for confirmation. Keyboard dictation stays out of this history. Existing MSpeech notes, downloads and preferences remain in MSpeech.
+
+In **Menu → Speech Models**, download and enable Nara SAR or Raj-0.6B. After a new recording, open the latest note’s menu to run an enabled model and choose between saved transcripts. Optional models only run on standalone notes. Audio for a second pass is held in memory until another recording, deletion, disabling all optional models or app exit.
+
+On iOS 18 and later, grant MBoard microphone access, allow Live Activities and enable keyboard Full Access to use **Shortcuts → MBoard → Dictate with MBoard**. With MBoard active in a text field, run the shortcut to dictate successive phrases. Run it again to stop, or use the stop button in Voice Notes. The session ends after two idle minutes. Existing shortcuts created under MSpeech still use that app.
+
 ## Enable MBoard
 
 1. Once MBoard is installed, open **Settings → General → Keyboard → Keyboards → Add New Keyboard**.
 2. Choose **MBoard**.
 3. In a text field, touch and hold the globe 🌐 and choose **MBoard**.
 
-The practice app’s **Keyboard ထည့်ရန်** guide shows keyboard setup, optional Full Access for voice typing, tap sounds and supported haptics, then the language-switch tip. **Settings ဖွင့်ရန်** opens the app’s Settings page. Tap outside the practice field or drag the list to hide the keyboard. The installed version appears below the navigation links, and **MSpeech ရယူရန်** is a separate optional continuous-dictation card.
+The Keyboard tab’s **Keyboard ထည့်ရန်** guide shows keyboard setup, optional Full Access for voice typing, tap sounds and supported haptics, then the language-switch tip. **Settings ဖွင့်ရန်** opens the app’s Settings page. Tap outside the practice field or drag the list to hide the keyboard. The installed version appears below the navigation links.
 
 ## Dictate directly in the keyboard
 

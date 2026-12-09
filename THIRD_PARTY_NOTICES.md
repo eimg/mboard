@@ -21,3 +21,11 @@ MBoard's [reviewed corrections](Dictionary/corrections.tsv) include 13 entries w
 Regenerate the emoji table with `python3 Scripts/generate_emoji.py --cache /tmp/mboard-emoji-sources`. The generator pins source versions and SHA-256 checksums, retains fully qualified sequences and merges English/Burmese annotations without variation selectors in lookup keys. Add `--offline` to use an already downloaded, verified cache. The curated ordering and supplemental search aliases are MBoard’s original data under its MIT license.
 
 The Android Gboard screenshots under `references/` document observed layouts and interactions. They are development references, are excluded from MBoard’s MIT license, and are not bundled in the app. Gboard is a trademark of Google.
+
+## Voice Notes
+
+The recorder, history, shortcuts and model management use [MSpeech](https://github.com/eimg/mspeech) under its [MIT license](Dictation/MSpeech-LICENSE.txt). Voice Notes uses the unmodified Freococo ONNX export and the full Microsoft ONNX Runtime 1.24.2 under the licenses listed above. The optional Nara SAR and Raj downloads and the bundled Raj inference runtime have separate notices.
+
+- [Nara SAR and Meta omniASR](VoiceNotes/Resources/Nara-NOTICE.txt)
+- [Raj 0.6B and Qwen3-ASR](VoiceNotes/Resources/Raj-NOTICE.txt)
+- [llama.cpp and ggml](VoiceNotes/Resources/RajRuntime-LICENSE.txt)

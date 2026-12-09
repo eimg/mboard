@@ -1235,6 +1235,7 @@ final class TypingTests: XCTestCase {
     func testTypingTipsShowsSharedShortcutsInBurmese() {
         continueAfterFailure = false
         let app = XCUIApplication()
+        app.launchArguments += ["-lastMBoardTab", "keyboard"]
         app.launch()
         openTypingTips(in: app)
         let tips = app.tables["typingTips"]
@@ -1265,30 +1266,10 @@ final class TypingTests: XCTestCase {
         app.navigationBars["Typing Tips"].buttons.firstMatch.tap()
         let practice = app.textViews["practice"]
         let table = app.tables.firstMatch
-        let install = table.cells["getMSpeech"]
-        for _ in 0..<5 where !install.isHittable { table.swipeUp() }
-        XCTAssertGreaterThan(install.frame.minY, table.cells["support"].frame.maxY + 12)
-        captureComposition(app, "Themes and MSpeech home rows")
-        install.tap()
-        let unavailable = app.alerts["MSpeech ရယူရန်"]
-        let storeDone = app.buttons["Done"].firstMatch
-        let storeWelcome = app.staticTexts["Welcome to the iTunes Store"].firstMatch
-        let storeResponse = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            unavailable.exists || storeDone.exists || storeWelcome.exists
-        }, object: nil)
-        XCTAssertEqual(XCTWaiter.wait(for: [storeResponse], timeout: 30), .completed)
-        if unavailable.exists {
-            XCTAssertTrue(unavailable.buttons["ပိတ်ရန်"].exists)
-            unavailable.buttons["အသုံးပြုနည်း"].tap()
-            XCTAssertTrue(app.tables["typingTips"].waitForExistence(timeout: 3))
-            app.navigationBars["Typing Tips"].buttons.firstMatch.tap()
-        } else if storeDone.exists {
-            storeDone.tap()
-        } else {
-            // StoreKit owns its first-use sheet. Leave its consent choices untouched.
-            app.terminate()
-            app.launch()
-        }
+        XCTAssertFalse(table.cells["getMSpeech"].exists)
+        app.tabBars.buttons["Voice Notes"].tap()
+        XCTAssertTrue(app.buttons["record"].waitForExistence(timeout: 5))
+        app.tabBars.buttons["Keyboard"].tap()
         for _ in 0..<4 where !practice.isHittable { table.swipeDown() }
         XCTAssertTrue(practice.isHittable)
     }
@@ -1400,6 +1381,7 @@ final class TypingTests: XCTestCase {
     func testSetupLinksFollowInstructionsAndPolicyOpensLocally() {
         continueAfterFailure = false
         let app = XCUIApplication()
+        app.launchArguments += ["-lastMBoardTab", "keyboard"]
         app.launch()
         let table = app.tables.firstMatch
         XCTAssertLessThanOrEqual(table.frame.width, 760)

@@ -1,9 +1,15 @@
 import AVFoundation
-import StoreKit
+import SwiftUI
 import UIKit
 
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
+    func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
+                     completionHandler: @escaping () -> Void) {
+        if let assets = ModelAssets.all.first(where: { $0.pack.sessionID == identifier }) { assets.handleBackgroundEvents(completionHandler) }
+        else { completionHandler() }
+    }
+
     func application(_ application: UIApplication, configurationForConnecting session: UISceneSession,
                      options: UIScene.ConnectionOptions) -> UISceneConfiguration {
         let configuration = UISceneConfiguration(name: nil, sessionRole: session.role)
@@ -14,13 +20,36 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
+    func sceneDidEnterBackground(_ scene: UIScene) {
+        RecordingSession.shared.backgrounded()
+    }
+
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: scene)
-        let navigation = UINavigationController(rootViewController: SetupController())
-        window.rootViewController = navigation
+        window.rootViewController = MBoardTabs()
         window.makeKeyAndVisible()
         self.window = window
+    }
+}
+
+final class MBoardTabs: UITabBarController, UITabBarControllerDelegate {
+    private let lastTabKey = "lastMBoardTab"
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        let notes = UIHostingController(rootView: VoiceNotesView(session: .shared))
+        notes.tabBarItem = UITabBarItem(title: "Voice Notes", image: UIImage(systemName: "waveform"), tag: 0)
+        let keyboard = UINavigationController(rootViewController: SetupController())
+        keyboard.tabBarItem = UITabBarItem(title: "Keyboard", image: UIImage(systemName: "keyboard"), tag: 1)
+        viewControllers = [notes, keyboard]
+        selectedIndex = UserDefaults.standard.string(forKey: lastTabKey) == "notes" ? 0 : 1
+        delegate = self
+    }
+
+    func tabBarController(_ tabBarController: UITabBarController, didSelect viewController: UIViewController) {
+        UserDefaults.standard.set(selectedIndex == 0 ? "notes" : "keyboard", forKey: lastTabKey)
+        if selectedIndex == 1 { RecordingSession.shared.backgrounded() }
     }
 }
 
@@ -34,9 +63,8 @@ private final class CompositionTestTextView: UITextView {
 }
 #endif
 
-final class SetupController: UIViewController, UITableViewDataSource, UITableViewDelegate, UITextViewDelegate, UIGestureRecognizerDelegate, SKStoreProductViewControllerDelegate {
+final class SetupController: UIViewController, UITableViewDataSource, UITableViewDelegate, UITextViewDelegate, UIGestureRecognizerDelegate {
     private let tableView = UITableView(frame: .zero, style: .insetGrouped)
-    private var loadingMSpeechStore = false
     private var practiceHeight: NSLayoutConstraint?
     private let editor: UITextView = {
         #if DEBUG && targetEnvironment(simulator)
@@ -52,7 +80,7 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         case practice
         case instruction(String)
         case openSettings
-        case onDemandDictation, themes, getMSpeech, typingTips
+        case onDemandDictation, themes, typingTips
         case privacy
         case support
     }
@@ -71,13 +99,12 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         ]
         sections.append((nil, [.onDemandDictation]))
         sections.append((nil, [.themes, .typingTips, .privacy, .support]))
-        sections.append((nil, [.getMSpeech]))
         return sections
     }()
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "MBoard"
+        navigationItem.title = "MBoard"
         navigationItem.titleView = makeTitleView()
         let preferences = UIBarButtonItem(image: UIImage(systemName: "gearshape"), style: .plain,
                                           target: self, action: #selector(openKeyboardPreferences))
@@ -202,7 +229,7 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         ])
 
         let name = UILabel()
-        name.text = title
+        name.text = navigationItem.title
         name.font = UIFontMetrics(forTextStyle: .headline).scaledFont(for: .systemFont(ofSize: 19, weight: .semibold))
         name.adjustsFontForContentSizeCategory = true
         name.textColor = .label
@@ -320,36 +347,6 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         case .themes:
             content = themeRowContent(for: cell)
             cell.accessibilityIdentifier = "openThemes"
-        case .getMSpeech:
-            content.text = "MSpeech ရယူရန်"
-            content.secondaryText = "ပိုမိုပြည့်စုံသည့် အသံဖြင့်စာရေးစနစ်"
-            let heading = makeGuideTextView(content.text ?? "", style: .body, color: .label,
-                                            spacing: .primary, traits: traitCollection)
-            let detail = makeGuideTextView(content.secondaryText ?? "", style: .footnote, color: .secondaryLabel,
-                                           spacing: .secondary, traits: traitCollection)
-            let stack = UIStackView(arrangedSubviews: [heading, detail])
-            stack.axis = .vertical
-            stack.spacing = 4
-            stack.translatesAutoresizingMaskIntoConstraints = false
-            cell.contentView.addSubview(stack)
-            NSLayoutConstraint.activate([
-                stack.leadingAnchor.constraint(equalTo: cell.contentView.leadingAnchor, constant: 20),
-                stack.trailingAnchor.constraint(equalTo: cell.contentView.trailingAnchor, constant: -12),
-                stack.topAnchor.constraint(equalTo: cell.contentView.topAnchor, constant: 12),
-                stack.bottomAnchor.constraint(equalTo: cell.contentView.bottomAnchor, constant: -12)
-            ])
-            cell.accessibilityIdentifier = "getMSpeech"
-            cell.accessibilityLabel = "\(content.text ?? ""). \(content.secondaryText ?? "")"
-            cell.isAccessibilityElement = true
-            stack.accessibilityElementsHidden = true
-            cell.accessibilityTraits.insert(.button)
-            cell.accessoryType = .disclosureIndicator
-            if loadingMSpeechStore {
-                let spinner = UIActivityIndicatorView(style: .medium)
-                spinner.startAnimating()
-                cell.accessoryView = spinner
-            }
-            return cell
         case .typingTips:
             content.text = "Typing Tips"
             cell.accessibilityIdentifier = "openTypingTips"
@@ -391,9 +388,6 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         case .themes:
             endTyping()
             navigationController?.pushViewController(ThemesController(), animated: true)
-        case .getMSpeech:
-            endTyping()
-            openMSpeechStore(at: indexPath)
         case .typingTips:
             endTyping()
             navigationController?.pushViewController(TypingTipsController(), animated: true)
@@ -450,39 +444,6 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
             alert.addAction(UIAlertAction(title: "ပိတ်ရန်", style: .default))
             present(alert, animated: true)
         }
-    }
-
-    private func openMSpeechStore(at indexPath: IndexPath) {
-        guard !loadingMSpeechStore else { return }
-        loadingMSpeechStore = true
-        tableView.reloadRows(at: [indexPath], with: .none)
-
-        let store = SKStoreProductViewController()
-        store.delegate = self
-        store.loadProduct(withParameters: [SKStoreProductParameterITunesItemIdentifier: 6842864203]) { [weak self] loaded, _ in
-            guard let self else { return }
-            self.loadingMSpeechStore = false
-            self.tableView.reloadRows(at: [indexPath], with: .none)
-            guard self.navigationController?.visibleViewController === self, self.view.window != nil,
-                  self.presentedViewController == nil else { return }
-
-            if loaded {
-                self.present(store, animated: true)
-            } else {
-                let alert = UIAlertController(title: "MSpeech ရယူရန်",
-                    message: "လောလောဆယ် MSpeech ၏ App Store စာမျက်နှာကို ဖွင့်၍ မရသေးပါ။ နောက်မှ ထပ်စမ်းကြည့်ပါ။ MSpeech မရှိလည်း MBoard ဖြင့် စာရိုက်နိုင်ပါသည်။",
-                    preferredStyle: .alert)
-                alert.addAction(UIAlertAction(title: "အသုံးပြုနည်း", style: .default) { [weak self] _ in
-                    self?.navigationController?.pushViewController(TypingTipsController(), animated: true)
-                })
-                alert.addAction(UIAlertAction(title: "ပိတ်ရန်", style: .cancel))
-                self.present(alert, animated: true)
-            }
-        }
-    }
-
-    func productViewControllerDidFinish(_ viewController: SKStoreProductViewController) {
-        viewController.dismiss(animated: true)
     }
 
     private func makePracticeCell() -> UITableViewCell {

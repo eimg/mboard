@@ -1,6 +1,6 @@
 # MBoard privacy policy
 
-Effective December 8, 2026. This policy covers the MBoard practice app and keyboard extension on iPhone and iPad.
+Effective December 9, 2026. This policy covers the MBoard app and keyboard extension on iPhone and iPad.
 
 MBoard processes typing, suggestions, emoji searches and optional offline dictation on the device. MBoard has no accounts, analytics, or service that receives keystrokes or voice recordings.
 
@@ -22,9 +22,19 @@ Built-in dictation works fully offline, including on first use. The speech model
 
 Dictated text is inserted into the active field and excluded from keyboard learning. If the cursor changes or the keyboard closes, the completed text remains temporarily in memory for explicit insertion for up to two minutes. This pending result contains text, not a saved audio recording. Insertion, replacement by a new phrase, or disabling direct dictation clears the pending text. Turning the switch off in the MBoard app or revoking Microphone permission or Full Access in iOS Settings disables keyboard dictation.
 
-## Optional MSpeech dictation
+## Voice Notes and model downloads
 
-Tapping **MSpeech ရယူရန်** in the MBoard app asks Apple’s App Store to load the MSpeech product page.
+When you tap the microphone in Voice Notes, MBoard recognizes speech on your device and saves the text, date, alternative transcripts and selected version in the app’s private storage. This history is separate from the keyboard and MSpeech. It may be included in your device backups. Use the note menu to delete a note or Clear History to remove all notes. Copy puts the displayed text on the system clipboard. Share sends it to the destination you choose. MBoard saves your last selected tab locally.
+
+Voice Notes requires microphone permission but does not require keyboard installation or Full Access. Audio stays in memory. If you enable an optional model, the latest recording remains available for another recognition pass until you start another note, delete that note, disable all optional models or exit the app. MBoard does not save recordings to disk or upload speech or transcripts.
+
+If you choose Download in Speech Models, the app contacts Hugging Face and its download providers. They receive ordinary network request information including your IP address and the requested model files. Downloads can continue in the background. You can remove a model from Speech Models. Recognition works offline.
+
+## Optional continuous dictation
+
+The MBoard shortcut uses MBoard’s microphone permission and Live Activity to keep the microphone active between phrases. Start or stop it explicitly with the shortcut. You can also stop it in Voice Notes. It ends after two idle minutes. The same local keyboard handoff described below applies. Keyboard phrases never enter Voice Notes history.
+
+### Existing MSpeech shortcuts
 
 When you start a keyboard session in MSpeech, that app owns the microphone and recognizes speech on your device. MBoard sends phrase commands, identifiers and timing through the shared App Group. In versions that check shortcut readiness, MBoard confirms an eligible cursor by returning the identifier for that shortcut request. The words around your cursor stay in the keyboard. MSpeech shares the current draft, finished phrase and a coarse audio level for the waveform locally. MBoard displays the draft, inserts the accepted phrase in the active app and excludes dictation from keyboard learning. These temporary files use a protected cache excluded from backups. The finished text is consumed at insertion. With MSpeech 0.2.2 the microphone stays on between shortcut phrases until the session ends. Stopping the shortcut or switching to the standalone MSpeech recorder leaves unclaimed text available for up to two minutes after the microphone is released. Other session endings clear the cache. Switching off Full Access disables this integration. You can end microphone use in MSpeech.
 
