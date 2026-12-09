@@ -1,5 +1,14 @@
 import Foundation
 
+// Retain previously saved versions and the user's choice when editing older history.
+struct SpeechModel: Codable, Hashable {
+    let repositoryID: String
+    static let raj = Self(repositoryID: "aungzaythant/Raj-0.6B")
+    var name: String {
+        repositoryID == "YeeNyunn/nara-sar" ? "Nara SAR" : String(repositoryID.split(separator: "/").last ?? "")
+    }
+}
+
 struct ModelTranscript: Codable, Equatable {
     let model: SpeechModel
     let text: String

@@ -7,9 +7,9 @@ final class VoiceNotesTests: XCTestCase {
         app.launchArguments = ["-lastMBoardTab", "keyboard"]
         app.launch()
         let tabs = app.tabBars.buttons
-        XCTAssertLessThan(tabs["MBoard"].frame.midX, tabs["MSpeech"].frame.midX)
+        XCTAssertLessThan(tabs["MBoard"].frame.midX, tabs["MSpeech Lite"].frame.midX)
         XCTAssertTrue(tabs["MBoard"].isSelected)
-        for (title, settings) in [("MBoard", "openKeyboardPreferences"), ("MSpeech", "voiceNotesSettings")] {
+        for (title, settings) in [("MBoard", "openKeyboardPreferences"), ("MSpeech Lite", "voiceNotesSettings")] {
             app.tabBars.buttons[title].tap()
             let bar = app.navigationBars.firstMatch
             XCTAssertTrue(bar.waitForExistence(timeout: 5))
@@ -50,13 +50,13 @@ final class VoiceNotesTests: XCTestCase {
                     let guideBar = app.navigationBars[guideTitle]
                     XCTAssertTrue(guideBar.waitForExistence(timeout: 5))
                     XCTAssertTrue(app.staticTexts["Shortcut ထည့်ပါ"].isHittable)
-                    let shortcutPath = NSPredicate(format: "label BEGINSWITH %@", "Shortcuts App → + → MBoard → Dictate with MBoard")
+                    let shortcutPath = NSPredicate(format: "label BEGINSWITH %@", "Shortcuts → + → MSpeech → Dictate with MBoard")
                     XCTAssertTrue(app.staticTexts.matching(shortcutPath).firstMatch.exists)
                     XCTAssertTrue(app.staticTexts["Back Tap Setting ထည့်ပါ"].exists)
                     XCTAssertTrue(app.staticTexts["အသုံးပြုနိုင်ပါပြီ"].exists)
-                    XCTAssertFalse(app.staticTexts["MSpeech"].exists)
+                    XCTAssertTrue(app.descendants(matching: .any)["getMSpeech"].firstMatch.exists)
                     XCTAssertFalse(app.staticTexts["ကီးဘုတ်တွင် အသံဖြင့် စာရေးရန်"].exists)
-                    XCTAssertFalse(app.staticTexts["MBoard နှင့် ပူးတွဲအသုံးပြုရန်"].exists)
+                    XCTAssertTrue(app.staticTexts["MBoard နှင့် ပူးတွဲအသုံးပြုရန်"].exists)
                     let shot = XCTAttachment(screenshot: app.screenshot())
                     shot.name = "Back Tap guide"
                     shot.lifetime = .keepAlways
@@ -67,7 +67,7 @@ final class VoiceNotesTests: XCTestCase {
                 XCTAssertFalse(guide.exists)
             }
             XCTAssertTrue(app.buttons["openTypingTips"].exists)
-            if title == "MSpeech" {
+            if title == "MSpeech Lite" {
                 let guides = XCTAttachment(screenshot: app.screenshot())
                 guides.name = "Shared Info guides"
                 guides.lifetime = .keepAlways
@@ -93,41 +93,55 @@ final class VoiceNotesTests: XCTestCase {
         XCTAssertTrue(app.textViews["practice"].waitForExistence(timeout: 5))
     }
 
-    func testMenuOpensSpeechModels() {
+    func testMenuExplainsMSpeechLite() {
         let app = XCUIApplication()
         app.launchArguments = ["-lastMBoardTab", "notes"]
         app.launch()
         let menu = app.buttons["voiceNotesSettings"]
         XCTAssertTrue(menu.waitForExistence(timeout: 10))
-        XCTAssertEqual(menu.label, "MSpeech Settings")
+        XCTAssertEqual(menu.label, "MSpeech Lite Settings")
         menu.tap()
-        XCTAssertTrue(app.buttons["speechModels"].exists)
+        XCTAssertFalse(app.buttons["speechModels"].exists)
         XCTAssertTrue(app.buttons["clearHistory"].exists)
-        let info = app.buttons["appInformation"]
-        XCTAssertEqual(info.label, "Help & Info")
-        XCTAssertLessThan(app.buttons["speechModels"].frame.midY, info.frame.midY)
-        XCTAssertLessThan(info.frame.midY, app.buttons["clearHistory"].frame.midY)
-        let menuImage = XCTAttachment(screenshot: app.screenshot())
-        menuImage.name = "Home menu"
-        menuImage.lifetime = .keepAlways
-        add(menuImage)
-        app.buttons["speechModels"].tap()
-        XCTAssertTrue(app.navigationBars["Speech Models"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["aungzaythant/Raj-0.6B"].isHittable)
-        XCTAssertTrue(app.staticTexts["Recommended"].isHittable)
-        XCTAssertTrue(app.staticTexts["847.4 MB"].isHittable)
-        XCTAssertTrue(app.buttons["download-Raj"].isHittable)
-        XCTAssertTrue(app.staticTexts["YeeNyunn/nara-sar"].isHittable)
-        XCTAssertTrue(app.staticTexts["freococo/myanmar_asr"].isHittable)
-        let card = XCTAttachment(screenshot: app.screenshot())
-        card.name = "Speech models"
-        card.lifetime = .keepAlways
-        add(card)
-        app.buttons["closeSpeechModels"].tap()
+        XCTAssertTrue(app.buttons["appInformation"].exists)
+        app.buttons["aboutMSpeech"].tap()
+        XCTAssertTrue(app.navigationBars["About MSpeech"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["aboutMSpeechText"].label.contains("ပိုမိုပြည့်စုံသည့်"))
+        XCTAssertTrue(app.descendants(matching: .any)["getMSpeech"].firstMatch.isHittable)
+        app.buttons["closeAboutMSpeech"].tap()
         XCTAssertTrue(menu.waitForExistence(timeout: 5))
     }
 
+    func testBundledLicenseOpens() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-lastMBoardTab", "notes"]
+        app.launch()
+        app.buttons["voiceNotesSettings"].tap()
+        app.buttons["appInformation"].tap()
+        app.buttons["credits"].tap()
+        XCTAssertTrue(app.staticTexts["modelConversion"].waitForExistence(timeout: 5))
+        app.buttons["MSpeech · MIT License"].tap()
+        let document = app.textViews["document-MSpeech-LICENSE"]
+        XCTAssertTrue(document.waitForExistence(timeout: 5))
+        XCTAssertTrue((document.value as? String)?.contains("Permission is hereby granted") == true)
+    }
+
     #if DEBUG && targetEnvironment(simulator)
+    func testPreviousTranscriptChoiceRemainsReadable() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-lastMBoardTab", "notes"]
+        app.launchEnvironment["MSPEECH_UI_TEST_TRANSCRIPTS"] = """
+        [{"id":"\(UUID())","created":1,"text":"Original","alternatives":[{"model":{"repositoryID":"example/old"},"text":"Saved choice"}],"selectedModel":{"repositoryID":"example/old"}}]
+        """
+        app.launch()
+        let transcript = app.staticTexts["transcript"].firstMatch
+        XCTAssertTrue(transcript.waitForExistence(timeout: 5))
+        XCTAssertEqual(transcript.label, "Saved choice")
+        app.buttons["transcriptActions"].tap()
+        app.buttons["Freococo"].tap()
+        XCTAssertEqual(transcript.label, "Original")
+    }
+
     // The debug simulator app stores this fixture in its own temporary directory.
     private func launchCalendarHistory(days: Int, largeText: Bool = false, liveDraft: String? = nil) throws -> XCUIApplication {
         let calendar = Calendar(identifier: .gregorian)
@@ -184,7 +198,7 @@ final class VoiceNotesTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["liveTranscript"].waitForExistence(timeout: 5))
         app.tabBars.buttons["MBoard"].tap()
         XCTAssertTrue(app.textViews["practice"].waitForExistence(timeout: 5))
-        app.tabBars.buttons["MSpeech"].tap()
+        app.tabBars.buttons["MSpeech Lite"].tap()
         XCTAssertTrue(record.waitForExistence(timeout: 5))
         XCTAssertEqual(record.label, "တို့ပြီး ပြောပါ")
         XCTAssertFalse(app.staticTexts["liveTranscript"].exists)
@@ -200,7 +214,7 @@ final class VoiceNotesTests: XCTestCase {
         XCTAssertTrue(record.isHittable)
         XCTAssertGreaterThanOrEqual(record.frame.height, 44)
         XCTAssertEqual(record.frame.midX, app.windows.firstMatch.frame.midX, accuracy: 2)
-        let tab = app.tabBars.buttons["MSpeech"]
+        let tab = app.tabBars.buttons["MSpeech Lite"]
         if tab.exists && tab.frame.midY > record.frame.midY {
             XCTAssertGreaterThanOrEqual(tab.frame.minY - record.frame.maxY, 18)
         }
@@ -334,7 +348,7 @@ final class VoiceNotesTests: XCTestCase {
         XCTAssertTrue(transcript.label.hasPrefix("စစ်ကောင်စီ"))
         app.tabBars.buttons["MBoard"].tap()
         XCTAssertTrue(app.textViews["practice"].exists)
-        app.tabBars.buttons["MSpeech"].tap()
+        app.tabBars.buttons["MSpeech Lite"].tap()
         XCTAssertTrue(transcript.waitForExistence(timeout: 5))
         app.tabBars.buttons["MBoard"].tap()
     }

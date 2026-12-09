@@ -3,7 +3,7 @@ import UIKit
 
 enum AppBrand: String {
     case keyboard = "MBoard"
-    case notes = "MSpeech"
+    case notes = "MSpeech Lite"
 }
 
 enum BrandHeader {
@@ -184,14 +184,51 @@ struct AppInformation: View {
     }
 }
 
+private struct GetMSpeechLink: View {
+    var body: some View {
+        Link(destination: URL(string: "https://apps.apple.com/app/id6842864203")!) {
+            Label("MSpeech ရယူရန်", systemImage: "arrow.up.right.square")
+        }
+        .accessibilityIdentifier("getMSpeech")
+    }
+}
+
+struct AboutMSpeech: View {
+    @Environment(\.dismiss) private var dismiss
+    @ScaledMetric(relativeTo: .body) private var lineSpacing: CGFloat = 10
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Text("MSpeech မြန်မာအသံစာပြောင်းစနစ်မှ အခြေခံလုပ်ဆောင်ချက်များကို MBoard တွင် ပူးတွဲထည့်သွင်းပေးထားခြင်း ဖြစ်ပါသည်။ ပိုမိုပြည့်စုံသည့် မြန်မာအသံစာပြောင်း လုပ်ဆောင်ချက်များအတွက် ပင်မ MSpeech App ကို အသုံးပြုပါ။")
+                    .lineSpacing(lineSpacing)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, lineSpacing)
+                    .accessibilityIdentifier("aboutMSpeechText")
+                GetMSpeechLink()
+            }
+            .navigationTitle("About MSpeech")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }.accessibilityIdentifier("closeAboutMSpeech")
+                }
+            }
+        }
+    }
+}
+
 private struct BackTapGuide: View {
     static let title = "Back Tap အသုံးပြုနည်း"
     @ScaledMetric(relativeTo: .body) private var lineSpacing: CGFloat = 10
 
     var body: some View {
         List {
+            GetMSpeechLink()
+            step("MBoard နှင့် ပူးတွဲအသုံးပြုရန်",
+                 "ပင်မ MSpeech App တွင် တစ်ကြိမ် အသံဖြင့် စာရေးကြည့်ပါ။ MSpeech အတွက် မိုက်ခရိုဖုန်းနှင့် Live Activities ကို ခွင့်ပြုထားပါ။ MBoard ကီးဘုတ်အတွက် Allow Full Access ကို ဖွင့်ထားပါ။")
             step("Shortcut ထည့်ပါ",
-                 "Shortcuts App → + → MBoard → Dictate with MBoard ကို ရွေး၍ သိမ်းပါ။ ရှိပြီးသား shortcut ကို ဆက်သုံးနိုင်ပါသည်။")
+                 "Shortcuts → + → MSpeech → Dictate with MBoard ကို ရွေး၍ သိမ်းပါ။")
             step("Back Tap Setting ထည့်ပါ",
                  "Settings → Accessibility → Touch → Back Tap → Double Tap တွင် Dictate with MBoard ကို ရွေးပါ။")
             step("အသုံးပြုနိုင်ပါပြီ",
@@ -215,31 +252,26 @@ private struct BackTapGuide: View {
 private struct CreditsView: View {
     var body: some View {
         List {
-            Section("MBoard Keyboard") {
-                Text("MBoard model conversion").font(.headline)
-                Text("The keyboard uses 4-bit matrix weights, FP16 convolution weights and a minimal ONNX Runtime for offline recognition.")
-                    .accessibilityIdentifier("modelConversion")
+            Section("MSpeech Lite") {
                 Link("MSpeech · Voice Notes and dictation", destination: URL(string: "https://github.com/eimg/mspeech")!)
                 license("MSpeech · MIT License", "MSpeech-LICENSE")
             }
             Section("Burmese Speech Recognition") {
+                Text("The keyboard and MSpeech Lite share one offline Freococo model. MBoard converted it to use 4-bit matrix weights and FP16 convolution weights with a minimal ONNX Runtime.")
+                    .accessibilityIdentifier("modelConversion")
                 Link("freococo · Myanmar ASR", destination: URL(string: "https://huggingface.co/freococo/myanmar_asr")!)
                 Link("thura2 · ONNX Model and Vocabulary", destination: URL(string: "https://huggingface.co/thura2/freococo-myanmar-asr-onnx")!)
                 license("Apache License 2.0", "Model-LICENSE")
             }
-            Section("Burmese–English Refinement") {
-                Link("Aung Zay Thant · Raj 0.6B", destination: URL(string: "https://huggingface.co/aungzaythant/Raj-0.6B")!)
-                license("Raj · Model Notice", "Raj-NOTICE")
-                license("llama.cpp and ggml · Licenses", "RajRuntime-LICENSE")
-            }
             Section("On-Device Runtime") {
-                Link("Microsoft · ONNX Runtime 1.24.2", destination: URL(string: "https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime/1.24.2")!)
+                Link("Microsoft · ONNX Runtime 1.24.2", destination: URL(string: "https://github.com/microsoft/onnxruntime/releases/tag/v1.24.2")!)
                 license("Microsoft · MIT License", "Runtime-LICENSE")
                 license("Third-Party Runtime Notices", "Runtime-Notices")
             }
-            Section("Nara SAR") {
-                Link("Nara · Nara SAR", destination: URL(string: "https://huggingface.co/YeeNyunn/nara-sar")!)
-                license("Nara and Meta · Notices and licenses", "Nara-NOTICE")
+            Section("Keyboard Data") {
+                license("Burmese Word List", "BurmeseWords-LICENSE")
+                license("Unicode Emoji and CLDR", "Unicode-LICENSE")
+                Link("Tatoeba · English Sentences (CC0)", destination: URL(string: "https://downloads.tatoeba.org/exports/per_language/eng/")!)
             }
         }.navigationTitle("Credits and Licenses").navigationBarTitleDisplayMode(.inline)
     }
@@ -276,7 +308,7 @@ private struct DocumentText: UIViewRepresentable {
         let key = "\(name)-\(fontSize)"
         guard context.coordinator.key != key else { return }
         context.coordinator.key = key
-        let url = Bundle.main.url(forResource: name, withExtension: "txt")
+        let url = Bundle.keyboardResources.url(forResource: name, withExtension: "txt")
         let text = url.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "This document could not be opened."
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineSpacing = 3

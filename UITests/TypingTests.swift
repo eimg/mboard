@@ -1297,7 +1297,7 @@ final class TypingTests: XCTestCase {
         let practice = app.textViews["practice"]
         let table = app.tables.firstMatch
         XCTAssertFalse(table.cells["getMSpeech"].exists)
-        app.tabBars.buttons["MSpeech"].tap()
+        app.tabBars.buttons["MSpeech Lite"].tap()
         XCTAssertTrue(app.buttons["record"].waitForExistence(timeout: 5))
         app.tabBars.buttons["MBoard"].tap()
         for _ in 0..<4 where !practice.isHittable { table.swipeDown() }
@@ -1704,6 +1704,7 @@ final class TypingTests: XCTestCase {
     }
 
     private func enableDictationAccess(in app: XCUIApplication) {
+        app.launchArguments += ["-lastMBoardTab", "keyboard"]
         let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
         app.launch()
         let settingsLink = app.cells["openSettings"]

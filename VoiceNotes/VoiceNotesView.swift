@@ -2,29 +2,22 @@ import SwiftUI
 import UIKit
 
 struct VoiceNotesView: View {
-    @ObservedObject private var raj = ModelAssets.raj
-    @ObservedObject private var nara = ModelAssets.nara
-    @StateObject private var keyboard = KeyboardDictation.shared
     @ObservedObject var session: RecordingSession
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.timeZone) private var timeZone
     @Environment(\.displayScale) private var displayScale
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var showingInformation = false
-    @State private var showingModels = false
+    @State private var showingAbout = false
     @State private var confirmingClear = false
     @State private var clearFailed = false
     @State private var calendarStart: HistoryDatePicker.Start?
     @State private var pendingTranscript: UUID?
     @State private var visibleHistory = HistoryViewport()
     @ScaledMetric(relativeTo: .title3) private var transcriptLineSpacing: CGFloat = 12
-    @ScaledMetric(relativeTo: .footnote) private var refinementSpacing: CGFloat = 10
     @ScaledMetric(relativeTo: .caption) private var modelCaptionTopPadding: CGFloat = 8
-    @ScaledMetric(relativeTo: .subheadline) private var bannerTitleLeading: CGFloat = 8
-    @ScaledMetric(relativeTo: .footnote) private var bannerInstructionLeading: CGFloat = 7
     @State private var transcriptToDelete: SavedTranscript?
     @State private var copied: UUID?
     private let blue = Color(uiColor: .systemBlue)
@@ -76,7 +69,7 @@ struct VoiceNotesView: View {
             Text("This permanently deletes every saved transcript on this device.")
         }
         .sheet(isPresented: $showingInformation) { AppInformation() }
-        .sheet(isPresented: $showingModels) { SpeechModels(session: session) }
+        .sheet(isPresented: $showingAbout) { AboutMSpeech() }
     }
 
     private var header: some ToolbarContent {
@@ -87,9 +80,9 @@ struct VoiceNotesView: View {
 
     private var settingsMenu: some View {
         Menu {
-            Button { showingModels = true } label: {
-                Label("Speech Models", systemImage: "waveform")
-            }.accessibilityIdentifier("speechModels")
+            Button { showingAbout = true } label: {
+                Label("About MSpeech", systemImage: "waveform")
+            }.accessibilityIdentifier("aboutMSpeech")
             Button { showingInformation = true } label: {
                 Label(AppInformation.title, systemImage: "info.circle")
             }.accessibilityIdentifier("appInformation")
@@ -99,7 +92,7 @@ struct VoiceNotesView: View {
             .disabled(session.entries.isEmpty)
             .accessibilityIdentifier("clearHistory")
         } label: {
-            Label("MSpeech Settings", systemImage: "ellipsis")
+            Label("MSpeech Lite Settings", systemImage: "ellipsis")
         }
         .accessibilityIdentifier("voiceNotesSettings")
         .disabled(session.phase != .ready)
@@ -107,9 +100,6 @@ struct VoiceNotesView: View {
 
     private func recorder(days: [TranscriptDay], savedDates: Set<Date>) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            if keyboard.active {
-                keyboardSessionBanner.padding(.horizontal, 20).padding(.bottom, 8)
-            }
             if session.entries.isEmpty && session.unsaved == nil && !showingDictation {
                 GeometryReader { geometry in
                     ScrollView {
@@ -149,7 +139,7 @@ struct VoiceNotesView: View {
         .frame(maxWidth: .infinity).tint(blue)
         .alert(item: $transcriptToDelete) { entry in
             Alert(title: Text("Delete transcript?"),
-                  message: Text("This deletes this transcript and all its saved versions."),
+                  message: Text(entry.alternatives.isEmpty ? "This deletes the saved transcript." : "This deletes this transcript and all its saved versions."),
                   primaryButton: .destructive(Text("Delete")) { session.delete(entry) },
                   secondaryButton: .cancel())
         }
@@ -189,62 +179,6 @@ struct VoiceNotesView: View {
         .padding(.horizontal, 20)
         .padding(.top, 12)
         .padding(.bottom, horizontalSizeClass == .compact && verticalSizeClass != .compact ? 24 : 12)
-    }
-
-    private var keyboardSessionBanner: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if dynamicTypeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: 8) {
-                    bannerIcon
-                    bannerCopy
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                HStack(alignment: .top, spacing: 12) {
-                    bannerIcon
-                    bannerCopy
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-
-            Button { keyboard.closeShortcut() } label: {
-                Label("မိုက်ပိတ်ရန်", systemImage: "mic.slash.fill")
-                    .font(.subheadline.weight(.semibold))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.bordered)
-            .buttonBorderShape(.capsule)
-            .controlSize(.large)
-            .accessibilityHint("MBoard တွင် အသံဖြင့် စာရိုက်ခြင်းကို ရပ်ပါမည်။")
-            .accessibilityIdentifier("endKeyboardSession")
-        }
-        .padding(16)
-        .background(Color(uiColor: .secondarySystemBackground),
-                    in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-    }
-
-    private var bannerIcon: some View {
-        Image(systemName: "mic.circle.fill")
-            .symbolRenderingMode(.hierarchical)
-            .font(.title2)
-            .foregroundStyle(.tint)
-            .accessibilityHidden(true)
-    }
-
-    private var bannerCopy: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text("Back Tap ဖြင့် အသံရေးနေသည်")
-                .font(.subheadline.weight(.semibold))
-                .lineSpacing(bannerTitleLeading)
-                .padding(.vertical, bannerTitleLeading / 2)
-            Text("စာရေးနေရာသို့ ပြန်သွား၍ ဆက်ပြောပါ။ မိုက်ပိတ်ရန် Back Tap ထပ်လုပ်ပါ။")
-                .font(.footnote).foregroundStyle(.secondary)
-                .lineSpacing(bannerInstructionLeading)
-                .padding(.vertical, bannerInstructionLeading / 2)
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .accessibilityElement(children: .combine)
     }
 
     private var showingDictation: Bool {
@@ -323,8 +257,6 @@ struct VoiceNotesView: View {
     private func row(_ entry: SavedTranscript, saved: Bool, latest: Bool = false) -> some View {
         let alternate = entry.selectedAlternative
         let displayedText = alternate?.text ?? entry.text
-        let available = (raj.enabled || nara.enabled) ? session.availableModels(for: entry) : []
-        let refining = session.refiningModel(entry.id)
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 2) {
                 Text(entry.created, format: historyFormat(date: latest ? .abbreviated : .omitted, time: .shortened))
@@ -341,9 +273,9 @@ struct VoiceNotesView: View {
                     try? await Task.sleep(nanoseconds: 1_600_000_000)
                     if !Task.isCancelled, copied == entry.id { copied = nil }
                 }
-                if saved || !entry.alternatives.isEmpty || !available.isEmpty {
+                if saved {
                     Menu {
-                        Section("စာသား ရွေးရန်") {
+                        if !entry.alternatives.isEmpty {
                             Picker("စာသား ရွေးရန်", selection: Binding(get: { alternate?.model }, set: { choice in
                                 session.selectModel(choice, for: entry.id)
                                 copied = nil
@@ -354,20 +286,9 @@ struct VoiceNotesView: View {
                                 }
                             }.pickerStyle(.inline)
                         }
-                        if !available.isEmpty {
-                            Section {
-                                ForEach(available, id: \.repositoryID) { model in
-                                    Button { session.refine(entry.id, with: model) { copied = nil } } label: {
-                                        Label(model.name, systemImage: "waveform")
-                                    }
-                                }
-                            }
-                        }
                         ShareLink(item: displayedText)
-                        if saved {
-                            Button(role: .destructive) { transcriptToDelete = entry } label: {
-                                Label("Delete", systemImage: "trash")
-                            }
+                        Button(role: .destructive) { transcriptToDelete = entry } label: {
+                            Label("Delete", systemImage: "trash")
                         }
                     } label: {
                         Image(systemName: "ellipsis")
@@ -377,16 +298,6 @@ struct VoiceNotesView: View {
                     .accessibilityLabel("နောက်ထပ် လုပ်ဆောင်ချက်များ")
                     .accessibilityIdentifier("transcriptActions")
                 }
-            }
-            if let model = refining {
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text("\(model.name) ဖြင့် ပြန်စစ်နေသည်…")
-                        .font(.footnote).foregroundStyle(.secondary)
-                        .lineSpacing(refinementSpacing / 2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(.vertical, refinementSpacing)
             }
             Text(verbatim: displayedText).fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled).accessibilityIdentifier("transcript")

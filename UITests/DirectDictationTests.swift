@@ -133,7 +133,8 @@ final class DirectDictationTests: XCTestCase {
 
     func testQuantizedModelLoadsAndUnloadsAcrossShortAndMaximumLengthInputs() async throws {
         let transcriber = Transcriber(bundle: Bundle(for: Self.self))
-        for seconds in [1, 15, 1] {
+        // The keyboard caps phrases at 15 seconds and MSpeech Lite allows 20.
+        for seconds in [1, 15, 20, 1] {
             do {
                 _ = try await transcriber.syllables(in: Utterance(mono: Array(repeating: 0, count: seconds * 16_000),
                                                                  sampleRate: 16_000))

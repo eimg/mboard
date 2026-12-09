@@ -28,15 +28,15 @@ The current source also includes an embedded Burmese speech model for optional d
 </p>
 </details>
 
-## MSpeech voice notes
+## MSpeech Lite voice notes
 
-Open the **MSpeech** tab in MBoard and tap the microphone to dictate in Burmese. You can do this before installing the keyboard or granting Full Access. The app opens on the **MBoard** tab at first launch and remembers your last tab after that. Leaving the MSpeech tab or backgrounding the app ends a standalone recording. A pause or a tap stops the recording, with a 20-second limit per note.
+Open the **MSpeech Lite** tab in MBoard and tap the microphone to dictate in Burmese. You can do this before installing the keyboard or granting Full Access. The app opens on the **MBoard** tab at first launch and remembers your last tab after that. Leaving the MSpeech Lite tab or backgrounding the app ends a standalone recording. A pause or a tap stops the recording, with a 20-second limit per note.
 
-Freococo works offline immediately. Copy the displayed text or open a note’s menu to share or delete it. The calendar appears after you have notes on seven distinct days. **MSpeech → More (…) → Clear History** asks for confirmation. Keyboard dictation stays out of this history. Notes, downloads and preferences from the standalone MSpeech app stay in that app.
+Freococo works offline immediately. Copy the displayed text or open a note’s menu to share or delete it. The calendar appears after you have notes on seven distinct days. **MSpeech Lite → More (…) → Clear History** asks for confirmation. Keyboard dictation stays out of this history. Notes, downloads and preferences from the standalone MSpeech app stay in that app.
 
-In **MSpeech → More (…) → Speech Models**, download and enable Nara SAR or Raj-0.6B. After a new recording, open the latest note’s menu to run an enabled model and choose between saved transcripts. Optional models only run on standalone notes. Audio for a second pass is held in memory until another recording, deletion, disabling all optional models or app exit.
+MSpeech Lite and the keyboard use the same bundled quantized Freococo model and minimal ONNX Runtime. The app reads the model, vocabulary and licenses from the embedded keyboard bundle. It releases note audio after recognition. Previously saved transcript versions remain readable and selectable. **More (…) → About MSpeech** explains the difference in Burmese and links to the standalone app for additional models and retranscription.
 
-On iOS 18 and later, grant MBoard microphone access, allow Live Activities and enable keyboard Full Access to use **Shortcuts → MBoard → Dictate with MBoard**. With MBoard active in a text field, run the shortcut to dictate successive phrases. Run it again to stop, or use the stop button on the MSpeech tab. The session ends after two idle minutes. Existing shortcuts created under MSpeech still use that app.
+For continuous dictation on iOS 18 or later, use the standalone **MSpeech → Dictate with MBoard** shortcut. Allow microphone access and Live Activities for MSpeech and Full Access for the MBoard keyboard. If you created a shortcut using the MBoard action in a development build, replace that action with the MSpeech action and check your Back Tap assignment.
 
 ## Enable MBoard
 
@@ -44,7 +44,7 @@ On iOS 18 and later, grant MBoard microphone access, allow Live Activities and e
 2. Choose **MBoard**.
 3. In a text field, touch and hold the globe 🌐 and choose **MBoard**.
 
-The MBoard tab’s **Keyboard ထည့်ရန်** guide shows keyboard setup, optional Full Access for voice typing, tap sounds and supported haptics, then the language-switch tip. **iPhone Settings ဖွင့်ရန်** or **iPad Settings ဖွင့်ရန်** opens MBoard’s page in the system Settings app. The ↗ arrow also marks the Full Access link in Keyboard Preferences. Tap outside the practice field or drag the list to hide the keyboard. Open **Help & Info** below Themes on the MBoard tab or from the MSpeech ellipsis menu for the version, Typing Tips, support, privacy policy and credits. On iPhones running iOS 18 or later, **Help & Info → Back Tap အသုံးပြုနည်း** explains how to set up and use the shortcut. The MBoard gear opens preferences. The MSpeech ellipsis opens the actions menu.
+The MBoard tab’s **Keyboard ထည့်ရန်** guide shows keyboard setup, optional Full Access for voice typing, tap sounds and supported haptics, then the language-switch tip. **iPhone Settings ဖွင့်ရန်** or **iPad Settings ဖွင့်ရန်** opens MBoard’s page in the system Settings app. The ↗ arrow also marks the Full Access link in Keyboard Preferences. Tap outside the practice field or drag the list to hide the keyboard. Open **Help & Info** below Themes on the MBoard tab or from the MSpeech Lite ellipsis menu for the version, Typing Tips, support, privacy policy and credits. On iPhones running iOS 18 or later, **Help & Info → Back Tap အသုံးပြုနည်း** explains how to set up and use the shortcut. The MBoard gear opens preferences. The MSpeech Lite ellipsis opens the actions menu.
 
 ## Dictate directly in the keyboard
 

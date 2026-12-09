@@ -1,6 +1,12 @@
 import AVFoundation
 import SwiftUI
 
+extension Bundle {
+    // The keyboard is embedded in every MBoard installation. Keep one model and one set of notices.
+    static let keyboardResources = Bundle.main.builtInPlugInsURL
+        .flatMap { Bundle(url: $0.appendingPathComponent("Keyboard.appex")) } ?? .main
+}
+
 @MainActor
 final class RecordingSession: ObservableObject {
     static let shared: RecordingSession = {
@@ -25,16 +31,11 @@ final class RecordingSession: ObservableObject {
     @Published private(set) var message: String?
     @Published private(set) var needsSettings = false
     @Published private(set) var draft = ""
-    private var refinementTasks: [UUID: (model: SpeechModel, task: Task<Void, Never>)] = [:] {
-        willSet { objectWillChange.send() }
-    }
     private var visibleSyllableCount = 0
     private var revealTask: Task<Void, Never>?
     private var previewTask: Task<Void, Never>?
-    private var latestAudio: (id: UUID, utterance: Utterance)?
-    private let modelFiles: @MainActor () -> [ModelFiles]
-    private let secondPass: @MainActor (Utterance, ModelFiles) async throws -> String
-    private let transcriber = Transcriber.shared
+    // Read the signed extension's resources without loading its executable.
+    private let transcriber = Transcriber(bundle: Bundle.keyboardResources)
     private let store: TranscriptStore
     private var ownsAudioSession = false
     private var engine: AVAudioEngine?
@@ -44,11 +45,7 @@ final class RecordingSession: ObservableObject {
     private var configurationChange: NSObjectProtocol?
     private var requestID: UUID?
 
-    init(store: TranscriptStore = TranscriptStore(),
-         modelFiles: @escaping @MainActor () -> [ModelFiles] = { ModelAssets.all.compactMap(\.enabledFiles) },
-         secondPass: @escaping @MainActor (Utterance, ModelFiles) async throws -> String = OptionalTranscriber.transcribe) {
-        self.modelFiles = modelFiles
-        self.secondPass = secondPass
+    init(store: TranscriptStore = TranscriptStore()) {
         self.store = store
         do { entries = try store.load() }
         catch { message = "သိမ်းထားသော စာများကို ဖွင့်၍ မရပါ။" }
@@ -64,7 +61,6 @@ final class RecordingSession: ObservableObject {
     deinit {
         if let interruption { NotificationCenter.default.removeObserver(interruption) }
         if let configurationChange { NotificationCenter.default.removeObserver(configurationChange) }
-        for refinement in refinementTasks.values { refinement.task.cancel() }
         deadline?.cancel()
         previewTask?.cancel()
         revealTask?.cancel()
@@ -97,12 +93,10 @@ final class RecordingSession: ObservableObject {
         let id = UUID()
         requestID = id
         phase = .requesting
-        await KeyboardDictation.shared.releaseForRecording()
-        guard requestID == id else { return }
         if let other = DictationBridge.shared?.state(), other.microphoneReleased != true {
             requestID = nil
             phase = .ready
-            message = "End the MSpeech session first."
+            message = "ပင်မ MSpeech App တွင် အသံဖြင့် စာရေးခြင်းကို အရင်ရပ်ပါ။"
             return
         }
         let audio = AVAudioSession.sharedInstance()
@@ -151,7 +145,6 @@ final class RecordingSession: ObservableObject {
     }
 
     func listen(to capture: SpeechCapture) {
-        latestAudio = nil
         self.capture = capture
         visibleSyllableCount = 0
         draft = ""
@@ -165,7 +158,7 @@ final class RecordingSession: ObservableObject {
                 do { try await Task.sleep(nanoseconds: 700_000_000) }
                 catch { return }
                 guard let snapshot = capture.nextPreview() else { continue }
-                guard let syllables = try? await transcriber.syllables(in: snapshot) else { continue }
+                guard let syllables = try? await transcriber.syllables(in: snapshot, keepLoaded: true) else { continue }
                 guard !Task.isCancelled, self?.capture === capture else { return }
                 self?.showPreview(syllables, progressively: !UIAccessibility.isReduceMotionEnabled && !UIAccessibility.isVoiceOverRunning)
             }
@@ -201,6 +194,7 @@ final class RecordingSession: ObservableObject {
         guard phase == .recording, let capture else { return }
         releaseMicrophone()
         guard let utterance = capture.finish() else {
+            Task { await transcriber.unload() }
             draft = ""
             phase = .ready
             message = "စကားသံ မကြားရပါ။ ပြန်ပြောကြည့်ပါ။"
@@ -217,71 +211,20 @@ final class RecordingSession: ObservableObject {
             let entry = SavedTranscript(id: UUID(), created: Date(), text: text)
             unsaved = entry
             saveResult()
-            if !modelFiles().isEmpty { latestAudio = (entry.id, utterance) }
         } catch {
             message = (error as? SpeechProblem)?.message ?? "အသံကို စာအဖြစ် ပြောင်း၍ မရပါ။ ပြန်ပြောကြည့်ပါ။"
         }
     }
 
-    func refiningModel(_ id: UUID) -> SpeechModel? { refinementTasks[id]?.model }
-
-    func isRefining(_ id: UUID) -> Bool { refinementTasks[id] != nil }
-
-    func availableModels(for entry: SavedTranscript) -> [SpeechModel] {
-        guard latestAudio?.id == entry.id, !isRefining(entry.id) else { return [] }
-        return modelFiles().map(\.model).filter { model in
-            !entry.alternatives.contains { $0.model == model }
-        }
-    }
-
-    func disabled(_ model: SpeechModel) {
-        if modelFiles().isEmpty { latestAudio = nil }
-        for refinement in refinementTasks.values where refinement.model == model { refinement.task.cancel() }
-    }
-
-    @discardableResult
-    private func updateEntry(_ id: UUID, _ update: (inout SavedTranscript) -> Void) throws -> Bool {
-        if var entry = unsaved, entry.id == id {
-            update(&entry)
-            unsaved = entry
-            return true
-        }
-        var saved = try store.load()
-        guard let index = saved.firstIndex(where: { $0.id == id }) else { return false }
-        update(&saved[index])
-        try store.save(saved)
-        entries = saved
-        return true
-    }
-
+    // Only notes from earlier builds can have multiple saved versions.
     func selectModel(_ model: SpeechModel?, for id: UUID) {
         do {
-            try updateEntry(id) { $0.selectedModel = model }
+            var saved = try store.load()
+            guard let index = saved.firstIndex(where: { $0.id == id }) else { return }
+            saved[index].selectedModel = model
+            try store.save(saved)
+            entries = saved
         } catch { message = "ရွေးထားသော စာသားကို မသိမ်းနိုင်ပါ။ ပြန်စမ်းကြည့်ပါ။" }
-    }
-
-    func refine(_ id: UUID, with model: SpeechModel, onSuccess: @escaping () -> Void = {}) {
-        guard let entry = unsaved?.id == id ? unsaved : entries.first(where: { $0.id == id }),
-              availableModels(for: entry).contains(model), let utterance = latestAudio?.utterance,
-              let files = modelFiles().first(where: { $0.model == model }) else { return }
-        if unsaved == nil { message = nil }
-        let secondPass = self.secondPass
-        refinementTasks[id] = (files.model, Task(priority: .utility) { [weak self] in
-            defer { self?.refinementTasks.removeValue(forKey: id) }
-            do {
-                let refined = try await secondPass(utterance, files)
-                try Task.checkCancellation()
-                guard let self else { return }
-                let updated = try self.updateEntry(id) { current in
-                    current.alternatives.append(ModelTranscript(model: model, text: refined))
-                    if current.selectedModel == entry.selectedModel { current.selectedModel = model }
-                }
-                guard updated else { return }
-                onSuccess()
-            } catch {
-                if !Task.isCancelled { self?.message = "\(files.model.name) ဖြင့် ပြန်စစ်၍ မရပါ။ မူလစာသားကို အသုံးပြုနိုင်ပါတယ်။" }
-            }
-        })
     }
 
     private func releaseMicrophone() {
@@ -322,8 +265,6 @@ final class RecordingSession: ObservableObject {
 
     func clearHistory() throws {
         try store.save([])
-        for entry in entries { refinementTasks[entry.id]?.task.cancel() }
-        if latestAudio?.id != unsaved?.id { latestAudio = nil }
         entries = []
     }
 
@@ -331,8 +272,6 @@ final class RecordingSession: ObservableObject {
         do {
             let updated = try store.load().filter { $0.id != entry.id }
             try store.save(updated)
-            if latestAudio?.id == entry.id { latestAudio = nil }
-            refinementTasks[entry.id]?.task.cancel()
             entries = updated
         } catch { message = "စာကို ဖျက်၍ မရပါ။ ပြန်စမ်းကြည့်ပါ။" }
     }
