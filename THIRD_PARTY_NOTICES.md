@@ -24,7 +24,7 @@ The Android Gboard screenshots under `references/` document observed layouts and
 
 ## Voice Notes
 
-The recorder, history, shortcuts and model management use [MSpeech](https://github.com/eimg/mspeech) under its [MIT license](Dictation/MSpeech-LICENSE.txt). Voice Notes uses the unmodified Freococo ONNX export and the full Microsoft ONNX Runtime 1.24.2 under the licenses listed above. The optional Nara SAR and Raj downloads and the bundled Raj inference runtime have separate notices.
+The speech logo, recorder, history, shortcuts and model management use [MSpeech](https://github.com/eimg/mspeech) under its [MIT license](Dictation/MSpeech-LICENSE.txt). Voice Notes uses the unmodified Freococo ONNX export and the full Microsoft ONNX Runtime 1.24.2 under the licenses listed above. The optional Nara SAR and Raj downloads and the bundled Raj inference runtime have separate notices.
 
 - [Nara SAR and Meta omniASR](VoiceNotes/Resources/Nara-NOTICE.txt)
 - [Raj 0.6B and Qwen3-ASR](VoiceNotes/Resources/Raj-NOTICE.txt)

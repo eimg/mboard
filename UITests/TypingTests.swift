@@ -2,6 +2,16 @@ import CoreImage
 import Network
 import XCTest
 
+extension XCUIApplication {
+    func openKeyboardInformation() {
+        let table = tables.firstMatch
+        let info = table.cells["appInformation"]
+        for _ in 0..<12 where !info.isHittable { table.swipeUp() }
+        XCTAssertTrue(info.isHittable)
+        info.tap()
+    }
+}
+
 final class TypingTests: XCTestCase {
     /// Opt-in capture of the shipping typing and emoji UI with invented sample text.
     func testCaptureAppStoreScreenshots() throws {
@@ -153,13 +163,13 @@ final class TypingTests: XCTestCase {
     }
 
     private func openKeyboardPreferences(in app: XCUIApplication) {
-        app.navigationBars["Keyboard"].buttons["openKeyboardPreferences"].tap()
+        app.navigationBars.firstMatch.buttons["openKeyboardPreferences"].tap()
         XCTAssertTrue(app.navigationBars["Keyboard Preferences"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.buttons["MBoard Menu"].waitForNonExistence(timeout: 3))
     }
 
     private func openTypingTips(in app: XCUIApplication) {
-        app.buttons["appInformation"].tap()
+        app.openKeyboardInformation()
         let tips = app.buttons["openTypingTips"]
         XCTAssertTrue(tips.waitForExistence(timeout: 4))
         tips.tap()
@@ -1287,9 +1297,9 @@ final class TypingTests: XCTestCase {
         let practice = app.textViews["practice"]
         let table = app.tables.firstMatch
         XCTAssertFalse(table.cells["getMSpeech"].exists)
-        app.tabBars.buttons["Voice Notes"].tap()
+        app.tabBars.buttons["MSpeech"].tap()
         XCTAssertTrue(app.buttons["record"].waitForExistence(timeout: 5))
-        app.tabBars.buttons["Keyboard"].tap()
+        app.tabBars.buttons["MBoard"].tap()
         for _ in 0..<4 where !practice.isHittable { table.swipeDown() }
         XCTAssertTrue(practice.isHittable)
     }
@@ -1384,7 +1394,7 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue(detail.exists)
         XCTAssertGreaterThan(detail.frame.minY, title.frame.minY)
         captureComposition(app, "Burmese dictation option line spacing")
-        app.buttons["appInformation"].tap()
+        app.openKeyboardInformation()
         let credits = app.buttons["credits"]
         for _ in 0..<8 where !credits.isHittable { app.swipeUp() }
         credits.tap()
@@ -1406,10 +1416,10 @@ final class TypingTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(app.textViews["practice"].frame.height, 192)
         }
         captureComposition(app, "Practice screen")
-        let preferences = app.navigationBars["Keyboard"].buttons["openKeyboardPreferences"]
+        let preferences = app.navigationBars.firstMatch.buttons["openKeyboardPreferences"]
         XCTAssertTrue(preferences.isHittable)
         XCTAssertEqual(preferences.label, "Keyboard Preferences")
-        XCTAssertGreaterThan(preferences.frame.midX, app.navigationBars["Keyboard"].frame.midX)
+        XCTAssertGreaterThan(preferences.frame.midX, app.navigationBars.firstMatch.frame.midX)
         XCTAssertEqual(table.cells.matching(identifier: "openKeyboardPreferences").count, 0)
         let settingsLink = table.cells["openSettings"]
         let path = table.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Settings → General → Keyboard → Keyboards")).firstMatch
@@ -1446,7 +1456,7 @@ final class TypingTests: XCTestCase {
         table.swipeUp()
         XCTAssertFalse(table.cells["support"].exists)
         XCTAssertFalse(table.cells["privacyPolicy"].exists)
-        app.buttons["appInformation"].tap()
+        app.openKeyboardInformation()
         let policy = app.buttons["privacyPolicy"]
         for _ in 0..<4 where !policy.isHittable { app.swipeUp() }
         policy.tap()
@@ -1486,7 +1496,7 @@ final class TypingTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
-        app.buttons["appInformation"].tap()
+        app.openKeyboardInformation()
         XCTAssertTrue(app.navigationBars["Help & Info"].waitForExistence(timeout: 5))
         let email = app.descendants(matching: .any)["supportEmail"].firstMatch
         let issues = app.descendants(matching: .any)["supportIssues"].firstMatch

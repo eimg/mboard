@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-- Record Burmese Voice Notes offline, browse saved transcripts by date, and copy, share or delete notes. Enable optional Nara SAR or Raj-0.6B downloads to transcribe the latest note again.
-- On iOS 18 and later, use MBoard’s own **Dictate with MBoard** shortcut for successive phrases. Stop from the shortcut or Voice Notes to finish the current phrase. Existing MSpeech shortcuts still run in MSpeech.
-- Switch between Keyboard and Voice Notes from the tab bar. Both tabs open Help & Info, and the Keyboard gear opens preferences.
+- Record Burmese voice notes offline on the MSpeech tab, browse saved transcripts by date, and copy, share or delete notes. Enable optional Nara SAR or Raj-0.6B downloads to transcribe the latest note again.
+- On iOS 18 and later, use MBoard’s own **Dictate with MBoard** shortcut for successive phrases. Stop from the shortcut or the MSpeech tab to finish the current phrase. Existing MSpeech shortcuts still run in MSpeech.
+- The MBoard tab comes first, followed by MSpeech. Find Help & Info below Themes on the MBoard tab or in the MSpeech menu. The MBoard gear opens preferences.
 
 ## 0.3.0 (build 23, prepared for submission)
 

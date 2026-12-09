@@ -6,24 +6,66 @@ final class VoiceNotesTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-lastMBoardTab", "keyboard"]
         app.launch()
-        for (title, settings) in [("Keyboard", "openKeyboardPreferences"), ("Voice Notes", "voiceNotesSettings")] {
+        let tabs = app.tabBars.buttons
+        XCTAssertLessThan(tabs["MBoard"].frame.midX, tabs["MSpeech"].frame.midX)
+        XCTAssertTrue(tabs["MBoard"].isSelected)
+        for (title, settings) in [("MBoard", "openKeyboardPreferences"), ("MSpeech", "voiceNotesSettings")] {
             app.tabBars.buttons[title].tap()
-            let bar = app.navigationBars[title]
+            let bar = app.navigationBars.firstMatch
             XCTAssertTrue(bar.waitForExistence(timeout: 5))
-            let info = bar.buttons["appInformation"]
-            XCTAssertEqual(info.label, "Help & Info")
-            XCTAssertLessThan(info.frame.midX, bar.frame.midX)
+            XCTAssertFalse(bar.buttons["appInformation"].exists)
+            let header = bar.descendants(matching: .any)["mboardHeader"].firstMatch
+            XCTAssertTrue(header.waitForExistence(timeout: 5))
+            XCTAssertEqual(header.label, title)
+            XCTAssertGreaterThan(header.frame.width, 100, "The section name must remain visible beside the logo.")
+            XCTAssertLessThan(header.frame.midX, bar.frame.midX)
+            XCTAssertLessThan(header.frame.maxX, bar.buttons[settings].frame.minX)
             let toolbar = XCTAttachment(screenshot: bar.screenshot())
             toolbar.name = title + " toolbar"
             toolbar.lifetime = .keepAlways
             add(toolbar)
             XCTAssertGreaterThan(bar.buttons[settings].frame.midX, bar.frame.midX)
-            info.tap()
+            if title == "MBoard" {
+                let table = app.tables.firstMatch
+                let info = table.cells["appInformation"]
+                for _ in 0..<5 where !info.isHittable { table.swipeUp() }
+                XCTAssertGreaterThan(info.frame.midY, table.cells["openThemes"].frame.midY)
+                let links = XCTAttachment(screenshot: app.screenshot())
+                links.name = "Themes and Help"
+                links.lifetime = .keepAlways
+                add(links)
+                info.tap()
+            } else {
+                bar.buttons[settings].tap()
+                app.buttons["appInformation"].tap()
+            }
             XCTAssertTrue(app.navigationBars["Help & Info"].waitForExistence(timeout: 5))
             XCTAssertTrue(app.staticTexts["appVersion"].exists)
-            XCTAssertTrue(app.buttons["backTapGuide"].exists)
+            let guide = app.buttons["backTapGuide"]
+            if #available(iOS 18, *), UIDevice.current.userInterfaceIdiom == .phone {
+                let guideTitle = "Back Tap အသုံးပြုနည်း"
+                XCTAssertEqual(guide.label, guideTitle)
+                if title == "MBoard" {
+                    guide.tap()
+                    let guideBar = app.navigationBars[guideTitle]
+                    XCTAssertTrue(guideBar.waitForExistence(timeout: 5))
+                    XCTAssertTrue(app.staticTexts["Shortcut ထည့်ပါ"].isHittable)
+                    XCTAssertTrue(app.staticTexts["Back Tap Setting ထည့်ပါ"].exists)
+                    XCTAssertTrue(app.staticTexts["အသုံးပြုနိုင်ပါပြီ"].exists)
+                    XCTAssertFalse(app.staticTexts["MSpeech"].exists)
+                    XCTAssertFalse(app.staticTexts["ကီးဘုတ်တွင် အသံဖြင့် စာရေးရန်"].exists)
+                    XCTAssertFalse(app.staticTexts["MBoard နှင့် ပူးတွဲအသုံးပြုရန်"].exists)
+                    let shot = XCTAttachment(screenshot: app.screenshot())
+                    shot.name = "Back Tap guide"
+                    shot.lifetime = .keepAlways
+                    add(shot)
+                    guideBar.buttons.firstMatch.tap()
+                }
+            } else {
+                XCTAssertFalse(guide.exists)
+            }
             XCTAssertTrue(app.buttons["openTypingTips"].exists)
-            if title == "Voice Notes" {
+            if title == "MSpeech" {
                 let guides = XCTAttachment(screenshot: app.screenshot())
                 guides.name = "Shared Info guides"
                 guides.lifetime = .keepAlways
@@ -34,9 +76,9 @@ final class VoiceNotesTests: XCTestCase {
             }
             XCTAssertTrue(app.buttons["credits"].exists)
             app.buttons["closeInformation"].tap()
-            XCTAssertTrue(bar.waitForExistence(timeout: 5))
+            XCTAssertTrue(header.waitForExistence(timeout: 5))
         }
-        app.tabBars.buttons["Keyboard"].tap()
+        app.tabBars.buttons["MBoard"].tap()
         app.buttons["openKeyboardPreferences"].tap()
         let preferences = app.navigationBars["Keyboard Preferences"]
         XCTAssertTrue(preferences.waitForExistence(timeout: 5))
@@ -55,10 +97,14 @@ final class VoiceNotesTests: XCTestCase {
         app.launch()
         let menu = app.buttons["voiceNotesSettings"]
         XCTAssertTrue(menu.waitForExistence(timeout: 10))
-        XCTAssertEqual(menu.label, "Voice Notes Settings")
+        XCTAssertEqual(menu.label, "MSpeech Settings")
         menu.tap()
         XCTAssertTrue(app.buttons["speechModels"].exists)
         XCTAssertTrue(app.buttons["clearHistory"].exists)
+        let info = app.buttons["appInformation"]
+        XCTAssertEqual(info.label, "Help & Info")
+        XCTAssertLessThan(app.buttons["speechModels"].frame.midY, info.frame.midY)
+        XCTAssertLessThan(info.frame.midY, app.buttons["clearHistory"].frame.midY)
         let menuImage = XCTAttachment(screenshot: app.screenshot())
         menuImage.name = "Home menu"
         menuImage.lifetime = .keepAlways
@@ -118,7 +164,7 @@ final class VoiceNotesTests: XCTestCase {
         XCTAssertEqual(draft.label, text)
         XCTAssertEqual(record.label, "အသံသွင်းခြင်း ရပ်ရန်")
         XCTAssertEqual(record.frame, idle)
-        XCTAssertGreaterThanOrEqual(draft.frame.minY - app.navigationBars["Voice Notes"].frame.maxY, 20)
+        XCTAssertGreaterThanOrEqual(draft.frame.minY - app.navigationBars.firstMatch.frame.maxY, 20)
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "Live draft and waveform"
         shot.lifetime = .keepAlways
@@ -134,14 +180,14 @@ final class VoiceNotesTests: XCTestCase {
         let record = app.buttons["record"]
         record.tap()
         XCTAssertTrue(app.staticTexts["liveTranscript"].waitForExistence(timeout: 5))
-        app.tabBars.buttons["Keyboard"].tap()
+        app.tabBars.buttons["MBoard"].tap()
         XCTAssertTrue(app.textViews["practice"].waitForExistence(timeout: 5))
-        app.tabBars.buttons["Voice Notes"].tap()
+        app.tabBars.buttons["MSpeech"].tap()
         XCTAssertTrue(record.waitForExistence(timeout: 5))
         XCTAssertEqual(record.label, "တို့ပြီး ပြောပါ")
         XCTAssertFalse(app.staticTexts["liveTranscript"].exists)
         XCTAssertEqual(app.staticTexts.matching(identifier: "transcript").count, 1)
-        app.tabBars.buttons["Keyboard"].tap()
+        app.tabBars.buttons["MBoard"].tap()
     }
 
     func testHistoryRecordingControlAndSupportEmail() throws {
@@ -152,15 +198,19 @@ final class VoiceNotesTests: XCTestCase {
         XCTAssertTrue(record.isHittable)
         XCTAssertGreaterThanOrEqual(record.frame.height, 44)
         XCTAssertEqual(record.frame.midX, app.windows.firstMatch.frame.midX, accuracy: 2)
-        let tab = app.tabBars.buttons["Voice Notes"]
+        let tab = app.tabBars.buttons["MSpeech"]
         if tab.exists && tab.frame.midY > record.frame.midY {
             XCTAssertGreaterThanOrEqual(tab.frame.minY - record.frame.maxY, 18)
         }
+        let bar = app.navigationBars.firstMatch
+        let header = bar.descendants(matching: .any)["mboardHeader"].firstMatch
+        XCTAssertLessThan(header.frame.maxX, bar.buttons["historyCalendar"].frame.minX)
         let history = XCTAttachment(screenshot: app.screenshot())
         history.name = "Recording above tabs"
         history.lifetime = .keepAlways
         add(history)
 
+        app.buttons["voiceNotesSettings"].tap()
         app.buttons["appInformation"].tap()
         let email = app.descendants(matching: .any)["supportEmail"].firstMatch
         let copy = app.buttons["copySupportEmail"]
@@ -192,6 +242,7 @@ final class VoiceNotesTests: XCTestCase {
         shot.name = "Accessibility layout"
         shot.lifetime = .keepAlways
         add(shot)
+        app.buttons["voiceNotesSettings"].tap()
         app.buttons["appInformation"].tap()
         let copy = app.buttons["copySupportEmail"]
         for _ in 0..<5 where !copy.isHittable { app.swipeUp() }
@@ -279,11 +330,11 @@ final class VoiceNotesTests: XCTestCase {
         let transcript = app.staticTexts["transcript"].firstMatch
         XCTAssertTrue(transcript.waitForExistence(timeout: 15))
         XCTAssertTrue(transcript.label.hasPrefix("စစ်ကောင်စီ"))
-        app.tabBars.buttons["Keyboard"].tap()
+        app.tabBars.buttons["MBoard"].tap()
         XCTAssertTrue(app.textViews["practice"].exists)
-        app.tabBars.buttons["Voice Notes"].tap()
+        app.tabBars.buttons["MSpeech"].tap()
         XCTAssertTrue(transcript.waitForExistence(timeout: 5))
-        app.tabBars.buttons["Keyboard"].tap()
+        app.tabBars.buttons["MBoard"].tap()
     }
     #endif
 }

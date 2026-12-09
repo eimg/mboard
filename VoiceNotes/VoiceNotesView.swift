@@ -37,24 +37,18 @@ struct VoiceNotesView: View {
         if !showingDictation, let latest = session.entries.first {
             savedDates.insert(historyCalendar.startOfDay(for: latest.created))
         }
+        let hasCalendar = savedDates.count >= HistoryDatePicker.minimumSavedDays
         return NavigationStack {
             recorder(days: days, savedDates: savedDates)
-                .navigationTitle("Voice Notes")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .navigationBarLeading) {
-                        Button { showingInformation = true } label: {
-                            Image(systemName: "info")
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: 7, height: 14)
-                        }
-                        .accessibilityLabel(AppInformation.title)
-                        .accessibilityIdentifier("appInformation")
-                        .disabled(session.phase != .ready)
+                    if #available(iOS 26.0, *) {
+                        header.sharedBackgroundVisibility(.hidden)
+                    } else {
+                        header
                     }
                     ToolbarItemGroup(placement: .navigationBarTrailing) {
-                        if savedDates.count >= HistoryDatePicker.minimumSavedDays {
+                        if hasCalendar {
                             Button {
                                 guard let newest = savedDates.max() else { return }
                                 let day = visibleHistory.topDay().flatMap { savedDates.contains($0) ? $0 : nil } ?? newest
@@ -85,18 +79,27 @@ struct VoiceNotesView: View {
         .sheet(isPresented: $showingModels) { SpeechModels(session: session) }
     }
 
+    private var header: some ToolbarContent {
+        ToolbarItem(placement: .navigationBarLeading) {
+            BrandHeader(brand: .notes)
+        }
+    }
+
     private var settingsMenu: some View {
         Menu {
             Button { showingModels = true } label: {
                 Label("Speech Models", systemImage: "waveform")
             }.accessibilityIdentifier("speechModels")
+            Button { showingInformation = true } label: {
+                Label(AppInformation.title, systemImage: "info.circle")
+            }.accessibilityIdentifier("appInformation")
             Button(role: .destructive) { confirmingClear = true } label: {
                 Label("Clear History…", systemImage: "trash")
             }
             .disabled(session.entries.isEmpty)
             .accessibilityIdentifier("clearHistory")
         } label: {
-            Label("Voice Notes Settings", systemImage: "ellipsis")
+            Label("MSpeech Settings", systemImage: "ellipsis")
         }
         .accessibilityIdentifier("voiceNotesSettings")
         .disabled(session.phase != .ready)

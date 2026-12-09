@@ -1,6 +1,48 @@
 import SwiftUI
 import UIKit
 
+enum AppBrand: String {
+    case keyboard = "MBoard"
+    case notes = "MSpeech"
+}
+
+struct BrandHeader: View {
+    let brand: AppBrand
+    @Environment(\.colorScheme) private var colorScheme
+
+    @ViewBuilder private var mark: some View {
+        switch brand {
+        case .keyboard:
+            Image("MBoardMark").renderingMode(.original).resizable()
+        case .notes:
+            // Match the two MBoardMark palettes while keeping the speech glyph vector-based.
+            let dark = colorScheme == .dark
+            Image("SpeechMark")
+                .renderingMode(.template)
+                .resizable()
+                .foregroundStyle(dark ? Color(red: 2/255, green: 140/255, blue: 254/255) : .white)
+                .background(dark ? Color(red: 26/255, green: 26/255, blue: 27/255)
+                                 : Color(red: 0, green: 118/255, blue: 254/255))
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 9) {
+            mark
+                .frame(width: 28, height: 28)
+                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .accessibilityHidden(true)
+            Text(verbatim: brand.rawValue)
+                .font(.system(size: 20, weight: .bold))
+                .foregroundStyle(.primary)
+        }
+        .fixedSize()
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityIdentifier("mboardHeader")
+    }
+}
+
 struct AppInformation: View {
     static let title = "Help & Info"
 
@@ -26,14 +68,16 @@ struct AppInformation: View {
                 .frame(maxWidth: .infinity)
                 .listRowBackground(Color.clear)
                 Section {
-                    NavigationLink {
-                        MBoardGuide()
-                    } label: {
-                        Label(MBoardGuide.title, systemImage: "mic")
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.vertical, instructionLineSpacing / 2)
+                    if #available(iOS 18, *), UIDevice.current.userInterfaceIdiom == .phone {
+                        NavigationLink {
+                            BackTapGuide()
+                        } label: {
+                            Label(BackTapGuide.title, systemImage: "mic")
+                                .fixedSize(horizontal: false, vertical: true)
+                                .padding(.vertical, instructionLineSpacing / 2)
+                        }
+                        .accessibilityIdentifier("backTapGuide")
                     }
-                    .accessibilityIdentifier("backTapGuide")
                     NavigationLink {
                         TypingTipsReader()
                             .navigationTitle("Typing Tips")
@@ -118,28 +162,18 @@ struct AppInformation: View {
     }
 }
 
-private struct MBoardGuide: View {
-    static let title = "အသံဖြင့် စာရေးနည်း"
+private struct BackTapGuide: View {
+    static let title = "Back Tap အသုံးပြုနည်း"
     @ScaledMetric(relativeTo: .body) private var lineSpacing: CGFloat = 10
 
     var body: some View {
         List {
-            Section {
-                step("Voice Notes", "မိုက်ခရိုဖုန်းကို နှိပ်ပြီး ပြောပါ။ ခဏရပ်လိုက်လျှင် စာသားကို အလိုအလျောက် သိမ်းပေးပါမည်။")
-                step("ကီးဘုတ်တွင် အသံဖြင့် စာရေးရန်", "Keyboard တွင် အသံဖြင့် စာရေးရန် ဖွင့်ပြီး မိုက်ခရိုဖုန်းနှင့် Allow Full Access ကို ခွင့်ပြုပါ။ MBoard ကီးဘုတ်၏ မိုက်ခရိုဖုန်းကို နှိပ်၍ ပြောပါ။")
-            }
-            if #available(iOS 18, *), UIDevice.current.userInterfaceIdiom == .phone {
-                Section("Back Tap") {
-                    step("MBoard နှင့် ပူးတွဲအသုံးပြုရန်",
-                         "MBoard တွင် တစ်ကြိမ် အသံဖြင့် စာရေးကြည့်ပါ။ မိုက်ခရိုဖုန်း အသုံးပြုခွင့် ပေးထားပါ။ Allow Full Access ပေးထားရန် လိုပါသည်။ MBoard အတွက် Live Activities ခွင့်ပြုထားရန် လိုပါသည်။")
-                    step("Shortcut ထည့်ပါ",
-                         "Shortcuts → + → MBoard → Dictate with MBoard ကို ရွေး၍ သိမ်းပါ။ ရှိပြီးသား shortcut ကို ဆက်သုံးနိုင်ပါသည်။")
-                    step("Back Tap Setting ထည့်ပါ",
-                         "Settings → Accessibility → Touch → Back Tap → Double Tap တွင် Dictate with MBoard ကို ရွေးပါ။")
-                    step("အသုံးပြုနိုင်ပါပြီ",
-                         "MBoard ကီးဘုတ် ဖွင့်ထားချိန်တွင် iPhone ၏ ကျောဘက်ကို နှစ်ချက်တို့ပါ။ “နားထောင်နေသည်…” ပေါ်လာလျှင် စပြောပါ။ နောက်တစ်ကြိမ် ကျောဘက်ကို နှစ်ချက်တို့၍ ပြန်ပိတ်နိုင်ပါသည်။")
-                }
-            }
+            step("Shortcut ထည့်ပါ",
+                 "Shortcuts → + → MBoard → Dictate with MBoard ကို ရွေး၍ သိမ်းပါ။ ရှိပြီးသား shortcut ကို ဆက်သုံးနိုင်ပါသည်။")
+            step("Back Tap Setting ထည့်ပါ",
+                 "Settings → Accessibility → Touch → Back Tap → Double Tap တွင် Dictate with MBoard ကို ရွေးပါ။")
+            step("အသုံးပြုနိုင်ပါပြီ",
+                 "MBoard ကီးဘုတ် ဖွင့်ထားချိန်တွင် iPhone ၏ ကျောဘက်ကို နှစ်ချက်တို့ပါ။ “နားထောင်နေသည်…” ပေါ်လာလျှင် စပြောပါ။ နောက်တစ်ကြိမ် ကျောဘက်ကို နှစ်ချက်တို့၍ ပြန်ပိတ်နိုင်ပါသည်။")
         }
         .navigationTitle(Self.title)
         .navigationBarTitleDisplayMode(.inline)

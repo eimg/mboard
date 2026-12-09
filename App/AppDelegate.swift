@@ -39,17 +39,17 @@ final class MBoardTabs: UITabBarController, UITabBarControllerDelegate {
     override func viewDidLoad() {
         super.viewDidLoad()
         let notes = UIHostingController(rootView: VoiceNotesView(session: .shared))
-        notes.tabBarItem = UITabBarItem(title: "Voice Notes", image: UIImage(systemName: "waveform"), tag: 0)
+        notes.tabBarItem = UITabBarItem(title: AppBrand.notes.rawValue, image: UIImage(systemName: "waveform"), tag: 1)
         let keyboard = UINavigationController(rootViewController: SetupController())
-        keyboard.tabBarItem = UITabBarItem(title: "Keyboard", image: UIImage(systemName: "keyboard"), tag: 1)
-        viewControllers = [notes, keyboard]
-        selectedIndex = UserDefaults.standard.string(forKey: lastTabKey) == "notes" ? 0 : 1
+        keyboard.tabBarItem = UITabBarItem(title: AppBrand.keyboard.rawValue, image: UIImage(systemName: "keyboard"), tag: 0)
+        viewControllers = [keyboard, notes]
+        selectedIndex = UserDefaults.standard.string(forKey: lastTabKey) == "notes" ? 1 : 0
         delegate = self
     }
 
     func tabBarController(_ tabBarController: UITabBarController, didSelect viewController: UIViewController) {
-        UserDefaults.standard.set(selectedIndex == 0 ? "notes" : "keyboard", forKey: lastTabKey)
-        if selectedIndex == 1 { RecordingSession.shared.backgrounded() }
+        UserDefaults.standard.set(selectedIndex == 1 ? "notes" : "keyboard", forKey: lastTabKey)
+        if selectedIndex == 0 { RecordingSession.shared.backgrounded() }
     }
 }
 
@@ -80,7 +80,7 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         case practice
         case instruction(String)
         case openSettings
-        case onDemandDictation, themes
+        case onDemandDictation, themes, information
     }
 
     private let sections: [(title: String?, rows: [SetupRow])] = {
@@ -96,19 +96,17 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
             ("Keyboard ထည့်ရန်", instructions)
         ]
         sections.append((nil, [.onDemandDictation]))
-        sections.append((nil, [.themes]))
+        sections.append((nil, [.themes, .information]))
         return sections
     }()
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        navigationItem.title = "Keyboard"
-        let symbol = UIImage(systemName: "info", withConfiguration: UIImage.SymbolConfiguration(scale: .small))
-        let info = UIBarButtonItem(image: symbol, style: .plain,
-                                   target: self, action: #selector(openInformation))
-        info.accessibilityLabel = AppInformation.title
-        info.accessibilityIdentifier = "appInformation"
-        navigationItem.leftBarButtonItem = info
+        let header = UIHostingConfiguration { BrandHeader(brand: .keyboard) }
+            .margins(.all, 0).makeContentView()
+        let brand = UIBarButtonItem(customView: header)
+        if #available(iOS 26.0, *) { brand.hidesSharedBackground = true }
+        navigationItem.leftBarButtonItem = brand
         let preferences = UIBarButtonItem(image: UIImage(systemName: "gearshape"), style: .plain,
                                           target: self, action: #selector(openKeyboardPreferences))
         preferences.accessibilityLabel = "Keyboard Preferences"
@@ -222,7 +220,7 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         return traitCollection.userInterfaceIdiom == .pad && width >= 600 && view.bounds.height >= 600 ? 192 : 128
     }
 
-    @objc private func openInformation() {
+    private func openInformation() {
         endTyping()
         present(UIHostingController(rootView: AppInformation()), animated: true)
     }
@@ -318,6 +316,12 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         case .themes:
             content = themeRowContent(for: cell)
             cell.accessibilityIdentifier = "openThemes"
+        case .information:
+            content.text = AppInformation.title
+            content.textProperties.color = view.tintColor
+            content.image = UIImage(systemName: "info.circle")
+            content.imageProperties.reservedLayoutSize = CGSize(width: 42, height: 28)
+            cell.accessibilityIdentifier = "appInformation"
         case .instruction(let text):
             cell.selectionStyle = .none
             let instruction = makeGuideTextView(text, style: .body, color: .label,
@@ -346,6 +350,8 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         case .openSettings:
             endTyping()
             openMBoardSystemSettings()
+        case .information:
+            openInformation()
         case .themes:
             endTyping()
             let themes = ThemesController()

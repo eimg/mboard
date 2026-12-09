@@ -10,7 +10,7 @@
 
 ## Try a change
 
-The app hosts SwiftUI Voice Notes inside a UIKit tab controller. The keyboard uses UIKit. Run `MBoardUITests/VoiceNotesTests` to check the model menu, history and calendar. For the optional bundled recognition test run `VoiceNotes/Scripts/prepare-assets.sh --tests`, install a Debug build on the simulator, copy `VoiceNotes/Tests/example.mp3` into its app data container as `tmp/voice-note-test.mp3` and set `TEST_RUNNER_MBOARD_TEST_NOTE=1` for xcodebuild. This fixture uses a temporary history on the simulator only.
+The UIKit tab controller shows MBoard first and hosts the SwiftUI voice recorder in the MSpeech tab. The keyboard uses UIKit. Run `MBoardUITests/VoiceNotesTests` to check the model menu, history and calendar. For the optional bundled recognition test run `VoiceNotes/Scripts/prepare-assets.sh --tests`, install a Debug build on the simulator, copy `VoiceNotes/Tests/example.mp3` into its app data container as `tmp/voice-note-test.mp3` and set `TEST_RUNNER_MBOARD_TEST_NOTE=1` for xcodebuild. This fixture uses a temporary history on the simulator only.
 
  The Swift package contains the composition, layout, completion, dictation bridge and direct-result state logic and can be tested independently from the repository root. WebKit capture and embedded recognition require the Xcode simulator suite below.
 
