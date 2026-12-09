@@ -11,6 +11,8 @@ struct VoiceNotesView: View {
     @Environment(\.timeZone) private var timeZone
     @Environment(\.displayScale) private var displayScale
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var showingInformation = false
     @State private var showingModels = false
     @State private var confirmingClear = false
@@ -26,7 +28,7 @@ struct VoiceNotesView: View {
     @State private var transcriptToDelete: SavedTranscript?
     @State private var copied: UUID?
     private let blue = Color(uiColor: .systemBlue)
-    private let headerBackground = Color(uiColor: .systemBackground)
+    private let listBackground = Color(uiColor: .systemBackground)
 
     var body: some View {
         let previous = session.unsaved == nil ? session.entries.dropFirst() : session.entries[...]
@@ -42,8 +44,12 @@ struct VoiceNotesView: View {
                 .toolbar {
                     ToolbarItem(placement: .navigationBarLeading) {
                         Button { showingInformation = true } label: {
-                            Label("App Information", systemImage: "info")
+                            Image(systemName: "info")
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 7, height: 14)
                         }
+                        .accessibilityLabel(AppInformation.title)
                         .accessibilityIdentifier("appInformation")
                         .disabled(session.phase != .ready)
                     }
@@ -117,7 +123,20 @@ struct VoiceNotesView: View {
             } else {
                 if #available(iOS 26.0, *) {
                     transcriptContent(days: days, savedDates: savedDates)
-                        .safeAreaBar(edge: .bottom, spacing: 0) { recordingControls }
+                        .safeAreaBar(edge: .bottom, spacing: 0) {
+                            recordingControls
+                                .background {
+                                    // Keep history from competing with the mic and the floating tab bar.
+                                    listBackground
+                                        .ignoresSafeArea(edges: .bottom)
+                                        .overlay(alignment: .top) {
+                                            LinearGradient(colors: [.clear, listBackground],
+                                                           startPoint: .top, endPoint: .bottom)
+                                                .frame(height: 20)
+                                                .offset(y: -20)
+                                        }
+                                }
+                        }
                 } else {
                     transcriptContent(days: days, savedDates: savedDates)
                     recordingControls
@@ -160,7 +179,11 @@ struct VoiceNotesView: View {
         VStack(spacing: 12) {
             feedback
             dictationControl(compact: true)
-        }.padding(.horizontal, 24).padding(.vertical, 12)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 20)
+        .padding(.top, 12)
+        .padding(.bottom, horizontalSizeClass == .compact && verticalSizeClass != .compact ? 24 : 12)
     }
 
     private var keyboardSessionBanner: some View {
@@ -219,8 +242,20 @@ struct VoiceNotesView: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func dictationControl(compact: Bool) -> some View {
-        recordButton(compact: compact)
+    @ViewBuilder private func dictationControl(compact: Bool) -> some View {
+        if !compact {
+            recordButton(compact: false).buttonStyle(.plain)
+        } else if #available(iOS 26.0, *) {
+            recordButton(compact: true)
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.capsule)
+                .controlSize(.extraLarge)
+        } else {
+            recordButton(compact: true)
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
+                .controlSize(.large)
+        }
     }
 
     private var showingDictation: Bool {
@@ -249,7 +284,7 @@ struct VoiceNotesView: View {
                             .padding(.horizontal, 24)
                             .padding(.vertical, 8)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(headerBackground)
+                            .background(listBackground)
                             .overlay(alignment: .bottom) {
                                 Rectangle().fill(Color(uiColor: .separator)).frame(height: 1 / displayScale)
                             }
@@ -405,11 +440,13 @@ struct VoiceNotesView: View {
             if listening { session.stop() } else { Task { await session.record() } }
         } label: {
             if compact {
-                HStack(spacing: 12) {
+                HStack(spacing: 10) {
                     glyph(busy: busy, listening: listening).font(.title3)
                     Text(label).font(.headline)
-                }.frame(maxWidth: .infinity).padding(.vertical, 15)
-                    .foregroundStyle(.white).background(blue, in: Capsule())
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, 8)
             } else {
                 VStack(spacing: 24) {
                     ZStack {
@@ -421,7 +458,8 @@ struct VoiceNotesView: View {
                     Text(label).font(.title2.bold()).foregroundStyle(.primary)
                 }
             }
-        }.buttonStyle(.plain).disabled(busy || session.unsaved != nil)
+        }
+        .disabled(busy || session.unsaved != nil)
         .accessibilityIdentifier("record")
         .accessibilityLabel(listening ? "အသံသွင်းခြင်း ရပ်ရန်" : label)
     }

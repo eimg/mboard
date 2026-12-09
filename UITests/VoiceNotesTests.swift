@@ -11,10 +11,15 @@ final class VoiceNotesTests: XCTestCase {
             let bar = app.navigationBars[title]
             XCTAssertTrue(bar.waitForExistence(timeout: 5))
             let info = bar.buttons["appInformation"]
+            XCTAssertEqual(info.label, "Help & Info")
             XCTAssertLessThan(info.frame.midX, bar.frame.midX)
+            let toolbar = XCTAttachment(screenshot: bar.screenshot())
+            toolbar.name = title + " toolbar"
+            toolbar.lifetime = .keepAlways
+            add(toolbar)
             XCTAssertGreaterThan(bar.buttons[settings].frame.midX, bar.frame.midX)
             info.tap()
-            XCTAssertTrue(app.navigationBars["Info"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.navigationBars["Help & Info"].waitForExistence(timeout: 5))
             XCTAssertTrue(app.staticTexts["appVersion"].exists)
             XCTAssertTrue(app.buttons["backTapGuide"].exists)
             XCTAssertTrue(app.buttons["openTypingTips"].exists)
@@ -76,7 +81,7 @@ final class VoiceNotesTests: XCTestCase {
 
     #if DEBUG && targetEnvironment(simulator)
     // The debug simulator app stores this fixture in its own temporary directory.
-    private func launchCalendarHistory(days: Int) throws -> XCUIApplication {
+    private func launchCalendarHistory(days: Int, largeText: Bool = false) throws -> XCUIApplication {
         let calendar = Calendar(identifier: .gregorian)
         let newest = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 3, day: 1, hour: 12)))
         var entries = [[String: Any]]()
@@ -90,8 +95,73 @@ final class VoiceNotesTests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["MSPEECH_UI_TEST_TRANSCRIPTS"] = String(decoding: try JSONSerialization.data(withJSONObject: entries), as: UTF8.self)
         app.launchArguments = ["-lastMBoardTab", "notes"]
+        if largeText {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
+        }
         app.launch()
         return app
+    }
+
+    func testHistoryRecordingControlAndSupportEmail() throws {
+        continueAfterFailure = false
+        let app = try launchCalendarHistory(days: 7)
+        let record = app.buttons["record"]
+        XCTAssertTrue(record.waitForExistence(timeout: 8))
+        XCTAssertTrue(record.isHittable)
+        XCTAssertGreaterThanOrEqual(record.frame.height, 44)
+        XCTAssertEqual(record.frame.midX, app.windows.firstMatch.frame.midX, accuracy: 2)
+        let tab = app.tabBars.buttons["Voice Notes"]
+        if tab.exists && tab.frame.midY > record.frame.midY {
+            XCTAssertGreaterThanOrEqual(tab.frame.minY - record.frame.maxY, 18)
+        }
+        let history = XCTAttachment(screenshot: app.screenshot())
+        history.name = "Recording above tabs"
+        history.lifetime = .keepAlways
+        add(history)
+
+        app.buttons["appInformation"].tap()
+        let email = app.descendants(matching: .any)["supportEmail"].firstMatch
+        let copy = app.buttons["copySupportEmail"]
+        XCTAssertTrue(copy.waitForExistence(timeout: 5))
+        XCTAssertEqual(email.label, "eimg@fairwayweb.com")
+        XCTAssertEqual(copy.label, "Copy Email Address")
+        XCTAssertLessThan(email.frame.height, 80)
+        XCTAssertEqual(email.frame.midY, copy.frame.midY, accuracy: 3)
+        XCTAssertLessThanOrEqual(email.frame.maxX, copy.frame.minX)
+        let support = XCTAttachment(screenshot: app.screenshot())
+        support.name = "Inline copy"
+        support.lifetime = .keepAlways
+        add(support)
+        copy.tap()
+        XCTAssertEqual(copy.label, "Email Address Copied")
+        XCTAssertTrue(app.navigationBars["Help & Info"].exists)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label == 'Copy Email Address'"))
+            .firstMatch.waitForExistence(timeout: 8))
+    }
+
+    func testHistoryRecordingControlAtAccessibilitySize() throws {
+        continueAfterFailure = false
+        let app = try launchCalendarHistory(days: 1, largeText: true)
+        let record = app.buttons["record"]
+        XCTAssertTrue(record.waitForExistence(timeout: 8))
+        XCTAssertTrue(record.isHittable)
+        XCTAssertTrue(app.windows.firstMatch.frame.contains(record.frame))
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Accessibility layout"
+        shot.lifetime = .keepAlways
+        add(shot)
+        app.buttons["appInformation"].tap()
+        let copy = app.buttons["copySupportEmail"]
+        for _ in 0..<5 where !copy.isHittable { app.swipeUp() }
+        XCTAssertTrue(copy.isHittable)
+        let email = app.descendants(matching: .any)["supportEmail"].firstMatch
+        XCTAssertTrue(email.isHittable)
+        XCTAssertLessThan(email.frame.height, 200)
+        XCTAssertLessThanOrEqual(email.frame.maxX, copy.frame.minX)
+        let support = XCTAttachment(screenshot: app.screenshot())
+        support.name = "Accessibility layout email"
+        support.lifetime = .keepAlways
+        add(support)
     }
 
     func testMenuClearHistoryRequiresConfirmation() throws {

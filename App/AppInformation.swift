@@ -2,7 +2,10 @@ import SwiftUI
 import UIKit
 
 struct AppInformation: View {
+    static let title = "Help & Info"
+
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private let email = "eimg@fairwayweb.com"
     private let issues = URL(string: "https://github.com/eimg/mboard/issues")!
     @State private var copiedEmail = false
@@ -41,16 +44,44 @@ struct AppInformation: View {
                     .accessibilityIdentifier("openTypingTips")
                 }
                 Section {
-                    Link(destination: URL(string: "mailto:" + email)!) {
-                        Label(email, systemImage: "envelope")
-                    }.accessibilityIdentifier("supportEmail")
-                    Button {
-                        UIPasteboard.general.string = email
-                        copiedEmail = true
-                    } label: {
-                        Label(copiedEmail ? "Email Address Copied" : "Copy Email Address",
-                              systemImage: copiedEmail ? "checkmark" : "doc.on.doc")
+                    HStack(spacing: 8) {
+                        Link(destination: URL(string: "mailto:" + email)!) {
+                            Group {
+                                if dynamicTypeSize.isAccessibilitySize {
+                                    // Avoid introducing a hyphen into the displayed address.
+                                    Text(verbatim: email.replacingOccurrences(of: "@", with: "@\n"))
+                                        .lineLimit(2)
+                                        .minimumScaleFactor(0.5)
+                                } else {
+                                    Label(email, systemImage: "envelope")
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.65)
+                                }
+                            }
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .accessibilityLabel(email)
+                        .accessibilityIdentifier("supportEmail")
+                        Button {
+                            UIPasteboard.general.string = email
+                            copiedEmail = true
+                            UIAccessibility.post(notification: .announcement, argument: "Email Address Copied")
+                        } label: {
+                            Image(systemName: copiedEmail ? "checkmark" : "doc.on.doc")
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityLabel(copiedEmail ? "Email Address Copied" : "Copy Email Address")
+                        .accessibilityIdentifier("copySupportEmail")
+                        .task(id: copiedEmail) {
+                            guard copiedEmail else { return }
+                            try? await Task.sleep(nanoseconds: 1_600_000_000)
+                            if !Task.isCancelled { copiedEmail = false }
+                        }
                     }
+                    .buttonStyle(.borderless)
                     Link(destination: issues) {
                         Label("GitHub Issues", systemImage: "arrow.up.right.square")
                     }.accessibilityIdentifier("supportIssues")
@@ -72,7 +103,7 @@ struct AppInformation: View {
                     }.accessibilityIdentifier("credits")
                 }
             }.accessibilityIdentifier("informationList")
-                .navigationTitle("Info").navigationBarTitleDisplayMode(.inline)
+                .navigationTitle(Self.title).navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Done") { dismiss() }.accessibilityIdentifier("closeInformation")

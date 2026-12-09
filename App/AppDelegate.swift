@@ -103,9 +103,10 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
     override func viewDidLoad() {
         super.viewDidLoad()
         navigationItem.title = "Keyboard"
-        let info = UIBarButtonItem(image: UIImage(systemName: "info"), style: .plain,
+        let symbol = UIImage(systemName: "info", withConfiguration: UIImage.SymbolConfiguration(scale: .small))
+        let info = UIBarButtonItem(image: symbol, style: .plain,
                                    target: self, action: #selector(openInformation))
-        info.accessibilityLabel = "App Information"
+        info.accessibilityLabel = AppInformation.title
         info.accessibilityIdentifier = "appInformation"
         navigationItem.leftBarButtonItem = info
         let preferences = UIBarButtonItem(image: UIImage(systemName: "gearshape"), style: .plain,
@@ -115,6 +116,7 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         navigationItem.rightBarButtonItem = preferences
         view.backgroundColor = .systemGroupedBackground
         tableView.backgroundColor = .clear
+        tableView.contentInset.top = 12
         tableView.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20)
         NotificationCenter.default.addObserver(self, selector: #selector(refreshThemeRow),
                                                name: UIApplication.didBecomeActiveNotification, object: nil)
@@ -196,6 +198,7 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         var content = cell.defaultContentConfiguration()
         let theme = KeyboardTheme.current
         content.text = "Themes"
+        content.textProperties.color = view.tintColor
         content.image = theme.swatch(in: traitCollection)
         content.secondaryText = theme.title
         content.secondaryTextProperties.color = .secondaryLabel
@@ -276,7 +279,9 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         switch row {
         case .practice: return practiceCell
         case .openSettings:
-            content.text = "Settings ဖွင့်ရန်"
+            content.text = UIDevice.current.userInterfaceIdiom == .pad
+                ? "iPad Settings ဖွင့်ရန်" : "iPhone Settings ဖွင့်ရန်"
+            cell.configureSystemSettingsLink()
             content.textProperties.font = .preferredFont(forTextStyle: .headline)
             content.textProperties.color = view.tintColor
             cell.accessibilityIdentifier = "openSettings"
@@ -328,7 +333,6 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
             return cell
         }
         content.textProperties.numberOfLines = 0
-        cell.accessoryType = .disclosureIndicator
         cell.accessibilityTraits.insert(.button)
         cell.contentConfiguration = content
         return cell
@@ -415,6 +419,17 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
             placeholder.bottomAnchor.constraint(lessThanOrEqualTo: content.bottomAnchor, constant: -12)
         ])
         return cell
+    }
+}
+
+extension UITableViewCell {
+    func configureSystemSettingsLink() {
+        let configuration = UIImage.SymbolConfiguration(pointSize: 13, weight: .semibold)
+        let arrow = UIImageView(image: UIImage(systemName: "arrow.up.right", withConfiguration: configuration))
+        arrow.tintColor = .secondaryLabel
+        arrow.isAccessibilityElement = false
+        accessoryView = arrow
+        accessibilityHint = "Opens the Settings app"
     }
 }
 

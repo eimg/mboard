@@ -1439,7 +1439,8 @@ final class TypingTests: XCTestCase {
         let guideHeight = guideText.boundingRect(with: CGSize(width: languageTip.frame.width, height: .greatestFiniteMagnitude),
                                                options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil).height
         XCTAssertGreaterThanOrEqual(languageTip.frame.height, ceil(guideHeight), "The entire wrapped guide must fit.")
-        XCTAssertEqual(table.staticTexts.matching(identifier: "Settings ဖွင့်ရန်").count, 1)
+        let device = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
+        XCTAssertTrue(settingsLink.staticTexts["\(device) Settings ဖွင့်ရန်"].exists)
         XCTAssertLessThan(settingsLink.frame.midY, table.cells["openThemes"].frame.midY)
         XCTAssertFalse(table.cells["openTypingTips"].exists)
         table.swipeUp()
@@ -1486,12 +1487,12 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         app.buttons["appInformation"].tap()
-        XCTAssertTrue(app.navigationBars["Info"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Help & Info"].waitForExistence(timeout: 5))
         let email = app.descendants(matching: .any)["supportEmail"].firstMatch
         let issues = app.descendants(matching: .any)["supportIssues"].firstMatch
         XCTAssertEqual(email.label, "eimg@fairwayweb.com")
         XCTAssertEqual(issues.label, "GitHub Issues")
-        XCTAssertTrue(app.buttons["Copy Email Address"].exists)
+        XCTAssertEqual(app.buttons["copySupportEmail"].label, "Copy Email Address")
         captureComposition(app, "Support contacts")
 
         let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
@@ -3469,6 +3470,8 @@ final class TypingTests: XCTestCase {
             XCTAssertEqual(preferenceChoice("haptics.off", in: app).label, "ပိတ်ထားပါ")
             XCTAssertEqual(table.descendants(matching: .any)["keyboardPreferences.header.6"].label, "ခလုတ်နှိပ်ချိန်တုန်ခါမှု (Haptic Feedback)")
             XCTAssertEqual(preferenceChoice("haptics.alternatesOnly", in: app).label, "ဖိ၍ရွေးချိန်တွင်သာ")
+            XCTAssertEqual(preferenceChoice("haptics.openFullAccess", in: app).label, "Full Access Setting ဖွင့်ရန်")
+            captureComposition(app, "Full Access system settings link")
         }
         XCTAssertEqual(preferenceChoice("tapSound.off", in: app).label, "ပိတ်ထားမည်")
         XCTAssertEqual(preferenceChoice("tapSound.on", in: app).label, "ဖွင့်ထားမည်")

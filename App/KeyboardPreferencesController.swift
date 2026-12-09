@@ -221,7 +221,11 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
             stack.topAnchor.constraint(equalTo: cell.contentView.topAnchor, constant: 10),
             stack.bottomAnchor.constraint(equalTo: cell.contentView.bottomAnchor, constant: -10)
         ])
-        cell.accessoryType = shortcut ? .disclosureIndicator : (selected ? .checkmark : .none)
+        if shortcut && sections[indexPath.section] == .haptics {
+            cell.configureSystemSettingsLink()
+        } else {
+            cell.accessoryType = shortcut ? .disclosureIndicator : (selected ? .checkmark : .none)
+        }
         cell.isAccessibilityElement = true
         cell.accessibilityIdentifier = choice.id
         cell.accessibilityLabel = choice.title
