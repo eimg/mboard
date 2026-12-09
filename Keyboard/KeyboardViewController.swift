@@ -2393,7 +2393,8 @@ private extension KeyboardViewController {
         }
         let bridge = permitsDictation ? speechBridge : nil
         let state = bridge?.state()
-        if localVoice.phase != .idle || state?.phase == .listening || state?.phase == .finishing {
+        let waitingForDraft = dictationUndo.isWaitingForNextDraft(state)
+        if localVoice.phase != .idle || (state?.phase == .listening && !waitingForDraft) || state?.phase == .finishing {
             dictationUndo.clear()
         }
         if localVoice.phase != .idle { dictationNotice = nil }
@@ -2468,7 +2469,9 @@ private extension KeyboardViewController {
         var preview: String?
         switch state.phase {
         case .listening, .finishing:
-            preview = state.preview.isEmpty ? (state.phase == .listening ? "နားထောင်နေသည်…" : "စာပြောင်းနေသည်…") : state.preview
+            if !waitingForDraft {
+                preview = state.preview.isEmpty ? (state.phase == .listening ? "နားထောင်နေသည်…" : "စာပြောင်းနေသည်…") : state.preview
+            }
             symbol = state.phase == .listening ? "waveform" : "ellipsis"
             label = state.phase == .listening ? "Finish dictation" : "Transcribing"
         case .finished:
@@ -2625,11 +2628,11 @@ private extension KeyboardViewController {
         guard let text = bridge.take(id), !text.isEmpty else { return false }
         speechAnchor = nil
         speechRequest = nil
-        insertRecognizedText(text)
+        insertRecognizedText(text, shortcutSession: state.externalStart == nil ? nil : state.session)
         return true
     }
 
-    func insertRecognizedText(_ text: String) {
+    func insertRecognizedText(_ text: String, shortcutSession: UUID? = nil) {
         dictationUndo.clear()
         finishComposition()
         finishTypingHistory()
@@ -2641,7 +2644,8 @@ private extension KeyboardViewController {
         let before = HostContext(textDocumentProxy)
         let wasEmpty = !textDocumentProxy.hasText
         textDocumentProxy.insertText(text)
-        dictationUndo.record(text, from: before, to: HostContext(textDocumentProxy), wasEmpty: wasEmpty)
+        dictationUndo.record(text, from: before, to: HostContext(textDocumentProxy), wasEmpty: wasEmpty,
+                             shortcutSession: shortcutSession)
         didType()
     }
 

@@ -103,6 +103,7 @@ TEST_RUNNER_MBOARD_DICTATION_TEST_GROUP="$dictation_group" \
 TEST_RUNNER_MBOARD_PREFERENCES_TEST_GROUP="$preferences_group" xcodebuild test -scheme MBoard \
   -destination "id=$device" -parallel-testing-enabled NO \
   -only-testing:MBoardUITests/TypingTests/testShortcutReservationBlocksLocalStartAndRecovers \
+  -only-testing:MBoardUITests/TypingTests/testBackTapUndoBetweenPhrasesAndAfterStopping \
   -only-testing:MBoardUITests/TypingTests/testDictationUndoRemovesOnlyLatestPhraseAndDismissesAfterTyping \
   -only-testing:MBoardUITests/TypingTests/testShortcutReadinessFollowsTheVisibleKeyboard \
   -only-testing:MBoardUITests/TypingTests/testMSpeechDraftFinalAndChangedCaret

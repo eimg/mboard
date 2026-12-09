@@ -1961,6 +1961,73 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue((field.value as? String ?? "").contains("ပထမစာ"))
     }
 
+    func testBackTapUndoBetweenPhrasesAndAfterStopping() throws {
+        guard let folder = ProcessInfo.processInfo.environment["MBOARD_DICTATION_TEST_GROUP"] else {
+            throw XCTSkip("Pass the simulator dictation App Group path.")
+        }
+        let peer = DictationBridge(directory: URL(fileURLWithPath: folder).appendingPathComponent("Library/Caches/MSpeech-v1"))
+        try XCTSkipIf(peer.state() != nil, "End any active companion session before testing Undo.")
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-lastMBoardTab", "keyboard"]
+        enableDictationAccess(in: app)
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("English", in: app)
+        try peer.prepare()
+        defer { peer.clear() }
+
+        let session = UUID()
+        let undo = app.buttons["Undo dictation"]
+        let mic = app.buttons["speechMic"]
+        func listen() throws -> DictationBridge.State {
+            let state = DictationBridge.State(session: session, phrase: UUID(), phase: .listening,
+                                               preview: "", expires: Date().addingTimeInterval(14),
+                                               externalStart: Date(), level: 0)
+            try peer.publish(state)
+            expectation(for: NSPredicate(format: "label == 'Finish dictation'"), evaluatedWith: mic)
+            waitForExpectations(timeout: 5)
+            return state
+        }
+        func finish(_ state: DictationBridge.State, text: String, expected: String) throws {
+            var final = state
+            final.phase = .finished
+            final.preview = ""
+            try peer.save(text, for: XCTUnwrap(state.phrase))
+            try peer.publish(final)
+            expectation(for: NSPredicate(format: "value == %@", expected), evaluatedWith: field)
+            waitForExpectations(timeout: 5)
+            XCTAssertTrue(undo.waitForExistence(timeout: 3))
+        }
+
+        try finish(listen(), text: "ပထမ", expected: "ပထမ")
+        var second = try listen()
+        XCTAssertTrue(undo.isHittable)
+        XCTAssertTrue(mic.isEnabled)
+        second.preview = "ဒု"
+        try peer.publish(second)
+        XCTAssertTrue(app.buttons["ဒု"].waitForExistence(timeout: 3))
+        XCTAssertFalse(undo.exists)
+        try finish(second, text: "ဒုတိယ", expected: "ပထမဒုတိယ")
+        _ = try listen()
+        XCTAssertTrue(undo.isHittable)
+        undo.tap()
+        XCTAssertEqual(field.value as? String, "ပထမ")
+        XCTAssertFalse(undo.exists)
+        XCTAssertEqual(mic.label, "Finish dictation")
+
+        try finish(listen(), text: "စာ", expected: "ပထမစာ")
+        _ = try listen()
+        peer.clear() // Back Tap again while the microphone is waiting in silence.
+        expectation(for: NSPredicate(format: "label != 'Finish dictation'"), evaluatedWith: mic)
+        waitForExpectations(timeout: 5)
+        XCTAssertTrue(undo.isHittable)
+        undo.tap()
+        XCTAssertEqual(field.value as? String, "ပထမ")
+        XCTAssertFalse(undo.exists)
+    }
+
     func testMSpeechDraftFinalAndChangedCaret() throws {
         guard let folder = ProcessInfo.processInfo.environment["MBOARD_DICTATION_TEST_GROUP"] else {
             throw XCTSkip("Pass the dictation App Group path for this simulator as described in CONTRIBUTING.md.")

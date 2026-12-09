@@ -144,6 +144,32 @@ final class HostEditingTests: XCTestCase {
         }
     }
 
+    @MainActor func testDictationUndoSurvivesOnlyTheSameShortcutsEmptyListeningState() {
+        let host = EditingHost("Earlier ")
+        let before = host.context
+        let session = UUID()
+        host.insert("စာ")
+        var undo = DictationUndo()
+        var waiting = DictationBridge.State(session: session, phrase: UUID(), phase: .listening,
+                                            preview: "", expires: .distantFuture, externalStart: Date())
+        undo.record("စာ", from: before, to: host.context, wasEmpty: false)
+        XCTAssertFalse(undo.isWaitingForNextDraft(waiting))
+        undo.record("စာ", from: before, to: host.context, wasEmpty: false, shortcutSession: UUID())
+        XCTAssertFalse(undo.isWaitingForNextDraft(waiting))
+        undo.record("စာ", from: before, to: host.context, wasEmpty: false, shortcutSession: session)
+        XCTAssertTrue(undo.isWaitingForNextDraft(waiting))
+        waiting.level = 5
+        XCTAssertTrue(undo.isWaitingForNextDraft(waiting))
+        waiting.preview = "နောက်"
+        XCTAssertFalse(undo.isWaitingForNextDraft(waiting))
+        waiting.preview = ""
+        waiting.phase = .finishing
+        XCTAssertFalse(undo.isWaitingForNextDraft(waiting))
+        waiting.phase = .listening
+        waiting.externalStart = nil
+        XCTAssertFalse(undo.isWaitingForNextDraft(waiting))
+    }
+
     @MainActor func testDictationUndoStaleTapCannotRemoveTheNewerPhrase() throws {
         let host = EditingHost("Before ")
         var (undo, first) = try insertDictation("ပထမ", in: host)

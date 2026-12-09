@@ -7,10 +7,12 @@ struct DictationUndo {
         let id: UUID
         let text: String
         let caret: HostContext
+        let shortcutSession: UUID?
     }
     private var insertion: Insertion?
 
-    mutating func record(_ text: String, from before: HostContext, to after: HostContext, wasEmpty: Bool) {
+    mutating func record(_ text: String, from before: HostContext, to after: HostContext, wasEmpty: Bool,
+                         shortcutSession: UUID? = nil) {
         insertion = nil
         guard !text.isEmpty, before.document != nil, before.selection?.isEmpty != false,
               before.before != nil || wasEmpty || (before.after?.isEmpty == false && after.before == text),
@@ -18,7 +20,14 @@ struct DictationUndo {
               after.before?.hasSuffix(text) == true,
               after.matchesCaret(in: before, before: (before.before ?? "") + text, after: before.after ?? "")
         else { return }
-        insertion = Insertion(id: UUID(), text: text, caret: after)
+        insertion = Insertion(id: UUID(), text: text, caret: after, shortcutSession: shortcutSession)
+    }
+
+    /// Continuous dictation reopens the microphone before there is another draft.
+    func isWaitingForNextDraft(_ state: DictationBridge.State?) -> Bool {
+        guard let state, state.phase == .listening, state.externalStart != nil,
+              state.phrase != nil, state.preview.isEmpty else { return false }
+        return insertion?.shortcutSession == state.session
     }
 
     func available(at context: HostContext, eligible: Bool) -> UUID? {
