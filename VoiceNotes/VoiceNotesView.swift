@@ -6,7 +6,6 @@ struct VoiceNotesView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.timeZone) private var timeZone
-    @Environment(\.displayScale) private var displayScale
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var showingInformation = false
@@ -17,11 +16,13 @@ struct VoiceNotesView: View {
     @State private var pendingTranscript: UUID?
     @State private var visibleHistory = HistoryViewport()
     @ScaledMetric(relativeTo: .title3) private var transcriptLineSpacing: CGFloat = 12
-    @ScaledMetric(relativeTo: .caption) private var modelCaptionTopPadding: CGFloat = 8
     @State private var transcriptToDelete: SavedTranscript?
-    @State private var copied: UUID?
     private let blue = Color(uiColor: .systemBlue)
-    private let listBackground = Color(uiColor: .systemBackground)
+
+    private var listBackground: Color {
+        let hasHistory = session.unsaved != nil || !session.entries.isEmpty
+        return Color(uiColor: hasHistory && !showingDictation ? .systemGroupedBackground : .systemBackground)
+    }
 
     var body: some View {
         let previous = session.unsaved == nil ? session.entries.dropFirst() : session.entries[...]
@@ -137,6 +138,7 @@ struct VoiceNotesView: View {
             }
         }.frame(maxWidth: 640, maxHeight: .infinity)
         .frame(maxWidth: .infinity).tint(blue)
+        .background(listBackground.ignoresSafeArea())
         .alert(item: $transcriptToDelete) { entry in
             Alert(title: Text("Delete transcript?"),
                   message: Text(entry.alternatives.isEmpty ? "This deletes the saved transcript." : "This deletes this transcript and all its saved versions."),
@@ -196,7 +198,6 @@ struct VoiceNotesView: View {
                     row(latest, saved: session.unsaved == nil, latest: true)
                         .background(dayTracker(historyCalendar.startOfDay(for: latest.created), enabled: savedDates.count >= HistoryDatePicker.minimumSavedDays))
                         .id(latest.id)
-                        .listRowSeparator(.hidden)
                 }
                 ForEach(days) { day in
                     Section {
@@ -207,19 +208,20 @@ struct VoiceNotesView: View {
                         }
                     } header: {
                         Text(day.date, format: historyFormat(date: .long, time: .omitted))
-                            .padding(.horizontal, 24)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 20)
                             .padding(.vertical, 8)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .background(listBackground)
-                            .overlay(alignment: .bottom) {
-                                Rectangle().fill(Color(uiColor: .separator)).frame(height: 1 / displayScale)
-                            }
+                            .listSectionSeparator(.hidden)
                             .listRowInsets(EdgeInsets())
                             .accessibilityAddTraits(.isHeader)
                             .accessibilityIdentifier("historyDay-\(Int(day.date.timeIntervalSince1970))")
                     }
                 }
             }.listStyle(.plain)
+            .scrollContentBackground(.hidden)
             .background(HistoryPositionMarker(viewport: visibleHistory, day: nil))
             .sheet(item: $calendarStart, onDismiss: {
                 if let target = pendingTranscript {
@@ -262,26 +264,29 @@ struct VoiceNotesView: View {
         let displayedText = alternate?.text ?? entry.text
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 2) {
-                Text(entry.created, format: historyFormat(date: latest ? .abbreviated : .omitted, time: .shortened))
-                    .font(.footnote).foregroundStyle(.secondary)
-                Spacer()
-                TranscriptActionButton(symbol: copied == entry.id ? "checkmark" : "doc.on.doc",
-                                       label: copied == entry.id ? "ကူးယူပြီးပါပြီ" : "စာကို ကူးယူရန်") {
-                    UIPasteboard.general.string = displayedText
-                    copied = entry.id
+                let timestamp = Text(entry.created, format: historyFormat(date: latest ? .abbreviated : .omitted, time: .shortened))
+                    .font(.footnote)
+                Group {
+                    if entry.alternatives.isEmpty {
+                        timestamp
+                    } else {
+                        let model = Text(verbatim: alternate?.model.name ?? "Freococo").font(.caption)
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 5) { timestamp; Text("·"); model }.fixedSize()
+                            VStack(alignment: .leading, spacing: 2) { timestamp; model }
+                        }
+                    }
                 }
-                .frame(width: 44, height: 44)
-                .task(id: copied) {
-                    guard copied == entry.id else { return }
-                    try? await Task.sleep(nanoseconds: 1_600_000_000)
-                    if !Task.isCancelled, copied == entry.id { copied = nil }
-                }
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                CopyTranscriptButton(text: displayedText, inReader: false)
+                    .id(alternate?.model)
                 if saved {
                     Menu {
                         if !entry.alternatives.isEmpty {
                             Picker("စာသား ရွေးရန်", selection: Binding(get: { alternate?.model }, set: { choice in
                                 session.selectModel(choice, for: entry.id)
-                                copied = nil
                             })) {
                                 Text("Freococo").tag(nil as SpeechModel?)
                                 ForEach(entry.alternatives, id: \.model.repositoryID) { result in
@@ -302,16 +307,16 @@ struct VoiceNotesView: View {
                     .accessibilityIdentifier("transcriptActions")
                 }
             }
-            Text(verbatim: displayedText).fixedSize(horizontal: false, vertical: true)
-                .textSelection(.enabled).accessibilityIdentifier("transcript")
-                .font(latest ? .title2.weight(.medium) : .body).lineSpacing(transcriptLineSpacing)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if !entry.alternatives.isEmpty {
-                Text(verbatim: alternate?.model.name ?? "Freococo")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .padding(.top, modelCaptionTopPadding)
-            }
-        }.padding(.bottom, 12)
+            TranscriptBody(text: displayedText, latest: latest)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 6)
+        .padding(.bottom, 16)
+        .background(Color(uiColor: .secondarySystemGroupedBackground),
+                    in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .listRowInsets(EdgeInsets(top: latest ? 16 : 6, leading: 16, bottom: 6, trailing: 16))
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
     }
 
     @ViewBuilder private var feedback: some View {
@@ -373,10 +378,127 @@ struct VoiceNotesView: View {
     }
 }
 
+private struct PreviewOverflow: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        value = nextValue() || value
+    }
+}
+
+private struct NoteText: View {
+    let text: String
+    let preview: Bool
+    private let limit = 5
+
+    var body: some View {
+        Text(verbatim: text)
+            .lineLimit(preview ? limit : nil)
+            .fixedSize(horizontal: false, vertical: true)
+            .textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background {
+                if preview {
+                    // Measure just one more line at the same width, font and line spacing.
+                    GeometryReader { previewSize in
+                        Text(verbatim: text)
+                            .lineLimit(limit + 1)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .background {
+                                GeometryReader { probe in
+                                    Color.clear.preference(key: PreviewOverflow.self,
+                                                           value: probe.size.height > previewSize.size.height + 0.5)
+                                }
+                            }
+                            .hidden()
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
+            }
+    }
+}
+
+private struct TranscriptBody: View {
+    let text: String
+    let latest: Bool
+    @ScaledMetric(relativeTo: .title3) private var leading: CGFloat = 12
+    @State private var truncated = false
+    @State private var reading = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            content(preview: true)
+            if truncated {
+                Button { reading = true } label: {
+                    Label("Expand", systemImage: "arrow.up.left.and.arrow.down.right")
+                        .font(.subheadline.weight(.medium))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityIdentifier("expandTranscript")
+            }
+        }
+        .onPreferenceChange(PreviewOverflow.self) { truncated = $0 }
+        .sheet(isPresented: $reading) {
+            NavigationStack {
+                ScrollView {
+                    content(preview: false)
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 24)
+                }
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .navigationBarLeading) {
+                        CopyTranscriptButton(text: text, inReader: true)
+                            .accessibilityIdentifier("copyFullTranscript")
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { reading = false }
+                            .accessibilityIdentifier("closeTranscript")
+                    }
+                }
+            }
+            .presentationDragIndicator(.visible)
+        }
+    }
+
+    private func content(preview: Bool) -> some View {
+        NoteText(text: text, preview: preview)
+            .accessibilityIdentifier(preview ? "transcript" : "fullTranscript")
+            .font(preview && latest ? .title2.weight(.medium) : .body)
+            .lineSpacing(leading)
+            .padding(.vertical, leading / 2)
+    }
+}
+
+private struct CopyTranscriptButton: View {
+    let text: String
+    let inReader: Bool
+    @State private var copied = false
+
+    var body: some View {
+        let label = inReader ? "Copy transcript" : "စာကို ကူးယူရန်"
+        let confirmation = inReader ? "Copied" : "ကူးယူပြီးပါပြီ"
+        TranscriptActionButton(symbol: copied ? "checkmark" : "doc.on.doc",
+                               label: copied ? confirmation : label, highlighted: copied) {
+            UIPasteboard.general.string = text
+            copied = true
+        }
+        .frame(width: 44, height: 44)
+        .task(id: copied) {
+            guard copied else { return }
+            try? await Task.sleep(nanoseconds: 1_600_000_000)
+            if !Task.isCancelled { copied = false }
+        }
+    }
+}
+
 /// Plain system buttons keep the whole 44-point cell tappable.
 private struct TranscriptActionButton: UIViewRepresentable {
     let symbol: String
     let label: String
+    let highlighted: Bool
     let action: () -> Void
 
     final class Coordinator {
@@ -387,7 +509,6 @@ private struct TranscriptActionButton: UIViewRepresentable {
 
     func makeUIView(context: Context) -> UIButton {
         let button = UIButton(type: .system)
-        button.tintColor = .systemBlue
         button.setPreferredSymbolConfiguration(.init(pointSize: 16, weight: .medium), forImageIn: .normal)
         let handler: UIActionHandler = { [weak coordinator = context.coordinator] _ in coordinator?.perform() }
         button.addAction(UIAction(handler: handler), for: .primaryActionTriggered)
@@ -396,6 +517,7 @@ private struct TranscriptActionButton: UIViewRepresentable {
 
     func updateUIView(_ button: UIButton, context: Context) {
         context.coordinator.perform = action
+        button.tintColor = highlighted ? .systemBlue : .secondaryLabel
         button.setImage(UIImage(systemName: symbol), for: .normal)
         button.accessibilityLabel = label
     }

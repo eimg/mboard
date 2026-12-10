@@ -142,6 +142,39 @@ final class VoiceNotesTests: XCTestCase {
         XCTAssertEqual(transcript.label, "Original")
     }
 
+    func testLongSelectedVersionExpandsAndShortOriginalFits() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-lastMBoardTab", "notes"]
+        let text = Array(repeating: "မင်္ဂလာပါ။ ဒီနေ့ ရာသီဥတု သာယာပါတယ်။", count: 12).joined(separator: " ")
+        app.launchEnvironment["MSPEECH_UI_TEST_TRANSCRIPTS"] = """
+        [{"id":"\(UUID())","created":1,"text":"Original","alternatives":[{"model":{"repositoryID":"example/old"},"text":"\(text)"}],"selectedModel":{"repositoryID":"example/old"}}]
+        """
+        app.launch()
+        let expand = app.buttons["expandTranscript"]
+        XCTAssertTrue(expand.waitForExistence(timeout: 5))
+        let preview = app.staticTexts["transcript"]
+        let height = preview.frame.height
+        expand.tap()
+        let full = app.staticTexts["fullTranscript"]
+        XCTAssertTrue(full.waitForExistence(timeout: 5))
+        XCTAssertEqual(full.label, text)
+        XCTAssertGreaterThan(full.frame.height, height)
+        let reader = XCTAttachment(screenshot: app.screenshot())
+        reader.name = "Full transcript"
+        reader.lifetime = .keepAlways
+        add(reader)
+        let copy = app.buttons["copyFullTranscript"]
+        copy.tap()
+        XCTAssertEqual(copy.label, "Copied")
+        app.buttons["closeTranscript"].tap()
+        XCTAssertTrue(expand.waitForExistence(timeout: 5))
+        app.buttons["transcriptActions"].tap()
+        app.buttons["Freococo"].tap()
+        XCTAssertTrue(expand.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(preview.label, "Original")
+    }
+
     // The debug simulator app stores this fixture in its own temporary directory.
     private func launchCalendarHistory(days: Int, largeText: Bool = false, liveDraft: String? = nil) throws -> XCUIApplication {
         let calendar = Calendar(identifier: .gregorian)

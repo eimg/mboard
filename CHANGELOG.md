@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Browse MSpeech Lite notes in cards. Tap **Expand** to read a long note and copy its full text.
+
 ## 0.4.0 (build 24, source checkpoint · December 9, 2026)
 
 - Record Burmese voice notes offline on the MSpeech tab, browse saved transcripts by date, and copy, share or delete notes. The recorder uses the keyboard’s bundled quantized Freococo model.
