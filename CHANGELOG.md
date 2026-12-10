@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Open **MBoard → Translation** or **Help & Info** for a Burmese guide to toolbar translation. The separate Back Tap guide covers the MSpeech shortcut.
+
 - Tap **Translate** beside the microphone to review and replace Burmese text directly in the keyboard. Download the offline English model in **MBoard → Translation**, or open updated MSpeech once to reuse an existing download.
 - On iOS 18 or later, choose another language in the preview and confirm any required Apple language downloads. The keyboard remembers the last language that produced a translation.
 

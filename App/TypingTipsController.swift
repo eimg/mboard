@@ -34,7 +34,11 @@ final class TypingTipsController: UIViewController, UITableViewDataSource {
             detail: "MBoard အက်ပ်တွင် “ကီးဘုတ်တွင် အသံဖြင့် စာရေးရန်” ကို ဖွင့်ပြီး မိုက်ခရိုဖုန်း အသုံးပြုခွင့် ပေးပါ။ iOS Settings တွင် MBoard အတွက် Allow Full Access ကို ဖွင့်ပါ။ ကီးဘုတ်၏ မိုက်ခရိုဖုန်းခလုတ်ကို နှိပ်၍ ပြောပါ။ ခဏနားလျှင် စာထည့်ပေးပါမည်။ ပြီးစီးရန် မိုက်ခရိုဖုန်းကို ထပ်နှိပ်နိုင်ပါသည်။",
             examples: [],
             identifier: "typingTips.dictation",
-            inlineMicrophoneLabel: "မိုက်ခရိုဖုန်းခလုတ်")
+            inlineMicrophoneLabel: "မိုက်ခရိုဖုန်းခလုတ်"),
+        Tip(title: "ကီးဘုတ်မှ ဘာသာပြန်ရန်",
+            detail: "MBoard → Translation တွင် English မော်ဒယ်ကို ပြင်ဆင်ပါ။ မြန်မာစာကို ရွေးပြီး မိုက်ခရိုဖုန်းဘေးမှ Translate ကို နှိပ်ပါ။ ဘာသာပြန်ချက်ကို စစ်ဆေးပြီး “အစားထိုးပါ” ကို နှိပ်ပါ။",
+            examples: [],
+            identifier: "typingTips.translation")
     ]
 
     override func viewDidLoad() {

@@ -91,6 +91,7 @@ struct TranslationSetup: View {
     @ObservedObject private var download = TranslationDownload.shared
     @Environment(\.scenePhase) private var scene
     @State private var confirmRemoval = false
+    @State private var showGuide = false
 
     var body: some View {
         List {
@@ -114,16 +115,63 @@ struct TranslationSetup: View {
                     Text("If you downloaded the model in MSpeech, open the updated MSpeech app once. Otherwise, download it from Hugging Face here. No typed text is sent.")
                 }
             }
+            Section {
+                Button { showGuide = true } label: {
+                    Label(ToolbarTranslationGuide.title, systemImage: "questionmark.circle")
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityIdentifier("openTranslationGuide")
+            }
             if #available(iOS 18, *) { AppleLanguageSetup() }
         }
         .navigationTitle("Translation")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { download.refresh() }
+        .sheet(isPresented: $showGuide) {
+            NavigationStack {
+                ToolbarTranslationGuide()
+                    .toolbar { SheetCloseItem(identifier: "closeTranslationGuide") { showGuide = false } }
+            }
+        }
         .onChange(of: scene) { if $0 == .active { download.refresh() } }
         .alert("Remove the shared model?", isPresented: $confirmRemoval) {
             Button("Remove", role: .destructive) { download.remove() }
             Button("Cancel", role: .cancel) {}
         } message: { Text("Both MBoard and MSpeech will need to download it again. Saved notes are unaffected.") }
+    }
+}
+
+struct ToolbarTranslationGuide: View {
+    static let title = "ကီးဘုတ်မှ တိုက်ရိုက် ဘာသာပြန်နည်း"
+    @ScaledMetric(relativeTo: .body) private var spacing: CGFloat = 8
+
+    var body: some View {
+        List {
+            step("English မော်ဒယ်ကို ပြင်ဆင်ပါ",
+                 "MBoard → Translation တွင် Ready offline ဟု ပြလျှင် အသင့်ဖြစ်ပါပြီ။ MSpeech တွင် ဒေါင်းလုဒ်လုပ်ထားပြီးပါက နောက်ဆုံးဗားရှင်း MSpeech ကို တစ်ကြိမ်ဖွင့်ပါ။ မော်ဒယ် မရှိသေးလျှင် Download Model (424 MB) ကို နှိပ်ပါ။")
+            step("Translate ခလုတ်ကို နှိပ်ပါ",
+                 "ဘာသာပြန်လိုသော မြန်မာစာကို ရွေးပါ။ စာတိုတစ်ခုလုံးကို ဘာသာပြန်ရန် စာထဲတွင် Cursor ချထားပါ။ ကီးဘုတ်ပေါ်ရှိ မိုက်ခရိုဖုန်းဘေးမှ Translate ကို နှိပ်ပါ။ Allow Full Access ဖွင့်ရန်၊ MSpeech ဖွင့်ထားရန်နှင့် Back Tap သတ်မှတ်ရန် မလိုပါ။")
+            if #available(iOS 18, *) {
+                step("ဘာသာစကား ရွေးပါ",
+                     "ဘာသာပြန်ချက်အပေါ်ရှိ ဘာသာစကားအမည်ကို နှိပ်ပါ။ More Languages တွင် အခြားဘာသာစကားများကို ရွေးနိုင်သည်။ လိုအပ်ပါက Download ကို နှိပ်ပြီး Apple ၏ ညွှန်ကြားချက်အတိုင်း ဆက်လုပ်ပါ။ နောက်တစ်ကြိမ်တွင် နောက်ဆုံး ဘာသာပြန်အောင်မြင်ခဲ့သော ဘာသာစကားကို သုံးပေးမည်။")
+            }
+            step("ဘာသာပြန်ချက်ကို စစ်ဆေးပါ",
+                 "မူရင်းစာကို ပြောင်းရန် “အစားထိုးပါ” ကို နှိပ်ပါ။ မပြောင်းလိုလျှင် “မလုပ်တော့ပါ” ကို နှိပ်ပါ။ အစားထိုးပြီးနောက် Undo ပေါ်လာလျှင် စာမရိုက်မီ သို့မဟုတ် Cursor မရွှေ့မီ နှိပ်၍ မူရင်းစာကို ပြန်ယူနိုင်သည်။")
+            step("ဘာသာပြန်၍ မရလျှင်",
+                 "အသံဖြင့် စာရေးနေပါက အရင်ရပ်ပါ။ စာလုံး ၂၄၀ ထက် မပိုသော စာပိုဒ်တိုကို ရွေးပါ။ မှတ်ဉာဏ် မလုံလောက်လျှင် Try Again ကို နှိပ်ပါ သို့မဟုတ် ပိုတိုသော စာကို ရွေးပြီး ပြန်စမ်းပါ။")
+        }
+        .navigationTitle("Translate")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func step(_ title: String, _ detail: String) -> some View {
+        VStack(alignment: .leading, spacing: spacing) {
+            Text(verbatim: title).font(.headline).accessibilityAddTraits(.isHeader)
+            Text(verbatim: detail).foregroundStyle(.secondary)
+        }
+        .lineSpacing(spacing)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.vertical, spacing)
     }
 }
 

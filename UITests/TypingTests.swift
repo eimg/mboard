@@ -68,7 +68,7 @@ final class TypingTests: XCTestCase {
             .appendingPathComponent("Library/Caches/MBoardTranslation-v1"))
         continueAfterFailure = false
         let app = XCUIApplication()
-        enableDictationAccess(in: app)
+        try enableDictationAccess(in: app)
         app.launch()
         let field = app.textViews["practice"]
         field.tap()
@@ -1459,7 +1459,7 @@ final class TypingTests: XCTestCase {
         try preferences.save(to: file)
         continueAfterFailure = false
         let app = XCUIApplication()
-        enableDictationAccess(in: app)
+        try enableDictationAccess(in: app)
         setAccess(false)
         app.activate()
         let field = app.textViews["practice"]
@@ -1550,7 +1550,7 @@ final class TypingTests: XCTestCase {
         let access = table.textViews["setupInstruction.1"]
         XCTAssertTrue((access.value as? String ?? "").contains("အသံဖြင့် စာရေးခြင်း"))
         if #available(iOS 18, *) {
-            XCTAssertTrue((access.value as? String ?? "").contains("MSpeech ဖြင့် ဘာသာပြန်ခြင်း"))
+            XCTAssertTrue((access.value as? String ?? "").contains("Translate with MBoard Shortcut"))
         }
         XCTAssertTrue((access.value as? String ?? "").contains("Allow Full Access"))
         XCTAssertLessThanOrEqual(instruction.frame.maxY, access.frame.minY)
@@ -1752,6 +1752,23 @@ final class TypingTests: XCTestCase {
         }
     }
 
+    private func enableDictationAccess(in app: XCUIApplication) throws {
+        #if targetEnvironment(simulator)
+        app.launchArguments += ["-lastMBoardTab", "keyboard"]
+        let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        app.launch()
+        let settingsLink = app.cells["openSettings"]
+        for _ in 0..<5 where !settingsLink.isHittable { app.tables.firstMatch.swipeUp() }
+        settingsLink.tap()
+        openSystemSwitch()
+        let original = settings.switches["Allow Full Access"].firstMatch.value as? String == "1"
+        addTeardownBlock { self.setAccess(original) }
+        setAccess(true)
+        #else
+        throw XCTSkip("Full Access automation is restricted to the simulator.")
+        #endif
+    }
+
     #if targetEnvironment(simulator)
     func testPairedMSpeechSessionAppearsAndEndsInKeyboard() throws {
         guard ProcessInfo.processInfo.environment["MBOARD_PAIRED_SPEECH"] == "1" else {
@@ -1820,19 +1837,6 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue(session.waitForExistence(timeout: 10))
     }
 
-    private func enableDictationAccess(in app: XCUIApplication) {
-        app.launchArguments += ["-lastMBoardTab", "keyboard"]
-        let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
-        app.launch()
-        let settingsLink = app.cells["openSettings"]
-        for _ in 0..<5 where !settingsLink.isHittable { app.tables.firstMatch.swipeUp() }
-        settingsLink.tap()
-        openSystemSwitch()
-        let original = settings.switches["Allow Full Access"].firstMatch.value as? String == "1"
-        addTeardownBlock { self.setAccess(original) }
-        setAccess(true)
-    }
-
     func testDirectDictationRecoversAfterTypingAndKeyboardDismissal() throws {
         guard ProcessInfo.processInfo.environment["MBOARD_DIRECT_DICTATION_TEST"] == "1",
               let folder = ProcessInfo.processInfo.environment["MBOARD_PREFERENCES_TEST_GROUP"] else {
@@ -1858,7 +1862,7 @@ final class TypingTests: XCTestCase {
         preferences.onDemandDictation = true
         try preferences.save(to: file)
         let app = XCUIApplication()
-        enableDictationAccess(in: app)
+        try enableDictationAccess(in: app)
         app.launch()
         let field = app.textViews["practice"]
         field.tap()
@@ -1941,7 +1945,7 @@ final class TypingTests: XCTestCase {
         try preferences.save(to: file)
         continueAfterFailure = false
         let app = XCUIApplication()
-        enableDictationAccess(in: app)
+        try enableDictationAccess(in: app)
         app.launch()
         let field = app.textViews["practice"]
         field.tap()
@@ -2000,7 +2004,7 @@ final class TypingTests: XCTestCase {
         let peer = DictationBridge(directory: URL(fileURLWithPath: folder).appendingPathComponent("Library/Caches/MSpeech-v1"))
         let app = XCUIApplication()
         continueAfterFailure = false
-        enableDictationAccess(in: app)
+        try enableDictationAccess(in: app)
         app.launch()
         let beforeFocus = Date()
         app.textViews["practice"].tap()
@@ -2034,7 +2038,7 @@ final class TypingTests: XCTestCase {
         try XCTSkipIf(peer.state() != nil, "End any active companion session before testing Undo.")
         continueAfterFailure = false
         let app = XCUIApplication()
-        enableDictationAccess(in: app)
+        try enableDictationAccess(in: app)
         app.launch()
         let field = app.textViews["practice"]
         field.tap()
@@ -2101,7 +2105,7 @@ final class TypingTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-lastMBoardTab", "keyboard"]
-        enableDictationAccess(in: app)
+        try enableDictationAccess(in: app)
         app.launch()
         let field = app.textViews["practice"]
         field.tap()
@@ -2166,7 +2170,7 @@ final class TypingTests: XCTestCase {
         let peer = DictationBridge(directory: URL(fileURLWithPath: folder).appendingPathComponent("Library/Caches/MSpeech-v1"))
         continueAfterFailure = false
         let app = XCUIApplication()
-        enableDictationAccess(in: app)
+        try enableDictationAccess(in: app)
         app.launch()
         let field = app.textViews["practice"]
         field.tap()
@@ -4183,7 +4187,7 @@ final class TypingTests: XCTestCase {
         try XCTSkipIf(model.installed, "Use a simulator without the translation pack.")
         continueAfterFailure = false
         let app = XCUIApplication()
-        enableDictationAccess(in: app)
+        try enableDictationAccess(in: app)
         app.launch()
         let field = app.textViews["practice"]
         field.tap()
@@ -4210,6 +4214,19 @@ final class TypingTests: XCTestCase {
             XCTAssertTrue(app.activityIndicators["loadingTranslationLanguages"].waitForNonExistence(timeout: 12))
         }
         captureComposition(app, "Translation setup")
+        let guide = app.buttons["openTranslationGuide"]
+        for _ in 0..<4 where !guide.isHittable { app.swipeUp() }
+        guide.tap()
+        XCTAssertTrue(app.navigationBars["Translate"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '424 MB'")).firstMatch.exists)
+        captureComposition(app, "Keyboard translation guide")
+        let retry = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Try Again'")).firstMatch
+        for _ in 0..<6 where !retry.isHittable { app.swipeUp() }
+        XCTAssertTrue(retry.isHittable)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Undo'")).firstMatch.exists)
+        captureComposition(app, "Keyboard translation recovery")
+        app.buttons["closeTranslationGuide"].tap()
+        XCTAssertTrue(app.navigationBars["Translation"].waitForExistence(timeout: 4))
     }
 
     @MainActor func testTranslationProgressAndFailuresInSuggestionStrip() async throws {
@@ -4220,7 +4237,7 @@ final class TypingTests: XCTestCase {
             .appendingPathComponent("Library/Caches/MBoardTranslation-v1"))
         let app = XCUIApplication()
         continueAfterFailure = false
-        enableDictationAccess(in: app)
+        try enableDictationAccess(in: app)
         app.launch()
         let field = app.textViews["practice"]
         field.tap()
@@ -4269,7 +4286,7 @@ final class TypingTests: XCTestCase {
             .appendingPathComponent("Library/Caches/MBoardTranslation-v1"))
         let app = XCUIApplication()
         continueAfterFailure = false
-        enableDictationAccess(in: app)
+        try enableDictationAccess(in: app)
         app.launch()
         let field = app.textViews["practice"]
         field.tap()
@@ -4307,7 +4324,7 @@ final class TypingTests: XCTestCase {
             .appendingPathComponent("Library/Caches/MBoardTranslation-v1"))
         let app = XCUIApplication()
         continueAfterFailure = false
-        enableDictationAccess(in: app)
+        try enableDictationAccess(in: app)
         app.launch()
         openThemes(in: app)
         let originalTheme = try XCTUnwrap(app.cells.allElementsBoundByIndex.first {
@@ -4407,7 +4424,7 @@ final class TypingTests: XCTestCase {
             .appendingPathComponent("Library/Caches/MBoardTranslation-v1"))
         let app = XCUIApplication()
         continueAfterFailure = false
-        enableDictationAccess(in: app)
+        try enableDictationAccess(in: app)
         app.launch()
         let field = app.textViews["practice"]
         field.tap()
@@ -4456,7 +4473,7 @@ final class TypingTests: XCTestCase {
             .appendingPathComponent("Library/Caches/MBoardTranslation-v1"))
         continueAfterFailure = false
         let app = XCUIApplication()
-        enableDictationAccess(in: app)
+        try enableDictationAccess(in: app)
         app.launch()
         let field = app.textViews["practice"]
         field.tap()

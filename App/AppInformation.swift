@@ -82,6 +82,15 @@ struct AppInformation: View {
                 .frame(maxWidth: .infinity)
                 .listRowBackground(Color.clear)
                 Section {
+                    NavigationLink {
+                        ToolbarTranslationGuide()
+                    } label: {
+                        Label(ToolbarTranslationGuide.title, systemImage: "character.bubble")
+                            .lineSpacing(instructionLineSpacing / 2)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.vertical, instructionLineSpacing / 2)
+                    }
+                    .accessibilityIdentifier("toolbarTranslationGuide")
                     if #available(iOS 18, *), UIDevice.current.userInterfaceIdiom == .phone {
                         backTapLink("Back Tap အသုံးပြု၍ အသံဖြင့်စာရေးနည်း", systemImage: "mic", action: .dictate)
                             .accessibilityIdentifier("backTapGuide")
@@ -229,7 +238,7 @@ private struct BackTapGuide: View {
                      Text("ပင်မ MSpeech App တွင် တစ်ကြိမ် အသံဖြင့် စာရေးကြည့်ပါ။ မိုက်ခရိုဖုန်းနှင့် Live Activities ကို ခွင့်ပြုပါ။ MBoard ကီးဘုတ်အတွက် Allow Full Access ကို ဖွင့်ပါ။"))
             case .translate:
                 step("ဘာသာပြန်ရန် ပြင်ဆင်ပါ",
-                     Text("MSpeech 0.4.0 နှင့်အထက်တွင် Menu → View Models မှ English မော်ဒယ်ကို ဒေါင်းလုဒ်လုပ်ပါ။ MBoard ကီးဘုတ်အတွက် Allow Full Access ကို ဖွင့်ပါ။ မိုက်ခရိုဖုန်း မလိုပါ။"))
+                     Text("MSpeech → Menu → View Models တွင် English မော်ဒယ် ရှိမရှိ စစ်ပါ။ မရှိသေးလျှင် ဒေါင်းလုဒ်လုပ်ပါ။ ဤ Shortcut အတွက် MBoard ကီးဘုတ်၏ Allow Full Access ကို ဖွင့်ပါ။ မိုက်ခရိုဖုန်း မလိုပါ။"))
                 step("ဘာသာစကား ရွေးပါ",
                      Text("MSpeech → Menu → Default Translation Language တွင် ဘာသာစကား ရွေးပါ။ English မှလွဲ၍ အခြားဘာသာစကားများအတွက် iOS 26 နှင့် သက်ဆိုင်ရာ Apple ဘာသာစကားများ လိုအပ်သည်။"))
             }
@@ -242,7 +251,7 @@ private struct BackTapGuide: View {
                      Text("MBoard ကီးဘုတ် ဖွင့်ထားချိန်တွင် iPhone ၏ ကျောဘက်ကို နှစ်ချက်တို့ပါ။ “နားထောင်နေသည်…” ပေါ်လာလျှင် စပြောပါ။ ပိတ်ရန် နှစ်ချက် ထပ်တို့ပါ။"))
             case .translate:
                 step("စာကို ဘာသာပြန်ရန်",
-                     Text("အသံဖြင့် စာရေးနေပါက အရင်ပိတ်ပါ။ MBoard ကီးဘုတ် ဖွင့်ထားချိန်တွင် ဘာသာပြန်လိုသော မြန်မာစာကို ရွေးပါ။ မရွေးလျှင် စာတစ်ခုလုံးကို ဘာသာပြန်ပေးသည်။ စာလုံး ၂၄၀ အထိ သုံးနိုင်သည်။"))
+                     Text("အသံဖြင့် စာရေးနေပါက အရင်ပိတ်ပါ။ MBoard ကီးဘုတ် ဖွင့်ထားချိန်တွင် မြန်မာစာလုံး ၂၄၀ အထိ ရွေးပါ။ မရွေးထားလျှင် ကီးဘုတ်က အစနှင့်အဆုံးကို စစ်ဆေးနိုင်သော စာတိုတစ်ခုလုံးကို ဘာသာပြန်ပေးသည်။"))
                 step("ဘာသာပြန်ချက်ကို စစ်ဆေးပါ",
                      Text("iPhone ၏ ကျောဘက်ကို သုံးချက်တို့ပါ။ ဘာသာပြန်ချက်ကို စစ်ဆေးပြီး “အစားထိုးပါ” ကို နှိပ်ပါ။ မူရင်းစာ ပြန်ယူရန် Undo ကို နှိပ်ပါ။"))
             }

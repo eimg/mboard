@@ -53,7 +53,7 @@ For continuous dictation on iOS 18 or later, use the standalone **MSpeech → Di
 2. Choose **MBoard**.
 3. In a text field, touch and hold the globe 🌐 and choose **MBoard**.
 
-The MBoard tab’s **Keyboard ထည့်ရန်** guide shows keyboard setup, optional Full Access for voice typing, MSpeech translation, tap sounds and supported haptics, then the language-switch tip. **iPhone Settings ဖွင့်ရန်** or **iPad Settings ဖွင့်ရန်** opens MBoard’s page in the system Settings app. The ↗ arrow also marks the Full Access link in Keyboard Preferences. Tap outside the practice field or drag the list to hide the keyboard. Open **Help & Info** below Themes on the MBoard tab or from the MSpeech Lite ellipsis menu for the version, Typing Tips, support, privacy policy and credits. On iPhones running iOS 18 or later, **Help & Info** has separate Back Tap guides for dictation and translation. The MBoard gear opens preferences. The MSpeech Lite ellipsis opens the actions menu.
+The MBoard tab’s **Keyboard ထည့်ရန်** guide shows keyboard setup, optional Full Access for voice typing, the MSpeech translation shortcut, tap sounds and supported haptics, then the language-switch tip. **iPhone Settings ဖွင့်ရန်** or **iPad Settings ဖွင့်ရန်** opens MBoard’s page in the system Settings app. The ↗ arrow also marks the Full Access link in Keyboard Preferences. Tap outside the practice field or drag the list to hide the keyboard. Open **Help & Info** below Themes on the MBoard tab or from the MSpeech Lite ellipsis menu for the version, Typing Tips, support, privacy policy and credits. On iPhones running iOS 18 or later, **Help & Info** has separate Back Tap guides for dictation and translation. The MBoard gear opens preferences. The MSpeech Lite ellipsis opens the actions menu.
 
 ## Dictate directly in the keyboard
 
@@ -89,11 +89,11 @@ Earlier MSpeech builds also offer **MBoard တွင် အသံဖြင့်
 
 This feature is available in the development build. The screenshots above show the earlier four-button toolbar.
 
-Tap **Translate** beside the microphone. Select a Burmese passage or leave the caret in a short draft to translate the whole field. Review the result, then tap **အစားထိုးပါ** (Replace) or Cancel. Undo restores a verified replacement. The shortcut and standalone MSpeech are optional.
+Select a Burmese passage or leave the caret in a short draft to translate the whole field. Tap **Translate** beside the microphone. Review the result, then tap **အစားထိုးပါ** (Replace) or Cancel. Undo restores a verified replacement. The toolbar works without Full Access, standalone MSpeech or a shortcut. For the Burmese guide, open **ကီးဘုတ်မှ တိုက်ရိုက် ဘာသာပြန်နည်း** in **MBoard → Translation** or **Help & Info**.
 
-Open **MBoard → Translation** to download the 424 MB English model. If you already downloaded it in MSpeech, open the updated MSpeech app once to share it. Removing the shared model affects both apps. The keyboard reads the model locally. It never downloads files itself. With Full Access, **Set Up in MBoard** requests the setup screen the next time you open MBoard. You can also navigate there manually.
+If you already downloaded the English model in MSpeech, open updated MSpeech once to share it. In **MBoard → Translation**, skip the 424 MB download if you see **Ready offline**. Removing the shared model affects both apps. The keyboard reads the model locally. It never downloads files itself. With Full Access, **Set Up in MBoard** requests the setup screen the next time you open MBoard. You can also navigate there manually.
 
-On iOS 18 or later, tap the language above the preview to choose another supported target. The keyboard starts with English and remembers the last language that produced a translation. Other languages use Apple Translation on the English result. Confirm Download if the language pack is missing. You can also install packs from **MBoard → Translation**.
+On iOS 18 or later, tap the language above the preview to choose another supported target. The keyboard starts with English and remembers its last successful target independently of MSpeech’s shortcut preference. Other languages use Apple Translation on the English result. Confirm Download if the language pack is missing. You can also install packs from **MBoard → Translation**.
 
 For long passages, select a short section first. The keyboard accepts up to 240 characters, 4 KB and 128 input tokens. If memory is low, tap **Try Again** or select another language to retry the same draft.
 
