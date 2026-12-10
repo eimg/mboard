@@ -91,14 +91,10 @@ struct AppInformation: View {
                 .listRowBackground(Color.clear)
                 Section {
                     if #available(iOS 18, *), UIDevice.current.userInterfaceIdiom == .phone {
-                        NavigationLink {
-                            BackTapGuide()
-                        } label: {
-                            Label(BackTapGuide.title, systemImage: "mic")
-                                .fixedSize(horizontal: false, vertical: true)
-                                .padding(.vertical, instructionLineSpacing / 2)
-                        }
-                        .accessibilityIdentifier("backTapGuide")
+                        backTapLink("Back Tap အသုံးပြု၍ အသံဖြင့်စာရေးနည်း", systemImage: "mic", action: .dictate)
+                            .accessibilityIdentifier("backTapGuide")
+                        backTapLink("Back Tap နှင့် ဘာသာပြန်စနစ်အသုံးပြုနည်း", systemImage: "translate", action: .translate)
+                            .accessibilityIdentifier("backTapTranslationGuide")
                     }
                     NavigationLink {
                         TypingTipsReader()
@@ -178,6 +174,17 @@ struct AppInformation: View {
         }
     }
 
+    private func backTapLink(_ title: String, systemImage: String, action: BackTapGuide.Action) -> some View {
+        NavigationLink {
+            BackTapGuide(action: action)
+        } label: {
+            Label(title, systemImage: systemImage)
+                .lineSpacing(instructionLineSpacing / 2)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, instructionLineSpacing / 2)
+        }
+    }
+
     private var version: String {
         let info = Bundle.main.infoDictionary
         return "\(info?["CFBundleShortVersionString"] as? String ?? "–") (\(info?["CFBundleVersion"] as? String ?? "–"))"
@@ -219,37 +226,50 @@ struct AboutMSpeech: View {
 }
 
 private struct BackTapGuide: View {
-    static let title = "Back Tap အသုံးပြုနည်း"
+    enum Action: String {
+        case dictate = "Dictate with MBoard"
+        case translate = "Translate with MBoard"
+
+        var gesture: String { self == .dictate ? "Double Tap" : "Triple Tap" }
+    }
+
+    let action: Action
     @ScaledMetric(relativeTo: .body) private var lineSpacing: CGFloat = 10
 
     var body: some View {
         List {
             GetMSpeechLink()
-            step("MSpeech နှင့် ပူးတွဲအသုံးပြုရန်",
-                 Text("ပင်မ MSpeech App တွင် တစ်ကြိမ် အသံဖြင့် စာရေးကြည့်ပါ။ MSpeech အတွက် မိုက်ခရိုဖုန်းနှင့် Live Activities ကို ခွင့်ပြုထားပါ။ MBoard ကီးဘုတ်အတွက် Allow Full Access ကို ဖွင့်ထားပါ။"))
+            switch action {
+            case .dictate:
+                step("MSpeech နှင့် ပူးတွဲအသုံးပြုရန်",
+                     Text("ပင်မ MSpeech App တွင် တစ်ကြိမ် အသံဖြင့် စာရေးကြည့်ပါ။ မိုက်ခရိုဖုန်းနှင့် Live Activities ကို ခွင့်ပြုပါ။ MBoard ကီးဘုတ်အတွက် Allow Full Access ကို ဖွင့်ပါ။"))
+            case .translate:
+                step("ဘာသာပြန်ရန် ပြင်ဆင်ပါ",
+                     Text("MSpeech 0.4.0 နှင့်အထက်တွင် Menu → View Models မှ English မော်ဒယ်ကို ဒေါင်းလုဒ်လုပ်ပါ။ MBoard ကီးဘုတ်အတွက် Allow Full Access ကို ဖွင့်ပါ။ မိုက်ခရိုဖုန်း မလိုပါ။"))
+                step("ဘာသာစကား ရွေးပါ",
+                     Text("MSpeech → Menu → Default Translation Language တွင် ဘာသာစကား ရွေးပါ။ English မှလွဲ၍ အခြားဘာသာစကားများအတွက် iOS 26 နှင့် သက်ဆိုင်ရာ Apple ဘာသာစကားများ လိုအပ်သည်။"))
+            }
             step("Shortcut ထည့်ပါ", shortcutPath)
             step("Back Tap Setting ထည့်ပါ",
-                 Text("Settings → Accessibility → Touch → Back Tap → Double Tap တွင် Dictate with MBoard ကို ရွေးပါ။"))
-            step("အသုံးပြုနိုင်ပါပြီ",
-                 Text("MBoard ကီးဘုတ် ဖွင့်ထားချိန်တွင် iPhone ၏ ကျောဘက်ကို နှစ်ချက်တို့ပါ။ “နားထောင်နေသည်…” ပေါ်လာလျှင် စပြောပါ။ နောက်တစ်ကြိမ် ကျောဘက်ကို နှစ်ချက်တို့၍ ပြန်ပိတ်နိုင်ပါသည်။"))
-            Section("Translate with MBoard") {
-                step("ဘာသာပြန်ရန် ပြင်ဆင်ပါ",
-                     Text("MSpeech 0.4.0 နှင့်အထက်တွင် Menu → View Models မှ English မော်ဒယ်ကို ဒေါင်းလုဒ်လုပ်ပါ။ MBoard အတွက် Allow Full Access ဖွင့်ပါ။ မိုက်ခရိုဖုန်း မလိုပါ။"))
-                step("ဘာသာစကား ရွေးပါ",
-                     Text("MSpeech → Menu → Default Translation Language တွင် ရွေးပါ။ English မှလွဲ၍ အခြားဘာသာစကားများအတွက် iOS 26 နှင့် သက်ဆိုင်ရာ Apple ဘာသာစကားများ လိုအပ်သည်။"))
+                 Text("Settings → Accessibility → Touch → Back Tap → \(action.gesture) တွင် \(action.rawValue) ကို ရွေးပါ။"))
+            switch action {
+            case .dictate:
+                step("အသုံးပြုနိုင်ပါပြီ",
+                     Text("MBoard ကီးဘုတ် ဖွင့်ထားချိန်တွင် iPhone ၏ ကျောဘက်ကို နှစ်ချက်တို့ပါ။ “နားထောင်နေသည်…” ပေါ်လာလျှင် စပြောပါ။ ပိတ်ရန် နှစ်ချက် ထပ်တို့ပါ။"))
+            case .translate:
                 step("စာကို ဘာသာပြန်ရန်",
-                     Text("Shortcuts တွင် MSpeech → Translate with MBoard ကို ထည့်ပြီး Back Tap → Triple Tap သို့ သတ်မှတ်ပါ။ စာတစ်ပိုင်းကို ရွေးထားပါ။ မရွေးထားလျှင် စာတိုတစ်ခုလုံးကို ဘာသာပြန်ပေးသည်။ စာလုံး ၂၄၀ အထိ သုံးနိုင်သည်။"))
+                     Text("အသံဖြင့် စာရေးနေပါက အရင်ပိတ်ပါ။ MBoard ကီးဘုတ် ဖွင့်ထားချိန်တွင် ဘာသာပြန်လိုသော မြန်မာစာကို ရွေးပါ။ မရွေးလျှင် စာတစ်ခုလုံးကို ဘာသာပြန်ပေးသည်။ စာလုံး ၂၄၀ အထိ သုံးနိုင်သည်။"))
                 step("ဘာသာပြန်ချက်ကို စစ်ဆေးပါ",
-                     Text("ကျောဘက်ကို သုံးချက်တို့ပါ။ ဘာသာပြန်ချက်ကို စစ်ဆေးပြီး “အစားထိုးပါ” ကို နှိပ်ပါ။ မူရင်းစာ ပြန်ယူရန် Undo ကို နှိပ်ပါ။"))
+                     Text("iPhone ၏ ကျောဘက်ကို သုံးချက်တို့ပါ။ ဘာသာပြန်ချက်ကို စစ်ဆေးပြီး “အစားထိုးပါ” ကို နှိပ်ပါ။ မူရင်းစာ ပြန်ယူရန် Undo ကို နှိပ်ပါ။"))
             }
         }
-        .navigationTitle(Self.title)
+        .navigationTitle(action.rawValue)
         .navigationBarTitleDisplayMode(.inline)
     }
 
     private var shortcutPath: Text {
         let plus = Text("+").font(.title2.bold()).foregroundColor(.blue)
-        return Text("Shortcuts App → \(plus) → MSpeech → Dictate with MBoard ကို ရွေး၍ သိမ်းပါ။")
+        return Text("Shortcuts App → \(plus) → MSpeech → \(action.rawValue) ကို ရွေး၍ သိမ်းပါ။")
     }
 
     private func step(_ heading: String, _ detail: Text) -> some View {

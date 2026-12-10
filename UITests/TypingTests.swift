@@ -1771,7 +1771,7 @@ final class TypingTests: XCTestCase {
             companion.buttons["appMenu"].tap()
             companion.buttons["appInformation"].tap()
             companion.buttons["backTapGuide"].tap()
-            XCTAssertTrue(companion.navigationBars["MBoard တွင် အသုံးပြုရန်"].waitForExistence(timeout: 3))
+            XCTAssertTrue(companion.navigationBars["Dictate with MBoard"].waitForExistence(timeout: 3))
             XCTAssertFalse(companion.buttons["keyboardSession"].exists)
             return
         }
