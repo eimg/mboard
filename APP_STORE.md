@@ -6,14 +6,18 @@
 | App Store Connect | https://appstoreconnect.apple.com/apps/6839504034/distribution |
 | Bundle ID | com.eimg.mboard |
 | Previous release | 0.3.0 (23) |
-| Release candidate | 0.4.0 (25), app and keyboard extension |
+| Release candidate | 0.4.1 (26), app and keyboard extension |
 | Support | https://github.com/eimg/mboard/blob/main/SUPPORT.md |
 | Privacy policy | https://github.com/eimg/mboard/blob/main/PRIVACY.md |
 | Privacy answers | Data Not Collected, no tracking |
 
-## Preparing a build with toolbar translation
+## App Store Connect · 0.4.1 · December 10, 2026
 
-The store copy and validation record below describe the earlier shortcut-only build 25. Local branch builds can show the same version and build number. Before submission, increment the app and keyboard build numbers together, archive the updated code and verify the selected build includes **Translate** beside the microphone. Update the screenshots, description, release notes and review steps for that build.
+Apple validated and processed build 26. It was attached to the 0.4.1 draft with release after approval enabled. Submission remains with the maintainer. The signed archive and IPA are stored locally under `releases/MBoard-0.4.1-26.*`. The app and extension versions, distribution signatures, shared App Group and embedded speech model were verified.
+
+## Toolbar translation in 0.4.1
+
+The app and keyboard use build 26. Both share the English model with MSpeech 0.4.1. The translation weights are an optional download.
 
 For review, open **MBoard → Translation** and download the shared English model if needed. Select Burmese text in the practice field and tap **Translate**. Check Cancel, Replace and Undo. This path works without standalone MSpeech or Full Access. On iOS 18 or later, switch to Japanese, confirm any missing Apple pack, then translate another draft with Japanese remembered. The iOS 26 requirement for additional languages applies to the separate MSpeech shortcut.
 
@@ -25,37 +29,37 @@ With temporary test allocations reducing available memory to about 19 MiB, the k
 
 ## Description
 
-MBoard is an offline Burmese and English keyboard for iPhone and iPad. Switch languages with one tap or a swipe on Space, type Burmese vowels in either order, and complete words as you type.
+MBoard is an offline Burmese and English keyboard for iPhone and iPad. Switch languages with a tap or a swipe on Space, type Burmese vowels in either order, and complete words as you type.
 
-Hold keys for Burmese stacked consonants or English accents. Search emoji in either language, turn on the optional number row, and choose a color or photo theme. The idle toolbar lets you change themes or hide the keyboard with one tap.
+Translate Burmese right on the keyboard. Select a passage or leave the cursor in a short draft, then tap Translate beside the microphone. Read the result before you replace the original. Changed your mind? Tap Undo.
 
-Record short Burmese voice notes on the MSpeech tab. MSpeech Lite saves transcripts on your device so you can copy, share or delete them. You can use it with microphone permission even before adding the keyboard.
+Download the Burmese-to-English model (424 MB) once in MBoard under Translation. It works offline without Full Access, a microphone or a separate app. On iOS 18 or later, tap the language above the translation to choose another supported language. Apple Translation uses the English result and may need an additional language download.
 
-For dictation directly in a text field, enable voice typing in MBoard, grant microphone permission and allow Full Access for the keyboard. Tap the microphone, speak and pause. Tap Undo to remove the latest phrase while the cursor is unchanged.
+Hold keys for Burmese stacked consonants or English accents. Search emoji in either language, turn on the number row, or choose a color or photo theme. Typing, suggestions and emoji work without Full Access.
 
-Typing, suggestions and emoji work offline without Full Access. Keyboard dictation, keypress haptics on supported iPhones and tap sounds require Full Access. Both voice features use the same bundled model and work without a download. Continuous dictation is available through the separate MSpeech app’s Dictate with MBoard shortcut.
+Record short Burmese voice notes in the MSpeech tab, even before you install the keyboard. Browse transcripts by date, then copy, share or delete them.
 
-Translate a selected Burmese passage or a short draft with standalone MSpeech 0.4.0 and Allow Full Access. The optional shortcut uses a downloaded English model on iOS 18 or later. Other targets require iOS 26 or later and installed Apple languages. Review the result before replacing text.
+To dictate into a text field, enable voice typing in MBoard, allow microphone access and turn on Full Access for the keyboard. Tap the microphone, speak and pause. Both voice features work offline with the built-in speech model. For continuous dictation, the separate MSpeech app offers the Dictate with MBoard shortcut.
 
-## What’s New in 0.4.0
+## What’s New in 0.4.1
 
-- Review offline translations in the keyboard with the Translate with MBoard shortcut from MSpeech 0.4.0. Choose the default language in MSpeech.
-- Record Burmese voice notes offline with MSpeech Lite. Browse your transcripts by date, copy or share text, and delete saved notes.
-- Change themes or hide the keyboard right from the idle toolbar. The logo adapts to the toolbar color.
-- Find preferences under the MBoard gear and Help & Info on either tab.
-- Undo the latest phrase between Back Tap dictations or after stopping during silence.
+Translate Burmese without leaving the keyboard. Tap Translate beside the microphone, preview the result, then replace your text or keep the original. Undo brings it back.
+
+Download the English model once in MBoard. On iOS 18 or later, tap the language in the preview for more options.
+
+You can also record offline voice notes in the MSpeech tab, browse them by date and share the text.
 
 ## App Review notes
 
-No account, purchase or sign-in is required. MBoard has no advertising or analytics.
+To test on-keyboard translation, add MBoard in Settings → General → Keyboard → Keyboards → Add New Keyboard. Full Access, microphone access and the separate MSpeech app are unnecessary for this test.
 
-1. Open MSpeech in MBoard. Tap the microphone, allow microphone access and say “မင်္ဂလာပါ” (mingalaba, “hello”). Pause or tap again to finish. Notes are limited to 20 seconds. The app saves text and date locally. Use the note menu to share or delete it. This feature works without installing the keyboard or enabling Full Access.
-2. Add MBoard in Settings → General → Keyboard → Keyboards → Add New Keyboard. Focus the practice field on the MBoard tab and select MBoard with the globe key. Typing, suggestions, emoji, Themes and Hide Keyboard work with Full Access off.
-3. To try optional keyboard dictation, enable “ကီးဘုတ်တွင် အသံဖြင့် စာရေးရန်” on the MBoard tab, allow microphone access and enable Allow Full Access for MBoard in Keyboard settings. Tap the keyboard microphone, speak and pause or tap the waveform to finish. Each phrase lasts at most 15 seconds. The keyboard uses a local WebKit view for microphone capture and stops recording when dismissed.
-4. With an unchanged cursor, the phrase inserts automatically. Tap Undo to remove it. If the cursor moved, use the pending insertion button. Keyboard dictation stays out of voice note history.
-5. To test optional translation, use standalone MSpeech 0.4.0 on iOS 18 or later. Download the English model in Menu → View Models. Enable Full Access for MBoard and assign MSpeech → Translate with MBoard to Back Tap on iPhone. With MBoard visible, select “မင်္ဂလာပါ” or leave the cursor inside that draft. Trigger the shortcut, review the preview, tap အစားထိုးပါ, then Undo. No microphone permission is needed for translation. Earlier companion versions do not offer this shortcut.
+1. In MBoard → Translation, download the English model (424 MB).
+2. Paste နေကောင်းလား into the practice field and select MBoard with the globe key.
+3. Tap Translate beside the microphone. Review the English result, tap အစားထိုးပါ (Replace), then Undo. Translation runs on device.
 
-The bundled quantized Freococo model recognizes speech on device. Audio is discarded after recognition. MBoard uploads neither audio nor transcripts. Licenses are under Help & Info → Credits and Licenses. Continuous Back Tap dictation requires the standalone MSpeech app, its Dictate with MBoard shortcut, Live Activities and iOS 18 or later.
+## Screenshots
+
+The [iPhone](docs/images/iphone/) and [13-inch iPad](docs/images/ipad/) sets show light typing, direct translation, dark typing, emoji and MSpeech Lite in that order. The keyboard translated နေကောင်းလား with the installed model on both simulators. The original PNG sizes are 1320 × 2868 and 2064 × 2752.
 
 ## 0.4.0 checkpoint validation
 
@@ -65,18 +69,16 @@ On December 9, 2026, 161 Swift tests and 26 iPhone simulator tests passed. Cover
 
 An unsigned iOS Release build verified 0.4.0 (24) in both bundles, both privacy manifests and one copy of the model, vocabulary and speech licenses in the embedded keyboard.
 
-## App Store Connect · December 10, 2026
+## Withdrawn 0.4.0 submission · December 10, 2026
 
 Apple validated and processed 0.4.0 (25). Both the app and keyboard have the matching build number. The distribution signature, App Groups, privacy manifests and embedded speech resources were checked. The signed IPA and archive are stored locally under `releases/MBoard-0.4.0-25.*`.
 
-Build 25 replaces build 24 with a transparent recorder inset. Simulator tests checked live drafts, large text and scrolling the last note above the microphone. The draft reached Ready for Review with build 25, updated description, release notes and reviewer instructions. Release after approval remains enabled. Final submission is up to the maintainer.
-
-Five [iPhone](docs/images/iphone/) and five [13-inch iPad](docs/images/ipad/) screenshots show light and dark typing, emoji, MSpeech Lite and the translation preview. The [capture tests](CONTRIBUTING.md#prepare-a-store-update) use invented text and a sample companion reply. The original PNG sizes are 1206 × 2622 and 2064 × 2752.
+Build 25 replaces build 24 with a transparent recorder inset. Simulator tests checked live drafts, large text and scrolling the last note above the microphone. The draft reached Ready for Review with build 25, updated description, release notes and reviewer instructions. The maintainer withdrew the submission before review to prepare 0.4.1.
 
 ## Physical device checks
 
 - Check microphone permission denial, interruptions, backgrounding, lock, rapid restart, repeated long phrases, memory use and typing in several host apps on physical devices. A speech fixture checks inference for one recording. Broader accuracy testing needs a held-out multi-speaker corpus.
-- Check Translate with MBoard on a physical iPhone with both 0.4.0 apps. Try selected text, a cursor inside a Burmese draft, Cancel, Replace and Undo. Include a length-limited field, a missing Apple language and an installed language in airplane mode.
+- Check Translate with MBoard on a physical iPhone with both 0.4.1 apps. Try selected text, a cursor inside a Burmese draft, Cancel, Replace and Undo. Include a length-limited field, a missing Apple language and an installed language in airplane mode.
 
 ## Previous build
 

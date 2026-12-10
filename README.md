@@ -4,20 +4,20 @@
 
 MBoard is an offline English and Burmese (မြန်မာ) keyboard for iPhone and iPad. You can switch languages without leaving the keyboard, complete a Burmese word in the middle of an unspaced sentence, and search emoji in either language.
 
-The keyboard and **MSpeech Lite** share one offline Burmese speech model. Dictate into a text field or record a short voice note on the **MSpeech** tab. The development build adds a Translate button beside the microphone for offline Burmese translation. Standalone MSpeech also provides continuous dictation and translation shortcuts.
+The keyboard and **MSpeech Lite** share one offline Burmese speech model. Dictate into a text field or record a short voice note on the **MSpeech** tab. Tap **Translate** beside the microphone to translate Burmese offline after a one-time model download. Standalone MSpeech also provides continuous dictation and translation shortcuts.
 
 **[Download MBoard on the App Store](https://apps.apple.com/app/id6839504034)** · Requires iOS or iPadOS 16 or later.
 
-**Release candidate 0.4.0 (build 25)** adds offline keyboard translation with MSpeech, voice notes, a four-button toolbar and a shared Help & Info screen. [Release notes](CHANGELOG.md) · [App Store preparation](APP_STORE.md)
+**Release candidate 0.4.1 (build 26)** adds direct keyboard translation, a shared English model and offline voice notes. [Release notes](CHANGELOG.md) · [App Store preparation](APP_STORE.md)
 
 <p>
-  <a href="docs/images/0.4.0/toolbar.png"><img src="docs/images/0.4.0/toolbar.png" width="30%" alt="Burmese keyboard with menu, Themes, Hide Keyboard and microphone buttons"></a>
-  <a href="docs/images/0.4.0/voice-notes.png"><img src="docs/images/0.4.0/voice-notes.png" width="30%" alt="MSpeech Lite showing a sample Burmese voice note during recording"></a>
-  <a href="docs/images/0.4.0/help.png"><img src="docs/images/0.4.0/help.png" width="30%" alt="Help and Info with Back Tap setup, typing tips and support"></a>
+  <a href="docs/images/iphone/01-burmese-light.png"><img src="docs/images/iphone/01-burmese-light.png" width="30%" alt="MBoard keyboard with Translate beside the microphone"></a>
+  <a href="docs/images/iphone/05-translation.png"><img src="docs/images/iphone/05-translation.png" width="30%" alt="English translation preview with Cancel and Replace"></a>
+  <a href="docs/images/iphone/04-voice-notes.png"><img src="docs/images/iphone/04-voice-notes.png" width="30%" alt="MSpeech Lite voice notes"></a>
 </p>
 
 <details>
-<summary>0.4.0 iPhone and iPad screenshots</summary>
+<summary>0.4.1 iPhone and iPad screenshots</summary>
 
 <p>
   <a href="docs/images/iphone/01-burmese-light.png"><img src="docs/images/iphone/01-burmese-light.png" width="30%" alt="Burmese keyboard in system light mode"></a>
@@ -86,8 +86,6 @@ Finish direct keyboard dictation before triggering the shortcut. It checks that 
 Earlier MSpeech builds also offer **MBoard တွင် အသံဖြင့် စာရိုက်ရန်** to start a companion session in the app, compatible with MBoard 0.2.0 or later. Older one-phrase shortcut builds close the microphone after recognition. Standalone MSpeech recordings can still be copied and pasted. [MSpeech dictation guide](https://github.com/eimg/mspeech#voice-typing-with-mboard)
 
 ## Translate from the toolbar
-
-This feature is available in the development build. The screenshots above show the earlier four-button toolbar.
 
 Select a Burmese passage or leave the caret in a short draft to translate the whole field. Tap **Translate** beside the microphone. Review the result, then tap **အစားထိုးပါ** (Replace) or Cancel. Undo restores a verified replacement. The toolbar works without Full Access, standalone MSpeech or a shortcut. For the Burmese guide, open **ကီးဘုတ်မှ တိုက်ရိုက် ဘာသာပြန်နည်း** in **MBoard → Translation** or **Help & Info**.
 
