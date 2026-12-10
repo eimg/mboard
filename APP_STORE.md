@@ -11,6 +11,18 @@
 | Privacy policy | https://github.com/eimg/mboard/blob/main/PRIVACY.md |
 | Privacy answers | Data Not Collected, no tracking |
 
+## Preparing a build with toolbar translation
+
+The store copy and validation record below describe the earlier shortcut-only build 25. Local branch builds can show the same version and build number. Before submission, increment the app and keyboard build numbers together, archive the updated code and verify the selected build includes **Translate** beside the microphone. Update the screenshots, description, release notes and review steps for that build.
+
+For review, open **MBoard → Translation** and download the shared English model if needed. Select Burmese text in the practice field and tap **Translate**. Check Cancel, Replace and Undo. This path works without standalone MSpeech or Full Access. On iOS 18 or later, switch to Japanese, confirm any missing Apple pack, then translate another draft with Japanese remembered. The iOS 26 requirement for additional languages applies to the separate MSpeech shortcut.
+
+### Toolbar memory check · December 10, 2026
+
+An instrumented Release keyboard on one iPhone 15 Plus running iOS 27.3 completed 18 practice drafts and three English/Japanese switches in one process. The peak physical footprint was 37.8 MiB. A separate run that included inputs at the 240-character and 128-token limits peaked at 40.7 MiB. Those longer fixtures were supplied directly to the translation engine because the host exposed shorter selections.
+
+With temporary test allocations reducing available memory to about 19 MiB, the keyboard declined two requests. After the allocations were released, switching to English and tapping Try Again in Japanese both recovered without restarting the keyboard. The 58.4 MiB process peak in that run includes the test allocations. These are observations on one device. Keep the physical checks below for other hosts and devices.
+
 ## Description
 
 MBoard is an offline Burmese and English keyboard for iPhone and iPad. Switch languages with one tap or a swipe on Space, type Burmese vowels in either order, and complete words as you type.

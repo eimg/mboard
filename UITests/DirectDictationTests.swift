@@ -1,6 +1,7 @@
 import UIKit
 import XCTest
 import os
+import Translation
 
 @MainActor
 private final class DictationCaptureFixture: DictationAudioCapture {
@@ -149,6 +150,25 @@ final class DirectDictationTests: XCTestCase {
 }
 
 final class DirectTranslationTests: XCTestCase {
+    @MainActor
+    func testColdLanguagePackStatusBeforeDownloadPrompt() async throws {
+        guard #available(iOS 18, *) else { throw XCTSkip("Apple Translation requires iOS 18.") }
+        typealias Status = LanguageAvailability.Status
+        for (initial, confirmed, requested) in [(Status.supported, Status.installed, false),
+                                               (.supported, .supported, false),
+                                               (.installed, .installed, false),
+                                               (.unsupported, .unsupported, false),
+                                               (.supported, .supported, true)] {
+            var checks = 0
+            let status = try await DirectTranslationView.packStatus(downloadRequested: requested) {
+                checks += 1
+                return checks == 1 ? initial : confirmed
+            }
+            XCTAssertEqual(status, confirmed)
+            XCTAssertEqual(checks, initial == .supported && !requested ? 2 : 1)
+        }
+    }
+
     func testSwitchingTargetOnlyRestartsFailedEnglishPass() {
         var pass = EnglishPass()
         pass.retryIfFailed()

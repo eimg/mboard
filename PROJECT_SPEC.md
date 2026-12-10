@@ -132,7 +132,7 @@ Tap **Translate** beside the microphone. Select a Burmese passage or leave the c
 
 Open **MBoard → Translation** to download the 424 MB English model. If you already downloaded it in MSpeech, open the updated MSpeech app once to share it. Removing the shared model affects both apps. The keyboard reads the model locally. It never downloads files itself. With Full Access, **Set Up in MBoard** requests the setup screen the next time you open MBoard. You can also navigate there manually.
 
-On iOS 18 or later, tap the language above the preview to choose another supported target. The keyboard starts with English and remembers the last language that produced a translation. Other languages use Apple Translation on the English result. Confirm Download if the language pack is missing. You can also install packs from **MBoard → Translation**.
+On iOS 18 or later, tap the language above the preview to choose another supported target. The keyboard starts with English and remembers the last language that produced a translation. Other languages use Apple Translation on the English result. On a cold launch iOS can briefly report an installed pair as available for download. The keyboard rechecks that status once after 300 ms before offering Download. A missing pack still requires confirmation. You can also install packs from **MBoard → Translation**.
 
 Direct translation uses the same field verification, 240-character and 4 KB limits, one-minute review lifetime and edit protections as the shortcut. It does not require Full Access, a microphone, a running companion or a shortcut. Only the optional setup request needs write access to the preferences group. It contains a timestamp and expires after five minutes. Direct and shortcut targets are independent.
 

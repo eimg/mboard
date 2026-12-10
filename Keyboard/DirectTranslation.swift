@@ -231,13 +231,25 @@ struct DirectTranslationView: View {
         UIAccessibility.post(notification: .announcement, argument: text)
     }
 
+    // On a cold keyboard launch, iOS can briefly report an installed pair as
+    // merely supported. Confirm before asking the user to download it again.
+    @available(iOS 18, *)
+    static func packStatus(downloadRequested: Bool, check: () async -> LanguageAvailability.Status) async throws -> LanguageAvailability.Status {
+        let initial = await check()
+        guard initial == .supported, !downloadRequested else { return initial }
+        try await Task.sleep(for: .milliseconds(300))
+        return await check()
+    }
+
     @available(iOS 18, *)
     private func appleStage(_ text: String, language: TranslationTarget, download: Bool, request: UUID) -> some View {
         let en = Locale.Language(identifier: "en")
         let destination = Locale.Language(identifier: language.rawValue)
         return Color.clear.translationTask(source: en, target: destination) { session in
             do {
-                let status = await LanguageAvailability().status(from: en, to: destination)
+                let status = try await Self.packStatus(downloadRequested: download) {
+                    await LanguageAvailability().status(from: en, to: destination)
+                }
                 guard !Task.isCancelled, request == appleRequest, target == language, current() else { return }
                 guard status != .unsupported else { error = "Choose another language."; return }
                 if status == .supported {
