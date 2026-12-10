@@ -1301,15 +1301,6 @@ final class KeyboardViewController: UIInputViewController {
     private func applyTheme() {
         let palette = theme.palette
         let extendsToToolbar = themeBehindToolbar && theme != .system && !isSearchingEmoji
-        if extendsToToolbar != backdropAtTop.isActive {
-            if extendsToToolbar {
-                backdropAtKeys.isActive = false
-                backdropAtTop.isActive = true
-            } else {
-                backdropAtTop.isActive = false
-                backdropAtKeys.isActive = true
-            }
-        }
         let toolbarTheme = extendsToToolbar ? theme : .system
         toolbar.overrideUserInterfaceStyle = toolbarTheme.toolbarStyle
         let ink = toolbarTheme.toolbarInk
@@ -1320,10 +1311,31 @@ final class KeyboardViewController: UIInputViewController {
         speechPreview.setTitleColor(ink, for: .disabled)
         candidates.tintColor = ink
         menuChevron.tintColor = extendsToToolbar ? ink : .secondaryLabel
-        typingBackdrop.display(theme, includesToolbar: extendsToToolbar)
+        updateTypingBackdrop()
         rows.overrideUserInterfaceStyle = theme.style
         bottom.overrideUserInterfaceStyle = theme.style
         for key in keyArea.keys { key.palette = palette }
+    }
+
+    private func updateTypingBackdrop() {
+        let coverage: ThemePhotoBackdrop.Coverage
+        if let translationPanel {
+            coverage = .translationPreview
+            translationPanel.overrideUserInterfaceStyle = theme.toolbarStyle
+        } else {
+            coverage = themeBehindToolbar && theme != .system && !isSearchingEmoji ? .includingToolbar : .belowToolbar
+        }
+        let coversTop = coverage != .belowToolbar
+        if coversTop != backdropAtTop.isActive {
+            if coversTop {
+                backdropAtKeys.isActive = false
+                backdropAtTop.isActive = true
+            } else {
+                backdropAtTop.isActive = false
+                backdropAtKeys.isActive = true
+            }
+        }
+        typingBackdrop.display(theme, coverage: coverage)
     }
 
     private var canReturn: Bool {
@@ -2355,9 +2367,13 @@ private extension KeyboardViewController {
         translationAnchor = nil
         translationTimeout?.invalidate()
         translationTimeout = nil
-        translationPanel?.removeFromSuperview()
-        translationPanel = nil
-        keyArea.accessibilityElementsHidden = false
+        if let panel = translationPanel {
+            panel.removeFromSuperview()
+            translationPanel = nil
+            keyArea.alpha = 1
+            keyArea.accessibilityElementsHidden = false
+            updateTypingBackdrop()
+        }
         if let abandoned { TranslationBridge.shared?.finish(abandoned) }
     }
 
@@ -2367,7 +2383,7 @@ private extension KeyboardViewController {
         panel.isLayoutMarginsRelativeArrangement = true
         panel.directionalLayoutMargins = .init(top: 12, leading: 20, bottom: 10, trailing: 20)
         panel.spacing = 10
-        panel.backgroundColor = .systemBackground
+        panel.backgroundColor = .clear
         panel.accessibilityViewIsModal = true
         let scroll = UIScrollView()
         scroll.contentInsetAdjustmentBehavior = .never
@@ -2399,12 +2415,15 @@ private extension KeyboardViewController {
             text.topAnchor.constraint(greaterThanOrEqualTo: content.topAnchor, constant: 12)
         ])
         let cancel = UIButton(type: .system)
+        if #available(iOS 26, *) { cancel.configuration = .glass() }
+        else { cancel.configuration = .gray() }
         cancel.setTitle("မလုပ်တော့ပါ", for: .normal)
         cancel.accessibilityIdentifier = "cancelTranslation"
         cancel.addAction(UIAction { [weak self] _ in self?.clearTranslation() }, for: .touchUpInside)
         let replace = UIButton(type: .system)
-        replace.configuration = .filled()
-        replace.setTitle("အစားထိုးရန်", for: .normal)
+        if #available(iOS 26, *) { replace.configuration = .prominentGlass() }
+        else { replace.configuration = .filled() }
+        replace.setTitle("အစားထိုးပါ", for: .normal)
         replace.accessibilityIdentifier = "replaceTranslation"
         replace.addAction(UIAction { [weak self] _ in
             guard let self else { return }
@@ -2439,8 +2458,10 @@ private extension KeyboardViewController {
             panel.leadingAnchor.constraint(equalTo: board.safeAreaLayoutGuide.leadingAnchor),
             panel.trailingAnchor.constraint(equalTo: board.safeAreaLayoutGuide.trailingAnchor)
         ])
+        keyArea.alpha = 0
         keyArea.accessibilityElementsHidden = true
         translationPanel = panel
+        updateTypingBackdrop()
         UIAccessibility.post(notification: .screenChanged, argument: text)
     }
 }

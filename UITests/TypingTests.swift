@@ -1045,7 +1045,7 @@ final class TypingTests: XCTestCase {
         background.tap()
         let grid = app.buttons["Grid"]
         XCTAssertTrue(grid.waitForExistence(timeout: 5))
-        grid.tap()
+        if !grid.isSelected { grid.tap() }
         app.otherElements["light purple 84"].tap()
         let sample = app.otherElements["liveColorPreview"]
         XCTAssertTrue(sample.exists)
@@ -4085,6 +4085,19 @@ final class TypingTests: XCTestCase {
         continueAfterFailure = false
         enableDictationAccess(in: app)
         app.launch()
+        openThemes(in: app)
+        let originalTheme = try XCTUnwrap(app.cells.allElementsBoundByIndex.first {
+            $0.identifier.hasPrefix("theme.") && $0.isSelected
+        }?.identifier)
+        defer {
+            app.terminate()
+            app.launch()
+            openThemes(in: app)
+            app.cells[originalTheme].tap()
+            app.navigationBars["Themes"].buttons["closeThemes"].tap()
+        }
+        app.cells["theme.system"].tap()
+        app.navigationBars["Themes"].buttons["closeThemes"].tap()
         let field = app.textViews["practice"]
         field.tap()
         selectKeyboard("English", in: app)
@@ -4106,7 +4119,10 @@ final class TypingTests: XCTestCase {
             }
             XCTAssertEqual(reply, .selected("red"))
             try bridge.publish(english, for: request)
-            XCTAssertTrue(app.buttons["replaceTranslation"].waitForExistence(timeout: 5))
+            let replace = app.buttons["replaceTranslation"]
+            XCTAssertTrue(replace.waitForExistence(timeout: 5))
+            XCTAssertEqual(replace.label, "အစားထိုးပါ")
+            XCTAssertFalse(app.buttons["Space"].isHittable)
             XCTAssertTrue(bridge.wasReceived(request))
             XCTAssertEqual(field.value as? String, original)
         }
@@ -4121,7 +4137,18 @@ final class TypingTests: XCTestCase {
         app.buttons["cancelTranslation"].tap()
         XCTAssertEqual(field.value as? String, original)
         field.tap()
+        menuChoice("Themes", in: app).tap()
+        visibleMenuItem("Harbor", in: app).tap()
         try await preview()
+        let strip = CIImage(cgImage: try XCTUnwrap(text.screenshot().image.cgImage))
+        var pixel = [UInt8](repeating: 0, count: 4)
+        CIContext().render(strip, toBitmap: &pixel, rowBytes: 4,
+                           bounds: CGRect(x: 2, y: strip.extent.midY, width: 1, height: 1),
+                           format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+        for (channel, expected) in zip(pixel, [0x15, 0x2B, 0x34]) {
+            XCTAssertLessThanOrEqual(abs(Int(channel) - expected), 5)
+        }
+        captureComposition(app, "Harbor translation preview")
         field.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 18, dy: 24)).doubleTap()
         let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"),
                                                    object: app.buttons["replaceTranslation"])

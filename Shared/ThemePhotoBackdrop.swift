@@ -64,6 +64,8 @@ extension ThemePhoto {
 }
 
 final class ThemePhotoBackdrop: UIView {
+    enum Coverage { case belowToolbar, includingToolbar, translationPreview }
+
     private let shade = UIView()
     private let toolbarShade = UIView()
     private var photo: ThemePhoto?
@@ -104,7 +106,7 @@ final class ThemePhotoBackdrop: UIView {
         ])
     }
 
-    func display(_ theme: KeyboardTheme, draftImage: UIImage? = nil, includesToolbar: Bool = false) {
+    func display(_ theme: KeyboardTheme, draftImage: UIImage? = nil, coverage: Coverage = .belowToolbar) {
         let custom: CustomColorTheme?
         if case .custom(let value) = theme { custom = value } else { custom = nil }
         let next = custom?.photo
@@ -118,12 +120,12 @@ final class ThemePhotoBackdrop: UIView {
             layer.contentsRect = CGRect(x: 0, y: 0, width: 1, height: 1)
         }
         backgroundColor = theme.palette.canvas
-        shade.backgroundColor = custom?.photoShade
-        toolbarShade.backgroundColor = includesToolbar ? theme.toolbarShade : .clear
+        shade.backgroundColor = custom?.photoShade ?? (coverage == .translationPreview ? theme.toolbarShade : .clear)
+        toolbarShade.backgroundColor = coverage == .includingToolbar ? theme.toolbarShade : .clear
         // Below a native toolbar the first row sits close to the top edge.
-        let radius: CGFloat = includesToolbar ? 20 : 12
+        let radius: CGFloat = coverage == .belowToolbar ? 12 : 20
         if #available(iOS 26.0, *) {
-            let top: UICornerRadius = includesToolbar ? .containerConcentric(minimum: radius) : .fixed(radius)
+            let top: UICornerRadius = coverage == .belowToolbar ? .fixed(radius) : .containerConcentric(minimum: radius)
             cornerConfiguration = .uniformEdges(topRadius: top, bottomRadius: 0)
         } else {
             layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]

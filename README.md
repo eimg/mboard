@@ -83,7 +83,7 @@ Earlier MSpeech builds also offer **MBoard တွင် အသံဖြင့်
 
 ## Translate a selection with MSpeech (development build)
 
-On iOS 18 or later, install the English translation model in standalone MSpeech under **More → View Models**. Enable Full Access for MBoard. In Shortcuts, save a shortcut containing **MSpeech → Translate with MBoard** and assign it to Back Tap. Select up to 240 characters of Burmese with MBoard visible, run the shortcut, review the English in the keyboard and tap **အစားထိုးရန်** (Replace) or **မလုပ်တော့ပါ** (Cancel). You can assign Triple Tap to translation while keeping Double Tap for dictation.
+On iOS 18 or later, install the English translation model in standalone MSpeech under **More → View Models**. Enable Full Access for MBoard. In Shortcuts, save a shortcut containing **MSpeech → Translate with MBoard** and assign it to Back Tap. Select up to 240 characters of Burmese with MBoard visible, run the shortcut, review the English in the keyboard and tap **အစားထိုးပါ** (Replace) or **မလုပ်တော့ပါ** (Cancel). You can assign Triple Tap to translation while keeping Double Tap for dictation.
 
 ## Typing with MBoard
 

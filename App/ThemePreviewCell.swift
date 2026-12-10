@@ -142,7 +142,7 @@ final class ThemePreviewView: UIView {
         microphone.tintColor = toolbarTheme.microphoneTint
         toolbar.backgroundColor = themedToolbar ? .clear : .secondarySystemGroupedBackground
         keys.backgroundColor = theme == .system ? .systemGray4 : .clear
-        backdrop.display(theme, draftImage: draftImage, includesToolbar: themedToolbar)
+        backdrop.display(theme, draftImage: draftImage, coverage: themedToolbar ? .includingToolbar : .belowToolbar)
         let inset = theme.extraVerticalInset
         keys.directionalLayoutMargins = .init(top: 5 + inset, leading: 5, bottom: 6 + inset, trailing: 5)
         let ink = palette.customInk ?? .label
