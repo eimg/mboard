@@ -170,6 +170,8 @@ struct VoiceNotesView: View {
 
     private var recordingControls: some View {
         dictationControl(compact: true)
+            // Preserve the history inset without tinting the translucent calendar behind a date.
+            .opacity(calendarStart == nil ? 1 : 0)
             .frame(maxWidth: .infinity)
             .padding(.horizontal, 20)
             .padding(.top, 12)
@@ -521,13 +523,10 @@ private struct TranscriptBody: View {
                 }
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .navigationBarLeading) {
+                    SheetCloseItem(identifier: "closeTranscript") { reading = false }
+                    ToolbarItem(placement: .navigationBarTrailing) {
                         CopyTranscriptButton(text: text, inReader: true)
                             .accessibilityIdentifier("copyFullTranscript")
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { reading = false }
-                            .accessibilityIdentifier("closeTranscript")
                     }
                 }
             }

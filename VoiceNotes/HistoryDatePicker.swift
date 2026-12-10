@@ -10,6 +10,7 @@ struct HistoryDatePicker: View {
     }
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let dates: Set<Date>
     let calendar: Calendar
     let select: (Date) -> Void
@@ -32,22 +33,14 @@ struct HistoryDatePicker: View {
             ScrollView {
                 VStack(spacing: 8) {
                     monthControls
-                    LazyVGrid(columns: columns, spacing: 2) {
-                        ForEach(weekdays, id: \.self) { weekday in
-                            Text(verbatim: weekday)
-                                .font(.custom("MyanmarSangamMN", size: 15, relativeTo: .subheadline))
-                                .foregroundStyle(.secondary).padding(.vertical, 6)
+                    if dynamicTypeSize.isAccessibilitySize {
+                        // Seven columns leave too little room for large Burmese numerals.
+                        ForEach(savedDays, id: \.self) { date in
+                            Divider()
+                            dayButton(number: calendar.component(.day, from: date), date: date)
                         }
-                        ForEach(0..<(calendar.component(.weekday, from: month) - 1), id: \.self) { _ in
-                            Color.clear.accessibilityHidden(true)
-                        }
-                        ForEach(calendar.range(of: .day, in: .month, for: month) ?? 1..<1, id: \.self) { number in
-                            if let date = Self.localDay(number, in: month, calendar: calendar) {
-                                dayButton(number: number, date: date)
-                            } else {
-                                Color.clear.accessibilityHidden(true)
-                            }
-                        }
+                    } else {
+                        monthGrid
                     }
                 }.frame(maxWidth: 480).padding(.horizontal).padding(.vertical, 8)
                     .frame(maxWidth: .infinity)
@@ -55,12 +48,36 @@ struct HistoryDatePicker: View {
             .navigationTitle("ရက်စွဲ ရွေးရန်")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("ပိတ်ရန်") { dismiss() }
+                SheetCloseItem(identifier: "closeHistoryCalendar", label: "ပိတ်ရန်") { dismiss() }
+            }
+        }
+        .presentationDetents(dynamicTypeSize.isAccessibilitySize ? [.large] : [.height(500), .large])
+    }
+
+    private var savedDays: [Date] {
+        (calendar.range(of: .day, in: .month, for: month) ?? 1..<1)
+            .compactMap { Self.localDay($0, in: month, calendar: calendar) }
+            .filter(dates.contains)
+    }
+
+    private var monthGrid: some View {
+        LazyVGrid(columns: columns, spacing: 2) {
+            ForEach(weekdays, id: \.self) { weekday in
+                Text(verbatim: weekday)
+                    .font(.custom("MyanmarSangamMN", size: 15, relativeTo: .subheadline))
+                    .foregroundStyle(.secondary).padding(.vertical, 6)
+            }
+            ForEach(0..<(calendar.component(.weekday, from: month) - 1), id: \.self) { _ in
+                Color.clear.accessibilityHidden(true)
+            }
+            ForEach(calendar.range(of: .day, in: .month, for: month) ?? 1..<1, id: \.self) { number in
+                if let date = Self.localDay(number, in: month, calendar: calendar) {
+                    dayButton(number: number, date: date)
+                } else {
+                    Color.clear.accessibilityHidden(true)
                 }
             }
         }
-        .presentationDetents([.height(500), .large])
     }
 
     static func localDay(_ number: Int, in month: Date, calendar: Calendar) -> Date? {
@@ -106,17 +123,29 @@ struct HistoryDatePicker: View {
     private func dayButton(number: Int, date: Date) -> some View {
         let saved = dates.contains(date)
         return Button { select(date) } label: {
-            VStack(spacing: 1) {
-                Text(verbatim: number.formatted(.number.locale(locale)))
-                    .font(.custom("MyanmarSangamMN", size: 20, relativeTo: .body))
-                    .lineLimit(1).minimumScaleFactor(0.65)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.vertical, 3)
-                Circle().fill(saved ? Color.accentColor : .clear).frame(width: 5, height: 5)
+            let day = Text(verbatim: number.formatted(.number.locale(locale)))
+                .font(.custom("MyanmarSangamMN", size: 20, relativeTo: .body))
+            if dynamicTypeSize.isAccessibilitySize {
+                HStack(spacing: 16) {
+                    day.foregroundStyle(.tint)
+                    Text(verbatim: date.formatted(Date.FormatStyle(locale: locale, calendar: calendar,
+                                                                  timeZone: calendar.timeZone).weekday(.wide)))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+            } else {
+                VStack(spacing: 1) {
+                    day.lineLimit(1).minimumScaleFactor(0.65)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.vertical, 3)
+                    Circle().fill(saved ? Color.accentColor : .clear).frame(width: 5, height: 5)
+                }
+                .padding(.vertical, 4)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
             }
-            .padding(.vertical, 4)
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .foregroundStyle(saved ? Color.primary : Color(uiColor: .tertiaryLabel))

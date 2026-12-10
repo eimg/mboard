@@ -884,6 +884,7 @@ final class TypingTests: XCTestCase {
         let bar = app.navigationBars["Themes"]
         XCTAssertFalse(bar.buttons["BackButton"].exists)
         XCTAssertTrue(bar.buttons["Create Theme"].isHittable)
+        XCTAssertLessThan(bar.buttons["closeThemes"].frame.maxX, bar.buttons["Create Theme"].frame.minX)
         captureComposition(app, "Themes sheet")
         bar.buttons["closeThemes"].tap()
         XCTAssertTrue(app.cells["openThemes"].waitForExistence(timeout: 5))

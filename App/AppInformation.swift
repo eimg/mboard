@@ -38,6 +38,25 @@ enum BrandHeader {
     }
 }
 
+struct SheetCloseItem: ToolbarContent {
+    let identifier: String
+    var label: LocalizedStringKey = "Close"
+    let action: () -> Void
+
+    var body: some ToolbarContent {
+        ToolbarItem(placement: .cancellationAction) {
+            if #available(iOS 26, *) {
+                Button(role: .close, action: action)
+                    .accessibilityLabel(Text(label))
+                    .accessibilityIdentifier(identifier)
+            } else {
+                Button(action: action) { Label(label, systemImage: "xmark") }
+                    .accessibilityIdentifier(identifier)
+            }
+        }
+    }
+}
+
 struct AppInformation: View {
     static let title = "Help & Info"
 
@@ -139,11 +158,7 @@ struct AppInformation: View {
                 }
             }.accessibilityIdentifier("informationList")
                 .navigationTitle(Self.title).navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { dismiss() }.accessibilityIdentifier("closeInformation")
-                    }
-                }
+                .toolbar { SheetCloseItem(identifier: "closeInformation") { dismiss() } }
         }
     }
 
@@ -189,11 +204,7 @@ struct AboutMSpeech: View {
             }
             .navigationTitle("About MSpeech")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }.accessibilityIdentifier("closeAboutMSpeech")
-                }
-            }
+            .toolbar { SheetCloseItem(identifier: "closeAboutMSpeech") { dismiss() } }
         }
     }
 }

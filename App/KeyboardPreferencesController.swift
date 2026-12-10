@@ -42,9 +42,9 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
     override func viewDidLoad() {
         super.viewDidLoad()
         title = "Keyboard Preferences"
-        let done = UIBarButtonItem(title: "Done", style: .plain, target: self, action: #selector(closePreferences))
-        done.accessibilityIdentifier = "closeKeyboardPreferences"
-        navigationItem.rightBarButtonItem = done
+        let close = UIBarButtonItem(barButtonSystemItem: .close, target: self, action: #selector(closePreferences))
+        close.accessibilityIdentifier = "closeKeyboardPreferences"
+        navigationItem.leftBarButtonItem = close
         view.backgroundColor = .systemGroupedBackground
         tableView.backgroundColor = .clear
         tableView.accessibilityIdentifier = "keyboardPreferences"

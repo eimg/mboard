@@ -14,11 +14,11 @@ final class ThemesController: UIViewController, UITableViewDataSource, UITableVi
         title = "Themes"
         toolbarSwitch.accessibilityLabel = "Use Theme Behind Toolbar"
         toolbarSwitch.addTarget(self, action: #selector(updateToolbarPreference), for: .valueChanged)
-        navigationItem.leftBarButtonItem = UIBarButtonItem(barButtonSystemItem: .add, target: self, action: #selector(createTheme))
-        navigationItem.leftBarButtonItem?.accessibilityLabel = "Create Theme"
-        let done = UIBarButtonItem(title: "Done", style: .plain, target: self, action: #selector(closeThemes))
-        done.accessibilityIdentifier = "closeThemes"
-        navigationItem.rightBarButtonItem = done
+        let close = UIBarButtonItem(barButtonSystemItem: .close, target: self, action: #selector(closeThemes))
+        close.accessibilityIdentifier = "closeThemes"
+        navigationItem.leftBarButtonItem = close
+        navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .add, target: self, action: #selector(createTheme))
+        navigationItem.rightBarButtonItem?.accessibilityLabel = "Create Theme"
         view.backgroundColor = .systemGroupedBackground
         table.backgroundColor = .clear
         table.dataSource = self
