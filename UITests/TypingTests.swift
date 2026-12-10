@@ -4217,12 +4217,64 @@ final class TypingTests: XCTestCase {
             XCTAssertTrue(replace.waitForExistence(timeout: 5))
             XCTAssertEqual(field.value as? String, draft)
             replace.tap()
-            XCTAssertEqual(field.value as? String, "こんにちは")
             let undo = app.buttons["Undo translation"]
             XCTAssertTrue(undo.waitForExistence(timeout: 3))
+            XCTAssertEqual(field.value as? String, "こんにちは")
             undo.tap()
             XCTAssertEqual(field.value as? String, draft)
         }
+    }
+
+    @MainActor func testTranslationFromInsideABurmeseDraft() async throws {
+        guard let group = ProcessInfo.processInfo.environment["MBOARD_DICTATION_TEST_GROUP"] else {
+            throw XCTSkip("Requires the simulator companion App Group path.")
+        }
+        let bridge = TranslationBridge(directory: URL(fileURLWithPath: group)
+            .appendingPathComponent("Library/Caches/MBoardTranslation-v1"))
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        enableDictationAccess(in: app)
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("Burmese", in: app)
+        for _ in 0..<4 {
+            for key in ["က", "ိ", "ု"] { app.buttons["key." + key].tap() }
+            app.buttons["Space"].tap()
+        }
+        field.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 54, dy: 24)).tap()
+        app.buttons["key.မ"].tap()
+        let draft = try XCTUnwrap(field.value as? String)
+        let marker = try XCTUnwrap(draft.range(of: "မ"))
+        XCTAssertFalse(draft[..<marker.lowerBound].isEmpty)
+        XCTAssertFalse(draft[marker.upperBound...].isEmpty)
+        func preview(_ expected: String) async throws {
+            let request = try bridge.begin(includesWholeField: true)
+            defer { bridge.finish(request) }
+            var reply: TranslationBridge.Reply?
+            for _ in 0..<35 {
+                reply = bridge.takeReply(request)
+                if reply != nil { break }
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            XCTAssertEqual(reply, .selected(expected))
+            try bridge.publish("Translation", for: request)
+            let replace = app.buttons["replaceTranslation"]
+            XCTAssertTrue(replace.waitForExistence(timeout: 5))
+            XCTAssertEqual(field.value as? String, expected)
+        }
+        try await preview(draft)
+        app.buttons["cancelTranslation"].tap()
+        app.buttons["key.လ"].tap()
+        let edited = String(draft[..<marker.upperBound]) + "လ" + String(draft[marker.upperBound...])
+        XCTAssertEqual(field.value as? String, edited, "Cancel must leave the caret inside the Burmese draft.")
+        try await preview(edited)
+        app.buttons["replaceTranslation"].tap()
+        let undo = app.buttons["Undo translation"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 3))
+        XCTAssertEqual(field.value as? String, "Translation")
+        undo.tap()
+        XCTAssertEqual(field.value as? String, edited)
     }
 
     func testBackspaceDeletesASelectionAndPreservesItsNeighbors() {

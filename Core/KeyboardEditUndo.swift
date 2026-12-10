@@ -93,52 +93,78 @@ struct TranslationField {
             && (context.after ?? "").utf8.elementsEqual(right.utf8)
     }
 
-    private func move(_ distance: Int, in host: BurmeseEditHost) {
-        if distance != 0 { host.moveCaret(byUTF16: distance) }
+    /// The keyboard proxy predicts a position immediately. UIKit and WebKit
+    /// can publish a different Unicode boundary on the next host update.
+    private func move(_ distance: Int, in host: BurmeseEditHost) async {
+        guard distance != 0, !Task.isCancelled else { return }
+        host.moveCaret(byUTF16: distance)
+        try? await Task.sleep(nanoseconds: 48_000_000)
     }
 
-    private func step(_ distance: Int, left: String, right: String, in host: BurmeseEditHost) -> Bool {
+    private func step(_ distance: Int, left: String, right: String, in host: BurmeseEditHost) async -> Bool {
         let previous = host.context
-        move(distance, in: host)
-        if matches(host.context, left: left, right: right) { return true }
-        if host.context.document == anchor.document, host.context.selection?.isEmpty != false, host.context != previous {
-            move(-distance, in: host)
+        guard !Task.isCancelled, previous.document == anchor.document, previous.selection?.isEmpty != false else { return false }
+        await move(distance, in: host)
+        guard !Task.isCancelled else { return false }
+        let current = host.context
+        if matches(current, left: left, right: right) { return true }
+        if current.document == anchor.document, current.selection?.isEmpty != false, current != previous {
+            // Undo only a move compatible with the text we crossed. Host edits
+            // or another document taking focus must never trigger a reverse move.
+            let oldLeft = previous.before ?? ""
+            let newLeft = current.before ?? ""
+            let oldRight = previous.after ?? ""
+            let newRight = current.after ?? ""
+            let oldText = oldLeft + oldRight
+            let newText = newLeft + newRight
+            let expectedMove = newLeft.utf16.count - oldLeft.utf16.count == distance
+                || newLeft.count - oldLeft.count == distance
+            let sameText = newText.utf8.elementsEqual(oldText.utf8)
+            let hiddenRight = current.after == nil && previous.after == nil && newLeft == left
+            // A sliding window can reveal an earlier prefix and hide its old
+            // suffix. Require the visible text on both sides to fit that move.
+            let slidLeft = distance < 0 && newRight.utf8.starts(with: oldLeft.utf8)
+            let slidRight = distance > 0 && newLeft.utf8.suffix(oldRight.utf8.count).elementsEqual(oldRight.utf8)
+            let clipped = !oldLeft.isEmpty && !oldRight.isEmpty && !newLeft.isEmpty && !newRight.isEmpty
+                && newText.utf8.count <= oldText.utf8.count && (slidLeft || slidRight)
+            if expectedMove && (sameText || hiddenRight) || clipped {
+                await move(-distance, in: host)
+            }
         }
         return false
     }
 
-    // Some hosts count extended graphemes. Retry in that unit only after
-    // confirming the failed UTF-16 move returned to the same position.
-    private func cross(_ text: String, forward: Bool, left: String, right: String, in host: BurmeseEditHost) -> Bool {
+    private func cross(_ text: String, forward: Bool, left: String, right: String, in host: BurmeseEditHost) async -> Bool {
         let start = host.context
         let sign = forward ? 1 : -1
-        if step(sign * text.utf16.count, left: left, right: right, in: host) { return true }
+        if await step(sign * text.utf16.count, left: left, right: right, in: host) { return true }
         guard text.count != text.utf16.count, host.context == start else { return false }
-        return step(sign * text.count, left: left, right: right, in: host)
+        return await step(sign * text.count, left: left, right: right, in: host)
     }
 
-    func verified(in host: BurmeseEditHost) -> Bool {
+    func verified(in host: BurmeseEditHost, endingAtFieldEnd: Bool = false) async -> Bool {
         guard anchor.document != nil, anchor.selection?.isEmpty != false, host.context == anchor, host.hasText,
               case .selected = TranslationBridge.reply(for: source) else { return false }
         let left = anchor.before ?? ""
         let right = anchor.after ?? ""
-        guard cross(left, forward: false, left: "", right: source, in: host) else { return false }
-        guard step(-1, left: "", right: source, in: host),
-              cross(source, forward: true, left: source, right: "", in: host) else {
+        guard await cross(left, forward: false, left: "", right: source, in: host) else { return false }
+        guard await step(-1, left: "", right: source, in: host),
+              await cross(source, forward: true, left: source, right: "", in: host) else {
             if matches(host.context, left: "", right: source) {
-                _ = cross(left, forward: true, left: left, right: right, in: host)
+                _ = await cross(left, forward: true, left: left, right: right, in: host)
             }
             return false
         }
-        let endVerified = step(1, left: source, right: "", in: host)
-        guard matches(host.context, left: source, right: ""),
-              cross(right, forward: false, left: left, right: right, in: host) else { return false }
+        let endVerified = await step(1, left: source, right: "", in: host)
+        guard matches(host.context, left: source, right: "") else { return false }
+        if endingAtFieldEnd && endVerified { return true }
+        guard await cross(right, forward: false, left: left, right: right, in: host) else { return false }
         return endVerified && host.context == anchor
     }
 
-    func replace(with result: String, in host: BurmeseEditHost) -> Bool {
-        guard !result.isEmpty, verified(in: host),
-              cross(anchor.after ?? "", forward: true, left: source, right: "", in: host) else { return false }
+    func replace(with result: String, in host: BurmeseEditHost, eligible: () -> Bool = { true }) async -> Bool {
+        guard !result.isEmpty, await verified(in: host, endingAtFieldEnd: true), !Task.isCancelled, eligible(),
+              matches(host.context, left: source, right: "") else { return false }
         return TextReplacementMatch(input: source, replacement: result).replace(at: host.context, in: host, wholeField: true)
     }
 }

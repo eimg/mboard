@@ -164,6 +164,7 @@ final class KeyboardViewController: UIInputViewController {
     private var translationObserver: Int32?
     private var translationRequest: TranslationBridge.Request?
     private var translationAnchor: HostContext?
+    private var translationCaretTask: Task<Void, Never>?
     private var translationPanel: UIStackView?
     private var translationTimeout: Timer?
     private var shortcutObserver: Int32?
@@ -938,7 +939,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         guard alternateGesture.enablesDoubleTap(for: language), !UIAccessibility.isVoiceOverRunning,
               letter.alternatives.indices.contains(letter.defaultIndex),
-              automaticUndoTask == nil, cursorMoveTask == nil else {
+              automaticUndoTask == nil, cursorMoveTask == nil, translationCaretTask == nil else {
             insert(letter.text)
             return
         }
@@ -1506,7 +1507,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func deferDuringCaretAdjustment(_ action: @escaping () -> Void) -> Bool {
-        guard automaticUndoTask != nil || cursorMoveTask != nil else { return false }
+        guard automaticUndoTask != nil || cursorMoveTask != nil || translationCaretTask != nil else { return false }
         afterCaretAdjustment.append((automaticUndoProbe?.document ?? editHost.context.document, action))
         return true
     }
@@ -1655,7 +1656,7 @@ final class KeyboardViewController: UIInputViewController {
         let point = gesture.location(in: board)
         switch gesture.state {
         case .began:
-            guard !isSearchingEmoji, automaticUndoTask == nil, let document = HostContext.identifier(textDocumentProxy) else { return }
+            guard !isSearchingEmoji, automaticUndoTask == nil, translationCaretTask == nil, let document = HostContext.identifier(textDocumentProxy) else { return }
             automaticReplacement = AutomaticTextReplacement()
             automaticUndoProbe = nil
             finishTypingHistory()
@@ -2329,6 +2330,7 @@ private extension KeyboardViewController {
     }
 
     func translationChanged() {
+        guard translationCaretTask == nil else { return }
         guard translationEligible, let bridge = TranslationBridge.shared else {
             if translationRequest != nil { clearTranslation() }
             return
@@ -2357,12 +2359,30 @@ private extension KeyboardViewController {
             anchor = editHost.context
             guard anchor.document == context.document, anchor.selection?.isEmpty != false else { return }
         }
-        var reply = TranslationBridge.reply(for: anchor.selection)
         if anchor.selection?.isEmpty != false, request.includesWholeField == true {
             let field = TranslationField(anchor: anchor)
-            reply = TranslationBridge.reply(for: field.source)
-            if case .selected = reply, !field.verified(in: editHost) { reply = .noSelection }
+            let reply = TranslationBridge.reply(for: field.source)
+            guard case .selected = reply else {
+                _ = bridge.respond(to: request, reply: reply)
+                return
+            }
+            translationCaretTask = Task { [weak self] in
+                guard let self else { return }
+                let verified = await field.verified(in: editHost)
+                guard !Task.isCancelled else { return }
+                translationCaretTask = nil
+                if translationEligible {
+                    answerTranslation(request, via: bridge, at: field.anchor, reply: verified ? reply : .noSelection)
+                }
+                finishQueuedInput(apply: editHost.context == field.anchor)
+            }
+        } else {
+            answerTranslation(request, via: bridge, at: anchor, reply: TranslationBridge.reply(for: anchor.selection))
         }
+    }
+
+    private func answerTranslation(_ request: TranslationBridge.Request, via bridge: TranslationBridge,
+                                   at anchor: HostContext, reply: TranslationBridge.Reply) {
         guard bridge.respond(to: request, reply: reply), case .selected = reply else { return }
         translationRequest = request
         translationAnchor = anchor
@@ -2379,6 +2399,11 @@ private extension KeyboardViewController {
     }
 
     func clearTranslation() {
+        if translationCaretTask != nil {
+            translationCaretTask?.cancel()
+            translationCaretTask = nil
+            afterCaretAdjustment.removeAll()
+        }
         let abandoned = translationPanel == nil ? translationRequest : nil
         translationRequest = nil
         translationAnchor = nil
@@ -2459,8 +2484,21 @@ private extension KeyboardViewController {
                 editUndo.recordTranslation(translated, from: current, to: editHost.context)
             } else {
                 let field = TranslationField(anchor: current)
-                guard request.includesWholeField == true, field.replace(with: translated, in: editHost) else { return }
-                editUndo.recordFieldTranslation(translated, source: field.source, document: current.document, to: editHost.context)
+                guard request.includesWholeField == true else { return }
+                translationCaretTask = Task { [weak self] in
+                    guard let self else { return }
+                    let replaced = await field.replace(with: translated, in: editHost) { self.translationEligible }
+                    guard !Task.isCancelled else { return }
+                    translationCaretTask = nil
+                    if replaced {
+                        editUndo.recordFieldTranslation(translated, source: field.source, document: current.document, to: editHost.context)
+                        playKeyFeedback()
+                        didType()
+                        refreshDictation()
+                    }
+                    finishQueuedInput(apply: replaced || editHost.context == current)
+                }
+                return
             }
             playKeyFeedback()
             didType()
@@ -2501,7 +2539,10 @@ private extension KeyboardViewController {
     }
 
     func trackSpeechContext(_ context: HostContext) {
-        if translationRequest != nil, translationAnchor != context || !translationEligible { clearTranslation() }
+        if translationCaretTask != nil && !translationEligible
+            || translationRequest != nil && (translationAnchor != context || !translationEligible) {
+            clearTranslation()
+        }
         let undoCleared = editUndo.observe(context, eligible: canInsertDictation)
         defer { if undoCleared { refreshDictation() } }
         if visibleSpeechContext != context || !canInsertDictation { releaseShortcutReservation() }
@@ -2871,7 +2912,7 @@ private extension KeyboardViewController {
     }
 
     var canInsertDictation: Bool {
-        permitsDictation && hostIsActive && automaticUndoTask == nil && !isMovingCursor
+        permitsDictation && hostIsActive && automaticUndoTask == nil && translationCaretTask == nil && !isMovingCursor
             && textDocumentProxy.selectedText?.isEmpty != false
     }
 

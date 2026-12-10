@@ -106,30 +106,34 @@ final class HostEditingTests: XCTestCase {
         return (undo, try XCTUnwrap(undo.available(at: host.context, eligible: true)))
     }
 
-    @MainActor func testWholeFieldTranslationRestoresUnicodeCaretAndUndoes() throws {
+    @MainActor func testWholeFieldTranslationRestoresUnicodeCaretAndUndoes() async throws {
         let host = EditingHost("မင်္ဂလာပါ", right: " 👋🏽")
         host.nilAtEmptyEdges = true
         let draft = TranslationField(anchor: host.context)
-        XCTAssertTrue(draft.verified(in: host))
+        let verified = await draft.verified(in: host)
+        XCTAssertTrue(verified)
         XCTAssertEqual(host.context, draft.anchor)
-        XCTAssertTrue(draft.replace(with: "こんにちは", in: host))
+        let replace = await draft.replace(with: "こんにちは", in: host)
+        XCTAssertTrue(replace)
         var undo = KeyboardEditUndo()
         undo.recordFieldTranslation("こんにちは", source: draft.source, document: draft.anchor.document, to: host.context)
         XCTAssertTrue(undo.undo(try XCTUnwrap(undo.available(at: host.context, eligible: true)), in: host, eligible: true))
         XCTAssertEqual(host.text, draft.source)
     }
 
-    @MainActor func testWholeFieldPreviewRestoresMiddleCaretInGraphemeCountingHost() {
+    @MainActor func testWholeFieldPreviewRestoresMiddleCaretInGraphemeCountingHost() async {
         let host = EditingHost("hello🙂", right: " 👋🏽!")
         host.movesByGrapheme = true
         let draft = TranslationField(anchor: host.context)
-        XCTAssertTrue(draft.verified(in: host))
+        let verified = await draft.verified(in: host)
+        XCTAssertTrue(verified)
         XCTAssertEqual(host.context, draft.anchor)
-        XCTAssertTrue(draft.replace(with: "こんにちは", in: host))
+        let replace = await draft.replace(with: "こんにちは", in: host)
+        XCTAssertTrue(replace)
         XCTAssertEqual(host.text, "こんにちは")
     }
 
-    @MainActor func testWholeFieldTranslationRejectsClippedHiddenAndStaleDrafts() {
+    @MainActor func testWholeFieldTranslationRejectsClippedHiddenAndStaleDrafts() async {
         let clipped = EditingHost("abcdef", right: "ghij")
         clipped.limit = 3
         let hidden = EditingHost("abc", right: "def")
@@ -139,8 +143,10 @@ final class HostEditingTests: XCTestCase {
         for host in [clipped, hidden, fixed] {
             let field = TranslationField(anchor: host.context)
             let original = host.text
-            XCTAssertFalse(field.verified(in: host))
-            XCTAssertFalse(field.replace(with: "hello", in: host))
+            let verified = await field.verified(in: host)
+            XCTAssertFalse(verified)
+            let replace = await field.replace(with: "hello", in: host)
+            XCTAssertFalse(replace)
             XCTAssertEqual(host.text, original)
             XCTAssertEqual(host.deletions, 0)
             XCTAssertEqual(host.context, field.anchor)
@@ -148,8 +154,23 @@ final class HostEditingTests: XCTestCase {
         let changed = EditingHost("abc")
         let field = TranslationField(anchor: changed.context)
         changed.insert("!")
-        XCTAssertFalse(field.replace(with: "hello", in: changed))
+        let replace = await field.replace(with: "hello", in: changed)
+        XCTAssertFalse(replace)
         XCTAssertEqual(changed.text, "abc!")
+    }
+
+    @MainActor func testWholeFieldTranslationPreservesAnEditDuringCaretVerification() async {
+        let host = EditingHost("abc", right: "def")
+        let field = TranslationField(anchor: host.context)
+        let pending = Task { await field.replace(with: "translated", in: host) }
+        while host.caretMoves == 0 { await Task.yield() }
+        host.insert("X")
+        let edited = host.context
+        let replaced = await pending.value
+        XCTAssertFalse(replaced)
+        XCTAssertEqual(host.context, edited)
+        XCTAssertEqual(host.text, "Xabcdef")
+        XCTAssertEqual(host.deletions, 0)
     }
 
     @MainActor func testTranslationUndoRestoresVerbatimSelectionOnceIncludingSelectAll() throws {
