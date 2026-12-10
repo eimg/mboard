@@ -32,7 +32,9 @@ final class MBoardTabs: UITabBarController, UITabBarControllerDelegate {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        let notes = UIHostingController(rootView: VoiceNotesView(session: .shared))
+        let recorder = UIHostingController(rootView: VoiceNotesView(session: .shared))
+        recorder.navigationItem.leftBarButtonItem = BrandHeader.barItem(for: .notes)
+        let notes = UINavigationController(rootViewController: recorder)
         notes.tabBarItem = UITabBarItem(title: "MSpeech", image: UIImage(systemName: "waveform"), tag: 1)
         let keyboard = UINavigationController(rootViewController: SetupController())
         keyboard.tabBarItem = UITabBarItem(title: AppBrand.keyboard.rawValue, image: UIImage(systemName: "keyboard"), tag: 0)
@@ -98,7 +100,7 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        navigationItem.leftBarButtonItem = BrandHeader.keyboardBarItem()
+        navigationItem.leftBarButtonItem = BrandHeader.barItem(for: .keyboard)
         if #available(iOS 26.0, *) { tableView.topEdgeEffect.style = .soft }
         let preferences = UIBarButtonItem(image: UIImage(systemName: "gearshape"), style: .plain,
                                           target: self, action: #selector(openKeyboardPreferences))

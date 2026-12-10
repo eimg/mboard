@@ -13,8 +13,8 @@ enum BrandHeader {
     private static let titleSize: CGFloat = 20
 
     // UIKit needs native image and label views to include a custom bar item in its scroll-edge effect.
-    static func keyboardBarItem() -> UIBarButtonItem {
-        let mark = UIImageView(image: UIImage(named: "MBoardMark"))
+    static func barItem(for brand: AppBrand) -> UIBarButtonItem {
+        let mark = UIImageView(image: UIImage(named: brand == .keyboard ? "MBoardMark" : "SpeechMark"))
         mark.layer.cornerRadius = markRadius
         mark.layer.cornerCurve = .continuous
         mark.clipsToBounds = true
@@ -23,7 +23,7 @@ enum BrandHeader {
             mark.heightAnchor.constraint(equalToConstant: markSize)
         ])
         let title = UILabel()
-        title.text = AppBrand.keyboard.rawValue
+        title.text = brand.rawValue
         title.font = .boldSystemFont(ofSize: titleSize)
         let header = UIStackView(arrangedSubviews: [mark, title])
         header.alignment = .center
@@ -35,33 +35,6 @@ enum BrandHeader {
         let item = UIBarButtonItem(customView: header)
         if #available(iOS 26.0, *) { item.hidesSharedBackground = true }
         return item
-    }
-
-    struct Speech: View {
-        @Environment(\.colorScheme) private var colorScheme
-
-        var body: some View {
-            // Match the two MBoardMark palettes while keeping the speech glyph vector-based.
-            let dark = colorScheme == .dark
-            HStack(spacing: spacing) {
-                Image("SpeechMark")
-                    .renderingMode(.template)
-                    .resizable()
-                    .foregroundStyle(dark ? Color(red: 2/255, green: 140/255, blue: 254/255) : .white)
-                    .background(dark ? Color(red: 26/255, green: 26/255, blue: 27/255)
-                                     : Color(red: 0, green: 118/255, blue: 254/255))
-                    .frame(width: markSize, height: markSize)
-                    .clipShape(RoundedRectangle(cornerRadius: markRadius, style: .continuous))
-                    .accessibilityHidden(true)
-                Text(verbatim: AppBrand.notes.rawValue)
-                    .font(.system(size: titleSize, weight: .bold))
-                    .foregroundStyle(.primary)
-            }
-            .fixedSize()
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
-            .accessibilityIdentifier("mboardHeader")
-        }
     }
 }
 

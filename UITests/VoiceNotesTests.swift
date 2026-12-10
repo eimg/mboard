@@ -225,6 +225,33 @@ final class VoiceNotesTests: XCTestCase {
         return app
     }
 
+    func testBrandHeadersAfterScrolling() throws {
+        continueAfterFailure = false
+        let app = try launchCalendarHistory(days: 7)
+        var keyboardHeader: CGRect?
+        for tab in ["MBoard", "MSpeech"] {
+            app.mboardTab(tab).tap()
+            let bar = app.navigationBars.firstMatch
+            let header = bar.descendants(matching: .any)["mboardHeader"].firstMatch
+            XCTAssertTrue(header.waitForExistence(timeout: 5))
+            let initial = header.frame
+            app.swipeUp()
+            XCTAssertEqual(header.frame, initial)
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = "\(tab) scrolled header"
+            shot.lifetime = .keepAlways
+            add(shot)
+            if let keyboardHeader {
+                XCTAssertEqual(header.frame.minX, keyboardHeader.minX, accuracy: 1)
+                XCTAssertEqual(header.frame.midY, keyboardHeader.midY, accuracy: 1)
+                XCTAssertEqual(header.frame.height, keyboardHeader.height, accuracy: 1)
+                XCTAssertLessThan(header.frame.maxX, bar.buttons["historyCalendar"].frame.minX)
+            } else {
+                keyboardHeader = initial
+            }
+        }
+    }
+
     func testRecorderToastOverHistory() throws {
         continueAfterFailure = false
         let app = try launchCalendarHistory(days: 2, liveDraft: "စမ်းသပ်ချက်")

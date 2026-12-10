@@ -1,6 +1,16 @@
 import SwiftUI
 import UIKit
 
+private extension View {
+    @ViewBuilder func recorderScrollEdge() -> some View {
+        if #available(iOS 26.0, *) {
+            scrollEdgeEffectStyle(.soft, for: .top)
+        } else {
+            self
+        }
+    }
+}
+
 struct VoiceNotesView: View {
     @ObservedObject var session: RecordingSession
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -31,51 +41,38 @@ struct VoiceNotesView: View {
             savedDates.insert(historyCalendar.startOfDay(for: latest.created))
         }
         let hasCalendar = savedDates.count >= HistoryDatePicker.minimumSavedDays
-        return NavigationStack {
-            recorder(days: days, savedDates: savedDates)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    if #available(iOS 26.0, *) {
-                        header.sharedBackgroundVisibility(.hidden)
-                    } else {
-                        header
-                    }
-                    ToolbarItemGroup(placement: .navigationBarTrailing) {
-                        if hasCalendar {
-                            Button {
-                                guard let newest = savedDates.max() else { return }
-                                let day = visibleHistory.topDay().flatMap { savedDates.contains($0) ? $0 : nil } ?? newest
-                                calendarStart = .init(day: day)
-                            } label: {
-                                Label("ရက်စွဲအလိုက် ရှာရန်", systemImage: "calendar")
-                            }
-                            .accessibilityIdentifier("historyCalendar")
-                            .disabled(session.phase != .ready)
+        return recorder(days: days, savedDates: savedDates)
+            .recorderScrollEdge()
+            .toolbar {
+                ToolbarItemGroup(placement: .navigationBarTrailing) {
+                    if hasCalendar {
+                        Button {
+                            guard let newest = savedDates.max() else { return }
+                            let day = visibleHistory.topDay().flatMap { savedDates.contains($0) ? $0 : nil } ?? newest
+                            calendarStart = .init(day: day)
+                        } label: {
+                            Label("ရက်စွဲအလိုက် ရှာရန်", systemImage: "calendar")
                         }
-                        settingsMenu
+                        .accessibilityIdentifier("historyCalendar")
+                        .disabled(session.phase != .ready)
                     }
+                    settingsMenu
                 }
-        }
-        .alert("History could not be cleared. Try again.", isPresented: $clearFailed) {
-            Button("OK", role: .cancel) {}
-        }
-        .alert("Clear all history?", isPresented: $confirmingClear) {
-            Button("Clear History", role: .destructive) {
-                do { try session.clearHistory() }
-                catch { clearFailed = true }
             }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This permanently deletes every saved transcript on this device.")
-        }
-        .sheet(isPresented: $showingInformation) { AppInformation() }
-        .sheet(isPresented: $showingAbout) { AboutMSpeech() }
-    }
-
-    private var header: some ToolbarContent {
-        ToolbarItem(placement: .navigationBarLeading) {
-            BrandHeader.Speech()
-        }
+            .alert("History could not be cleared. Try again.", isPresented: $clearFailed) {
+                Button("OK", role: .cancel) {}
+            }
+            .alert("Clear all history?", isPresented: $confirmingClear) {
+                Button("Clear History", role: .destructive) {
+                    do { try session.clearHistory() }
+                    catch { clearFailed = true }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This permanently deletes every saved transcript on this device.")
+            }
+            .sheet(isPresented: $showingInformation) { AppInformation() }
+            .sheet(isPresented: $showingAbout) { AboutMSpeech() }
     }
 
     private var settingsMenu: some View {

@@ -3,6 +3,16 @@
     {
       "filename": "SpeechMark.svg",
       "idiom": "universal"
+    },
+    {
+      "appearances": [
+        {
+          "appearance": "luminosity",
+          "value": "dark"
+        }
+      ],
+      "filename": "SpeechMark-dark.svg",
+      "idiom": "universal"
     }
   ],
   "info": {
