@@ -2144,7 +2144,11 @@ final class KeyboardViewController: UIInputViewController {
             clearSuggestions()
             return
         }
-        guard speechPreview.isHidden, wordSuggestions, emojiPicker == nil, !isMovingCursor else { clearSuggestions(); return }
+        // Candidates sit outside keyArea, so hiding the keys for translation doesn't hide them.
+        guard translationPanel == nil, speechPreview.isHidden, wordSuggestions, emojiPicker == nil, !isMovingCursor else {
+            clearSuggestions()
+            return
+        }
         let context = observedContext ?? suggestionContext
         let mode = language
         let allCaps = (capsLockDocument != nil && capsLockDocument == context.document)
@@ -2481,6 +2485,7 @@ private extension KeyboardViewController {
             keyArea.alpha = 1
             keyArea.accessibilityElementsHidden = false
             updateTypingBackdrop()
+            updateSuggestions()
         }
         if let abandoned {
             TranslationBridge.shared?.finish(abandoned)

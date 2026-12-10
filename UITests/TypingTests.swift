@@ -4125,6 +4125,41 @@ final class TypingTests: XCTestCase {
         XCTAssertEqual(field.value as? String, original)
     }
 
+    @MainActor func testTranslationPreviewHidesSuggestionsUntilCancelled() async throws {
+        guard let group = ProcessInfo.processInfo.environment["MBOARD_DICTATION_TEST_GROUP"] else {
+            throw XCTSkip("Requires the simulator companion App Group path.")
+        }
+        let bridge = TranslationBridge(directory: URL(fileURLWithPath: group)
+            .appendingPathComponent("Library/Caches/MBoardTranslation-v1"))
+        let app = XCUIApplication()
+        continueAfterFailure = false
+        enableDictationAccess(in: app)
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("English", in: app)
+        let previous = setMenuChoice("Word Suggestions", enabled: true, in: app)
+        defer { if !previous { setMenuChoice("Word Suggestions", enabled: false, in: app) } }
+        app.buttons.matching(NSPredicate(format: "identifier =[c] 'key.h'")).firstMatch.tap()
+        let suggestion = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'completion.'")).firstMatch
+        XCTAssertTrue(suggestion.waitForExistence(timeout: 4))
+        let draft = try XCTUnwrap(field.value as? String)
+        let request = try bridge.begin(includesWholeField: true)
+        defer { bridge.finish(request) }
+        XCTAssertTrue(app.buttons["speechPreview"].waitForExistence(timeout: 4))
+        XCTAssertEqual(bridge.takeReply(request), .selected(draft))
+        try bridge.publish("Hello", for: request)
+        let cancel = app.buttons["cancelTranslation"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+        // Let a debounced lookup triggered by the end of progress finish.
+        XCTAssertFalse(suggestion.waitForExistence(timeout: 1))
+        captureComposition(app, "Translation preview without suggestions")
+        cancel.tap()
+        XCTAssertTrue(suggestion.waitForExistence(timeout: 4))
+        XCTAssertTrue(suggestion.isHittable)
+        XCTAssertEqual(field.value as? String, draft)
+    }
+
     @MainActor func testTranslationReplacesOnlyTheReviewedSelection() async throws {
         guard let group = ProcessInfo.processInfo.environment["MBOARD_DICTATION_TEST_GROUP"] else {
             throw XCTSkip("Requires the simulator companion App Group path.")
