@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Select Burmese text and run standalone MSpeech’s **Translate with MBoard** shortcut to review an offline English translation and replace the selection.
+
 - Browse MSpeech Lite notes in cards. Tap **Expand** to read a long note and copy its full text.
 
 ## 0.4.0 (build 24, source checkpoint · December 9, 2026)

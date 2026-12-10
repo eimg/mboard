@@ -1,0 +1,122 @@
+import Foundation
+#if os(iOS)
+import notify
+#endif
+
+/// Local, one-shot handoff. Keep this file identical in MBoard and MSpeech.
+struct TranslationBridge {
+    static let changes = "com.eimg.mboard.translate.v1"
+    static let selectionLimit = 240
+    let directory: URL
+
+    struct Request: Codable, Equatable {
+        let id: UUID
+        let invoked: Date
+    }
+
+    enum Reply: Codable, Equatable {
+        case selected(String)
+        case tooLong
+        case noSelection
+    }
+
+    #if os(iOS)
+    static var shared: Self? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: DictationBridge.group).map {
+            Self(directory: $0.appendingPathComponent("Library/Caches/MBoardTranslation-v1"))
+        }
+    }
+    #endif
+
+    func begin(at date: Date = Date()) throws -> Request {
+        let files = FileManager.default
+        try files.createDirectory(at: directory, withIntermediateDirectories: true)
+        // Only the intent produces requests. Recover abandoned, protected payloads after process termination.
+        for item in try files.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+            where UUID(uuidString: item.lastPathComponent) != nil {
+            if let created = try? item.resourceValues(forKeys: [.creationDateKey]).creationDate,
+               date.timeIntervalSince(created) > 60 { try? files.removeItem(at: item) }
+        }
+        let request = Request(id: UUID(), invoked: date)
+        try files.createDirectory(at: folder(request), withIntermediateDirectories: false)
+        do {
+            try write(JSONEncoder().encode(request), to: directory.appendingPathComponent("request"))
+        } catch {
+            finish(request)
+            throw error
+        }
+        signal()
+        return request
+    }
+
+    func pending(now: Date = Date()) -> Request? {
+        guard let data = try? Data(contentsOf: directory.appendingPathComponent("request")),
+              let request = try? JSONDecoder().decode(Request.self, from: data),
+              (0...4).contains(now.timeIntervalSince(request.invoked)), exists(request) else { return nil }
+        return request
+    }
+
+    func exists(_ request: Request) -> Bool { FileManager.default.fileExists(atPath: folder(request).path) }
+
+    func respond(to request: Request, selection: String?) -> Bool {
+        guard pending() == request else { return false }
+        let claim = folder(request).appendingPathComponent("keyboard")
+        do {
+            // Exclusive claim prevents two keyboard controllers from answering the same shortcut.
+            try FileManager.default.createDirectory(at: claim, withIntermediateDirectories: false)
+            let reply: Reply
+            if let selection, !selection.isEmpty {
+                if selection.count > Self.selectionLimit || selection.utf8.count > 4096 {
+                    reply = .tooLong
+                } else if selection.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    reply = .noSelection
+                } else { reply = .selected(selection) }
+            } else { reply = .noSelection }
+            try write(JSONEncoder().encode(reply), to: folder(request).appendingPathComponent("source"))
+            return true
+        } catch { return false }
+    }
+
+    func takeReply(_ request: Request) -> Reply? {
+        let url = folder(request).appendingPathComponent("source")
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        try? FileManager.default.removeItem(at: url)
+        return try? JSONDecoder().decode(Reply.self, from: data)
+    }
+
+    func publish(_ text: String, for request: Request) throws {
+        try write(Data(text.utf8), to: folder(request).appendingPathComponent("english"))
+        signal()
+    }
+
+    func translation(_ request: Request) -> String? {
+        try? String(contentsOf: folder(request).appendingPathComponent("english"), encoding: .utf8)
+    }
+
+    func acknowledge(_ request: Request) throws {
+        try write(Data(), to: folder(request).appendingPathComponent("received"))
+    }
+
+    func wasReceived(_ request: Request) -> Bool {
+        FileManager.default.fileExists(atPath: folder(request).appendingPathComponent("received").path)
+    }
+
+    func finish(_ request: Request) {
+        try? FileManager.default.removeItem(at: folder(request))
+        signal()
+    }
+
+    private func folder(_ request: Request) -> URL { directory.appendingPathComponent(request.id.uuidString) }
+    private func write(_ data: Data, to url: URL) throws {
+        #if os(iOS)
+        try data.write(to: url, options: [.atomic, .completeFileProtection])
+        #else
+        try data.write(to: url, options: .atomic)
+        #endif
+    }
+    private func signal() {
+        #if os(iOS)
+        notify_post(Self.changes)
+        #endif
+    }
+}

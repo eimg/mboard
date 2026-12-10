@@ -121,7 +121,11 @@ Before acknowledging an initial shortcut request, an idle eligible keyboard rese
 
 The MBoard app registers the `com.eimg.mboard.dictation-v1` URL scheme so MSpeech can detect dictation support without opening MBoard. The keyboard checks Full Access separately.
 
-The two apps exchange commands, a coarse level while listening, partial text and one temporary result through a dedicated versioned local App Group protocol. Drafts never edit the host. The keyboard sends no host text, learns no dictated words and never opens MSpeech. Incompatible or absent companions leave ordinary typing available. A keyboard session started in MSpeech expires after two idle minutes. On iOS 18 or later, the MSpeech 0.2.2 shortcut supports consecutive phrases and expires after two idle minutes. System permission, interruption, device lock and app lifetime affect session availability.
+The two apps exchange commands, a coarse level while listening, partial text and one temporary result through a dedicated versioned local App Group protocol. Drafts never edit the host. During dictation the keyboard sends no host text, learns no dictated words and never opens MSpeech. Incompatible or absent companions leave ordinary typing available. A keyboard session started in MSpeech expires after two idle minutes. On iOS 18 or later, the MSpeech 0.2.2 shortcut supports consecutive phrases and expires after two idle minutes. System permission, interruption, device lock and app lifetime affect session availability.
+
+## Translate selected text with MSpeech
+
+On iOS 18 or later the standalone MSpeech **Translate with MBoard** shortcut translates a selected passage to English. Install the English model in MSpeech, enable Full Access for MBoard and assign the shortcut to Back Tap. With MBoard visible in an eligible field, select up to 240 characters and invoke the shortcut. MBoard shares only the selection through a separate protected local cache. MSpeech runs the model on device. The preview offers **အစားထိုးရန်** (Replace) and **မလုပ်တော့ပါ** (Cancel). Replace inserts once over the original selection. Moving the selection, changing fields, leaving the keyboard or expiry dismisses the preview. The shortcut requires neither microphone permission nor a dictation session.
 
 ## Validation and scope
 

@@ -4075,6 +4075,56 @@ final class TypingTests: XCTestCase {
         add(attachment)
     }
 
+    @MainActor func testTranslationReplacesOnlyTheReviewedSelection() async throws {
+        guard let group = ProcessInfo.processInfo.environment["MBOARD_DICTATION_TEST_GROUP"] else {
+            throw XCTSkip("Requires the simulator companion App Group path.")
+        }
+        let bridge = TranslationBridge(directory: URL(fileURLWithPath: group)
+            .appendingPathComponent("Library/Caches/MBoardTranslation-v1"))
+        let app = XCUIApplication()
+        continueAfterFailure = false
+        enableDictationAccess(in: app)
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("English", in: app)
+        for character in "hi red go" {
+            if character == " " { app.buttons["Space"].tap(); continue }
+            let lower = app.buttons["key." + String(character)]
+            (lower.exists ? lower : app.buttons["key." + character.uppercased()]).tap()
+        }
+        let original = try XCTUnwrap(field.value as? String)
+        func preview() async throws {
+            field.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 54, dy: 24)).doubleTap()
+            let request = try bridge.begin()
+            defer { bridge.finish(request) }
+            var reply: TranslationBridge.Reply?
+            for _ in 0..<35 {
+                reply = bridge.takeReply(request)
+                if reply != nil { break }
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            XCTAssertEqual(reply, .selected("red"))
+            try bridge.publish("blue", for: request)
+            XCTAssertTrue(app.buttons["replaceTranslation"].waitForExistence(timeout: 5))
+            XCTAssertTrue(bridge.wasReceived(request))
+            XCTAssertEqual(field.value as? String, original)
+        }
+        try await preview()
+        app.buttons["cancelTranslation"].tap()
+        XCTAssertEqual(field.value as? String, original)
+        field.tap()
+        try await preview()
+        field.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 18, dy: 24)).doubleTap()
+        let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"),
+                                                   object: app.buttons["replaceTranslation"])
+        await fulfillment(of: [dismissed], timeout: 3)
+        XCTAssertEqual(field.value as? String, original)
+        try await preview()
+        app.buttons["replaceTranslation"].tap()
+        XCTAssertEqual((field.value as? String)?.lowercased(), "hi blue go")
+    }
+
     func testBackspaceDeletesASelectionAndPreservesItsNeighbors() {
         let app = XCUIApplication()
         app.launch()

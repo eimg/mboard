@@ -81,6 +81,10 @@ Finish direct keyboard dictation before triggering the shortcut. It checks that 
 
 Earlier MSpeech builds also offer **MBoard တွင် အသံဖြင့် စာရိုက်ရန်** to start a companion session in the app, compatible with MBoard 0.2.0 or later. Older one-phrase shortcut builds close the microphone after recognition. Standalone MSpeech recordings can still be copied and pasted. [MSpeech dictation guide](https://github.com/eimg/mspeech#voice-typing-with-mboard)
 
+## Translate a selection with MSpeech (development build)
+
+On iOS 18 or later, install the English translation model in standalone MSpeech under **More → View Models**. Enable Full Access for MBoard. In Shortcuts, save a shortcut containing **MSpeech → Translate with MBoard** and assign it to Back Tap. Select up to 240 characters of Burmese with MBoard visible, run the shortcut, review the English in the keyboard and tap **အစားထိုးရန်** (Replace) or **မလုပ်တော့ပါ** (Cancel). You can assign Triple Tap to translation while keeping Double Tap for dictation.
+
 ## Typing with MBoard
 
 From left to right, the idle toolbar shows **MBoard Menu**, **Themes**, **Hide Keyboard** and **Dictation**. Tap the keyboard icon with the down arrow to dismiss the keyboard without losing text. Suggestions, calculations, dictation and Undo use the middle space when needed. You can always find **Themes** and **Hide Keyboard** in the logo menu.

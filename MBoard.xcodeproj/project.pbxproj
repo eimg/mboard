@@ -39,9 +39,11 @@
 		B18000000000000000000001 /* TextReplacements.swift in Sources */ = {isa = PBXBuildFile; fileRef = B18000000000000000000002 /* TextReplacements.swift */; };
 		B24000000000000000000001 /* ArithmeticSuggestion.swift in Sources */ = {isa = PBXBuildFile; fileRef = B24000000000000000000002 /* ArithmeticSuggestion.swift */; };
 		B3D100000000000000000001 /* DictationBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3D100000000000000000002 /* DictationBridge.swift */; };
+		C0F498E225F98B4C00CFA851 /* TranslationBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76ECC690DBB9F13988E9C847 /* TranslationBridge.swift */; };
 		B18000000000000000000003 /* TextReplacements.swift in Sources */ = {isa = PBXBuildFile; fileRef = B18000000000000000000002 /* TextReplacements.swift */; };
 		B24000000000000000000003 /* ArithmeticSuggestion.swift in Sources */ = {isa = PBXBuildFile; fileRef = B24000000000000000000002 /* ArithmeticSuggestion.swift */; };
 		B3D100000000000000000003 /* DictationBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3D100000000000000000002 /* DictationBridge.swift */; };
+		B88844A35137077259C7338C /* TranslationBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76ECC690DBB9F13988E9C847 /* TranslationBridge.swift */; };
 		B17000000000000000000001 /* KeyAlternativeHintTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B17000000000000000000002 /* KeyAlternativeHintTests.swift */; };
 		B16000000000000000000001 /* KeyAppearanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B16000000000000000000002 /* KeyAppearanceTests.swift */; };
 		B16000000000000000000003 /* KeyButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FA6FA22C147B663FBCDFDD9 /* KeyButton.swift */; };
@@ -109,6 +111,7 @@
 		D81AB38BDEDFDAA41746FB6E /* VoiceNotesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E72719B006B3BDE1185A94E /* VoiceNotesView.swift */; };
 		A01C022B582BFE9E71BA2BDB /* VoiceNotesTests.swift in Tests */ = {isa = PBXBuildFile; fileRef = 9E7C6CF26D60E6C8A315048B /* VoiceNotesTests.swift */; };
 		41A64F18AD539091DF9CBEF1 /* DictationBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3D100000000000000000002 /* DictationBridge.swift */; };
+		02AB0BE0CC95DD375CAD0A7E /* TranslationBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76ECC690DBB9F13988E9C847 /* TranslationBridge.swift */; };
 		CF5805DFA2384FE9A674A84C /* Recognizer.mm in Sources */ = {isa = PBXBuildFile; fileRef = D1C700000000000000000104 /* Recognizer.mm */; };
 		81E041E5FFD67A54CBC41F95 /* Transcriber.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1C700000000000000000103 /* Transcriber.swift */; };
 		D1C720000000000000000007 /* onnxruntime.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = D1C700000000000000000108 /* onnxruntime.xcframework */; };
@@ -171,6 +174,7 @@
 		B18000000000000000000002 /* TextReplacements.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextReplacements.swift; sourceTree = "<group>"; };
 		B24000000000000000000002 /* ArithmeticSuggestion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArithmeticSuggestion.swift; sourceTree = "<group>"; };
 		B3D100000000000000000002 /* DictationBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationBridge.swift; sourceTree = "<group>"; };
+		76ECC690DBB9F13988E9C847 /* TranslationBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranslationBridge.swift; sourceTree = "<group>"; };
 		B17000000000000000000002 /* KeyAlternativeHintTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyAlternativeHintTests.swift; sourceTree = "<group>"; };
 		B16000000000000000000002 /* KeyAppearanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyAppearanceTests.swift; sourceTree = "<group>"; };
 		B12000000000000000000001 /* PrivacyPolicyTextView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/PrivacyPolicyTextView.swift; sourceTree = "<group>"; };
@@ -338,6 +342,7 @@
 				B18000000000000000000002 /* TextReplacements.swift */,
 				B24000000000000000000002 /* ArithmeticSuggestion.swift */,
 				B3D100000000000000000002 /* DictationBridge.swift */,
+				76ECC690DBB9F13988E9C847 /* TranslationBridge.swift */,
 				D1C710000000000000000101 /* DirectDictationResult.swift */,
 				D1C720000000000000000101 /* DictationUndo.swift */,
 				4AD126C42AE14DAB89518A29 /* LearnedWords.swift */,
@@ -578,6 +583,7 @@
 				B18000000000000000000003 /* TextReplacements.swift in Sources */,
 				B24000000000000000000003 /* ArithmeticSuggestion.swift in Sources */,
 				B3D100000000000000000003 /* DictationBridge.swift in Sources */,
+				B88844A35137077259C7338C /* TranslationBridge.swift in Sources */,
 				D1C710000000000000000002 /* DirectDictationResult.swift in Sources */,
 				D1C720000000000000000002 /* DictationUndo.swift in Sources */,
 				B16000000000000000000007 /* LearnedWords.swift in Sources */,
@@ -595,6 +601,7 @@
 				D740297AB65634D6DE46FAB2 /* TranscriptStore.swift in Sources */,
 				D81AB38BDEDFDAA41746FB6E /* VoiceNotesView.swift in Sources */,
 				41A64F18AD539091DF9CBEF1 /* DictationBridge.swift in Sources */,
+				02AB0BE0CC95DD375CAD0A7E /* TranslationBridge.swift in Sources */,
 				CF5805DFA2384FE9A674A84C /* Recognizer.mm in Sources */,
 				81E041E5FFD67A54CBC41F95 /* Transcriber.swift in Sources */,
 				0882EE9AAD1815D53061CCDE /* AppDelegate.swift in Sources */,
@@ -637,6 +644,7 @@
 				B18000000000000000000001 /* TextReplacements.swift in Sources */,
 				B24000000000000000000001 /* ArithmeticSuggestion.swift in Sources */,
 				B3D100000000000000000001 /* DictationBridge.swift in Sources */,
+				C0F498E225F98B4C00CFA851 /* TranslationBridge.swift in Sources */,
 				D1C710000000000000000001 /* DirectDictationResult.swift in Sources */,
 				D1C720000000000000000001 /* DictationUndo.swift in Sources */,
 				EA290979DFA6445BB39DB7FE /* LearnedWords.swift in Sources */,

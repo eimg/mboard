@@ -148,3 +148,29 @@ final class DictationBridgeTests: XCTestCase {
         XCTAssertFalse(bridge.hasResult(id))
     }
 }
+
+final class TranslationBridgeTests: XCTestCase {
+    func testSelectionIsBoundedClaimedOnceAndRemovedWhenConsumed() throws {
+        let bridge = TranslationBridge(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: bridge.directory) }
+        let old = try bridge.begin()
+        XCTAssertTrue(bridge.respond(to: old, selection: String(repeating: "က", count: 241)))
+        XCTAssertEqual(bridge.takeReply(old), .tooLong)
+        XCTAssertNil(bridge.takeReply(old))
+        XCTAssertFalse(bridge.respond(to: old, selection: "new"))
+        let current = try bridge.begin()
+        XCTAssertFalse(bridge.respond(to: old, selection: "wrong field"))
+        bridge.finish(old)
+        XCTAssertTrue(bridge.respond(to: current, selection: "မနက်"))
+        XCTAssertEqual(bridge.takeReply(current), .selected("မနက်"))
+        try bridge.publish("morning", for: current)
+        XCTAssertEqual(bridge.translation(current), "morning")
+        try bridge.acknowledge(current)
+        XCTAssertTrue(bridge.wasReceived(current))
+        bridge.finish(current)
+        XCTAssertNil(bridge.translation(current))
+        XCTAssertThrowsError(try bridge.publish("late", for: current))
+        let stale = try bridge.begin(at: Date().addingTimeInterval(-6))
+        XCTAssertFalse(bridge.respond(to: stale, selection: "private"))
+    }
+}
