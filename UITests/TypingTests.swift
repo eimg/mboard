@@ -3,6 +3,12 @@ import Network
 import XCTest
 
 extension XCUIApplication {
+    func mboardTab(_ title: String) -> XCUIElement {
+        if tabBars.firstMatch.exists { return tabBars.buttons[title] }
+        // A floating iPad tab exposes nested buttons with the same label.
+        return buttons.matching(identifier: title).firstMatch
+    }
+
     func openKeyboardInformation() {
         let table = tables.firstMatch
         let info = table.cells["appInformation"]
@@ -1357,9 +1363,9 @@ final class TypingTests: XCTestCase {
         let practice = app.textViews["practice"]
         let table = app.tables.firstMatch
         XCTAssertFalse(table.cells["getMSpeech"].exists)
-        app.tabBars.buttons["MSpeech"].tap()
+        app.mboardTab("MSpeech").tap()
         XCTAssertTrue(app.buttons["record"].waitForExistence(timeout: 5))
-        app.tabBars.buttons["MBoard"].tap()
+        app.mboardTab("MBoard").tap()
         for _ in 0..<4 where !practice.isHittable { table.swipeDown() }
         XCTAssertTrue(practice.isHittable)
     }
@@ -1369,12 +1375,16 @@ final class TypingTests: XCTestCase {
         let switches = app.buttons.matching(NSPredicate(format: "label IN %@", ["Switch to English", "Switch to Burmese"]))
         let globe = app.buttons["Next keyboard"].firstMatch
         if !switches.firstMatch.waitForExistence(timeout: 3), globe.exists {
-            globe.press(forDuration: 0.8)
-            let mboardButton = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'MBoard' AND label != 'MBoard Menu'")).firstMatch
-            if mboardButton.waitForExistence(timeout: 2) { mboardButton.tap() }
-            else {
-                let mboard = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'MBoard,'")).firstMatch
-                if mboard.waitForExistence(timeout: 2) { mboard.tap() }
+            if (globe.value as? String)?.hasPrefix("MBoard") == true {
+                globe.tap()
+            } else {
+                globe.press(forDuration: 0.8)
+                // The app's MBoard tab can also match by label behind the keyboard picker.
+                let choices = app.descendants(matching: .any).matching(
+                    NSPredicate(format: "label BEGINSWITH 'MBoard,' OR (label == 'MBoard' AND elementType == %d)",
+                                XCUIElement.ElementType.button.rawValue))
+                let picker = choices.allElementsBoundByIndex.first(where: \.isHittable)
+                picker?.tap()
             }
         }
         // On a cold launch, iPadOS can show the input view before exposing its controls to XCTest.
@@ -1495,6 +1505,9 @@ final class TypingTests: XCTestCase {
         let languageTip = table.textViews["setupInstruction.2"]
         let access = table.textViews["setupInstruction.1"]
         XCTAssertTrue((access.value as? String ?? "").contains("အသံဖြင့် စာရေးခြင်း"))
+        if #available(iOS 18, *) {
+            XCTAssertTrue((access.value as? String ?? "").contains("MSpeech ဖြင့် ဘာသာပြန်ခြင်း"))
+        }
         XCTAssertTrue((access.value as? String ?? "").contains("Allow Full Access"))
         XCTAssertLessThanOrEqual(instruction.frame.maxY, access.frame.minY)
         XCTAssertLessThanOrEqual(access.frame.maxY, languageTip.frame.minY)
@@ -1954,9 +1967,9 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue(ready)
         if let reservation = peer.shortcutReservation() { peer.releaseShortcutReservation(reservation) }
         try XCTSkipIf(peer.state() != nil, "End any active MSpeech session before checking setup.")
-        expectation(for: NSPredicate(format: "label == %@", "Dictation setup"), evaluatedWith: app.buttons["speechMic"])
-        waitForExpectations(timeout: 5)
         let mic = app.buttons["speechMic"]
+        let setup = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "Dictation setup"), object: mic)
+        await fulfillment(of: [setup], timeout: 5)
         if mic.label == "Dictation setup" {
             mic.tap()
             XCTAssertTrue(app.buttons["speechPreview"].waitForExistence(timeout: 3))
@@ -4151,6 +4164,9 @@ final class TypingTests: XCTestCase {
         try bridge.publish("Hello", for: request)
         let cancel = app.buttons["cancelTranslation"]
         XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+        let peer = DictationBridge(directory: URL(fileURLWithPath: group).appendingPathComponent("Library/Caches/MSpeech-v1"))
+        let reservation = try await peer.reserveMicrophone(at: Date())
+        XCTAssertNil(reservation, "A dictation shortcut must not start behind the translation preview")
         // Let a debounced lookup triggered by the end of progress finish.
         XCTAssertFalse(suggestion.waitForExistence(timeout: 1))
         captureComposition(app, "Translation preview without suggestions")

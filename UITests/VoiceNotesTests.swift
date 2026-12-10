@@ -6,11 +6,11 @@ final class VoiceNotesTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-lastMBoardTab", "keyboard"]
         app.launch()
-        let tabs = app.tabBars.buttons
-        XCTAssertLessThan(tabs["MBoard"].frame.midX, tabs["MSpeech"].frame.midX)
-        XCTAssertTrue(tabs["MBoard"].isSelected)
+        let keyboard = app.mboardTab("MBoard")
+        XCTAssertLessThan(keyboard.frame.midX, app.mboardTab("MSpeech").frame.midX)
+        XCTAssertTrue(keyboard.isSelected)
         for (title, settings) in [("MBoard", "openKeyboardPreferences"), ("MSpeech", "voiceNotesSettings")] {
-            app.tabBars.buttons[title].tap()
+            app.mboardTab(title).tap()
             let bar = app.navigationBars.firstMatch
             XCTAssertTrue(bar.waitForExistence(timeout: 5))
             XCTAssertFalse(bar.buttons["appInformation"].exists)
@@ -61,6 +61,9 @@ final class VoiceNotesTests: XCTestCase {
                     shot.name = "Back Tap guide"
                     shot.lifetime = .keepAlways
                     add(shot)
+                    let review = app.staticTexts["ဘာသာပြန်ချက်ကို စစ်ဆေးပါ"]
+                    for _ in 0..<6 where !review.isHittable { app.swipeUp() }
+                    XCTAssertTrue(review.isHittable)
                     guideBar.buttons.firstMatch.tap()
                 }
             } else {
@@ -76,11 +79,13 @@ final class VoiceNotesTests: XCTestCase {
                 XCTAssertTrue(app.tables["typingTips"].waitForExistence(timeout: 5))
                 app.navigationBars["Typing Tips"].buttons.firstMatch.tap()
             }
-            XCTAssertTrue(app.buttons["credits"].exists)
+            let credits = app.buttons["credits"]
+            for _ in 0..<4 where !credits.isHittable { app.swipeUp() }
+            XCTAssertTrue(credits.isHittable)
             app.buttons["closeInformation"].tap()
             XCTAssertTrue(header.waitForExistence(timeout: 5))
         }
-        app.tabBars.buttons["MBoard"].tap()
+        app.mboardTab("MBoard").tap()
         app.buttons["openKeyboardPreferences"].tap()
         let preferences = app.navigationBars["Keyboard Preferences"]
         XCTAssertTrue(preferences.waitForExistence(timeout: 5))
@@ -229,14 +234,14 @@ final class VoiceNotesTests: XCTestCase {
         let record = app.buttons["record"]
         record.tap()
         XCTAssertTrue(app.staticTexts["liveTranscript"].waitForExistence(timeout: 5))
-        app.tabBars.buttons["MBoard"].tap()
+        app.mboardTab("MBoard").tap()
         XCTAssertTrue(app.textViews["practice"].waitForExistence(timeout: 5))
-        app.tabBars.buttons["MSpeech"].tap()
+        app.mboardTab("MSpeech").tap()
         XCTAssertTrue(record.waitForExistence(timeout: 5))
         XCTAssertEqual(record.label, "တို့ပြီး ပြောပါ")
         XCTAssertFalse(app.staticTexts["liveTranscript"].exists)
         XCTAssertEqual(app.staticTexts.matching(identifier: "transcript").count, 1)
-        app.tabBars.buttons["MBoard"].tap()
+        app.mboardTab("MBoard").tap()
     }
 
     func testHistoryRecordingControlAndSupportEmail() throws {
@@ -247,7 +252,7 @@ final class VoiceNotesTests: XCTestCase {
         XCTAssertTrue(record.isHittable)
         XCTAssertGreaterThanOrEqual(record.frame.height, 44)
         XCTAssertEqual(record.frame.midX, app.windows.firstMatch.frame.midX, accuracy: 2)
-        let tab = app.tabBars.buttons["MSpeech"]
+        let tab = app.mboardTab("MSpeech")
         if tab.exists && tab.frame.midY > record.frame.midY {
             XCTAssertGreaterThanOrEqual(tab.frame.minY - record.frame.maxY, 18)
         }
@@ -379,11 +384,11 @@ final class VoiceNotesTests: XCTestCase {
         let transcript = app.staticTexts["transcript"].firstMatch
         XCTAssertTrue(transcript.waitForExistence(timeout: 15))
         XCTAssertTrue(transcript.label.hasPrefix("စစ်ကောင်စီ"))
-        app.tabBars.buttons["MBoard"].tap()
+        app.mboardTab("MBoard").tap()
         XCTAssertTrue(app.textViews["practice"].exists)
-        app.tabBars.buttons["MSpeech"].tap()
+        app.mboardTab("MSpeech").tap()
         XCTAssertTrue(transcript.waitForExistence(timeout: 5))
-        app.tabBars.buttons["MBoard"].tap()
+        app.mboardTab("MBoard").tap()
     }
     #endif
 }

@@ -1999,7 +1999,7 @@ final class KeyboardViewController: UIInputViewController {
             guard let self, let button else { return }
             accept(candidate, context: context, from: button)
         }) { return }
-        guard speechPreview.isHidden, wordSuggestions, emojiPicker == nil, textDocumentProxy.permitsPersonalSuggestions,
+        guard translationPanel == nil, speechPreview.isHidden, wordSuggestions, emojiPicker == nil, textDocumentProxy.permitsPersonalSuggestions,
               suggestionContext == context else { return }
         cancelAutomaticUndo()
         // Updating the editor can immediately remove the tapped button.
@@ -2329,8 +2329,11 @@ final class KeyboardViewController: UIInputViewController {
 
 private extension KeyboardViewController {
     var translationEligible: Bool {
-        permitsDictation && hostIsActive && localVoice.phase == .idle && !isMovingCursor
-            && automaticUndoTask == nil
+        guard permitsDictation, hostIsActive, localVoice.phase == .idle, !isMovingCursor,
+              automaticUndoTask == nil, pendingSpeechStart == nil, speechBridge?.shortcutReservation() == nil
+        else { return false }
+        if let session = speechBridge?.state() { return session.microphoneReleased == true }
+        return true
     }
 
     func observeTranslation() {
@@ -2553,9 +2556,9 @@ private extension KeyboardViewController {
             doubleSpace = DoubleSpaceShortcut()
             caseChoice = nil
             typingHistory = EnglishTypingHistory()
-            if current.selection?.isEmpty == false {
-                textDocumentProxy.insertText(translated)
-                if editHost.context == current {
+            if let source = current.selection, !source.isEmpty {
+                let edit = TextReplacementMatch(input: source, replacement: translated)
+                guard edit.replaceSelection(at: current, in: editHost) else {
                     showTranslationNotice("အစားထိုး၍ မရပါ။ စာကို ရွေးပြီး ပြန်စမ်းပါ")
                     return
                 }
@@ -2679,7 +2682,8 @@ private extension KeyboardViewController {
         }) == NOTIFY_STATUS_OK { speechObserver = token }
         if let shortcutObserver { notify_cancel(shortcutObserver) }
         if notify_register_dispatch(DictationBridge.shortcutChecks, &token, .main, { [weak self] _ in
-            guard let self, hostIsActive, canInsertDictation, observesCurrentCaret, localVoice.phase == .idle else { return }
+            guard let self, hostIsActive, translationRequest == nil, canInsertDictation, observesCurrentCaret,
+                  localVoice.phase == .idle else { return }
             speechBridge?.confirmShortcut(readySince: speechContextSince, reservingMicrophone: true)
             pendingShortcutReservation = speechBridge?.shortcutReservation()
             refreshDictation()

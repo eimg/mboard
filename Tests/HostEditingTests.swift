@@ -173,6 +173,32 @@ final class HostEditingTests: XCTestCase {
         XCTAssertEqual(host.deletions, 0)
     }
 
+    @MainActor func testSelectionTranslationRestoresRejectedOrTruncatedText() {
+        let edit = TextReplacementMatch(input: "စာ", replacement: "Hello there")
+        for (left, right) in [("", ""), ("Before ", " after"), ("", " after")] {
+            for reject in [true, false] {
+                let host = EditingHost(left, right: right)
+                host.nilAtEmptyEdges = true
+                host.selected = edit.input
+                if reject { host.rejectedInput = edit.replacement }
+                else { host.maximumLength = left.utf16.count + right.utf16.count + 4 }
+                XCTAssertFalse(edit.replaceSelection(at: host.context, in: host))
+                XCTAssertEqual(host.text, left + edit.input + right)
+            }
+        }
+    }
+
+    @MainActor func testSelectionTranslationDoesNotTouchChangedSelection() {
+        let host = EditingHost("a", right: "b")
+        host.selected = "စာ"
+        let original = host.context
+        host.selected = "changed"
+        let edit = TextReplacementMatch(input: "စာ", replacement: "Hello")
+        XCTAssertFalse(edit.replaceSelection(at: original, in: host))
+        XCTAssertEqual(host.text, "achangedb")
+        XCTAssertEqual(host.deletions, 0)
+    }
+
     @MainActor func testTranslationUndoRestoresVerbatimSelectionOnceIncludingSelectAll() throws {
         let source = "မြန်မာစာ 👩🏽‍💻\nနောက်တစ်ကြောင်း"
         for (left, right) in [("", ""), ("Before ", " after")] {
@@ -180,7 +206,7 @@ final class HostEditingTests: XCTestCase {
             host.nilAtEmptyEdges = true
             host.selected = source
             let before = host.context
-            host.insert("Two lines.")
+            XCTAssertTrue(TextReplacementMatch(input: source, replacement: "Two lines.").replaceSelection(at: before, in: host))
             var undo = KeyboardEditUndo()
             undo.recordTranslation("Two lines.", from: before, to: host.context)
             let id = try XCTUnwrap(undo.available(at: host.context, eligible: true))

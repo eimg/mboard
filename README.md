@@ -4,11 +4,11 @@
 
 MBoard is an offline English and Burmese (မြန်မာ) keyboard for iPhone and iPad. You can switch languages without leaving the keyboard, complete a Burmese word in the middle of an unspaced sentence, and search emoji in either language.
 
-The keyboard and **MSpeech Lite** share one offline Burmese speech model. Dictate into a text field or record a short voice note on the **MSpeech** tab. The separate MSpeech app provides continuous dictation and the **Dictate with MBoard** shortcut.
+The keyboard and **MSpeech Lite** share one offline Burmese speech model. Dictate into a text field or record a short voice note on the **MSpeech** tab. The separate MSpeech app provides continuous dictation and offline keyboard translation.
 
 **[Download MBoard on the App Store](https://apps.apple.com/app/id6839504034)** · Requires iOS or iPadOS 16 or later.
 
-**Source checkpoint 0.4.0 (build 24)** adds voice notes, a four-button toolbar and a shared Help & Info screen. [Release notes](CHANGELOG.md) · [App Store preparation](APP_STORE.md)
+**Source checkpoint 0.4.0 (build 24)** adds offline keyboard translation with MSpeech, voice notes, a four-button toolbar and a shared Help & Info screen. [Release notes](CHANGELOG.md) · [App Store preparation](APP_STORE.md)
 
 <p>
   <a href="docs/images/0.4.0/toolbar.png"><img src="docs/images/0.4.0/toolbar.png" width="30%" alt="Burmese keyboard with menu, Themes, Hide Keyboard and microphone buttons"></a>
@@ -49,7 +49,7 @@ For continuous dictation on iOS 18 or later, use the standalone **MSpeech → Di
 2. Choose **MBoard**.
 3. In a text field, touch and hold the globe 🌐 and choose **MBoard**.
 
-The MBoard tab’s **Keyboard ထည့်ရန်** guide shows keyboard setup, optional Full Access for voice typing, tap sounds and supported haptics, then the language-switch tip. **iPhone Settings ဖွင့်ရန်** or **iPad Settings ဖွင့်ရန်** opens MBoard’s page in the system Settings app. The ↗ arrow also marks the Full Access link in Keyboard Preferences. Tap outside the practice field or drag the list to hide the keyboard. Open **Help & Info** below Themes on the MBoard tab or from the MSpeech Lite ellipsis menu for the version, Typing Tips, support, privacy policy and credits. On iPhones running iOS 18 or later, **Help & Info → Back Tap အသုံးပြုနည်း** explains how to set up and use the shortcut. The MBoard gear opens preferences. The MSpeech Lite ellipsis opens the actions menu.
+The MBoard tab’s **Keyboard ထည့်ရန်** guide shows keyboard setup, optional Full Access for voice typing, MSpeech translation, tap sounds and supported haptics, then the language-switch tip. **iPhone Settings ဖွင့်ရန်** or **iPad Settings ဖွင့်ရန်** opens MBoard’s page in the system Settings app. The ↗ arrow also marks the Full Access link in Keyboard Preferences. Tap outside the practice field or drag the list to hide the keyboard. Open **Help & Info** below Themes on the MBoard tab or from the MSpeech Lite ellipsis menu for the version, Typing Tips, support, privacy policy and credits. On iPhones running iOS 18 or later, **Help & Info → Back Tap အသုံးပြုနည်း** explains how to set up and use the shortcut. The MBoard gear opens preferences. The MSpeech Lite ellipsis opens the actions menu.
 
 ## Dictate directly in the keyboard
 
@@ -81,9 +81,15 @@ Finish direct keyboard dictation before triggering the shortcut. It checks that 
 
 Earlier MSpeech builds also offer **MBoard တွင် အသံဖြင့် စာရိုက်ရန်** to start a companion session in the app, compatible with MBoard 0.2.0 or later. Older one-phrase shortcut builds close the microphone after recognition. Standalone MSpeech recordings can still be copied and pasted. [MSpeech dictation guide](https://github.com/eimg/mspeech#voice-typing-with-mboard)
 
-## Translate a selection with MSpeech (development build)
+## Translate with MSpeech
 
-Install the English translation model in standalone MSpeech under **More → View Models** and enable Full Access for MBoard. Save **MSpeech → Translate with MBoard** in Shortcuts and assign it to Back Tap. Select Burmese text to translate just that passage, or leave the caret in a short draft to translate the whole field. The limit is 240 characters and 4 KB. If the host shows only part of the field, select the passage explicitly. Review the result and tap **အစားထိုးပါ** (Replace). Undo restores the original text. Choose **Menu → Default Translation Language** in MSpeech. Last Used follows the most recent successful note language and starts with English. A named default stays pinned. English uses the MSpeech model on iOS 18 or later. Other keyboard targets require iOS 26 or later and the corresponding Apple languages installed on the device. Translate a note into that language in MSpeech to download them. The language list shows which targets are ready offline and which downloads are needed. MBoard displays Burmese progress and error messages in the suggestion strip. An error clears after four seconds or when you resume typing.
+Use MBoard and standalone MSpeech 0.4.0 or later. Install the English model (424 MB) under **MSpeech → Menu → View Models** and turn on **Allow Full Access** for MBoard. Translation works without microphone permission or Live Activities.
+
+1. In Shortcuts, save **MSpeech → Translate with MBoard**. On a supported iPhone, assign it to **Settings → Accessibility → Touch → Back Tap → Triple Tap**.
+2. Finish any dictation session. With MBoard visible, select the Burmese passage or leave the cursor anywhere in a short draft. The limit is 240 characters and 4 KB. If the app hides part of the field, select a shorter passage explicitly.
+3. Run the shortcut. Review the translation and tap **အစားထိုးပါ** (Replace) or Cancel. Undo restores a verified replacement while the cursor stays in place. Some apps restrict input length or hide the result, which can prevent verification and Undo.
+
+**MSpeech → Menu → Default Translation Language** applies to the keyboard and new note translations. Last Used starts with English and follows the last successful language choice in a note. Pick a named language to keep it pinned. Keyboard translation requires iOS 18 or later for English. Other targets require iOS 26 or later and installed Apple languages. To download them, translate a saved note into that language in MSpeech. The keyboard shows progress and short Burmese recovery messages in the suggestion strip.
 
 ## Typing with MBoard
 

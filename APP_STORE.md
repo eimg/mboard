@@ -23,8 +23,11 @@ For dictation directly in a text field, enable voice typing in MBoard, grant mic
 
 Typing, suggestions and emoji work offline without Full Access. Keyboard dictation, keypress haptics on supported iPhones and tap sounds require Full Access. Both voice features use the same bundled model and work without a download. Continuous dictation is available through the separate MSpeech app’s Dictate with MBoard shortcut.
 
+Translate a selected Burmese passage or a short draft with standalone MSpeech 0.4.0 and Allow Full Access. The optional shortcut uses a downloaded English model on iOS 18 or later. Other targets require iOS 26 or later and installed Apple languages. Review the result before replacing text.
+
 ## What’s New in 0.4.0
 
+- Review offline translations in the keyboard with the Translate with MBoard shortcut from MSpeech 0.4.0. Choose the default language in MSpeech.
 - Record Burmese voice notes offline with MSpeech Lite. Browse your transcripts by date, copy or share text, and delete saved notes.
 - Change themes or hide the keyboard right from the idle toolbar. The logo adapts to the toolbar color.
 - Find preferences under the MBoard gear and Help & Info on either tab.
@@ -38,10 +41,13 @@ No account, purchase or sign-in is required. MBoard has no advertising or analyt
 2. Add MBoard in Settings → General → Keyboard → Keyboards → Add New Keyboard. Focus the practice field on the MBoard tab and select MBoard with the globe key. Typing, suggestions, emoji, Themes and Hide Keyboard work with Full Access off.
 3. To try optional keyboard dictation, enable “ကီးဘုတ်တွင် အသံဖြင့် စာရေးရန်” on the MBoard tab, allow microphone access and enable Allow Full Access for MBoard in Keyboard settings. Tap the keyboard microphone, speak and pause or tap the waveform to finish. Each phrase lasts at most 15 seconds. The keyboard uses a local WebKit view for microphone capture and stops recording when dismissed.
 4. With an unchanged cursor, the phrase inserts automatically. Tap Undo to remove it. If the cursor moved, use the pending insertion button. Keyboard dictation stays out of voice note history.
+5. To test optional translation, use standalone MSpeech 0.4.0 on iOS 18 or later. Download the English model in Menu → View Models. Enable Full Access for MBoard and assign MSpeech → Translate with MBoard to Back Tap on iPhone. With MBoard visible, select “မင်္ဂလာပါ” or leave the cursor inside that draft. Trigger the shortcut, review the preview, tap အစားထိုးပါ, then Undo. No microphone permission is needed for translation. Earlier companion versions do not offer this shortcut.
 
 The bundled quantized Freococo model recognizes speech on device. Audio is discarded after recognition. MBoard uploads neither audio nor transcripts. Licenses are under Help & Info → Credits and Licenses. Continuous Back Tap dictation requires the standalone MSpeech app, its Dictate with MBoard shortcut, Live Activities and iOS 18 or later.
 
 ## 0.4.0 checkpoint validation
+
+On December 10, 2026, 173 core tests passed, including length-limited selection recovery, interrupted handoff cleanup, Unicode input limits and Undo. The iPhone simulator exercised WebKit capture with a local speech fixture, shortcut reservations, whole-field translation at different cursor positions and suppression of suggestions during review. The iPad simulator verified the setup instructions at accessibility text sizes. The signed Debug app and keyboard both report 0.4.0 (24). The keyboard contains the speech recognizer. Translation weights stay in standalone MSpeech’s optional download.
 
 On December 9, 2026, 161 Swift tests and 26 iPhone simulator tests passed. Coverage included the idle toolbar, theme contrast, shortcut reservations, Undo, voice note history and offline recognition. The direct dictation recovery test opened WebKit microphone capture and used a local speech fixture for final recognition. The [README screenshots](docs/images/0.4.0/) show the simulator with sample content.
 
@@ -51,8 +57,9 @@ An unsigned iOS Release build verified 0.4.0 (24) in both bundles, both privacy 
 
 This checkpoint covers source and local validation. App Store Connect metadata, distribution signing, upload and submission are separate steps.
 
-- Refresh the [iPhone](docs/images/iphone/) and [13-inch iPad](docs/images/ipad/) screenshots from 0.3.0 to show the new tabs, idle toolbar and MSpeech Lite. Use invented text. Follow the [capture instructions](CONTRIBUTING.md#prepare-a-store-update) for typing and emoji. Previous sizes were 1206 × 2622 and 2064 × 2752.
+- Refresh the [iPhone](docs/images/iphone/) and [13-inch iPad](docs/images/ipad/) screenshots from 0.3.0 to show the new tabs, idle toolbar, MSpeech Lite and translation preview. Use invented text. Follow the [capture instructions](CONTRIBUTING.md#prepare-a-store-update) for typing and emoji. Previous sizes were 1206 × 2622 and 2064 × 2752.
 - Check microphone permission denial, interruptions, backgrounding, lock, rapid restart, repeated long phrases, memory use and typing in several host apps on physical devices. A speech fixture checks inference for one recording. Broader accuracy testing needs a held-out multi-speaker corpus.
+- Check Translate with MBoard on a physical iPhone with both 0.4.0 apps. Try selected text, a cursor inside a Burmese draft, Cancel, Replace and Undo. Include a length-limited field, a missing Apple language and an installed language in airplane mode.
 - Verify the signed archive, app and extension versions, App Groups, privacy manifests and bundled licenses before upload. Confirm the correct processed build and review the listing in App Store Connect.
 
 ## Previous build

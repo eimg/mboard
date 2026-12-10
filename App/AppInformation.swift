@@ -232,8 +232,16 @@ private struct BackTapGuide: View {
                  Text("Settings → Accessibility → Touch → Back Tap → Double Tap တွင် Dictate with MBoard ကို ရွေးပါ။"))
             step("အသုံးပြုနိုင်ပါပြီ",
                  Text("MBoard ကီးဘုတ် ဖွင့်ထားချိန်တွင် iPhone ၏ ကျောဘက်ကို နှစ်ချက်တို့ပါ။ “နားထောင်နေသည်…” ပေါ်လာလျှင် စပြောပါ။ နောက်တစ်ကြိမ် ကျောဘက်ကို နှစ်ချက်တို့၍ ပြန်ပိတ်နိုင်ပါသည်။"))
-            step("ရွေးထားသောစာကို ဘာသာပြန်ရန်",
-                 Text("MSpeech → View Models တွင် English ဘာသာပြန်မော်ဒယ်ကို ဒေါင်းလုဒ်လုပ်ပါ။ Shortcuts တွင် MSpeech → Translate with MBoard ကို ထည့်ပြီး Back Tap → Triple Tap သို့ သတ်မှတ်ပါ။ စာတစ်ပိုင်းကိုသာ ဘာသာပြန်ရန် ရွေးထားပါ။ စာတိုတစ်ခုလုံးကို ဘာသာပြန်ရန် မရွေးဘဲ သုံးချက်တို့ပါ။ MSpeech ရှိ Default Translation Language တွင် ဘာသာစကားရွေးနိုင်သည်။ ဘာသာပြန်ချက်ကို စစ်ဆေးပြီး “အစားထိုးပါ” ကို နှိပ်ပါ။"))
+            Section("Translate with MBoard") {
+                step("ဘာသာပြန်ရန် ပြင်ဆင်ပါ",
+                     Text("MSpeech 0.4.0 နှင့်အထက်တွင် Menu → View Models မှ English မော်ဒယ်ကို ဒေါင်းလုဒ်လုပ်ပါ။ MBoard အတွက် Allow Full Access ဖွင့်ပါ။ မိုက်ခရိုဖုန်း မလိုပါ။"))
+                step("ဘာသာစကား ရွေးပါ",
+                     Text("MSpeech → Menu → Default Translation Language တွင် ရွေးပါ။ English မှလွဲ၍ အခြားဘာသာစကားများအတွက် iOS 26 နှင့် သက်ဆိုင်ရာ Apple ဘာသာစကားများ လိုအပ်သည်။"))
+                step("စာကို ဘာသာပြန်ရန်",
+                     Text("Shortcuts တွင် MSpeech → Translate with MBoard ကို ထည့်ပြီး Back Tap → Triple Tap သို့ သတ်မှတ်ပါ။ စာတစ်ပိုင်းကို ရွေးထားပါ။ မရွေးထားလျှင် စာတိုတစ်ခုလုံးကို ဘာသာပြန်ပေးသည်။ စာလုံး ၂၄၀ အထိ သုံးနိုင်သည်။"))
+                step("ဘာသာပြန်ချက်ကို စစ်ဆေးပါ",
+                     Text("ကျောဘက်ကို သုံးချက်တို့ပါ။ ဘာသာပြန်ချက်ကို စစ်ဆေးပြီး “အစားထိုးပါ” ကို နှိပ်ပါ။ မူရင်းစာ ပြန်ယူရန် Undo ကို နှိပ်ပါ။"))
+            }
         }
         .navigationTitle(Self.title)
         .navigationBarTitleDisplayMode(.inline)

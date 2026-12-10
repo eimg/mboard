@@ -146,6 +146,23 @@ struct TextReplacementMatch: Equatable {
                                    after: original.after ?? "")
     }
 
+    /// UIKit replaces a selection in one edit. Length-limited fields can accept
+    /// only a prefix, so use the same verified rollback as a suffix replacement.
+    @MainActor
+    func replaceSelection(at original: HostContext, in host: BurmeseEditHost) -> Bool {
+        guard original.document != nil, !input.isEmpty, !replacement.isEmpty,
+              original.selection?.utf8.elementsEqual(input.utf8) == true, host.context == original else { return false }
+        let insertion = HostContext(document: original.document, before: original.before, after: original.after, selection: nil)
+        host.insert(replacement)
+        let result = host.context
+        guard result.document == original.document, result.selection?.isEmpty != false else { return false }
+        if result.before?.utf8.suffix(replacement.utf8.count).elementsEqual(replacement.utf8) == true,
+           result.matchesCaret(in: original, before: (original.before ?? "") + replacement, after: original.after ?? "") {
+            return true
+        }
+        return recoverInsertion(at: insertion, result: result, in: host)
+    }
+
     /// Delete only a fully visible suffix, checking each scalar/grapheme deletion.
     /// No caret movement into Burmese clusters or emoji is required. A readable
     /// rejected/truncated insertion restores the original shortcut.
@@ -165,7 +182,13 @@ struct TextReplacementMatch: Equatable {
         let result = host.context
         if confirmed(from: original, to: result), result.before?.hasSuffix(replacement) == true { return true }
 
+        return recoverInsertion(at: insertion, result: result, in: host)
+    }
+
+    @MainActor
+    private func recoverInsertion(at insertion: HostContext, result: HostContext, in host: BurmeseEditHost) -> Bool {
         if result == insertion {
+            guard result.before?.isEmpty == false || result.after?.isEmpty == false || !host.hasText else { return false }
             host.insert(input)
             return false
         }

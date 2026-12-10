@@ -1,6 +1,6 @@
 # MBoard privacy policy
 
-Effective December 9, 2026. This policy covers the MBoard app and keyboard extension on iPhone and iPad.
+Effective December 10, 2026. This policy covers the MBoard app and keyboard extension on iPhone and iPad.
 
 MBoard processes typing, suggestions, emoji searches and optional offline dictation on the device. MBoard has no accounts, analytics, or service that receives keystrokes or voice recordings.
 
@@ -36,7 +36,7 @@ When you start a keyboard session in MSpeech, that app owns the microphone and r
 
 ## Optional keyboard translation
 
-When you invoke **Translate with MBoard**, MBoard sends your selection to MSpeech through a protected cache on your device. With no selection, it sends the short active field if the keyboard can verify both ends. Only the passage being translated is shared. MSpeech translates locally and returns a preview. Completion clears the temporary handoff. A subsequent invocation cleans up interrupted requests. The preview expires after one minute. After replacement, MBoard keeps the original and translated text in keyboard memory while Undo is available. Translation does not use the microphone, clipboard, keyboard learning or note history.
+When you invoke **Translate with MBoard**, MBoard sends your selection to MSpeech through a protected cache on your device. With no selection, it sends the short active field if the keyboard can verify both ends. Only the passage being translated is shared. MSpeech translates locally and returns a preview. For languages other than English, MSpeech uses installed Apple languages on the device. Apple may receive usage and performance metrics such as the app identifier and language pair, excluding the source and translated text. See the [MSpeech privacy policy](https://github.com/eimg/mspeech/blob/main/PRIVACY.md). Completion clears the temporary handoff. A subsequent invocation cleans up interrupted requests. The preview expires after one minute. After replacement, MBoard keeps the original and translated text in keyboard memory while Undo is available. Translation does not use the microphone, clipboard, keyboard learning or note history.
 
 ## What the keyboard remembers
 

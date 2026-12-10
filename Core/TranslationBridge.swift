@@ -31,8 +31,21 @@ struct TranslationBridge {
 
     private var noticeURL: URL { directory.appendingPathComponent("setup-issue") }
 
+    // The shortcut serializes invocations. Retire the previous request even if
+    // the producer was killed moments ago and this invocation fails setup.
+    private func prepareHandoff() throws {
+        let files = FileManager.default
+        try files.createDirectory(at: directory, withIntermediateDirectories: true)
+        try? files.removeItem(at: directory.appendingPathComponent("request"))
+        try? files.removeItem(at: noticeURL)
+        for item in try files.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+            where UUID(uuidString: item.lastPathComponent) != nil {
+            try? files.removeItem(at: item)
+        }
+    }
+
     func report(_ issue: SetupIssue, invoked: Date) throws {
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try prepareHandoff()
         try write(JSONEncoder().encode(Notice(invoked: invoked, issue: issue)), to: noticeURL)
         signal()
     }
@@ -60,14 +73,7 @@ struct TranslationBridge {
 
     func begin(at date: Date = Date(), includesWholeField: Bool = false) throws -> Request {
         let files = FileManager.default
-        try files.createDirectory(at: directory, withIntermediateDirectories: true)
-        try? files.removeItem(at: noticeURL)
-        // Only the intent produces requests. Recover abandoned, protected payloads after process termination.
-        for item in try files.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
-            where UUID(uuidString: item.lastPathComponent) != nil {
-            if let created = try? item.resourceValues(forKeys: [.creationDateKey]).creationDate,
-               date.timeIntervalSince(created) > 60 { try? files.removeItem(at: item) }
-        }
+        try prepareHandoff()
         let request = Request(id: UUID(), invoked: date, includesWholeField: includesWholeField ? true : nil)
         try files.createDirectory(at: folder(request), withIntermediateDirectories: false)
         do {

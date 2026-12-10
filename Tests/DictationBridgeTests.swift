@@ -150,6 +150,33 @@ final class DictationBridgeTests: XCTestCase {
 }
 
 final class TranslationBridgeTests: XCTestCase {
+    func testTranslationLimitsUseGraphemesAndAnIndependentByteCeiling() {
+        let atLimit = String(repeating: "👩🏽‍💻", count: 240)
+        XCTAssertEqual(TranslationBridge.reply(for: atLimit), .selected(atLimit))
+        XCTAssertEqual(TranslationBridge.reply(for: atLimit + "က"), .tooLong)
+        let largeCluster = "a" + String(repeating: "\u{0301}", count: 2048)
+        XCTAssertEqual(largeCluster.count, 1)
+        XCTAssertEqual(TranslationBridge.reply(for: largeCluster), .tooLong)
+        XCTAssertEqual(TranslationBridge.reply(for: " \n\t"), .noSelection)
+    }
+
+    func testNextInvocationRetiresInterruptedTextEvenWhenSetupFails() throws {
+        let bridge = TranslationBridge(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: bridge.directory) }
+        let abandoned = try bridge.begin(includesWholeField: true)
+        XCTAssertTrue(bridge.respond(to: abandoned, selection: "စာ"))
+        try bridge.report(.missingModel, invoked: Date())
+        XCTAssertNil(bridge.pending())
+        XCTAssertNil(bridge.takeReply(abandoned))
+        XCTAssertFalse(bridge.exists(abandoned))
+        let published = try bridge.begin()
+        try bridge.publish("unfinished", for: published)
+        let next = try bridge.begin()
+        XCTAssertNil(bridge.translation(published))
+        bridge.finish(published)
+        XCTAssertEqual(bridge.pending(), next)
+    }
+
     func testTranslationSetupErrorsNeverRequestTextAndExpire() throws {
         let bridge = TranslationBridge(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
         defer { try? FileManager.default.removeItem(at: bridge.directory) }
