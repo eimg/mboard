@@ -12,6 +12,7 @@ struct TranslationBridge {
     struct Request: Codable, Equatable {
         let id: UUID
         let invoked: Date
+        var includesWholeField: Bool?
     }
 
     enum Reply: Codable, Equatable {
@@ -28,7 +29,7 @@ struct TranslationBridge {
     }
     #endif
 
-    func begin(at date: Date = Date()) throws -> Request {
+    func begin(at date: Date = Date(), includesWholeField: Bool = false) throws -> Request {
         let files = FileManager.default
         try files.createDirectory(at: directory, withIntermediateDirectories: true)
         // Only the intent produces requests. Recover abandoned, protected payloads after process termination.
@@ -37,7 +38,7 @@ struct TranslationBridge {
             if let created = try? item.resourceValues(forKeys: [.creationDateKey]).creationDate,
                date.timeIntervalSince(created) > 60 { try? files.removeItem(at: item) }
         }
-        let request = Request(id: UUID(), invoked: date)
+        let request = Request(id: UUID(), invoked: date, includesWholeField: includesWholeField ? true : nil)
         try files.createDirectory(at: folder(request), withIntermediateDirectories: false)
         do {
             try write(JSONEncoder().encode(request), to: directory.appendingPathComponent("request"))
@@ -59,19 +60,21 @@ struct TranslationBridge {
     func exists(_ request: Request) -> Bool { FileManager.default.fileExists(atPath: folder(request).path) }
 
     func respond(to request: Request, selection: String?) -> Bool {
+        respond(to: request, reply: Self.reply(for: selection))
+    }
+
+    static func reply(for text: String?) -> Reply {
+        guard let text, !text.isEmpty else { return .noSelection }
+        guard text.utf8.count <= 4096, text.count <= selectionLimit else { return .tooLong }
+        return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .noSelection : .selected(text)
+    }
+
+    func respond(to request: Request, reply: Reply) -> Bool {
         guard pending() == request else { return false }
         let claim = folder(request).appendingPathComponent("keyboard")
         do {
             // Exclusive claim prevents two keyboard controllers from answering the same shortcut.
             try FileManager.default.createDirectory(at: claim, withIntermediateDirectories: false)
-            let reply: Reply
-            if let selection, !selection.isEmpty {
-                if selection.count > Self.selectionLimit || selection.utf8.count > 4096 {
-                    reply = .tooLong
-                } else if selection.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    reply = .noSelection
-                } else { reply = .selected(selection) }
-            } else { reply = .noSelection }
             try write(JSONEncoder().encode(reply), to: folder(request).appendingPathComponent("source"))
             return true
         } catch { return false }

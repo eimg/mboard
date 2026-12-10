@@ -150,13 +150,17 @@ struct TextReplacementMatch: Equatable {
     /// No caret movement into Burmese clusters or emoji is required. A readable
     /// rejected/truncated insertion restores the original shortcut.
     @MainActor
-    func replace(at original: HostContext, in host: BurmeseEditHost) -> Bool {
+    func replace(at original: HostContext, in host: BurmeseEditHost, wholeField: Bool = false) -> Bool {
         guard host.context == original, original.document != nil,
               original.selection?.isEmpty != false, let left = original.before,
               !input.isEmpty, !replacement.isEmpty,
               left.hasSuffix(input) else { return false }
         guard VerifiedSuffixDeletion.remove(input, anchoredAt: original, in: host) else { return false }
         let insertion = host.context
+        if wholeField && host.hasText {
+            host.insert(input)
+            return false
+        }
         host.insert(replacement)
         let result = host.context
         if confirmed(from: original, to: result), result.before?.hasSuffix(replacement) == true { return true }

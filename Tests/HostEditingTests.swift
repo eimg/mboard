@@ -106,6 +106,52 @@ final class HostEditingTests: XCTestCase {
         return (undo, try XCTUnwrap(undo.available(at: host.context, eligible: true)))
     }
 
+    @MainActor func testWholeFieldTranslationRestoresUnicodeCaretAndUndoes() throws {
+        let host = EditingHost("မင်္ဂလာပါ", right: " 👋🏽")
+        host.nilAtEmptyEdges = true
+        let draft = TranslationField(anchor: host.context)
+        XCTAssertTrue(draft.verified(in: host))
+        XCTAssertEqual(host.context, draft.anchor)
+        XCTAssertTrue(draft.replace(with: "こんにちは", in: host))
+        var undo = KeyboardEditUndo()
+        undo.recordFieldTranslation("こんにちは", source: draft.source, document: draft.anchor.document, to: host.context)
+        XCTAssertTrue(undo.undo(try XCTUnwrap(undo.available(at: host.context, eligible: true)), in: host, eligible: true))
+        XCTAssertEqual(host.text, draft.source)
+    }
+
+    @MainActor func testWholeFieldPreviewRestoresMiddleCaretInGraphemeCountingHost() {
+        let host = EditingHost("hello🙂", right: " 👋🏽!")
+        host.movesByGrapheme = true
+        let draft = TranslationField(anchor: host.context)
+        XCTAssertTrue(draft.verified(in: host))
+        XCTAssertEqual(host.context, draft.anchor)
+        XCTAssertTrue(draft.replace(with: "こんにちは", in: host))
+        XCTAssertEqual(host.text, "こんにちは")
+    }
+
+    @MainActor func testWholeFieldTranslationRejectsClippedHiddenAndStaleDrafts() {
+        let clipped = EditingHost("abcdef", right: "ghij")
+        clipped.limit = 3
+        let hidden = EditingHost("abc", right: "def")
+        hidden.hidesRight = true
+        let fixed = EditingHost("abc", right: "def")
+        fixed.ignoresCaretMoves = true
+        for host in [clipped, hidden, fixed] {
+            let field = TranslationField(anchor: host.context)
+            let original = host.text
+            XCTAssertFalse(field.verified(in: host))
+            XCTAssertFalse(field.replace(with: "hello", in: host))
+            XCTAssertEqual(host.text, original)
+            XCTAssertEqual(host.deletions, 0)
+            XCTAssertEqual(host.context, field.anchor)
+        }
+        let changed = EditingHost("abc")
+        let field = TranslationField(anchor: changed.context)
+        changed.insert("!")
+        XCTAssertFalse(field.replace(with: "hello", in: changed))
+        XCTAssertEqual(changed.text, "abc!")
+    }
+
     @MainActor func testTranslationUndoRestoresVerbatimSelectionOnceIncludingSelectAll() throws {
         let source = "မြန်မာစာ 👩🏽‍💻\nနောက်တစ်ကြောင်း"
         for (left, right) in [("", ""), ("Before ", " after")] {

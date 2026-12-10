@@ -2272,7 +2272,10 @@ final class KeyboardViewController: UIInputViewController {
     override func selectionDidChange(_ textInput: UITextInput?) {
         guard isViewLoaded else { return }
         // Identical words at different ranges can expose identical, clipped proxy context.
-        if translationRequest != nil { clearTranslation() }
+        if translationRequest != nil,
+           translationAnchor?.selection?.isEmpty == false || translationAnchor != editHost.context {
+            clearTranslation()
+        }
         // A host tap can reaffirm the same insertion point. It still returns focus
         // to the document, even when its before/after context has not changed.
         if isSearchingEmoji, !isInsertingEmoji { closeEmoji() }
@@ -2314,7 +2317,7 @@ final class KeyboardViewController: UIInputViewController {
 private extension KeyboardViewController {
     var translationEligible: Bool {
         permitsDictation && hostIsActive && localVoice.phase == .idle && !isMovingCursor
-            && automaticUndoTask == nil && !editor.isMarked
+            && automaticUndoTask == nil
     }
 
     func observeTranslation() {
@@ -2335,8 +2338,8 @@ private extension KeyboardViewController {
             guard translationAnchor == context else { clearTranslation(); return }
             if translationPanel != nil { return }
             guard bridge.exists(active) else { clearTranslation(); return }
-            if let english = bridge.translation(active) {
-                showTranslation(english, request: active)
+            if let translated = bridge.translation(active) {
+                showTranslation(translated, request: active)
                 do { try bridge.acknowledge(active) } catch { clearTranslation() }
                 return
             }
@@ -2344,11 +2347,25 @@ private extension KeyboardViewController {
         guard let request = bridge.pending(), request != translationRequest,
               visibleSpeechContext == context, speechContextSince <= request.invoked else { return }
         clearTranslation()
-        guard bridge.respond(to: request, selection: context.selection),
-              let source = context.selection, !source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              source.count <= TranslationBridge.selectionLimit, source.utf8.count <= 4096 else { return }
+        var anchor = context
+        if editor.isMarked {
+            guard request.includesWholeField == true, context.selection?.isEmpty != false else {
+                _ = bridge.respond(to: request, reply: .noSelection)
+                return
+            }
+            finishComposition()
+            anchor = editHost.context
+            guard anchor.document == context.document, anchor.selection?.isEmpty != false else { return }
+        }
+        var reply = TranslationBridge.reply(for: anchor.selection)
+        if anchor.selection?.isEmpty != false, request.includesWholeField == true {
+            let field = TranslationField(anchor: anchor)
+            reply = TranslationBridge.reply(for: field.source)
+            if case .selected = reply, !field.verified(in: editHost) { reply = .noSelection }
+        }
+        guard bridge.respond(to: request, reply: reply), case .selected = reply else { return }
         translationRequest = request
-        translationAnchor = context
+        translationAnchor = anchor
         // Hosts can update selection or permissions without a timely delegate callback.
         let expires = Date().addingTimeInterval(60)
         translationTimeout = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: true) { [weak self] _ in
@@ -2377,7 +2394,7 @@ private extension KeyboardViewController {
         if let abandoned { TranslationBridge.shared?.finish(abandoned) }
     }
 
-    func showTranslation(_ english: String, request: TranslationBridge.Request) {
+    func showTranslation(_ translated: String, request: TranslationBridge.Request) {
         let panel = UIStackView()
         panel.axis = .vertical
         panel.isLayoutMarginsRelativeArrangement = true
@@ -2397,7 +2414,7 @@ private extension KeyboardViewController {
         text.textColor = .label
         text.adjustsFontForContentSizeCategory = true
         text.font = .preferredFont(forTextStyle: .body)
-        text.text = english
+        text.text = translated
         text.accessibilityIdentifier = "translationPreview"
         text.translatesAutoresizingMaskIntoConstraints = false
         scroll.addSubview(text)
@@ -2428,8 +2445,7 @@ private extension KeyboardViewController {
         replace.addAction(UIAction { [weak self] _ in
             guard let self else { return }
             let current = HostContext(textDocumentProxy)
-            guard translationRequest == request, translationEligible, translationAnchor == current,
-                  current.selection?.isEmpty == false else { clearTranslation(); return }
+            guard translationRequest == request, translationEligible, translationAnchor == current else { clearTranslation(); return }
             clearTranslation()
             clearRecentTap()
             editUndo.clear()
@@ -2438,8 +2454,14 @@ private extension KeyboardViewController {
             doubleSpace = DoubleSpaceShortcut()
             caseChoice = nil
             typingHistory = EnglishTypingHistory()
-            textDocumentProxy.insertText(english)
-            editUndo.recordTranslation(english, from: current, to: HostContext(textDocumentProxy))
+            if current.selection?.isEmpty == false {
+                textDocumentProxy.insertText(translated)
+                editUndo.recordTranslation(translated, from: current, to: editHost.context)
+            } else {
+                let field = TranslationField(anchor: current)
+                guard request.includesWholeField == true, field.replace(with: translated, in: editHost) else { return }
+                editUndo.recordFieldTranslation(translated, source: field.source, document: current.document, to: editHost.context)
+            }
             playKeyFeedback()
             didType()
             refreshDictation()

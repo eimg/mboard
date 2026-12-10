@@ -1046,10 +1046,11 @@ final class TypingTests: XCTestCase {
         let grid = app.buttons["Grid"]
         XCTAssertTrue(grid.waitForExistence(timeout: 5))
         if !grid.isSelected { grid.tap() }
-        app.otherElements["light purple 84"].tap()
+        let swatch = app.otherElements["light purple 84"]
+        swatch.tap()
         let sample = app.otherElements["liveColorPreview"]
         XCTAssertTrue(sample.exists)
-        XCTAssertLessThanOrEqual(sample.frame.maxY, grid.frame.minY)
+        XCTAssertLessThanOrEqual(sample.frame.maxY, swatch.frame.minY)
         captureComposition(app, "Live color preview")
         // Sample the exposed canvas just inside the left edge, between the toolbar and bottom corners.
         let previewImage = CIImage(cgImage: try XCTUnwrap(sample.screenshot().image.cgImage))
@@ -4173,6 +4174,55 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue(app.buttons["replaceTranslation"].isHittable)
         app.buttons["cancelTranslation"].tap()
         XCTAssertEqual(field.value as? String, original)
+    }
+
+    @MainActor func testTranslateWholeFieldFromStartMiddleAndEnd() async throws {
+        guard let group = ProcessInfo.processInfo.environment["MBOARD_DICTATION_TEST_GROUP"] else {
+            throw XCTSkip("Requires the simulator companion App Group path.")
+        }
+        let bridge = TranslationBridge(directory: URL(fileURLWithPath: group)
+            .appendingPathComponent("Library/Caches/MBoardTranslation-v1"))
+        let app = XCUIApplication()
+        continueAfterFailure = false
+        enableDictationAccess(in: app)
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("English", in: app)
+        for character in "hi red go" {
+            if character == " " { app.buttons["Space"].tap(); continue }
+            let lower = app.buttons["key." + String(character)]
+            (lower.exists ? lower : app.buttons["key." + character.uppercased()]).tap()
+        }
+        for x: CGFloat? in [240, 8, 44, nil] {
+            if let x {
+                field.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: 24)).tap()
+            } else {
+                // Invoke immediately after a Burmese key while its syllable is still active.
+                selectKeyboard("Burmese", in: app)
+                app.buttons["key.က"].tap()
+            }
+            let draft = try XCTUnwrap(field.value as? String)
+            let request = try bridge.begin(includesWholeField: true)
+            defer { bridge.finish(request) }
+            var reply: TranslationBridge.Reply?
+            for _ in 0..<35 {
+                reply = bridge.takeReply(request)
+                if reply != nil { break }
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            XCTAssertEqual(reply, .selected(draft))
+            try bridge.publish("こんにちは", for: request)
+            let replace = app.buttons["replaceTranslation"]
+            XCTAssertTrue(replace.waitForExistence(timeout: 5))
+            XCTAssertEqual(field.value as? String, draft)
+            replace.tap()
+            XCTAssertEqual(field.value as? String, "こんにちは")
+            let undo = app.buttons["Undo translation"]
+            XCTAssertTrue(undo.waitForExistence(timeout: 3))
+            undo.tap()
+            XCTAssertEqual(field.value as? String, draft)
+        }
     }
 
     func testBackspaceDeletesASelectionAndPreservesItsNeighbors() {

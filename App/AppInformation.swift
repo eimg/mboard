@@ -233,7 +233,7 @@ private struct BackTapGuide: View {
             step("အသုံးပြုနိုင်ပါပြီ",
                  Text("MBoard ကီးဘုတ် ဖွင့်ထားချိန်တွင် iPhone ၏ ကျောဘက်ကို နှစ်ချက်တို့ပါ။ “နားထောင်နေသည်…” ပေါ်လာလျှင် စပြောပါ။ နောက်တစ်ကြိမ် ကျောဘက်ကို နှစ်ချက်တို့၍ ပြန်ပိတ်နိုင်ပါသည်။"))
             step("ရွေးထားသောစာကို ဘာသာပြန်ရန်",
-                 Text("MSpeech → View Models တွင် English ဘာသာပြန်မော်ဒယ်ကို ဒေါင်းလုဒ်လုပ်ပါ။ Shortcuts တွင် MSpeech → Translate with MBoard ကို ထည့်ပြီး Back Tap → Triple Tap သို့ သတ်မှတ်ပါ။ MBoard ဖွင့်ထားချိန် မြန်မာစာကို ရွေး၍ သုံးချက်တို့ပါ။ အင်္ဂလိပ်စာကို စစ်ဆေးပြီး “အစားထိုးပါ” ကို နှိပ်ပါ။"))
+                 Text("MSpeech → View Models တွင် English ဘာသာပြန်မော်ဒယ်ကို ဒေါင်းလုဒ်လုပ်ပါ။ Shortcuts တွင် MSpeech → Translate with MBoard ကို ထည့်ပြီး Back Tap → Triple Tap သို့ သတ်မှတ်ပါ။ စာတစ်ပိုင်းကိုသာ ဘာသာပြန်ရန် ရွေးထားပါ။ စာတိုတစ်ခုလုံးကို ဘာသာပြန်ရန် မရွေးဘဲ သုံးချက်တို့ပါ။ MSpeech ရှိ Default Translation Language တွင် ဘာသာစကားရွေးနိုင်သည်။ ဘာသာပြန်ချက်ကို စစ်ဆေးပြီး “အစားထိုးပါ” ကို နှိပ်ပါ။"))
         }
         .navigationTitle(Self.title)
         .navigationBarTitleDisplayMode(.inline)
