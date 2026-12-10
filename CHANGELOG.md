@@ -11,6 +11,7 @@
 - Open About MSpeech in the MSpeech Lite menu to find the full app. Standalone MSpeech provides optional models and the **Dictate with MBoard** shortcut. See Help & Info for Back Tap setup.
 - Keep Undo between continuous Back Tap phrases and after stopping during silence. A new draft replaces Undo. MSpeech Lite checks for active companion sessions and shortcut reservations before opening the microphone.
 - Deleting the latest voice note no longer causes VoiceOver to read the preceding transcript aloud.
+- Holding Space now moves the cursor only when you drag left or right. Dragging up or down no longer makes the cursor jump between lines.
 
 ## 0.3.0 (build 23, released on the App Store)
 

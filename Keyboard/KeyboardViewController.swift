@@ -232,8 +232,7 @@ final class KeyboardViewController: UIInputViewController {
     private var capsLockDocument: UUID?
     private var cursorDrag: SpacebarCursorDrag?
     private var cursorMoveTask: Task<Void, Never>?
-    private var queuedCursorMoves: [SpacebarCursorDrag.Movement] = []
-    private var preferredCursorColumn: Int?
+    private var queuedCursorSteps: [Int] = []
     private var isMovingCursor: Bool { cursorDrag != nil || cursorMoveTask != nil }
     private var doubleSpace = DoubleSpaceShortcut()
     private var deferredSpace = DeferredEnglishSpace()
@@ -861,8 +860,7 @@ final class KeyboardViewController: UIInputViewController {
             if cursorMoveTask != nil { afterCaretAdjustment.removeAll() }
             cursorMoveTask?.cancel()
             cursorMoveTask = nil
-            queuedCursorMoves.removeAll()
-            preferredCursorColumn = nil
+            queuedCursorSteps.removeAll()
         }
         highlightedSuggestion?.removeFromSuperview()
         cursorDrag = nil
@@ -1271,7 +1269,7 @@ final class KeyboardViewController: UIInputViewController {
         let switchHint = spaceSwipes.isEmpty ? "" : "Swipe left or right to switch English and Burmese. "
         if isSearchingEmoji { space.accessibilityHint = switchHint + "Adds a space to the emoji search." }
         if !isSearchingEmoji {
-            space.accessibilityHint = switchHint + "Hold and drag left or right by character, or up or down between lines separated by Return."
+            space.accessibilityHint = switchHint + "Hold and drag left or right to move the cursor by character."
             let hold = UILongPressGestureRecognizer(target: self, action: #selector(holdSpace(_:)))
             hold.minimumPressDuration = longPressDelay.duration
             space.addGestureRecognizer(hold)
@@ -1681,8 +1679,8 @@ final class KeyboardViewController: UIInputViewController {
             guard cursorDrag != nil else { return }
             let context = HostContext(textDocumentProxy)
             if let document = context.document, cursorDrag?.document == document {
-                if let movement = cursorDrag?.movement(to: point) {
-                    queuedCursorMoves.append(movement)
+                if let steps = cursorDrag?.steps(to: point), steps != 0 {
+                    queuedCursorSteps.append(steps)
                     moveCursor(in: document)
                 }
                 if gesture.state == .changed { return }
@@ -1696,31 +1694,14 @@ final class KeyboardViewController: UIInputViewController {
 
     private func moveCursor(in document: UUID) {
         guard cursorMoveTask == nil else { return }
-        while !queuedCursorMoves.isEmpty {
-            let movement = queuedCursorMoves.removeFirst()
+        while !queuedCursorSteps.isEmpty {
+            let steps = queuedCursorSteps.removeFirst()
             let context = editHost.context
             guard context.document == document, context.selection?.isEmpty != false else {
-                queuedCursorMoves.removeAll()
+                queuedCursorSteps.removeAll()
                 finishQueuedInput(apply: false)
                 return
             }
-            if case .lines(let count) = movement {
-                let column = preferredCursorColumn ?? SpacebarCursorDrag.column(in: context)
-                preferredCursorColumn = column
-                cursorMoveTask = Task { [weak self] in
-                    guard let self else { return }
-                    for _ in 0..<abs(count) {
-                        guard await SpacebarCursorDrag.moveLine(down: count > 0, column: column,
-                                                               document: document, in: editHost) else { break }
-                    }
-                    guard !Task.isCancelled else { return }
-                    cursorMoveTask = nil
-                    moveCursor(in: document)
-                }
-                return
-            }
-            guard case .characters(let steps) = movement else { continue }
-            preferredCursorColumn = nil
             if let correction = SpacebarCursorDrag.move(steps, document: document, in: editHost) {
                 waitForCursorCorrection(correction, document: document)
                 return
@@ -1752,7 +1733,7 @@ final class KeyboardViewController: UIInputViewController {
             cursorMoveTask = nil
             if correction.atDestination(editHost.context) { moveCursor(in: document) }
             else {
-                queuedCursorMoves.removeAll()
+                queuedCursorSteps.removeAll()
                 cursorMovementSettled()
             }
         }

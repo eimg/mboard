@@ -48,17 +48,15 @@ final class CoreTests: XCTestCase {
         XCTAssertFalse(needsSpace("က", "န", .burmese))
     }
 
-    func testSpacebarDragDirectionAndThresholds() {
-        let id = UUID()
-        var drag = SpacebarCursorDrag(document: id, point: CGPoint(x: 100, y: 50))
-        XCTAssertNil(drag.movement(to: CGPoint(x: 95, y: 50)))
-        XCTAssertEqual(drag.movement(to: CGPoint(x: 90, y: 52)), .characters(-1))
-        XCTAssertEqual(drag.movement(to: CGPoint(x: 70, y: 52)), .characters(-2))
-        XCTAssertNil(drag.movement(to: CGPoint(x: 72, y: 65)))
-        XCTAssertEqual(drag.movement(to: CGPoint(x: 72, y: 76)), .lines(1))
-        XCTAssertEqual(drag.movement(to: CGPoint(x: 72, y: 29)), .lines(-2))
-        XCTAssertEqual(drag.movement(to: CGPoint(x: 92, y: 29)), .characters(2))
-
+    func testSpacebarDragCountsOnlyHorizontalSteps() {
+        var drag = SpacebarCursorDrag(document: UUID(), point: CGPoint(x: 100, y: 50))
+        XCTAssertEqual(drag.steps(to: CGPoint(x: 95, y: 50)), 0)
+        XCTAssertEqual(drag.steps(to: CGPoint(x: 90, y: 52)), -1)
+        XCTAssertEqual(drag.steps(to: CGPoint(x: 70, y: 52)), -2)
+        XCTAssertEqual(drag.steps(to: CGPoint(x: 82, y: 80)), 0)
+        XCTAssertEqual(drag.steps(to: CGPoint(x: 82, y: 20)), 0)
+        XCTAssertEqual(drag.steps(to: CGPoint(x: 90, y: 20)), 0)
+        XCTAssertEqual(drag.steps(to: CGPoint(x: 102, y: 20)), 2)
     }
 
     // Keep committed units separate from the current marked segment, as in the extension.
