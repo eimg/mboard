@@ -4,7 +4,7 @@
 
 MBoard is an offline English and Burmese (မြန်မာ) keyboard for iPhone and iPad. You can switch languages without leaving the keyboard, complete a Burmese word in the middle of an unspaced sentence, and search emoji in either language.
 
-The keyboard and **MSpeech Lite** share one offline Burmese speech model. Dictate into a text field or record a short voice note on the **MSpeech** tab. The separate MSpeech app provides continuous dictation and offline keyboard translation.
+The keyboard and **MSpeech Lite** share one offline Burmese speech model. Dictate into a text field or record a short voice note on the **MSpeech** tab. The development build adds a Translate button beside the microphone for offline Burmese translation. Standalone MSpeech also provides continuous dictation and translation shortcuts.
 
 **[Download MBoard on the App Store](https://apps.apple.com/app/id6839504034)** · Requires iOS or iPadOS 16 or later.
 
@@ -41,7 +41,7 @@ The keyboard and **MSpeech Lite** share one offline Burmese speech model. Dictat
 
 Open the **MSpeech** tab in MBoard and tap the microphone to dictate in Burmese. You can do this before installing the keyboard or granting Full Access. The app opens on the **MBoard** tab at first launch and remembers your last tab after that. Leaving the MSpeech tab or backgrounding the app ends a standalone recording. A pause or a tap stops the recording, with a 20-second limit per note.
 
-Freococo works offline immediately. History cards show up to five lines. Tap **Expand** on a longer note to read and copy the full text. Copy and Share always use the complete selected version. Open a note’s menu to share or delete it. The calendar appears after you have notes on seven distinct days. **MSpeech → More (…) → Clear History** asks for confirmation. Keyboard dictation stays out of this history. Notes, downloads and preferences from the standalone MSpeech app stay in that app.
+Freococo works offline immediately. History cards show up to five lines. Tap **Expand** on a longer note to read and copy the full text. Copy and Share always use the complete selected version. Open a note’s menu to share or delete it. The calendar appears after you have notes on seven distinct days. **MSpeech → More (…) → Clear History** asks for confirmation. Keyboard dictation stays out of this history. Standalone MSpeech keeps its own notes, speech downloads and preferences. Both apps can use the same downloaded English translation model.
 
 MSpeech Lite and the keyboard use the same bundled quantized Freococo model and minimal ONNX Runtime. The app keeps the transcript and discards the audio after recognition. If a shortcut is starting or standalone MSpeech is using the microphone, finish that session before recording a note. Previously saved transcript versions remain readable and selectable. **More (…) → About MSpeech** explains the difference in Burmese and links to the standalone app for additional models and retranscription.
 
@@ -85,6 +85,18 @@ Finish direct keyboard dictation before triggering the shortcut. It checks that 
 
 Earlier MSpeech builds also offer **MBoard တွင် အသံဖြင့် စာရိုက်ရန်** to start a companion session in the app, compatible with MBoard 0.2.0 or later. Older one-phrase shortcut builds close the microphone after recognition. Standalone MSpeech recordings can still be copied and pasted. [MSpeech dictation guide](https://github.com/eimg/mspeech#voice-typing-with-mboard)
 
+## Translate from the toolbar
+
+This feature is available in the development build. The screenshots above show the earlier four-button toolbar.
+
+Tap **Translate** beside the microphone. Select a Burmese passage or leave the caret in a short draft to translate the whole field. Review the result, then tap **အစားထိုးပါ** (Replace) or Cancel. Undo restores a verified replacement. The shortcut and standalone MSpeech are optional.
+
+Open **MBoard → Translation** to download the 424 MB English model. If you already downloaded it in MSpeech, open the updated MSpeech app once to share it. Removing the shared model affects both apps. The keyboard reads the model locally. It never downloads files itself. With Full Access, **Set Up in MBoard** requests the setup screen the next time you open MBoard. You can also navigate there manually.
+
+On iOS 18 or later, tap the language above the preview to choose another supported target. The keyboard starts with English and remembers the last language that produced a translation. Other languages use Apple Translation on the English result. Confirm Download if the language pack is missing. You can also install packs from **MBoard → Translation**.
+
+For long passages, select a short section first. The keyboard accepts up to 240 characters, 4 KB and 128 input tokens. If memory is low, tap **Try Again** or select another language to retry the same draft.
+
 ## Translate with MSpeech
 
 Use MBoard and standalone MSpeech 0.4.0 or later. Install the English model (424 MB) under **MSpeech → Menu → View Models** and turn on **Allow Full Access** for MBoard. Translation works without microphone permission or Live Activities.
@@ -93,11 +105,11 @@ Use MBoard and standalone MSpeech 0.4.0 or later. Install the English model (424
 2. Finish any dictation session. With MBoard visible, select the Burmese passage or leave the cursor anywhere in a short draft. The limit is 240 characters and 4 KB. If the app hides part of the field, select a shorter passage explicitly.
 3. Run the shortcut. Review the translation and tap **အစားထိုးပါ** (Replace) or Cancel. Undo restores a verified replacement while the cursor stays in place. Some apps restrict input length or hide the result, which can prevent verification and Undo.
 
-**MSpeech → Menu → Default Translation Language** applies to the keyboard and new note translations. Last Used starts with English and follows the last successful language choice in a note. Pick a named language to keep it pinned. Keyboard translation requires iOS 18 or later for English. Other targets require iOS 26 or later and installed Apple languages. To download them, translate a saved note into that language in MSpeech. The keyboard shows progress and short Burmese recovery messages in the suggestion strip.
+**MSpeech → Menu → Default Translation Language** applies to the shortcut and new note translations. Last Used starts with English and follows the last successful language choice in a note. Pick a named language to keep it pinned. The translation shortcut requires iOS 18 or later for English. Other targets require iOS 26 or later and installed Apple languages. To download them, translate a saved note into that language in MSpeech. The keyboard shows progress and short Burmese recovery messages in the suggestion strip.
 
 ## Typing with MBoard
 
-From left to right, the idle toolbar shows **MBoard Menu**, **Themes**, **Hide Keyboard** and **Dictation**. Tap the keyboard icon with the down arrow to dismiss the keyboard without losing text. Suggestions, calculations, dictation and Undo use the middle space when needed. You can always find **Themes** and **Hide Keyboard** in the logo menu.
+From left to right, the idle toolbar shows **MBoard Menu**, **Themes**, **Hide Keyboard**, **Translate** and **Dictation**. Tap the keyboard icon with the down arrow to dismiss the keyboard without losing text. Suggestions, calculations, dictation and Undo use the middle space when needed. You can always find **Themes** and **Hide Keyboard** in the logo menu.
 
 - Tap the **abc** or **ကခ** key immediately left of Space to switch languages. A quick left or right swipe on Space also switches languages without inserting text; hold before dragging to move the cursor. Hold a Burmese key for an alternate or slide to choose a compound. Hold an English letter for its accents. To use two quick taps for the default alternate, choose **Double-tap နဲ့ အစားထိုးအက္ခရာရွေး → အသုံးပြုမည်** in Keyboard Preferences, or choose **မြန်မာအတွက်သာအသုံးပြုမည်** to enable it only on the Burmese layout. For example, double-tap **က** for **ဥ**. Pause between taps to repeat the letter, or hold to see more choices. Choose **၁၂၃ ဂဏန်းတန်း → ပင်မကီးဘုတ်တွင်ပြပါ** (Show Number Row) in the MBoard app’s **Keyboard Preferences** for digits in either language. Holding a Myanmar digit enters its ASCII equivalent.
 - To have MBoard choose ာ or ါ while typing, open **Keyboard Preferences → ရေးချ (ာ) နှင့် မောက်ချ (ါ) ကို အလိုအလျောက်** and choose **ပြင်ပါ**. The setting starts off. Both vowel keys keep their own forms after ပ္ပ and ဏ္ဍ.

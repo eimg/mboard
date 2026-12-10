@@ -42,6 +42,8 @@ struct KeyboardEditUndo {
                               shortcutSession: shortcutSession)
     }
 
+    var isTranslation: Bool { insertion?.originalSelection?.isEmpty == false }
+
     var accessibilityLabel: String {
         insertion?.originalSelection?.isEmpty == false ? "Undo translation" : "Undo dictation"
     }

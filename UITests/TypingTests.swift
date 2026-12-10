@@ -1213,8 +1213,10 @@ final class TypingTests: XCTestCase {
         let themes = app.buttons["toolbarThemes"]
         XCTAssertTrue(themes.isHittable)
         XCTAssertTrue(hide.isHittable)
-        XCTAssertEqual(hide.frame.minX, field.frame.midX, accuracy: 1)
-        for (left, right) in [(menu, themes), (themes, hide), (hide, mic)] {
+        let translate = app.buttons["toolbarTranslate"]
+        XCTAssertTrue(translate.isHittable)
+        XCTAssertEqual(hide.frame.midX, field.frame.midX, accuracy: 1)
+        for (left, right) in [(menu, themes), (themes, hide), (hide, translate), (translate, mic)] {
             XCTAssertEqual(left.frame.width, right.frame.width, accuracy: 1)
             XCTAssertEqual(left.frame.maxX, right.frame.minX, accuracy: 1)
         }
@@ -4129,6 +4131,85 @@ final class TypingTests: XCTestCase {
         attachment.name = "Common emoji in the full scrollable list"
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+
+    func testDirectTranslationReviewReplaceAndUndo() throws {
+        guard let group = ProcessInfo.processInfo.environment["MBOARD_DICTATION_TEST_GROUP"] else {
+            throw XCTSkip("Use a simulator with the shared translation pack installed.")
+        }
+        let model = TranslationModel(root: URL(fileURLWithPath: group)
+            .appendingPathComponent("Library/Application Support/Translation/English"))
+        try XCTSkipUnless(model.installed, "Install the English pack in MBoard or MSpeech.")
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-lastMBoardTab", "keyboard"]
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("Burmese", in: app)
+        for key in ["က", "ိ", "ု"] { app.buttons["key." + key].tap() }
+        let original = try XCTUnwrap(field.value as? String)
+        let button = app.buttons["toolbarTranslate"]
+        XCTAssertTrue(button.isHittable)
+        button.tap()
+        let preview = app.staticTexts["translationPreview"]
+        XCTAssertTrue(preview.waitForExistence(timeout: 12), app.debugDescription)
+        let output = preview.label
+        XCTAssertFalse(output.isEmpty)
+        XCTAssertNotEqual(output, original)
+        XCTAssertEqual(field.value as? String, original)
+        let language = app.buttons["translationLanguage"]
+        if #available(iOS 18, *) { XCTAssertTrue(language.isHittable) }
+        captureComposition(app, "Direct translation")
+        app.buttons["cancelTranslation"].tap()
+        XCTAssertEqual(field.value as? String, original)
+        button.tap()
+        XCTAssertTrue(preview.waitForExistence(timeout: 12))
+        app.buttons["replaceTranslation"].tap()
+        let undo = app.buttons["speechPreview"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 5))
+        XCTAssertEqual(field.value as? String, output)
+        XCTAssertEqual(undo.label, "Undo translation")
+        undo.tap()
+        XCTAssertEqual(field.value as? String, original)
+    }
+
+    func testMissingTranslationModelOffersSetupWithoutEditing() throws {
+        guard let group = ProcessInfo.processInfo.environment["MBOARD_DICTATION_TEST_GROUP"] else {
+            throw XCTSkip("Set the simulator App Group path.")
+        }
+        let model = TranslationModel(root: URL(fileURLWithPath: group)
+            .appendingPathComponent("Library/Application Support/Translation/English"))
+        try XCTSkipIf(model.installed, "Use a simulator without the translation pack.")
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        enableDictationAccess(in: app)
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("Burmese", in: app)
+        app.buttons["toolbarTranslate"].tap()
+        let setup = app.buttons["requestTranslationSetup"]
+        XCTAssertTrue(setup.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["replaceTranslation"].exists)
+        captureComposition(app, "Missing English model")
+        setup.tap()
+        XCTAssertTrue(app.buttons["downloadTranslationModel"].waitForExistence(timeout: 5))
+    }
+
+    func testTranslationSetupInMBoard() throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["-lastMBoardTab", "keyboard"]
+        app.launch()
+        let setup = app.cells["openTranslation"]
+        for _ in 0..<5 where !setup.isHittable { app.tables.firstMatch.swipeUp() }
+        setup.tap()
+        XCTAssertTrue(app.staticTexts["Burmese → English"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["downloadTranslationModel"].exists || app.buttons["Remove Model"].exists)
+        if #available(iOS 18, *) {
+            XCTAssertTrue(app.activityIndicators["loadingTranslationLanguages"].waitForNonExistence(timeout: 12))
+        }
+        captureComposition(app, "Translation setup")
     }
 
     @MainActor func testTranslationProgressAndFailuresInSuggestionStrip() async throws {

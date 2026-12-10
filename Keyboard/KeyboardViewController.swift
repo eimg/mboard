@@ -1,4 +1,5 @@
 import UIKit
+import SwiftUI
 import notify
 
 private extension EnglishFieldLayout {
@@ -114,6 +115,7 @@ final class KeyboardViewController: UIInputViewController {
     private var bottomHeight: NSLayoutConstraint?
     private let idleActions = UIStackView()
     private let themesButton = UIButton(type: .system)
+    private let translateButton = UIButton(type: .system)
     private let hideButton = UIButton(type: .system)
     private let suggestionSlot = UIView()
     private lazy var idleMenuWidth = menuButton.widthAnchor.constraint(equalTo: suggestionSlot.widthAnchor, multiplier: 0.5)
@@ -164,6 +166,7 @@ final class KeyboardViewController: UIInputViewController {
     private var translationObserver: Int32?
     private var lastSetupNotice: Date?
     private var translationNotice: String?
+    private var translationNoticeAnchor: HostContext?
     private var translationNoticeTimer: Timer?
     private var translationStatus: String? {
         if translationRequest != nil && translationPanel == nil { return "ဘာသာပြန်နေသည်…" }
@@ -173,6 +176,7 @@ final class KeyboardViewController: UIInputViewController {
     private var translationAnchor: HostContext?
     private var translationCaretTask: Task<Void, Never>?
     private var translationPanel: UIStackView?
+    private var directTranslation: UIHostingController<DirectTranslationView>?
     private var translationTimeout: Timer?
     private var shortcutObserver: Int32?
     private var speechObserver: Int32?
@@ -469,6 +473,12 @@ final class KeyboardViewController: UIInputViewController {
         speechPreview.accessibilityIdentifier = "speechPreview"
         speechButton.addAction(UIAction { [weak self] _ in self?.tapDictation() }, for: .touchUpInside)
         toolbar.addArrangedSubview(suggestionSlot)
+        translateButton.setImage(UIImage(systemName: "translate") ?? UIImage(systemName: "character.bubble"), for: .normal)
+        translateButton.setPreferredSymbolConfiguration(.init(pointSize: 18), forImageIn: .normal)
+        translateButton.accessibilityIdentifier = "toolbarTranslate"
+        translateButton.accessibilityLabel = "Translate"
+        translateButton.addAction(UIAction { [weak self] _ in self?.beginDirectTranslation() }, for: .touchUpInside)
+        toolbar.addArrangedSubview(translateButton)
         toolbar.addArrangedSubview(speechButton)
         // Suggestion targets also cover the gaps above and below the toolbar.
         candidates.translatesAutoresizingMaskIntoConstraints = false
@@ -486,6 +496,7 @@ final class KeyboardViewController: UIInputViewController {
             mark.heightAnchor.constraint(equalTo: mark.widthAnchor),
             menuChevron.trailingAnchor.constraint(equalTo: menuButton.centerXAnchor, constant: 18),
             menuChevron.centerYAnchor.constraint(equalTo: mark.centerYAnchor),
+            translateButton.widthAnchor.constraint(equalTo: menuButton.widthAnchor),
             speechButton.widthAnchor.constraint(equalTo: menuButton.widthAnchor)
         ])
         let choices = KeyboardPreferences.load(from: KeyboardPreferences.sharedFile)
@@ -1312,6 +1323,7 @@ final class KeyboardViewController: UIInputViewController {
         let ink = toolbarTheme.toolbarInk
         speechButton.tintColor = toolbarTheme.microphoneTint
         idleActions.tintColor = ink
+        translateButton.tintColor = ink
         speechProgress.color = ink
         speechPreview.setTitleColor(displayedUndoID == nil ? ink : speechButton.tintColor, for: .normal)
         speechPreview.setTitleColor(ink, for: .disabled)
@@ -2310,9 +2322,12 @@ final class KeyboardViewController: UIInputViewController {
 
 private extension KeyboardViewController {
     var translationEligible: Bool {
-        guard permitsDictation, hostIsActive, localVoice.phase == .idle, !isMovingCursor,
-              automaticUndoTask == nil, pendingSpeechStart == nil, speechBridge?.shortcutReservation() == nil
+        guard permitsLocalTextActions,
+              hostIsActive, localVoice.phase == .idle, !isMovingCursor,
+              automaticUndoTask == nil, pendingSpeechStart == nil
         else { return false }
+        guard hasFullAccess else { return true }
+        if speechBridge?.shortcutReservation() != nil { return false }
         if let session = speechBridge?.state() { return session.microphoneReleased == true }
         return true
     }
@@ -2330,6 +2345,7 @@ private extension KeyboardViewController {
         translationNoticeTimer?.invalidate()
         dictationNotice = nil
         translationNotice = text
+        translationNoticeAnchor = editHost.context
         refreshDictation()
         UIAccessibility.post(notification: .announcement, argument: text)
         translationNoticeTimer = Timer.scheduledTimer(withTimeInterval: 4, repeats: false) { [weak self] _ in
@@ -2342,6 +2358,7 @@ private extension KeyboardViewController {
         translationNoticeTimer?.invalidate()
         translationNoticeTimer = nil
         translationNotice = nil
+        translationNoticeAnchor = nil
         refreshDictation()
     }
 
@@ -2354,9 +2371,23 @@ private extension KeyboardViewController {
         }
     }
 
+    func beginDirectTranslation() {
+        guard translationEligible, translationCaretTask == nil, translationRequest == nil else { return }
+        playKeyFeedback()
+        clearTranslation()
+        let request = TranslationBridge.Request(id: UUID(), invoked: Date(), includesWholeField: true)
+        let context = editHost.context
+        if TranslationModel.shared?.installed != true {
+            startReview(request, at: context)
+            presentDirectTranslation("", request: request)
+        } else {
+            captureTranslation(request, via: nil, context: context)
+        }
+    }
+
     func translationChanged() {
-        guard translationCaretTask == nil else { return }
-        guard translationEligible, let bridge = TranslationBridge.shared else {
+        guard translationCaretTask == nil, directTranslation == nil else { return }
+        guard permitsDictation, translationEligible, let bridge = TranslationBridge.shared else {
             if translationRequest != nil { clearTranslation() }
             return
         }
@@ -2388,6 +2419,10 @@ private extension KeyboardViewController {
         guard let request = bridge.pending(), request != translationRequest,
               visibleSpeechContext == context, speechContextSince <= request.invoked else { return }
         clearTranslation()
+        captureTranslation(request, via: bridge, context: context)
+    }
+
+    func captureTranslation(_ request: TranslationBridge.Request, via bridge: TranslationBridge?, context: HostContext) {
         var anchor = context
         if editor.isMarked {
             guard request.includesWholeField == true, context.selection?.isEmpty != false else {
@@ -2420,9 +2455,9 @@ private extension KeyboardViewController {
         }
     }
 
-    private func answerTranslation(_ request: TranslationBridge.Request, via bridge: TranslationBridge,
+    private func answerTranslation(_ request: TranslationBridge.Request, via bridge: TranslationBridge?,
                                    at anchor: HostContext, reply: TranslationBridge.Reply) {
-        guard bridge.respond(to: request, reply: reply) else { return }
+        if let bridge, !hasFullAccess || !bridge.respond(to: request, reply: reply) { return }
         switch reply {
         case .tooLong:
             showTranslationNotice("စာလုံး ၂၄၀ အထိသာ ရွေးပါ")
@@ -2430,8 +2465,34 @@ private extension KeyboardViewController {
         case .noSelection:
             showTranslationNotice("ဘာသာပြန်လိုသောစာကို ရွေးပါ")
             return
-        case .selected: break
+        case .selected(let source):
+            startReview(request, at: anchor)
+            if bridge == nil { presentDirectTranslation(source, request: request) }
         }
+    }
+
+    func presentDirectTranslation(_ source: String, request: TranslationBridge.Request) {
+        let card = DirectTranslationView(source: source, canRequestSetup: hasFullAccess, current: { [weak self] in
+            guard let self else { return false }
+            return translationRequest == request && translationEligible && translationAnchor == editHost.context
+        }, cancel: { [weak self] in
+            guard let self, translationRequest == request else { return }
+            clearTranslation()
+        }, replace: { [weak self] output in
+            self?.replaceTranslation(output, request: request)
+        })
+        let host = UIHostingController(rootView: card)
+        directTranslation = host
+        addChild(host)
+        host.view.backgroundColor = .clear
+        let panel = UIStackView(arrangedSubviews: [host.view])
+        panel.accessibilityViewIsModal = true
+        presentTranslationPanel(panel)
+        host.didMove(toParent: self)
+        UIAccessibility.post(notification: .screenChanged, argument: nil)
+    }
+
+    func startReview(_ request: TranslationBridge.Request, at anchor: HostContext) {
         translationRequest = request
         translationAnchor = anchor
         refreshDictation()
@@ -2440,7 +2501,7 @@ private extension KeyboardViewController {
         translationTimeout = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                if !self.translationEligible || self.translationAnchor != HostContext(self.textDocumentProxy) {
+                if !self.translationEligible || (self.directTranslation == nil && !self.hasFullAccess) || self.translationAnchor != HostContext(self.textDocumentProxy) {
                     self.clearTranslation()
                 } else if Date() >= expires {
                     let waiting = self.translationPanel == nil
@@ -2458,7 +2519,14 @@ private extension KeyboardViewController {
             translationCaretTask = nil
             afterCaretAdjustment.removeAll()
         }
+        let wasTranslating = translationRequest != nil
         let abandoned = translationPanel == nil ? translationRequest : nil
+        if let host = directTranslation {
+            host.willMove(toParent: nil)
+            host.view.removeFromSuperview()
+            host.removeFromParent()
+            directTranslation = nil
+        }
         translationRequest = nil
         translationAnchor = nil
         translationTimeout?.invalidate()
@@ -2471,10 +2539,8 @@ private extension KeyboardViewController {
             updateTypingBackdrop()
             updateSuggestions()
         }
-        if let abandoned {
-            TranslationBridge.shared?.finish(abandoned)
-            refreshDictation()
-        }
+        if let abandoned { TranslationBridge.shared?.finish(abandoned) }
+        if wasTranslating && observingSpeech { refreshDictation() }
     }
 
     func showTranslation(_ translated: String, request: TranslationBridge.Request) {
@@ -2526,47 +2592,7 @@ private extension KeyboardViewController {
         replace.setTitle("အစားထိုးပါ", for: .normal)
         replace.accessibilityIdentifier = "replaceTranslation"
         replace.addAction(UIAction { [weak self] _ in
-            guard let self else { return }
-            let current = HostContext(textDocumentProxy)
-            guard translationRequest == request, translationEligible, translationAnchor == current else { clearTranslation(); return }
-            clearTranslation()
-            clearRecentTap()
-            editUndo.clear()
-            automaticReplacement = AutomaticTextReplacement()
-            deferredSpace = DeferredEnglishSpace()
-            doubleSpace = DoubleSpaceShortcut()
-            caseChoice = nil
-            typingHistory = EnglishTypingHistory()
-            if let source = current.selection, !source.isEmpty {
-                let edit = TextReplacementMatch(input: source, replacement: translated)
-                guard edit.replaceSelection(at: current, in: editHost) else {
-                    showTranslationNotice("အစားထိုး၍ မရပါ။ စာကို ရွေးပြီး ပြန်စမ်းပါ")
-                    return
-                }
-                editUndo.recordTranslation(translated, from: current, to: editHost.context)
-            } else {
-                let field = TranslationField(anchor: current)
-                guard request.includesWholeField == true else { return }
-                translationCaretTask = Task { [weak self] in
-                    guard let self else { return }
-                    let replaced = await field.replace(with: translated, in: editHost) { self.translationEligible }
-                    guard !Task.isCancelled else { return }
-                    translationCaretTask = nil
-                    if replaced {
-                        editUndo.recordFieldTranslation(translated, source: field.source, document: current.document, to: editHost.context)
-                        playKeyFeedback()
-                        didType()
-                        refreshDictation()
-                    } else if editHost.context.document == current.document {
-                        showTranslationNotice("အစားထိုး၍ မရပါ။ စာကို ရွေးပြီး ပြန်စမ်းပါ")
-                    }
-                    finishQueuedInput(apply: replaced || editHost.context == current)
-                }
-                return
-            }
-            playKeyFeedback()
-            didType()
-            refreshDictation()
+            self?.replaceTranslation(translated, request: request)
         }, for: .touchUpInside)
         let actions = UIStackView(arrangedSubviews: [cancel, replace])
         actions.distribution = .fillEqually
@@ -2574,6 +2600,56 @@ private extension KeyboardViewController {
         actions.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
         panel.addArrangedSubview(scroll)
         panel.addArrangedSubview(actions)
+        presentTranslationPanel(panel)
+        UIAccessibility.post(notification: .screenChanged, argument: text)
+    }
+
+    func replaceTranslation(_ translated: String, request: TranslationBridge.Request) {
+        let current = HostContext(textDocumentProxy)
+        guard translationRequest == request else { return }
+        let local = directTranslation != nil
+        guard translationEligible, local || hasFullAccess, translationAnchor == current else { clearTranslation(); return }
+        clearTranslation()
+        clearRecentTap()
+        editUndo.clear()
+        automaticReplacement = AutomaticTextReplacement()
+        deferredSpace = DeferredEnglishSpace()
+        doubleSpace = DoubleSpaceShortcut()
+        caseChoice = nil
+        typingHistory = EnglishTypingHistory()
+        if let source = current.selection, !source.isEmpty {
+            let edit = TextReplacementMatch(input: source, replacement: translated)
+            guard edit.replaceSelection(at: current, in: editHost) else {
+                showTranslationNotice("အစားထိုး၍ မရပါ။ စာကို ရွေးပြီး ပြန်စမ်းပါ")
+                return
+            }
+            editUndo.recordTranslation(translated, from: current, to: editHost.context)
+        } else {
+            let field = TranslationField(anchor: current)
+            guard request.includesWholeField == true else { return }
+            translationCaretTask = Task { [weak self] in
+                guard let self else { return }
+                let replaced = await field.replace(with: translated, in: editHost) { self.translationEligible && (local || self.hasFullAccess) }
+                guard !Task.isCancelled else { return }
+                translationCaretTask = nil
+                if replaced {
+                    editUndo.recordFieldTranslation(translated, source: field.source, document: current.document, to: editHost.context)
+                    playKeyFeedback()
+                    didType()
+                    refreshDictation()
+                } else if editHost.context.document == current.document {
+                    showTranslationNotice("အစားထိုး၍ မရပါ။ စာကို ရွေးပြီး ပြန်စမ်းပါ")
+                }
+                finishQueuedInput(apply: replaced || editHost.context == current)
+            }
+            return
+        }
+        playKeyFeedback()
+        didType()
+        refreshDictation()
+    }
+
+    func presentTranslationPanel(_ panel: UIStackView) {
         panel.translatesAutoresizingMaskIntoConstraints = false
         board.addSubview(panel)
         NSLayoutConstraint.activate([
@@ -2587,7 +2663,6 @@ private extension KeyboardViewController {
         translationPanel = panel
         refreshDictation()
         updateTypingBackdrop()
-        UIAccessibility.post(notification: .screenChanged, argument: text)
     }
 }
 
@@ -2604,12 +2679,12 @@ private extension KeyboardViewController {
     }
 
     func trackSpeechContext(_ context: HostContext) {
-        if translationNotice != nil, visibleSpeechContext != context || !translationEligible { dismissTranslationNotice() }
+        if translationNotice != nil, translationNoticeAnchor != context || !translationEligible { dismissTranslationNotice() }
         if translationCaretTask != nil && !translationEligible
             || translationRequest != nil && (translationAnchor != context || !translationEligible) {
             clearTranslation()
         }
-        let undoCleared = editUndo.observe(context, eligible: canInsertDictation)
+        let undoCleared = editUndo.observe(context, eligible: canUndoEdit)
         defer { if undoCleared { refreshDictation() } }
         if visibleSpeechContext != context || !canInsertDictation { releaseShortcutReservation() }
         if visibleSpeechContext != context, dictationNotice != nil {
@@ -2702,10 +2777,12 @@ private extension KeyboardViewController {
         speechPreview.isHidden = true
     }
 
-    var permitsDictation: Bool {
+    var permitsLocalTextActions: Bool {
         observingSpeech && viewIfLoaded?.window != nil && emojiPicker == nil && textDocumentProxy.permitsPersonalSuggestions
-            && hasFullAccess && HostContext.identifier(textDocumentProxy) != nil
+            && HostContext.identifier(textDocumentProxy) != nil
     }
+
+    var permitsDictation: Bool { hasFullAccess && permitsLocalTextActions }
 
     func refreshDictation() {
         speechTimeout?.invalidate()
@@ -2713,7 +2790,7 @@ private extension KeyboardViewController {
         guard observingSpeech else { return }
         speechAccess = hasFullAccess
         speechFieldAllowed = textDocumentProxy.permitsPersonalSuggestions
-        editUndo.observe(HostContext(textDocumentProxy), eligible: canInsertDictation)
+        editUndo.observe(HostContext(textDocumentProxy), eligible: canUndoEdit)
         var pendingPhrase: UUID?
         let wasPreviewing = !speechPreview.isHidden
         speechPreview.titleLabel?.font = .preferredFont(forTextStyle: .callout)
@@ -2736,7 +2813,7 @@ private extension KeyboardViewController {
             }
             var undoID: UUID?
             if speechPreview.isHidden, dictationNotice == nil,
-               let id = editUndo.available(at: HostContext(textDocumentProxy), eligible: canInsertDictation) {
+               let id = editUndo.available(at: HostContext(textDocumentProxy), eligible: canUndoEdit) {
                 undoID = id
                 clearSuggestions()
                 speechPreview.setTitle("Undo", for: .normal)
@@ -2766,6 +2843,13 @@ private extension KeyboardViewController {
         if localVoice.phase != .idle { dictationNotice = nil }
         if !canInsertDictation { releaseShortcutReservation() }
         let reservation = bridge?.shortcutReservation()
+        // A cursor drag or undo probe can finish without another speech update.
+        // Recheck those transient conditions on tap instead of latching them here.
+        defer {
+            translateButton.isEnabled = permitsLocalTextActions && hostIsActive && localVoice.phase == .idle
+                && pendingSpeechStart == nil && translationRequest == nil && reservation == nil
+                && (state == nil || state?.microphoneReleased == true)
+        }
         if reservation != pendingShortcutReservation { pendingShortcutReservation = nil }
         if let state, state.microphoneReleased != true {
             dictationNotice = nil
@@ -2978,6 +3062,13 @@ private extension KeyboardViewController {
             && (current.before != nil || current.after != nil || !textDocumentProxy.hasText)
     }
 
+    var canUndoEdit: Bool {
+        if editUndo.isTranslation {
+            return translationEligible && translationCaretTask == nil && textDocumentProxy.selectedText?.isEmpty != false
+        }
+        return canInsertDictation
+    }
+
     var canInsertDictation: Bool {
         permitsDictation && hostIsActive && automaticUndoTask == nil && translationCaretTask == nil && !isMovingCursor
             && textDocumentProxy.selectedText?.isEmpty != false
@@ -3016,7 +3107,7 @@ private extension KeyboardViewController {
     }
 
     func undoKeyboardEdit(_ id: UUID) {
-        let removed = editUndo.undo(id, in: editHost, eligible: canInsertDictation)
+        let removed = editUndo.undo(id, in: editHost, eligible: canUndoEdit)
         if removed {
             cancelAutomaticUndo()
             caseChoice = nil

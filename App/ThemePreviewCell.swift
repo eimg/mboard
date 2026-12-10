@@ -52,8 +52,9 @@ final class ThemePreviewView: UIView {
         mark.clipsToBounds = true
         let themes = UIImageView(image: UIImage(systemName: "paintpalette", withConfiguration: UIImage.SymbolConfiguration(pointSize: 17)))
         let hide = UIImageView(image: UIImage(systemName: "keyboard.chevron.compact.down", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15)))
+        let translate = UIImageView(image: UIImage(systemName: "translate") ?? UIImage(systemName: "character.bubble"))
         toolbar.distribution = .fillEqually
-        for icon in [mark, themes, hide, microphone] {
+        for icon in [mark, themes, hide, translate, microphone] {
             let slot = UIView()
             toolbar.addArrangedSubview(slot)
             slot.addSubview(icon)

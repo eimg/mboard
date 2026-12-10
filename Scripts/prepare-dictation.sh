@@ -126,3 +126,10 @@ if [ ! -f "$assets/onnxruntime.xcframework/Info.plist" ] ||
    [ "${REBUILD_ORT:-0}" = "1" ]; then
     Scripts/build-ort-runtime.sh
 fi
+
+# The keyboard also links the offline translation tokenizer. Keep the existing
+# clean-checkout preparation command sufficient for both simulator architectures.
+if [ ! -f "$assets/SentencePiece.xcframework/ios-arm64_x86_64-simulator/libsentencepiece.a" ] ||
+   [ ! -f "$assets/SentencePiece.xcframework/ios-arm64/libsentencepiece.a" ]; then
+    Scripts/build-sentencepiece.sh
+fi

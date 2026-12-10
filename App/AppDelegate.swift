@@ -1,6 +1,7 @@
 import AVFoundation
 import SwiftUI
 import UIKit
+import notify
 
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -14,6 +15,14 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
+    private var setupObserver: Int32?
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        (window?.rootViewController as? MBoardTabs)?.checkTranslationSetup()
+    }
+    func sceneDidDisconnect(_ scene: UIScene) {
+        if let setupObserver { notify_cancel(setupObserver) }
+        setupObserver = nil
+    }
     func sceneDidEnterBackground(_ scene: UIScene) {
         RecordingSession.shared.backgrounded()
     }
@@ -24,6 +33,11 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window.rootViewController = MBoardTabs()
         window.makeKeyAndVisible()
         self.window = window
+        var token: Int32 = 0
+        if notify_register_dispatch(TranslationSetupRequest.notification, &token, .main, { [weak self] _ in
+            guard let window = self?.window, window.windowScene?.activationState == .foregroundActive else { return }
+            (window.rootViewController as? MBoardTabs)?.checkTranslationSetup()
+        }) == NOTIFY_STATUS_OK { setupObserver = token }
     }
 }
 
@@ -41,6 +55,15 @@ final class MBoardTabs: UITabBarController, UITabBarControllerDelegate {
         viewControllers = [keyboard, notes]
         selectedIndex = UserDefaults.standard.string(forKey: lastTabKey) == "notes" ? 1 : 0
         delegate = self
+    }
+
+    func checkTranslationSetup() {
+        guard presentedViewController == nil, RecordingSession.shared.phase == .ready,
+              let nav = viewControllers?.first as? UINavigationController,
+              let setup = nav.viewControllers.first as? SetupController, TranslationSetupRequest.take() else { return }
+        selectedIndex = 0
+        nav.popToRootViewController(animated: false)
+        setup.openTranslation()
     }
 
     func tabBarController(_ tabBarController: UITabBarController, didSelect viewController: UIViewController) {
@@ -76,7 +99,7 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         case practice
         case instruction(String)
         case openSettings
-        case onDemandDictation, themes, information
+        case onDemandDictation, translation, themes, information
     }
 
     private let sections: [(title: String?, rows: [SetupRow])] = {
@@ -94,7 +117,7 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
             ("Keyboard ထည့်ရန်", instructions)
         ]
         sections.append((nil, [.onDemandDictation]))
-        sections.append((nil, [.themes, .information]))
+        sections.append((nil, [.translation, .themes, .information]))
         return sections
     }()
 
@@ -308,6 +331,13 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
             cell.accessoryView = toggle
             cell.selectionStyle = .none
             return cell
+        case .translation:
+            content.text = "Translation"
+            content.image = UIImage(systemName: "translate") ?? UIImage(systemName: "character.bubble")
+            content.imageProperties.reservedLayoutSize = CGSize(width: 42, height: 28)
+            content.textProperties.color = view.tintColor
+            cell.accessibilityIdentifier = "openTranslation"
+            cell.accessoryType = .disclosureIndicator
         case .themes:
             content = themeRowContent(for: cell)
             cell.accessibilityIdentifier = "openThemes"
@@ -347,6 +377,8 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
             openMBoardSystemSettings()
         case .information:
             openInformation()
+        case .translation:
+            openTranslation()
         case .themes:
             endTyping()
             let themes = ThemesController()
@@ -355,6 +387,11 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
             sheet.modalPresentationStyle = .pageSheet
             present(sheet, animated: true)
         }
+    }
+
+    func openTranslation() {
+        endTyping()
+        navigationController?.pushViewController(UIHostingController(rootView: TranslationSetup()), animated: true)
     }
 
     private var directVoiceEnabled: Bool {

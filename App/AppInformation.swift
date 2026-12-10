@@ -281,6 +281,11 @@ private struct CreditsView: View {
                 Link("thura2 · ONNX Model and Vocabulary", destination: URL(string: "https://huggingface.co/thura2/freococo-myanmar-asr-onnx")!)
                 license("Apache License 2.0", "Model-LICENSE")
             }
+            Section("Offline Translation") {
+                Link("Freococo · MyanmarTranslator 210M Pro", destination: URL(string: "https://huggingface.co/freococo/MyanmarTranslator-210M-Pro")!)
+                license("Model · Apache License 2.0", "Model-LICENSE")
+                license("Google · SentencePiece", "SentencePiece-LICENSE")
+            }
             Section("On-Device Runtime") {
                 Link("Microsoft · ONNX Runtime 1.24.2", destination: URL(string: "https://github.com/microsoft/onnxruntime/releases/tag/v1.24.2")!)
                 license("Microsoft · MIT License", "Runtime-LICENSE")

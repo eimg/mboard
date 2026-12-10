@@ -1,5 +1,6 @@
 import UIKit
 import XCTest
+import os
 
 @MainActor
 private final class DictationCaptureFixture: DictationAudioCapture {
@@ -144,5 +145,86 @@ final class DirectDictationTests: XCTestCase {
                 XCTAssertEqual(problem.message, "စကားသံ မကြားရပါ။ ပြန်ပြောကြည့်ပါ။")
             }
         }
+    }
+}
+
+final class DirectTranslationTests: XCTestCase {
+    func testSwitchingTargetOnlyRestartsFailedEnglishPass() {
+        var pass = EnglishPass()
+        pass.retryIfFailed()
+        XCTAssertEqual(pass.attempt, 0)
+        pass.failure = "Low memory"
+        pass.retryIfFailed()
+        XCTAssertNil(pass.failure)
+        XCTAssertEqual(pass.attempt, 1)
+        pass.text = "Hello"
+        pass.retryIfFailed()
+        XCTAssertEqual(pass.attempt, 1)
+        XCTAssertEqual(pass.text, "Hello")
+    }
+
+    func testOfflineTranslationsAndInputLimit() async throws {
+        guard let directory = ProcessInfo.processInfo.environment["MBOARD_TEST_TRANSLATION_DIRECTORY"] else {
+            throw XCTSkip("Set MBOARD_TEST_TRANSLATION_DIRECTORY to the verified model and reference set.")
+        }
+        let fm = FileManager.default
+        let src = URL(fileURLWithPath: directory)
+        let staging = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try fm.createDirectory(at: staging, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: staging) }
+        for asset in TranslationModel.assets {
+            try fm.copyItem(at: src.appendingPathComponent(asset.name), to: staging.appendingPathComponent(asset.name))
+        }
+        try Data().write(to: staging.appendingPathComponent("ready"))
+        struct Example: Decodable { let source, english: String }
+        let lines = try String(contentsOf: src.appendingPathComponent("reference.jsonl"), encoding: .utf8).split(separator: "\n")
+        XCTAssertGreaterThanOrEqual(lines.count, 10)
+        for line in lines {
+            let example = try JSONDecoder().decode(Example.self, from: Data(line.utf8))
+            let result = try await KeyboardTranslator.shared.translate(example.source, directory: staging)
+            XCTAssertEqual(result, example.english)
+        }
+        // The previous 36 MiB preflight rejected this short second request.
+        // Force both load-time and mid-pass failures, then retry on the same actor.
+        let example = try JSONDecoder().decode(Example.self, from: Data(lines[0].utf8))
+        let mib = 1024 * 1024
+        let memory = OSAllocatedUnfairLock(initialState: [Int]())
+        let translator = KeyboardTranslator(headroom: {
+            memory.withLock { values in values.isEmpty ? 26 * mib : values.removeFirst() }
+        })
+        for budget in [[0, 0], [26 * mib, 8 * mib, 8 * mib]] {
+            memory.withLock { $0 = budget }
+            do {
+                _ = try await translator.translate(example.source, directory: staging)
+                XCTFail("Insufficient headroom must stop the English pass")
+            } catch KeyboardTranslator.Failure.memory {}
+            let recovered = try await translator.translate(example.source, directory: staging)
+            XCTAssertEqual(recovered, example.english)
+        }
+        memory.withLock { $0 = [18 * mib, 26 * mib] }
+        let afterRelief = try await translator.translate(example.source, directory: staging)
+        XCTAssertEqual(afterRelief, example.english)
+        do {
+            _ = try await KeyboardTranslator.shared.translate(String(repeating: "က🪷", count: 100), directory: staging)
+            XCTFail("A token-heavy input must be rejected before decoding")
+        } catch { XCTAssertTrue(error.localizedDescription.contains("shorter")) }
+    }
+
+    func testLanguageMenuAndDefault() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        XCTAssertEqual(TranslationTarget.preferred(in: defaults), .english)
+        defaults.set("", forKey: TranslationTarget.lastUsedKey)
+        XCTAssertEqual(TranslationTarget.preferred(in: defaults), .english)
+        defaults.set("th", forKey: TranslationTarget.lastUsedKey)
+        if #available(iOS 18, *) {
+            XCTAssertEqual(TranslationTarget.preferred(in: defaults), .thai)
+        } else {
+            XCTAssertEqual(TranslationTarget.preferred(in: defaults), .english)
+        }
+        let languages = TranslationLanguages(supported: [.japanese, .thai, .chinese, .korean])
+        XCTAssertEqual(languages.choices(for: .chinese).quick, [.english, .japanese, .thai, .korean])
+        XCTAssertEqual(languages.choices(for: .chinese).more, [.chinese])
     }
 }
