@@ -6,7 +6,7 @@
 | App Store Connect | https://appstoreconnect.apple.com/apps/6839504034/distribution |
 | Bundle ID | com.eimg.mboard |
 | Previous release | 0.3.0 (23) |
-| Source checkpoint | 0.4.0 (24), app and keyboard extension |
+| Release candidate | 0.4.0 (24), app and keyboard extension |
 | Support | https://github.com/eimg/mboard/blob/main/SUPPORT.md |
 | Privacy policy | https://github.com/eimg/mboard/blob/main/PRIVACY.md |
 | Privacy answers | Data Not Collected, no tracking |
@@ -53,14 +53,18 @@ On December 9, 2026, 161 Swift tests and 26 iPhone simulator tests passed. Cover
 
 An unsigned iOS Release build verified 0.4.0 (24) in both bundles, both privacy manifests and one copy of the model, vocabulary and speech licenses in the embedded keyboard.
 
-## Before submission
+## App Store Connect · December 10, 2026
 
-This checkpoint covers source and local validation. App Store Connect metadata, distribution signing, upload and submission are separate steps.
+Apple validated and processed 0.4.0 (24). Both the app and keyboard have the matching build number. The distribution signature, App Groups, privacy manifests and embedded speech resources were checked. The signed IPA and archive are stored locally under `releases/MBoard-0.4.0-24.*`.
 
-- Refresh the [iPhone](docs/images/iphone/) and [13-inch iPad](docs/images/ipad/) screenshots from 0.3.0 to show the new tabs, idle toolbar, MSpeech Lite and translation preview. Use invented text. Follow the [capture instructions](CONTRIBUTING.md#prepare-a-store-update) for typing and emoji. Previous sizes were 1206 × 2622 and 2064 × 2752.
+The draft reached Ready for Review with build 24, updated description, release notes and reviewer instructions. Release after approval remains enabled. Final submission is up to the maintainer.
+
+Five [iPhone](docs/images/iphone/) and five [13-inch iPad](docs/images/ipad/) screenshots show light and dark typing, emoji, MSpeech Lite and the translation preview. The [capture tests](CONTRIBUTING.md#prepare-a-store-update) use invented text and a sample companion reply. The original PNG sizes are 1206 × 2622 and 2064 × 2752.
+
+## Physical device checks
+
 - Check microphone permission denial, interruptions, backgrounding, lock, rapid restart, repeated long phrases, memory use and typing in several host apps on physical devices. A speech fixture checks inference for one recording. Broader accuracy testing needs a held-out multi-speaker corpus.
 - Check Translate with MBoard on a physical iPhone with both 0.4.0 apps. Try selected text, a cursor inside a Burmese draft, Cancel, Replace and Undo. Include a length-limited field, a missing Apple language and an installed language in airplane mode.
-- Verify the signed archive, app and extension versions, App Groups, privacy manifests and bundled licenses before upload. Confirm the correct processed build and review the listing in App Store Connect.
 
 ## Previous build
 

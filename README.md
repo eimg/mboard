@@ -8,7 +8,7 @@ The keyboard and **MSpeech Lite** share one offline Burmese speech model. Dictat
 
 **[Download MBoard on the App Store](https://apps.apple.com/app/id6839504034)** · Requires iOS or iPadOS 16 or later.
 
-**Source checkpoint 0.4.0 (build 24)** adds offline keyboard translation with MSpeech, voice notes, a four-button toolbar and a shared Help & Info screen. [Release notes](CHANGELOG.md) · [App Store preparation](APP_STORE.md)
+**Release candidate 0.4.0 (build 24)** adds offline keyboard translation with MSpeech, voice notes, a four-button toolbar and a shared Help & Info screen. [Release notes](CHANGELOG.md) · [App Store preparation](APP_STORE.md)
 
 <p>
   <a href="docs/images/0.4.0/toolbar.png"><img src="docs/images/0.4.0/toolbar.png" width="30%" alt="Burmese keyboard with menu, Themes, Hide Keyboard and microphone buttons"></a>
@@ -17,12 +17,14 @@ The keyboard and **MSpeech Lite** share one offline Burmese speech model. Dictat
 </p>
 
 <details>
-<summary>0.3.0 keyboard screenshots</summary>
+<summary>0.4.0 iPhone and iPad screenshots</summary>
 
 <p>
   <a href="docs/images/iphone/01-burmese-light.png"><img src="docs/images/iphone/01-burmese-light.png" width="30%" alt="Burmese keyboard in system light mode"></a>
   <a href="docs/images/iphone/02-burmese-dark.png"><img src="docs/images/iphone/02-burmese-dark.png" width="30%" alt="Burmese keyboard in system dark mode"></a>
   <a href="docs/images/iphone/03-emoji.png"><img src="docs/images/iphone/03-emoji.png" width="30%" alt="MBoard emoji picker"></a>
+  <a href="docs/images/iphone/04-voice-notes.png"><img src="docs/images/iphone/04-voice-notes.png" width="30%" alt="MSpeech Lite voice notes on iPhone"></a>
+  <a href="docs/images/iphone/05-translation.png"><img src="docs/images/iphone/05-translation.png" width="30%" alt="Translation preview in the iPhone keyboard"></a>
 </p>
 
 <p>iPad</p>
@@ -30,6 +32,8 @@ The keyboard and **MSpeech Lite** share one offline Burmese speech model. Dictat
   <a href="docs/images/ipad/01-burmese-light.png"><img src="docs/images/ipad/01-burmese-light.png" width="31%" alt="Burmese keyboard in system light mode on iPad"></a>
   <a href="docs/images/ipad/02-burmese-dark.png"><img src="docs/images/ipad/02-burmese-dark.png" width="31%" alt="Burmese keyboard in system dark mode on iPad"></a>
   <a href="docs/images/ipad/03-emoji.png"><img src="docs/images/ipad/03-emoji.png" width="31%" alt="MBoard emoji picker on iPad"></a>
+  <a href="docs/images/ipad/04-voice-notes.png"><img src="docs/images/ipad/04-voice-notes.png" width="31%" alt="MSpeech Lite voice notes on iPad"></a>
+  <a href="docs/images/ipad/05-translation.png"><img src="docs/images/ipad/05-translation.png" width="31%" alt="Translation preview in the iPad keyboard"></a>
 </p>
 </details>
 

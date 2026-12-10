@@ -25,6 +25,7 @@ final class TypingTests: XCTestCase {
         try XCTSkipUnless(appearance == "light" || appearance == "dark", "App Store asset capture only")
         continueAfterFailure = false
         let app = XCUIApplication()
+        app.launchArguments = ["-lastMBoardTab", "keyboard"]
         app.launch()
         let field = app.textViews["practice"]
         field.tap()
@@ -43,7 +44,46 @@ final class TypingTests: XCTestCase {
             openEmoji(in: app)
             XCTAssertTrue(app.buttons["emoji.search.query"].waitForExistence(timeout: 4))
             captureComposition(app, "03-emoji")
+            app.terminate()
+            let notes = ["မနက်ဖြန် မနက်ကိုးနာရီမှာ တွေ့ကြမယ်။", "ဒီနေ့ စာကြည့်တိုက်မှာ စာအုပ်အသစ်တစ်အုပ် ဖတ်ခဲ့တယ်။",
+                         "ဈေးသွားရင် သစ်သီးနဲ့ ဟင်းသီးဟင်းရွက် ဝယ်ခဲ့ပါ။", "မင်္ဂလာပါ။ ဒီနေ့ နေကောင်းလား။"]
+            let entries: [[String: Any]] = notes.enumerated().map { index, text in
+                ["id": UUID().uuidString, "text": text,
+                 "created": Date().timeIntervalSinceReferenceDate - Double(index) * 86_400]
+            }
+            app.launchArguments = ["-lastMBoardTab", "notes"]
+            app.launchEnvironment["MSPEECH_UI_TEST_TRANSCRIPTS"] = String(
+                decoding: try JSONSerialization.data(withJSONObject: entries), as: UTF8.self)
+            app.launch()
+            XCTAssertTrue(app.staticTexts["transcript"].firstMatch.waitForExistence(timeout: 5))
+            captureComposition(app, "04-voice-notes")
         }
+    }
+
+    @MainActor func testCaptureStoreTranslation() async throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["MBOARD_STORE_APPEARANCE"] == "light")
+        let group = try XCTUnwrap(ProcessInfo.processInfo.environment["MBOARD_DICTATION_TEST_GROUP"])
+        let bridge = TranslationBridge(directory: URL(fileURLWithPath: group)
+            .appendingPathComponent("Library/Caches/MBoardTranslation-v1"))
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        enableDictationAccess(in: app)
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("Burmese", in: app)
+        for key in ["ေ", "န", "က", "ော", "င", "်", "း", "လ", "ာ", "း"] {
+            app.buttons["key." + key].tap()
+        }
+        XCTAssertEqual(field.value as? String, "နေကောင်းလား")
+        let request = try bridge.begin(includesWholeField: true)
+        defer { bridge.finish(request) }
+        XCTAssertTrue(app.buttons["speechPreview"].waitForExistence(timeout: 5))
+        XCTAssertEqual(bridge.takeReply(request), .selected("နေကောင်းလား"))
+        try bridge.publish("How are you?", for: request)
+        XCTAssertTrue(app.buttons["replaceTranslation"].waitForExistence(timeout: 5))
+        captureComposition(app, "05-translation")
+        app.buttons["cancelTranslation"].tap()
     }
 
     private func installTextReplacementFixtures(_ fixtures: [(String, String)]) {
