@@ -15,6 +15,35 @@ struct TranslationBridge {
         var includesWholeField: Bool?
     }
 
+    // Setup can fail before a text request. Use a separate payload so even an
+    // older keyboard will never send a draft in response to an error.
+    enum SetupIssue: Error, Codable, Equatable {
+        case missingModel
+        case missingLanguage(String)
+        case unsupported(String)
+        case requiresNewerOS(String)
+    }
+
+    struct Notice: Codable, Equatable {
+        let invoked: Date
+        let issue: SetupIssue
+    }
+
+    private var noticeURL: URL { directory.appendingPathComponent("setup-issue") }
+
+    func report(_ issue: SetupIssue, invoked: Date) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try write(JSONEncoder().encode(Notice(invoked: invoked, issue: issue)), to: noticeURL)
+        signal()
+    }
+
+    func notice(now: Date = Date()) -> Notice? {
+        guard let data = try? Data(contentsOf: noticeURL),
+              let notice = try? JSONDecoder().decode(Notice.self, from: data),
+              (0...4).contains(now.timeIntervalSince(notice.invoked)) else { return nil }
+        return notice
+    }
+
     enum Reply: Codable, Equatable {
         case selected(String)
         case tooLong
@@ -32,6 +61,7 @@ struct TranslationBridge {
     func begin(at date: Date = Date(), includesWholeField: Bool = false) throws -> Request {
         let files = FileManager.default
         try files.createDirectory(at: directory, withIntermediateDirectories: true)
+        try? files.removeItem(at: noticeURL)
         // Only the intent produces requests. Recover abandoned, protected payloads after process termination.
         for item in try files.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
             where UUID(uuidString: item.lastPathComponent) != nil {

@@ -4076,6 +4076,55 @@ final class TypingTests: XCTestCase {
         add(attachment)
     }
 
+    @MainActor func testTranslationProgressAndFailuresInSuggestionStrip() async throws {
+        guard let group = ProcessInfo.processInfo.environment["MBOARD_DICTATION_TEST_GROUP"] else {
+            throw XCTSkip("Requires the simulator companion App Group path.")
+        }
+        let bridge = TranslationBridge(directory: URL(fileURLWithPath: group)
+            .appendingPathComponent("Library/Caches/MBoardTranslation-v1"))
+        let app = XCUIApplication()
+        continueAfterFailure = false
+        enableDictationAccess(in: app)
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("Burmese", in: app)
+        let notice = app.buttons["speechPreview"]
+        let space = app.buttons["Space"]
+        let keys = space.frame
+        func expectMessage(_ title: String) async {
+            let shown = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", title), object: notice)
+            await fulfillment(of: [shown], timeout: 3)
+            XCTAssertFalse(notice.isEnabled)
+            XCTAssertEqual(space.frame, keys)
+            XCTAssertTrue(space.isHittable)
+            XCTAssertFalse(app.buttons["replaceTranslation"].exists)
+        }
+        try bridge.report(.missingModel, invoked: Date())
+        await expectMessage("MSpeech တွင် English မော်ဒယ် ဒေါင်းလုဒ်လုပ်ပါ")
+        captureComposition(app, "Translation model notice")
+        XCTAssertTrue(notice.waitForNonExistence(timeout: 5))
+
+        let empty = try bridge.begin(includesWholeField: true)
+        await expectMessage("ဘာသာပြန်လိုသောစာကို ရွေးပါ")
+        XCTAssertEqual(bridge.takeReply(empty), .noSelection)
+        bridge.finish(empty)
+        app.buttons["key.က"].tap()
+        XCTAssertFalse(notice.exists)
+
+        try bridge.report(.missingLanguage("Thai"), invoked: Date())
+        await expectMessage("MSpeech တွင် Thai ဒေါင်းလုဒ်လုပ်ပါ")
+        app.buttons["key.မ"].tap()
+        XCTAssertFalse(notice.exists)
+        let original = try XCTUnwrap(field.value as? String)
+        let request = try bridge.begin(includesWholeField: true)
+        await expectMessage("ဘာသာပြန်နေသည်…")
+        XCTAssertEqual(bridge.takeReply(request), .selected(original))
+        bridge.finish(request)
+        await expectMessage("ဘာသာပြန်၍ မရပါ။ ပြန်စမ်းကြည့်ပါ")
+        XCTAssertEqual(field.value as? String, original)
+    }
+
     @MainActor func testTranslationReplacesOnlyTheReviewedSelection() async throws {
         guard let group = ProcessInfo.processInfo.environment["MBOARD_DICTATION_TEST_GROUP"] else {
             throw XCTSkip("Requires the simulator companion App Group path.")

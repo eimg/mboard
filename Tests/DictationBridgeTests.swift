@@ -150,6 +150,21 @@ final class DictationBridgeTests: XCTestCase {
 }
 
 final class TranslationBridgeTests: XCTestCase {
+    func testTranslationSetupErrorsNeverRequestTextAndExpire() throws {
+        let bridge = TranslationBridge(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: bridge.directory) }
+        let now = Date()
+        for issue in [TranslationBridge.SetupIssue.missingModel, .missingLanguage("Thai"), .unsupported("X"), .requiresNewerOS("Japanese")] {
+            try bridge.report(issue, invoked: now)
+            XCTAssertEqual(bridge.notice(now: now)?.issue, issue)
+            XCTAssertNil(bridge.pending())
+            XCTAssertNil(bridge.notice(now: now.addingTimeInterval(5)))
+        }
+        let request = try bridge.begin(includesWholeField: true)
+        XCTAssertNil(bridge.notice())
+        XCTAssertEqual(bridge.pending(), request)
+    }
+
     func testSelectionIsBoundedClaimedOnceAndRemovedWhenConsumed() throws {
         let bridge = TranslationBridge(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
         defer { try? FileManager.default.removeItem(at: bridge.directory) }
