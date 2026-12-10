@@ -47,9 +47,10 @@ final class TypingTests: XCTestCase {
             app.terminate()
             let notes = ["မနက်ဖြန် မနက်ကိုးနာရီမှာ တွေ့ကြမယ်။", "ဒီနေ့ စာကြည့်တိုက်မှာ စာအုပ်အသစ်တစ်အုပ် ဖတ်ခဲ့တယ်။",
                          "ဈေးသွားရင် သစ်သီးနဲ့ ဟင်းသီးဟင်းရွက် ဝယ်ခဲ့ပါ။", "မင်္ဂလာပါ။ ဒီနေ့ နေကောင်းလား။"]
+            let newest = try XCTUnwrap(Calendar.current.date(bySettingHour: 9, minute: 40, second: 0, of: Date()))
             let entries: [[String: Any]] = notes.enumerated().map { index, text in
                 ["id": UUID().uuidString, "text": text,
-                 "created": Date().timeIntervalSinceReferenceDate - Double(index) * 86_400]
+                 "created": newest.timeIntervalSinceReferenceDate - Double(index) * 86_400]
             }
             app.launchArguments = ["-lastMBoardTab", "notes"]
             app.launchEnvironment["MSPEECH_UI_TEST_TRANSCRIPTS"] = String(

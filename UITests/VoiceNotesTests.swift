@@ -203,6 +203,28 @@ final class VoiceNotesTests: XCTestCase {
         return app
     }
 
+    func testHistoryScrollsPastMicrophone() throws {
+        continueAfterFailure = false
+        let app = try launchCalendarHistory(days: 3)
+        let record = app.buttons["record"]
+        XCTAssertTrue(record.waitForExistence(timeout: 8))
+        let position = record.frame
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "01-floating-microphone"
+        shot.lifetime = .keepAlways
+        add(shot)
+
+        let last = app.staticTexts["မှတ်တမ်း 2 · 7"]
+        for _ in 0..<8 {
+            if last.isHittable && last.frame.maxY < position.minY { break }
+            app.swipeUp()
+        }
+        XCTAssertTrue(last.isHittable)
+        XCTAssertLessThan(last.frame.maxY, position.minY)
+        XCTAssertEqual(record.frame, position)
+        XCTAssertTrue(record.isHittable)
+    }
+
     func testCircularRecordingControlAndLiveDraft() throws {
         continueAfterFailure = false
         let text = "မင်္ဂလာပါ။ ဒီနေ့ ရာသီဥတု သာယာပါတယ်။"

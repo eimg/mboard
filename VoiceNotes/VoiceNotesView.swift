@@ -115,26 +115,10 @@ struct VoiceNotesView: View {
                     }
                 }
             } else {
-                if #available(iOS 26.0, *) {
-                    transcriptContent(days: days, savedDates: savedDates)
-                        .safeAreaBar(edge: .bottom, spacing: 0) {
-                            recordingControls
-                                .background {
-                                    // Keep history from competing with the mic and the floating tab bar.
-                                    listBackground
-                                        .ignoresSafeArea(edges: .bottom)
-                                        .overlay(alignment: .top) {
-                                            LinearGradient(colors: [.clear, listBackground],
-                                                           startPoint: .top, endPoint: .bottom)
-                                                .frame(height: 20)
-                                                .offset(y: -20)
-                                        }
-                                }
-                        }
-                } else {
-                    transcriptContent(days: days, savedDates: savedDates)
-                    recordingControls
-                }
+                transcriptContent(days: days, savedDates: savedDates)
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        recordingControls
+                    }
             }
         }.frame(maxWidth: 640, maxHeight: .infinity)
         .frame(maxWidth: .infinity).tint(blue)
@@ -177,7 +161,11 @@ struct VoiceNotesView: View {
 
     private var recordingControls: some View {
         VStack(spacing: 12) {
-            feedback
+            if session.message != nil {
+                VStack(spacing: 12) { feedback }
+                    .padding(.vertical, 10)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+            }
             dictationControl(compact: true)
         }
         .frame(maxWidth: .infinity)

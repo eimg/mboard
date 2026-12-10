@@ -6,7 +6,7 @@
 | App Store Connect | https://appstoreconnect.apple.com/apps/6839504034/distribution |
 | Bundle ID | com.eimg.mboard |
 | Previous release | 0.3.0 (23) |
-| Release candidate | 0.4.0 (24), app and keyboard extension |
+| Release candidate | 0.4.0 (25), app and keyboard extension |
 | Support | https://github.com/eimg/mboard/blob/main/SUPPORT.md |
 | Privacy policy | https://github.com/eimg/mboard/blob/main/PRIVACY.md |
 | Privacy answers | Data Not Collected, no tracking |
@@ -55,9 +55,9 @@ An unsigned iOS Release build verified 0.4.0 (24) in both bundles, both privacy 
 
 ## App Store Connect · December 10, 2026
 
-Apple validated and processed 0.4.0 (24). Both the app and keyboard have the matching build number. The distribution signature, App Groups, privacy manifests and embedded speech resources were checked. The signed IPA and archive are stored locally under `releases/MBoard-0.4.0-24.*`.
+Apple validated and processed 0.4.0 (25). Both the app and keyboard have the matching build number. The distribution signature, App Groups, privacy manifests and embedded speech resources were checked. The signed IPA and archive are stored locally under `releases/MBoard-0.4.0-25.*`.
 
-The draft reached Ready for Review with build 24, updated description, release notes and reviewer instructions. Release after approval remains enabled. Final submission is up to the maintainer.
+Build 25 replaces build 24 with a transparent recorder inset. Simulator tests checked live drafts, large text and scrolling the last note above the microphone. The draft reached Ready for Review with build 25, updated description, release notes and reviewer instructions. Release after approval remains enabled. Final submission is up to the maintainer.
 
 Five [iPhone](docs/images/iphone/) and five [13-inch iPad](docs/images/ipad/) screenshots show light and dark typing, emoji, MSpeech Lite and the translation preview. The [capture tests](CONTRIBUTING.md#prepare-a-store-update) use invented text and a sample companion reply. The original PNG sizes are 1206 × 2622 and 2064 × 2752.
 

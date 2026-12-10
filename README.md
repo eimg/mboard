@@ -8,7 +8,7 @@ The keyboard and **MSpeech Lite** share one offline Burmese speech model. Dictat
 
 **[Download MBoard on the App Store](https://apps.apple.com/app/id6839504034)** · Requires iOS or iPadOS 16 or later.
 
-**Release candidate 0.4.0 (build 24)** adds offline keyboard translation with MSpeech, voice notes, a four-button toolbar and a shared Help & Info screen. [Release notes](CHANGELOG.md) · [App Store preparation](APP_STORE.md)
+**Release candidate 0.4.0 (build 25)** adds offline keyboard translation with MSpeech, voice notes, a four-button toolbar and a shared Help & Info screen. [Release notes](CHANGELOG.md) · [App Store preparation](APP_STORE.md)
 
 <p>
   <a href="docs/images/0.4.0/toolbar.png"><img src="docs/images/0.4.0/toolbar.png" width="30%" alt="Burmese keyboard with menu, Themes, Hide Keyboard and microphone buttons"></a>

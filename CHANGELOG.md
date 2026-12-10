@@ -1,9 +1,9 @@
 # Changelog
 
-## 0.4.0 (build 24, source checkpoint · December 10, 2026)
+## 0.4.0 (build 25, release candidate · December 10, 2026)
 
 - Use **Translate with MBoard** from standalone MSpeech 0.4.0 to translate selected Burmese text or a verified short field. Review the result in the keyboard, replace the original, then use Undo if needed. The shortcut follows your MSpeech language preference.
-- Browse MSpeech Lite notes in cards. Tap **Expand** to read a long note and copy its full text.
+- Browse MSpeech Lite notes in cards that scroll behind the floating microphone. Tap **Expand** to read a long note and copy its full text.
 - Record Burmese voice notes offline on the MSpeech tab, browse saved transcripts by date, and copy, share or delete notes. The recorder uses the keyboard’s bundled quantized Freococo model.
 - Open Themes or hide the keyboard with one tap on the idle toolbar. Suggestions, calculations and speech use the center when needed. The logo menu still offers both actions.
 - The MBoard logo follows the toolbar background in the keyboard and theme preview, including when a light theme is used in Dark Mode.
