@@ -36,7 +36,7 @@ When you start a keyboard session in MSpeech, that app owns the microphone and r
 
 ## Optional translation of selected text
 
-When you invoke MSpeech’s **Translate with MBoard** shortcut, MBoard passes the selected text to standalone MSpeech through a protected cache on your device. Surrounding text stays in the keyboard. MSpeech uses its installed English translation model and returns the result to MBoard for review. The apps clear the temporary handoff when the request finishes. Interrupted requests are cleaned up on a subsequent invocation. The preview stays in memory and expires after one minute. Translation does not use the microphone, clipboard, keyboard learning or note history.
+When you invoke MSpeech’s **Translate with MBoard** shortcut, MBoard passes the selected text to standalone MSpeech through a protected cache on your device. Surrounding text stays in the keyboard. MSpeech uses its installed English translation model and returns the result to MBoard for review. The apps clear the temporary handoff when the request finishes. Interrupted requests are cleaned up on a subsequent invocation. The preview stays in memory and expires after one minute. After replacement, MBoard keeps the original selection and English result in keyboard memory only while Undo remains available. Translation does not use the microphone, clipboard, keyboard learning or note history.
 
 ## What the keyboard remembers
 

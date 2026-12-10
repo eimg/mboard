@@ -4094,7 +4094,7 @@ final class TypingTests: XCTestCase {
             (lower.exists ? lower : app.buttons["key." + character.uppercased()]).tap()
         }
         let original = try XCTUnwrap(field.value as? String)
-        func preview() async throws {
+        func preview(_ english: String = "blue") async throws {
             field.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 54, dy: 24)).doubleTap()
             let request = try bridge.begin()
             defer { bridge.finish(request) }
@@ -4105,12 +4105,19 @@ final class TypingTests: XCTestCase {
                 try await Task.sleep(for: .milliseconds(100))
             }
             XCTAssertEqual(reply, .selected("red"))
-            try bridge.publish("blue", for: request)
+            try bridge.publish(english, for: request)
             XCTAssertTrue(app.buttons["replaceTranslation"].waitForExistence(timeout: 5))
             XCTAssertTrue(bridge.wasReceived(request))
             XCTAssertEqual(field.value as? String, original)
         }
         try await preview()
+        let text = app.staticTexts["translationPreview"]
+        XCTAssertEqual(text.label, "blue")
+        let actions = app.buttons["cancelTranslation"].frame
+        XCTAssertGreaterThan(text.frame.height, 12)
+        XCTAssertEqual(text.frame.midX, app.frame.midX, accuracy: 4)
+        XCTAssertGreaterThan(actions.minY - text.frame.maxY, 24)
+        captureComposition(app, "Centered English translation")
         app.buttons["cancelTranslation"].tap()
         XCTAssertEqual(field.value as? String, original)
         field.tap()
@@ -4123,6 +4130,22 @@ final class TypingTests: XCTestCase {
         try await preview()
         app.buttons["replaceTranslation"].tap()
         XCTAssertEqual((field.value as? String)?.lowercased(), "hi blue go")
+        let undo = app.buttons["Undo translation"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 3))
+        undo.tap()
+        XCTAssertEqual(field.value as? String, original)
+        XCTAssertFalse(undo.exists)
+        let longResult = String(repeating: "A longer translation wraps onto several lines. ", count: 10) + "Last sentence."
+        try await preview(longResult)
+        XCTAssertEqual(text.label, longResult)
+        XCTAssertGreaterThan(text.frame.height, actions.minY - text.frame.minY)
+        let scroll = app.scrollViews.containing(.staticText, identifier: "translationPreview").firstMatch
+        let top = text.frame.minY
+        scroll.swipeUp()
+        XCTAssertLessThan(text.frame.minY, top)
+        XCTAssertTrue(app.buttons["replaceTranslation"].isHittable)
+        app.buttons["cancelTranslation"].tap()
+        XCTAssertEqual(field.value as? String, original)
     }
 
     func testBackspaceDeletesASelectionAndPreservesItsNeighbors() {

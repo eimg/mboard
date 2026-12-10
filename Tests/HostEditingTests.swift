@@ -97,13 +97,48 @@ private final class EditingHost: BurmeseEditHost {
 }
 
 final class HostEditingTests: XCTestCase {
-    @MainActor private func insertDictation(_ text: String, in host: EditingHost) throws -> (DictationUndo, UUID) {
+    @MainActor private func insertDictation(_ text: String, in host: EditingHost) throws -> (KeyboardEditUndo, UUID) {
         let before = host.context
         let wasEmpty = !host.hasText
         host.insert(text)
-        var undo = DictationUndo()
+        var undo = KeyboardEditUndo()
         undo.record(text, from: before, to: host.context, wasEmpty: wasEmpty)
         return (undo, try XCTUnwrap(undo.available(at: host.context, eligible: true)))
+    }
+
+    @MainActor func testTranslationUndoRestoresVerbatimSelectionOnceIncludingSelectAll() throws {
+        let source = "မြန်မာစာ 👩🏽‍💻\nနောက်တစ်ကြောင်း"
+        for (left, right) in [("", ""), ("Before ", " after")] {
+            let host = EditingHost(left, right: right)
+            host.nilAtEmptyEdges = true
+            host.selected = source
+            let before = host.context
+            host.insert("Two lines.")
+            var undo = KeyboardEditUndo()
+            undo.recordTranslation("Two lines.", from: before, to: host.context)
+            let id = try XCTUnwrap(undo.available(at: host.context, eligible: true))
+            XCTAssertEqual(undo.accessibilityLabel, "Undo translation")
+            XCTAssertTrue(undo.undo(id, in: host, eligible: true))
+            XCTAssertEqual(host.text, left + source + right)
+            XCTAssertFalse(undo.undo(id, in: host, eligible: true))
+        }
+    }
+
+    @MainActor func testTranslationUndoPreservesEnglishForRejectedRestoreAndSkipsClippedResults() throws {
+        let host = EditingHost("Hi ", right: " there")
+        host.selected = "စာ"
+        let before = host.context
+        host.insert("hello")
+        var undo = KeyboardEditUndo()
+        host.limit = 3
+        undo.recordTranslation("hello", from: before, to: host.context)
+        XCTAssertNil(undo.available(at: host.context, eligible: true))
+        host.limit = 100
+        undo.recordTranslation("hello", from: before, to: host.context)
+        let id = try XCTUnwrap(undo.available(at: host.context, eligible: true))
+        host.rejectedInput = "စာ"
+        XCTAssertFalse(undo.undo(id, in: host, eligible: true))
+        XCTAssertEqual(host.text, "Hi hello there")
     }
 
     @MainActor func testDictationUndoRemovesOnlyTheInsertedPhraseWithScalarOrGraphemeDeletes() throws {
@@ -149,7 +184,7 @@ final class HostEditingTests: XCTestCase {
         let before = host.context
         let session = UUID()
         host.insert("စာ")
-        var undo = DictationUndo()
+        var undo = KeyboardEditUndo()
         var waiting = DictationBridge.State(session: session, phrase: UUID(), phase: .listening,
                                             preview: "", expires: .distantFuture, externalStart: Date())
         undo.record("စာ", from: before, to: host.context, wasEmpty: false)
@@ -192,7 +227,7 @@ final class HostEditingTests: XCTestCase {
             if kind == 3 { host.hidesLeft = true }
             let before = host.context
             host.insert("မြန်မာစာ")
-            var undo = DictationUndo()
+            var undo = KeyboardEditUndo()
             undo.record("မြန်မာစာ", from: before, to: host.context, wasEmpty: false)
             XCTAssertNil(undo.available(at: host.context, eligible: true))
             XCTAssertEqual(host.deletions, 0)

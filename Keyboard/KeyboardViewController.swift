@@ -121,8 +121,8 @@ final class KeyboardViewController: UIInputViewController {
     private let speechButton = UIButton(type: .system)
     private let speechPreview = UIButton(type: .system)
     private var dictationNotice: String?
-    private var dictationUndo = DictationUndo()
-    private var displayedDictationUndo: UUID?
+    private var editUndo = KeyboardEditUndo()
+    private var displayedUndoID: UUID?
     private let speechProgress = UIActivityIndicatorView(style: .medium)
     private var speechWaveform = SpeechWaveform()
     private let directSession = DirectDictationSession.shared
@@ -441,7 +441,7 @@ final class KeyboardViewController: UIInputViewController {
         speechPreview.titleLabel?.font = .preferredFont(forTextStyle: .callout)
         speechPreview.addAction(UIAction { [weak self] _ in
             guard let self, self.dictationNotice == nil else { return }
-            if let id = self.displayedDictationUndo { self.undoDictation(id) }
+            if let id = self.displayedUndoID { self.undoKeyboardEdit(id) }
             else { self.acceptPendingDictation() }
         }, for: .touchUpInside)
         speechProgress.isUserInteractionEnabled = false
@@ -642,7 +642,7 @@ final class KeyboardViewController: UIInputViewController {
     @objc private func hostBecameInactive() {
         hostIsActive = false
         clearTranslation()
-        dictationUndo.clear()
+        editUndo.clear()
         guard observingSpeech else { return }
         finishDirectVoice()
         refreshDictation()
@@ -1316,7 +1316,7 @@ final class KeyboardViewController: UIInputViewController {
         speechButton.tintColor = toolbarTheme.microphoneTint
         idleActions.tintColor = ink
         speechProgress.color = ink
-        speechPreview.setTitleColor(displayedDictationUndo == nil ? ink : speechButton.tintColor, for: .normal)
+        speechPreview.setTitleColor(displayedUndoID == nil ? ink : speechButton.tintColor, for: .normal)
         speechPreview.setTitleColor(ink, for: .disabled)
         candidates.tintColor = ink
         menuChevron.tintColor = extendsToToolbar ? ink : .secondaryLabel
@@ -2365,16 +2365,39 @@ private extension KeyboardViewController {
         let panel = UIStackView()
         panel.axis = .vertical
         panel.isLayoutMarginsRelativeArrangement = true
-        panel.directionalLayoutMargins = .init(top: 6, leading: 12, bottom: 6, trailing: 12)
+        panel.directionalLayoutMargins = .init(top: 12, leading: 20, bottom: 10, trailing: 20)
+        panel.spacing = 10
         panel.backgroundColor = .systemBackground
         panel.accessibilityViewIsModal = true
-        let text = UITextView()
-        text.isEditable = false
-        text.isSelectable = false
+        let scroll = UIScrollView()
+        scroll.contentInsetAdjustmentBehavior = .never
+        if #available(iOS 26, *) {
+            scroll.topEdgeEffect.isHidden = true
+            scroll.bottomEdgeEffect.isHidden = true
+        }
+        let text = UILabel()
+        text.numberOfLines = 0
+        text.textAlignment = .center
+        text.textColor = .label
         text.adjustsFontForContentSizeCategory = true
         text.font = .preferredFont(forTextStyle: .body)
         text.text = english
         text.accessibilityIdentifier = "translationPreview"
+        text.translatesAutoresizingMaskIntoConstraints = false
+        scroll.addSubview(text)
+        let content = scroll.contentLayoutGuide
+        let viewport = scroll.frameLayoutGuide
+        let fitHeight = content.heightAnchor.constraint(equalTo: viewport.heightAnchor)
+        fitHeight.priority = UILayoutPriority(249)
+        NSLayoutConstraint.activate([
+            content.widthAnchor.constraint(equalTo: viewport.widthAnchor),
+            content.heightAnchor.constraint(greaterThanOrEqualTo: viewport.heightAnchor),
+            fitHeight,
+            text.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 8),
+            text.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -8),
+            text.centerYAnchor.constraint(equalTo: content.centerYAnchor),
+            text.topAnchor.constraint(greaterThanOrEqualTo: content.topAnchor, constant: 12)
+        ])
         let cancel = UIButton(type: .system)
         cancel.setTitle("မလုပ်တော့ပါ", for: .normal)
         cancel.accessibilityIdentifier = "cancelTranslation"
@@ -2390,21 +2413,23 @@ private extension KeyboardViewController {
                   current.selection?.isEmpty == false else { clearTranslation(); return }
             clearTranslation()
             clearRecentTap()
-            dictationUndo.clear()
+            editUndo.clear()
             automaticReplacement = AutomaticTextReplacement()
             deferredSpace = DeferredEnglishSpace()
             doubleSpace = DoubleSpaceShortcut()
             caseChoice = nil
             typingHistory = EnglishTypingHistory()
             textDocumentProxy.insertText(english)
+            editUndo.recordTranslation(english, from: current, to: HostContext(textDocumentProxy))
             playKeyFeedback()
             didType()
+            refreshDictation()
         }, for: .touchUpInside)
         let actions = UIStackView(arrangedSubviews: [cancel, replace])
         actions.distribution = .fillEqually
         actions.spacing = 8
         actions.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
-        panel.addArrangedSubview(text)
+        panel.addArrangedSubview(scroll)
         panel.addArrangedSubview(actions)
         panel.translatesAutoresizingMaskIntoConstraints = false
         board.addSubview(panel)
@@ -2434,7 +2459,7 @@ private extension KeyboardViewController {
 
     func trackSpeechContext(_ context: HostContext) {
         if translationRequest != nil, translationAnchor != context || !translationEligible { clearTranslation() }
-        let undoCleared = dictationUndo.observe(context, eligible: canInsertDictation)
+        let undoCleared = editUndo.observe(context, eligible: canInsertDictation)
         defer { if undoCleared { refreshDictation() } }
         if visibleSpeechContext != context || !canInsertDictation { releaseShortcutReservation() }
         if visibleSpeechContext != context, dictationNotice != nil {
@@ -2503,8 +2528,8 @@ private extension KeyboardViewController {
     }
 
     func stopObservingDictation() {
-        dictationUndo.clear()
-        displayedDictationUndo = nil
+        editUndo.clear()
+        displayedUndoID = nil
         releaseShortcutReservation()
         observingSpeech = false
         dictationNotice = nil
@@ -2537,7 +2562,7 @@ private extension KeyboardViewController {
         guard observingSpeech else { return }
         speechAccess = hasFullAccess
         speechFieldAllowed = textDocumentProxy.permitsPersonalSuggestions
-        dictationUndo.observe(HostContext(textDocumentProxy), eligible: canInsertDictation)
+        editUndo.observe(HostContext(textDocumentProxy), eligible: canInsertDictation)
         var pendingPhrase: UUID?
         let wasPreviewing = !speechPreview.isHidden
         speechPreview.titleLabel?.font = .preferredFont(forTextStyle: .callout)
@@ -2560,17 +2585,17 @@ private extension KeyboardViewController {
             }
             var undoID: UUID?
             if speechPreview.isHidden, dictationNotice == nil,
-               let id = dictationUndo.available(at: HostContext(textDocumentProxy), eligible: canInsertDictation) {
+               let id = editUndo.available(at: HostContext(textDocumentProxy), eligible: canInsertDictation) {
                 undoID = id
                 clearSuggestions()
                 speechPreview.setTitle("Undo", for: .normal)
-                speechPreview.accessibilityLabel = "Undo dictation"
+                speechPreview.accessibilityLabel = editUndo.accessibilityLabel
                 speechPreview.isEnabled = true
                 speechPreview.isHidden = false
             }
-            if displayedDictationUndo != undoID {
+            if displayedUndoID != undoID {
                 if speechPreview.isTracking { speechPreview.cancelTracking(with: nil) }
-                displayedDictationUndo = undoID
+                displayedUndoID = undoID
             }
             let ink = themeBehindToolbar && theme != .system ? theme.toolbarInk : KeyColors.ink
             speechPreview.setTitleColor(undoID == nil ? ink : speechButton.tintColor, for: .normal)
@@ -2583,9 +2608,9 @@ private extension KeyboardViewController {
         }
         let bridge = permitsDictation ? speechBridge : nil
         let state = bridge?.state()
-        let waitingForDraft = dictationUndo.isWaitingForNextDraft(state)
+        let waitingForDraft = editUndo.isWaitingForNextDraft(state)
         if localVoice.phase != .idle || (state?.phase == .listening && !waitingForDraft) || state?.phase == .finishing {
-            dictationUndo.clear()
+            editUndo.clear()
         }
         if localVoice.phase != .idle { dictationNotice = nil }
         if !canInsertDictation { releaseShortcutReservation() }
@@ -2823,7 +2848,7 @@ private extension KeyboardViewController {
     }
 
     func insertRecognizedText(_ text: String, shortcutSession: UUID? = nil) {
-        dictationUndo.clear()
+        editUndo.clear()
         finishComposition()
         finishTypingHistory()
         clearRecentTap()
@@ -2834,13 +2859,13 @@ private extension KeyboardViewController {
         let before = HostContext(textDocumentProxy)
         let wasEmpty = !textDocumentProxy.hasText
         textDocumentProxy.insertText(text)
-        dictationUndo.record(text, from: before, to: HostContext(textDocumentProxy), wasEmpty: wasEmpty,
+        editUndo.record(text, from: before, to: HostContext(textDocumentProxy), wasEmpty: wasEmpty,
                              shortcutSession: shortcutSession)
         didType()
     }
 
-    func undoDictation(_ id: UUID) {
-        let removed = dictationUndo.undo(id, in: editHost, eligible: canInsertDictation)
+    func undoKeyboardEdit(_ id: UUID) {
+        let removed = editUndo.undo(id, in: editHost, eligible: canInsertDictation)
         if removed {
             cancelAutomaticUndo()
             caseChoice = nil
@@ -2882,7 +2907,7 @@ private extension KeyboardViewController {
         if usesDirectVoice(state) {
             switch action {
             case .localStart:
-                dictationUndo.clear()
+                editUndo.clear()
                 dictationNotice = nil
                 guard canInsertDictation else { return }
                 guard bridge?.shortcutReservation() == nil else { refreshDictation(); return }
@@ -2919,7 +2944,7 @@ private extension KeyboardViewController {
             command = .init(session: session, id: phrase, previousPhrase: phrase, action: .stop, issued: Date())
         case let .start(session, previous):
             guard canInsertDictation else { return }
-            dictationUndo.clear()
+            editUndo.clear()
             finishComposition()
             let anchor = HostContext(textDocumentProxy)
             let id = UUID()

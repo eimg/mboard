@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Select Burmese text and run standalone MSpeech’s **Translate with MBoard** shortcut to review an offline English translation and replace the selection.
+- Select Burmese text and run standalone MSpeech’s **Translate with MBoard** shortcut to review a centered offline English translation, replace the selection and use Undo to restore the original text.
 
 - Browse MSpeech Lite notes in cards. Tap **Expand** to read a long note and copy its full text.
 

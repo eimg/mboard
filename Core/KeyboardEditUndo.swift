@@ -1,12 +1,13 @@
 import Foundation
 
 /// Own only the latest verified insertion while its field and caret stay unchanged.
-/// This record is in memory and applies to both built-in and companion dictation.
-struct DictationUndo {
+/// Dictation removes its insertion. Translation restores the original selection.
+struct KeyboardEditUndo {
     private struct Insertion {
         let id: UUID
         let text: String
         let caret: HostContext
+        let originalSelection: String?
         let shortcutSession: UUID?
     }
     private var insertion: Insertion?
@@ -16,11 +17,28 @@ struct DictationUndo {
         insertion = nil
         guard !text.isEmpty, before.document != nil, before.selection?.isEmpty != false,
               before.before != nil || wasEmpty || (before.after?.isEmpty == false && after.before == text),
-              before != after,
-              after.before?.hasSuffix(text) == true,
+              before != after else { return }
+        recordVerified(text, from: before, to: after, shortcutSession: shortcutSession)
+    }
+
+    mutating func recordTranslation(_ text: String, from before: HostContext, to after: HostContext) {
+        insertion = nil
+        guard let source = before.selection, !source.isEmpty, !text.isEmpty,
+              !source.utf8.elementsEqual(text.utf8) else { return }
+        recordVerified(text, from: before, to: after, shortcutSession: nil)
+    }
+
+    private mutating func recordVerified(_ text: String, from before: HostContext, to after: HostContext,
+                                         shortcutSession: UUID?) {
+        guard after.before?.utf8.suffix(text.utf8.count).elementsEqual(text.utf8) == true,
               after.matchesCaret(in: before, before: (before.before ?? "") + text, after: before.after ?? "")
         else { return }
-        insertion = Insertion(id: UUID(), text: text, caret: after, shortcutSession: shortcutSession)
+        insertion = Insertion(id: UUID(), text: text, caret: after, originalSelection: before.selection,
+                              shortcutSession: shortcutSession)
+    }
+
+    var accessibilityLabel: String {
+        insertion?.originalSelection?.isEmpty == false ? "Undo translation" : "Undo dictation"
     }
 
     /// Continuous dictation reopens the microphone before there is another draft.
@@ -50,6 +68,9 @@ struct DictationUndo {
         guard let insertion, insertion.id == id else { return false }
         clear()
         guard eligible, host.context == insertion.caret else { return false }
+        if let source = insertion.originalSelection, !source.isEmpty {
+            return TextReplacementMatch(input: insertion.text, replacement: source).replace(at: insertion.caret, in: host)
+        }
         return VerifiedSuffixDeletion.remove(insertion.text, anchoredAt: insertion.caret, in: host)
     }
 }
