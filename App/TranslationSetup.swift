@@ -162,32 +162,36 @@ struct TranslationSetup: View {
 }
 
 struct ToolbarTranslationGuide: View {
-    static let title = "ကီးဘုတ်မှ တိုက်ရိုက် ဘာသာပြန်နည်း"
+    static let title = "ကီးဘုတ်တွင် ဘာသာပြန်ခြင်း"
     @ScaledMetric(relativeTo: .body) private var spacing: CGFloat = 8
 
     var body: some View {
+        let symbol = UIImage(systemName: "translate") == nil ? "character.bubble" : "translate"
+        let icon = Text(Image(systemName: symbol)).accessibilityLabel("Translate")
         List {
-            step("English မော်ဒယ်ကို ပြင်ဆင်ပါ",
-                 "MBoard → Translation တွင် Ready offline ဟု ပြလျှင် အသင့်ဖြစ်ပါပြီ။ MSpeech တွင် ဒေါင်းလုဒ်လုပ်ထားပြီးပါက နောက်ဆုံးဗားရှင်း MSpeech ကို တစ်ကြိမ်ဖွင့်ပါ။ မော်ဒယ် မရှိသေးလျှင် Download Model (424 MB) ကို နှိပ်ပါ။ ခဏရပ်ထားရန် Pause ကို နှိပ်ပါ။ ပြန်စရန် Resume Download ကို နှိပ်ပါ။")
-            step("Translate ခလုတ်ကို နှိပ်ပါ",
-                 "ဘာသာပြန်လိုသော မြန်မာစာထဲတွင် စာမရွေးဘဲ Cursor ချထားပါ။ ကီးဘုတ်ပေါ်ရှိ မိုက်ခရိုဖုန်းဘေးမှ Translate ကို နှိပ်ပါ။ Allow Full Access ဖွင့်ရန်၊ MSpeech ဖွင့်ထားရန်နှင့် Back Tap သတ်မှတ်ရန် မလိုပါ။")
+            step("English ဘာသာပြန်စနစ်",
+                 "Translation တွင် Burmese → English Model ကို Download ရယူပါ။")
+            step("ဘာသာပြန်ခြင်း",
+                 "အသံဖြင့်ဖြစ်စေ၊ ကီးဘုတ်ဖြင့်ဖြစ်စေ စာရေးပါ။ ပြီးလျှင် ကီးဘုတ်ပေါ်ရှိ \(icon) ကို နှိပ်ပါ။")
             if #available(iOS 18, *) {
-                step("ဘာသာစကား ရွေးပါ",
-                     "ဘာသာပြန်ချက်အပေါ်ရှိ ဘာသာစကားအမည်ကို နှိပ်ပါ။ More Languages တွင် အခြားဘာသာစကားများကို ရွေးနိုင်သည်။ လိုအပ်ပါက Download ကို နှိပ်ပြီး Apple ၏ ညွှန်ကြားချက်အတိုင်း ဆက်လုပ်ပါ။ နောက်တစ်ကြိမ်တွင် နောက်ဆုံး ဘာသာပြန်အောင်မြင်ခဲ့သော ဘာသာစကားကို သုံးပေးမည်။")
+                step("အခြားဘာသာစကား",
+                     "ဘာသာပြန်ပြီးနောက် အခြားဘာသာစကားကို ရွေးနိုင်သည်။ Apple ၏ လမ်းညွှန်ချက်အတိုင်း လိုအပ်သည်များကို ဆက်လက်၍ Download ရယူရပါသည်။ တစ်ကြိမ် ရယူပြီးလျှင် ထပ်မံရယူရန် မလိုတော့ပါ။")
             }
-            step("ဘာသာပြန်ချက်ကို စစ်ဆေးပါ",
-                 "မူရင်းစာကို ထားပြီး တစ်ကြောင်းခြား၍ ဘာသာပြန်ချက်ကို ထည့်ရန် “အောက်မှာထည့်ပါ” ကို နှိပ်ပါ။ မူရင်းစာအစား ဘာသာပြန်ချက်ကို သုံးရန် “အစားထိုးပါ” ကို နှိပ်ပါ။ မူရင်းစာတစ်ခုလုံးကို တစ်ကြိမ်တည်း မဖတ်နိုင်လျှင် အစားထိုး၍ မရပါ။ အစားထိုးပြီးနောက် မူရင်းစာကို အမြဲပြန်ယူနိုင်မည် မဟုတ်ပါ။ Undo ပေါ်လာလျှင် စာမရိုက်မီ သို့မဟုတ် Cursor မရွှေ့မီ နှိပ်၍ ပြန်ယူနိုင်သည်။ မူရင်းစာကို မပြောင်းဘဲ ဘာသာပြန်ချက်ကို ကူးယူရန် ညာဘက်အပေါ်ထောင့်ရှိ စာရွက်နှစ်ရွက်ပုံကို နှိပ်ပါ။ ပိတ်ရန် ဘယ်ဘက်အပေါ်ထောင့်ရှိ × ကို နှိပ်ပါ။")
-            step("ဘာသာပြန်၍ မရလျှင်",
-                 "အသံဖြင့် စာရေးနေပါက အရင်ရပ်ပါ။ စာလုံး ၂,၀၀၀ အထိ ဘာသာပြန်နိုင်ပါသည်။ စာရှည်လျှင် အပိုင်းလိုက် ဘာသာပြန်သဖြင့် ခဏစောင့်ပေးပါ။ မှတ်ဉာဏ် မလုံလောက်လျှင် MBoard က တစ်ကြိမ် အလိုအလျောက် ပြန်စမ်းပေးပါမည်။ သတိပေးချက် ပေါ်နေသေးလျှင် ခဏစောင့်ပြီး Try Again ကို နှိပ်ပါ။")
+            step("ကန့်သတ်ချက်",
+                 "စာလုံးရေ ၂၀၀၀ အထိသာ အများဆုံး လက်ခံသည်။")
+            step("သတိပြုရန်",
+                 "ဘာသာပြန်ရာတွင် လွဲချော်မှုများ ရှိနိုင်ပါသည်။ ဖတ်ရှုစစ်ဆေးပြီးမှသာ အသုံးပြုသင့်ပါသည်။")
+            step("စာဆုံးရှုံးမှု",
+                 "စာတိုတစ်ကြောင်းချင်းကို ဘာသာပြန်ပြီး အစားထိုးလိုက်သည့်အခါ Undo ပေါ်လာလျှင် မူလစာသားကို ပြန်ယူနိုင်သည်။ စာရှည်လျှင် Undo လုပ်၍ မရနိုင်ပါ။ အစားထိုးလိုက်လျှင် မိမိ၏ မူလစာသား ဆုံးရှုံးနိုင်သည်ကို သတိပြုပါ။")
         }
-        .navigationTitle("Translate")
+        .navigationTitle(Self.title)
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func step(_ title: String, _ detail: String) -> some View {
+    private func step(_ title: String, _ detail: LocalizedStringKey) -> some View {
         VStack(alignment: .leading, spacing: spacing) {
             Text(verbatim: title).font(.headline).accessibilityAddTraits(.isHeader)
-            Text(verbatim: detail).foregroundStyle(.secondary)
+            Text(detail).foregroundStyle(.secondary)
         }
         .lineSpacing(spacing)
         .fixedSize(horizontal: false, vertical: true)

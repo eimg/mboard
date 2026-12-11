@@ -178,6 +178,8 @@ enum TranslationAction { case replace, append }
 /// Both the toolbar and the MSpeech shortcut present this native review panel.
 final class TranslationReviewPanel: UIStackView {
     let preview = TranslationResultScroll()
+    let header = UIView()
+    private let readingArea = UIView()
     var confirm: ((TranslationAction) -> Void)?
     private let copyButton = UIButton(type: .system)
     private var copyFeedback: Task<Void, Never>?
@@ -196,7 +198,15 @@ final class TranslationReviewPanel: UIStackView {
         let append = TranslationButton.make("အောက်မှာထည့်ပါ", identifier: "appendTranslation", style: .review(.append))
         append.accessibilityHint = "Keeps the original and adds the translation below it."
         append.addAction(UIAction { [weak self] _ in self?.confirm?(.append) }, for: .touchUpInside)
-        TranslationButton.installCopy(copyButton, in: self)
+        header.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(header)
+        NSLayoutConstraint.activate([
+            header.topAnchor.constraint(equalTo: topAnchor),
+            header.leadingAnchor.constraint(equalTo: leadingAnchor),
+            header.trailingAnchor.constraint(equalTo: trailingAnchor),
+            header.heightAnchor.constraint(equalToConstant: TranslationButton.contentTop)
+        ])
+        TranslationButton.installCopy(copyButton, in: header)
         copyButton.accessibilityIdentifier = "copyTranslation"
         copyButton.accessibilityLabel = "Copy translation"
         copyButton.addAction(UIAction { [weak self] _ in self?.copyResult() }, for: .touchUpInside)
@@ -211,13 +221,46 @@ final class TranslationReviewPanel: UIStackView {
         equalWidths.priority = .defaultHigh - 1
         equalWidths.isActive = true
         replace.widthAnchor.constraint(greaterThanOrEqualTo: append.widthAnchor, multiplier: 0.68).isActive = true
-        addArrangedSubview(preview)
         copyNotice.isHidden = true
         copyNotice.font = .preferredFont(forTextStyle: .footnote)
         copyNotice.textAlignment = .center
         copyNotice.numberOfLines = 0
-        addArrangedSubview(copyNotice)
-        addArrangedSubview(actions)
+        let footer = UIStackView(arrangedSubviews: [copyNotice, actions])
+        footer.axis = .vertical
+        footer.spacing = spacing
+        if #available(iOS 26, *) {
+            // Keep the text's resting area between the controls, but let it
+            // scroll behind both rows so UIKit can soften the moving edges.
+            readingArea.isUserInteractionEnabled = false
+            addArrangedSubview(readingArea)
+            preview.translatesAutoresizingMaskIntoConstraints = false
+            insertSubview(preview, at: 0)
+            NSLayoutConstraint.activate([
+                preview.topAnchor.constraint(equalTo: topAnchor),
+                preview.bottomAnchor.constraint(equalTo: bottomAnchor),
+                preview.leadingAnchor.constraint(equalTo: leadingAnchor),
+                preview.trailingAnchor.constraint(equalTo: trailingAnchor)
+            ])
+            preview.topEdgeEffect.style = .soft
+            preview.bottomEdgeEffect.style = .soft
+            for (container, edge) in [(header, UIRectEdge.top), (footer, .bottom)] {
+                let interaction = UIScrollEdgeElementContainerInteraction()
+                interaction.scrollView = preview
+                interaction.edge = edge
+                container.addInteraction(interaction)
+            }
+        } else {
+            addArrangedSubview(preview)
+        }
+        addArrangedSubview(footer)
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if #available(iOS 26, *) {
+            let area = readingArea.frame
+            preview.reserveControls(top: area.minY, bottom: bounds.maxY - area.maxY, side: area.minX)
+        }
     }
 
     private func copyResult() {
@@ -247,6 +290,7 @@ final class TranslationReviewPanel: UIStackView {
 
 final class TranslationResultScroll: UIScrollView {
     let label = UILabel()
+    private var sideMargin: CGFloat = 0
     private var spinner: UIActivityIndicatorView?
     private var measuredSize: CGSize = .zero
     private var measuredCategory: UIContentSizeCategory?
@@ -256,7 +300,7 @@ final class TranslationResultScroll: UIScrollView {
             guard newValue != label.text else { return }
             label.text = newValue
             measuredSize = .zero
-            contentOffset = .zero
+            contentOffset = CGPoint(x: 0, y: -contentInset.top)
             setNeedsLayout()
         }
     }
@@ -264,10 +308,6 @@ final class TranslationResultScroll: UIScrollView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         contentInsetAdjustmentBehavior = .never
-        if #available(iOS 26, *) {
-            topEdgeEffect.isHidden = true
-            bottomEdgeEffect.isHidden = true
-        }
         label.numberOfLines = 0
         label.textAlignment = .center
         label.accessibilityIdentifier = "translationPreview"
@@ -276,7 +316,23 @@ final class TranslationResultScroll: UIScrollView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+    func reserveControls(top: CGFloat, bottom: CGFloat, side: CGFloat) {
+        let insets = UIEdgeInsets(top: top, left: 0, bottom: bottom, right: 0)
+        guard insets != contentInset || side != sideMargin else { return }
+        sideMargin = side
+        let atStart = contentOffset.y <= -contentInset.top
+        contentInset = insets
+        verticalScrollIndicatorInsets = insets
+        if atStart { contentOffset = CGPoint(x: 0, y: -top) }
+        measuredSize = .zero
+        setNeedsLayout()
+    }
+
     func showActivity() {
+        if #available(iOS 26, *) {
+            topEdgeEffect.isHidden = true
+            bottomEdgeEffect.isHidden = true
+        }
         let indicator = UIActivityIndicatorView(style: .medium)
         addSubview(indicator)
         indicator.startAnimating()
@@ -288,13 +344,15 @@ final class TranslationResultScroll: UIScrollView {
     override func layoutSubviews() {
         super.layoutSubviews()
         let category = traitCollection.preferredContentSizeCategory
-        guard bounds.width > 16, bounds.height > 0,
+        let horizontalPadding = sideMargin + 8
+        guard bounds.width > 2 * horizontalPadding, bounds.height > 0,
               measuredSize != bounds.size || measuredCategory != category else { return }
         // Scrolling changes the origin on every frame. Only measure when the
         // result, available space or Dynamic Type size changes.
         measuredSize = bounds.size
         measuredCategory = category
-        let available = CGSize(width: bounds.width - 16, height: .greatestFiniteMagnitude)
+        let available = CGSize(width: bounds.width - 2 * horizontalPadding, height: .greatestFiniteMagnitude)
+        let readingHeight = max(0, bounds.height - contentInset.top - contentInset.bottom)
         let padding: CGFloat = 14
         let text = label.text ?? ""
         let myanmar = TranslationTypography.containsMyanmar(text)
@@ -314,7 +372,7 @@ final class TranslationResultScroll: UIScrollView {
         }
         var style = spinner == nil ? UIFont.TextStyle.body : .callout
         var height = measure(style, alignment: .center)
-        if spinner == nil, height + 2 * padding > bounds.height {
+        if spinner == nil, height + 2 * padding > readingHeight {
             style = .subheadline
             height = measure(style, alignment: .center)
         }
@@ -323,11 +381,11 @@ final class TranslationResultScroll: UIScrollView {
         }
         let indicatorHeight = spinner.map { $0.bounds.height + 8 } ?? 0
         let block = height + indicatorHeight
-        contentSize = CGSize(width: bounds.width, height: max(bounds.height, block + 2 * padding))
+        contentSize = CGSize(width: bounds.width, height: max(readingHeight, block + 2 * padding))
         let top = (contentSize.height - block) / 2
         if let spinner { spinner.center = CGPoint(x: bounds.width / 2, y: top + spinner.bounds.height / 2) }
-        label.frame = CGRect(x: 8, y: top + indicatorHeight, width: available.width, height: height)
-        if contentSize.height > bounds.height && !UIAccessibility.isReduceMotionEnabled { flashScrollIndicators() }
+        label.frame = CGRect(x: horizontalPadding, y: top + indicatorHeight, width: available.width, height: height)
+        if contentSize.height > readingHeight && !UIAccessibility.isReduceMotionEnabled { flashScrollIndicators() }
     }
 }
 
@@ -375,7 +433,10 @@ struct DirectTranslationView: View {
     let releaseMemory: () async -> Void
     let apply: (String, TranslationAction) -> Void
     @State private var target = TranslationTarget.preferred()
-    @State private var languages = TranslationLanguages(supported: [])
+    // Keep only the last nonempty language list in this keyboard process.
+    // Refresh after inference and recheck the actual pair on selection.
+    @MainActor private static var lastCatalog: TranslationLanguages?
+    @State private var languages = Self.lastCatalog ?? TranslationLanguages(supported: [])
     @State private var catalogLoaded = false
     @State private var pass = EnglishPass()
     @State private var progress = Progress(totalUnitCount: -1)
@@ -451,6 +512,8 @@ struct DirectTranslationView: View {
                 if needsModel {
                     Text("Translation").font(.headline)
                 } else if #available(iOS 18, *) {
+                    let waitingForChoices = !catalogLoaded && target == .english
+                        && languages.primary == [.english] && languages.more.isEmpty
                     Menu {
                         let supported = languages.primary.contains(target) || languages.more.contains(target)
                         let choices = languages.choices(for: supported ? target : .english)
@@ -463,12 +526,18 @@ struct DirectTranslationView: View {
                     } label: {
                         HStack(spacing: 5) {
                             Text(verbatim: target.name)
-                            Image(systemName: "chevron.down").font(.caption2)
+                            if waitingForChoices {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                Image(systemName: "chevron.down").font(.caption2)
+                            }
                         }.font(.headline).lineLimit(1).minimumScaleFactor(0.7).frame(minHeight: 44)
                     }
                     .buttonStyle(.borderless)
                     .tint(.primary)
                     .menuOrder(.fixed)
+                    .disabled(waitingForChoices)
+                    .accessibilityValue(waitingForChoices ? "Checking available languages…" : "")
                     .accessibilityIdentifier("translationLanguage")
                     .task(id: pass.text != nil || pass.failure != nil) {
                         guard pass.text != nil || pass.failure != nil else { return }
@@ -477,6 +546,9 @@ struct DirectTranslationView: View {
                         catalogLoaded = true
                         languages = catalog
                         if result != nil, target != .english { languages.installed.insert(target) }
+                        if catalog.primary.count > 1 || !catalog.more.isEmpty {
+                            Self.lastCatalog = languages
+                        }
                     }
                 } else { Text("English").font(.headline) }
             }

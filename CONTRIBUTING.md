@@ -12,7 +12,7 @@
 
 The UIKit tab controller hosts the SwiftUI recorder in MSpeech Lite. The app and keyboard compile the same Dictation recognizer and link the same minimal runtime. Keep the model, vocabulary and licenses in the embedded Keyboard.appex only. Run `MBoardUITests/VoiceNotesTests` to check the About menu, history, calendar, both Back Tap guides and offline licenses. The four `testRecorder…` cases cover top notifications, the microphone permission action at large text sizes and retrying an unsaved note. To exercise real inference, install a Debug build on the simulator, copy the [Freococo example](https://huggingface.co/freococo/myanmar_asr/resolve/e40d48e354f6ee1b8e15e4fc513cfba7d624e80a/example.mp3) or the matching MSpeech test fixture into its data container as `tmp/voice-note-test.mp3` and set `TEST_RUNNER_MBOARD_TEST_NOTE=1` for xcodebuild. The test uses a temporary history on the simulator only.
 
-For saved-note translation, use the shared English model and `TEST_RUNNER_MBOARD_DICTATION_TEST_GROUP` described below. Run `VoiceNotesTests/testTranslateFromExpandedNote`, `testSavedNoteTranslationAndModelRemoval`, `testUnsavedTranslationCanBeCopiedAndRetriedInReader` and `testTranslationOnlyOverflowAndCachedLanguagesInReader`. The Debug simulator fixtures use temporary history, simulate a missing model and inject one failed write without removing the shared model. Check Apple language installation and cancellation on a device.
+For saved-note translation, use the shared English model and `TEST_RUNNER_MBOARD_DICTATION_TEST_GROUP` described below. Run `VoiceNotesTests/testTranslateFromExpandedNote`, `testSavedNoteTranslationAndModelRemoval`, `testUnsavedTranslationCanBeCopiedAndRetriedInReader` and `testTranslationOnlyOverflowAndCachedLanguagesInReader`. The Debug simulator fixtures use temporary history, simulate a missing model and inject one failed write without removing the shared model. Run `testCancelledNotePackWaitsForRetry` to simulate cancellation and verify that hiding and showing the translation leaves Retry available. On a device, choose a missing language in a saved note. Dismiss the Apple prompt without downloading. Check that it stays closed until you tap Retry, then verify installation and translation.
 
 The Swift package contains the composition, layout, completion, dictation bridge and direct-result state logic and can be tested independently from the repository root. WebKit capture and embedded recognition require the Xcode simulator suite below.
 
@@ -65,6 +65,8 @@ For app Keyboard Preferences changes, run `testAppCapitalizationPreferenceChange
 For Burmese settings copy, run `testSettingsOptionsUseBurmeseCopy` and inspect the captured preference choices for line wrapping.
 
 ## Check toolbar translation
+
+On iOS 26 or later, inspect the screenshots from `testLongDraft500` and `testLongShortcutPreviewAndBlankLine` before and after scrolling. Check that text softens under the fixed controls and that the first and last lines can scroll fully clear of them. Check short text centering, Close, Replace and Undo with `testDirectTranslationReviewReplaceAndUndo`. Earlier iOS versions keep the preview between the controls.
 
 Use a dedicated simulator with the software keyboard visible, the English pack installed, English selected as the translation target and MBoard enabled in Safari and the practice field. Set `device` to its UDID. The following tests exercise keyboard dismissal and late background notifications from another app.
 

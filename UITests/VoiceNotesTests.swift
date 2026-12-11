@@ -255,6 +255,34 @@ final class VoiceNotesTests: XCTestCase {
         XCTAssertEqual(result.label, expected)
     }
 
+    func testCancelledNotePackWaitsForRetry() throws {
+        guard #available(iOS 18, *) else { throw XCTSkip("Apple Translation requires iOS 18") }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-lastMBoardTab", "notes", "-notes.translation.lastSuccessfulTarget", "ja"]
+        app.launchEnvironment["MSPEECH_UI_TEST_CANCEL_PACK"] = "1"
+        app.launchEnvironment["MSPEECH_UI_TEST_TRANSCRIPTS"] = """
+        [{"id":"\(UUID())","created":90000,"text":"မင်္ဂလာပါ","translations":{"en/aQH2BtbShUjHvywLvCsLC9Z/i+QmU9PP8y2irIy6PAs=":"Hello"}}]
+        """
+        app.launch()
+        let toggle = app.buttons["toggleTranslation"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 6))
+        toggle.tap()
+        let retry = app.buttons["retryTranslation"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["ဘာသာပြန်ခြင်း ဆက်မလုပ်ခဲ့ပါ"].exists)
+        toggle.tap()
+        XCTAssertTrue(retry.waitForNonExistence(timeout: 3))
+        toggle.tap()
+        XCTAssertTrue(retry.waitForExistence(timeout: 3))
+        XCTAssertFalse(app.staticTexts["translationResult"].exists)
+        retry.tap()
+        let result = app.staticTexts["translationResult"]
+        XCTAssertTrue(result.waitForExistence(timeout: 4))
+        XCTAssertEqual(result.label, "こんにちは")
+        XCTAssertEqual(app.staticTexts["transcript"].label, "မင်္ဂလာပါ")
+    }
+
     func testTranslationOnlyOverflowAndCachedLanguagesInReader() throws {
         let source = "မင်္ဂလာပါ။"
         let digest = Data(SHA256.hash(data: Data(source.utf8))).base64EncodedString()

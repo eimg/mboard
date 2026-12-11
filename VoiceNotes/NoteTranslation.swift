@@ -96,6 +96,9 @@ private struct TranslationFailureRow: View {
 struct NoteTranslationState {
     var failures: [String: TranslationFailure] = [:]
     var unsaved: [String: String] = [:]
+    #if DEBUG && targetEnvironment(simulator)
+    var simulatePackCancellation = ProcessInfo.processInfo.environment["MSPEECH_UI_TEST_CANCEL_PACK"] == "1"
+    #endif
 }
 
 struct NoteTranslationResult: View {
@@ -238,14 +241,27 @@ struct NoteTranslationResult: View {
         let target = Locale.Language(identifier: request.target.rawValue)
         return progress.translationTask(source: source, target: target) { translator in
             do {
+                try Task.checkCancellation()
+                guard transient.failures[request.cacheKey] == nil else { return }
+                #if DEBUG && targetEnvironment(simulator)
+                if ProcessInfo.processInfo.environment["MSPEECH_UI_TEST_CANCEL_PACK"] == "1" {
+                    if transient.simulatePackCancellation {
+                        transient.simulatePackCancellation = false
+                        throw CocoaError(.userCancelled)
+                    }
+                    save("こんにちは")
+                    return
+                }
+                #endif
                 let status = await LanguageAvailability().status(from: source, to: target)
                 try Task.checkCancellation()
                 guard status != .unsupported else {
                     transient.failures[request.cacheKey] = .unavailable
                     return
                 }
-                if status == .supported { try await translator.prepareTranslation() }
-                try Task.checkCancellation()
+                // translate asks for missing packs itself. A separate preparation
+                // request can present the download sheet again after dismissal.
+                guard transient.failures[request.cacheKey] == nil else { return }
                 let output = try await TranslationDraft.translateLines(english) { line in
                     try await translator.translate(line).targetText
                 }

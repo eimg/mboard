@@ -2612,7 +2612,7 @@ private extension KeyboardViewController {
         let panel = TranslationReviewPanel(canReplace: field.canReplace)
         panel.accessibilityViewIsModal = true
         panel.preview.result = translated
-        installTranslationClose(in: panel, request: request)
+        installTranslationClose(in: panel.header, request: request)
         panel.confirm = { [weak self] in self?.applyTranslation(translated, action: $0, request: request) }
         presentTranslationPanel(panel)
         UIAccessibility.post(notification: .screenChanged, argument: panel.preview.label)

@@ -67,6 +67,13 @@ final class TypingTests: XCTestCase {
         if capture { captureComposition(app, "Add Below confirmation") }
     }
 
+    private func scrollTranslation(_ scroll: XCUIElement) {
+        // A full-height swipe can begin on the floating action buttons.
+        let from = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.66))
+        let to = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.32))
+        from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.2)
+    }
+
     private func checkLongDraft(_ size: Int, extraSentence: Bool = false) throws {
         _ = try translationTestGroup()
         continueAfterFailure = false
@@ -99,7 +106,16 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue(preview.waitForExistence(timeout: 75), app.debugDescription)
         print("Long draft", size, "preview seconds", Date().timeIntervalSince(start))
         XCTAssertEqual(preview.label, sample.english)
-        if size == 500 { captureComposition(app, "Long toolbar preview") }
+        if size == 500 {
+            captureComposition(app, "Long toolbar preview")
+            let scroll = app.scrollViews.containing(.staticText, identifier: "translationPreview").firstMatch
+            let start = preview.frame.minY
+            scrollTranslation(scroll)
+            XCTAssertLessThan(preview.frame.minY, start)
+            XCTAssertTrue(app.buttons["copyTranslation"].isHittable)
+            XCTAssertTrue(app.buttons["cancelTranslation"].isHittable)
+            captureComposition(app, "Scrolled toolbar preview")
+        }
         XCTAssertEqual(field.value as? String, sample.source)
         XCTAssertTrue(app.buttons["replaceTranslation"].exists)
         XCTAssertFalse(app.buttons["replaceTranslation"].isEnabled)
@@ -247,8 +263,9 @@ final class TypingTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(preview.frame.minY - scroll.frame.minY, 12)
         captureComposition(app, "Long shortcut preview")
         let start = preview.frame.minY
-        scroll.swipeUp()
+        scrollTranslation(scroll)
         XCTAssertLessThan(preview.frame.minY, start)
+        captureComposition(app, "Scrolled shortcut preview")
         copy.tap()
         XCTAssertEqual(copy.label, "Translation copied")
         XCTAssertEqual(field.value as? String, sample.source)
@@ -4942,7 +4959,11 @@ final class TypingTests: XCTestCase {
         XCTAssertNotEqual(output, original)
         XCTAssertEqual(field.value as? String, original)
         let language = app.buttons["translationLanguage"]
-        if #available(iOS 18, *) { XCTAssertTrue(language.isHittable) }
+        if #available(iOS 18, *) {
+            let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: language)
+            wait(for: [ready], timeout: 15)
+            XCTAssertTrue(language.isHittable)
+        }
         let cancel = app.buttons["cancelTranslation"].frame
         let replace = app.buttons["replaceTranslation"].frame
         XCTAssertGreaterThanOrEqual(cancel.height, 44)
@@ -5017,14 +5038,18 @@ final class TypingTests: XCTestCase {
         let guide = app.buttons["openTranslationGuide"]
         for _ in 0..<4 where !guide.isHittable { app.swipeUp() }
         guide.tap()
-        XCTAssertTrue(app.navigationBars["Translate"].waitForExistence(timeout: 4))
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '424 MB'")).firstMatch.exists)
+        XCTAssertTrue(app.navigationBars["ကီးဘုတ်တွင် ဘာသာပြန်ခြင်း"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts["English ဘာသာပြန်စနစ်"].exists)
+        XCTAssertTrue(app.staticTexts["ဘာသာပြန်ခြင်း"].exists)
+        if #available(iOS 18, *) { XCTAssertTrue(app.staticTexts["အခြားဘာသာစကား"].exists) }
         captureComposition(app, "Keyboard translation guide")
-        let retry = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Try Again'")).firstMatch
-        for _ in 0..<6 where !retry.isHittable { app.swipeUp() }
-        XCTAssertTrue(retry.isHittable)
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Undo'")).firstMatch.exists)
-        captureComposition(app, "Keyboard translation recovery")
+        let undo = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Undo'")).firstMatch
+        for _ in 0..<6 where !undo.isHittable { app.swipeUp() }
+        XCTAssertTrue(undo.isHittable)
+        XCTAssertTrue(app.staticTexts["စာဆုံးရှုံးမှု"].exists)
+        XCTAssertTrue(app.staticTexts["သတိပြုရန်"].exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '၂၀၀၀'")).firstMatch.exists)
+        captureComposition(app, "Keyboard translation cautions")
         app.buttons["closeTranslationGuide"].tap()
         XCTAssertTrue(app.navigationBars["Translation"].waitForExistence(timeout: 4))
     }
@@ -5231,7 +5256,7 @@ final class TypingTests: XCTestCase {
         XCTAssertGreaterThan(text.frame.height, actions.minY - text.frame.minY)
         let scroll = app.scrollViews.containing(.staticText, identifier: "translationPreview").firstMatch
         let top = text.frame.minY
-        scroll.swipeUp()
+        scrollTranslation(scroll)
         XCTAssertLessThan(text.frame.minY, top)
         XCTAssertTrue(app.buttons["appendTranslation"].isHittable)
         app.buttons["cancelTranslation"].tap()

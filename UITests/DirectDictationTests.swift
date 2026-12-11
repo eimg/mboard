@@ -214,12 +214,12 @@ final class DirectTranslationTests: XCTestCase {
         let panel = TranslationReviewPanel(canReplace: true)
         panel.frame = CGRect(x: 0, y: 0, width: 320, height: 200)
         var closed = false
-        TranslationButton.installClose(in: panel) { _ in closed = true }
+        TranslationButton.installClose(in: panel.header) { _ in closed = true }
         panel.layoutIfNeeded()
-        let close = try XCTUnwrap(panel.subviews.first { $0.accessibilityIdentifier == "cancelTranslation" } as? UIButton)
+        let close = try XCTUnwrap(panel.header.subviews.first { $0.accessibilityIdentifier == "cancelTranslation" } as? UIButton)
         XCTAssertEqual(close.buttonType, .close)
         XCTAssertEqual(close.frame, CGRect(x: 16, y: 16, width: 44, height: 44))
-        XCTAssertLessThanOrEqual(close.frame.maxY, panel.preview.frame.minY)
+        XCTAssertLessThanOrEqual(close.frame.maxY, panel.preview.frame.minY + panel.preview.contentInset.top)
         close.sendActions(for: .touchUpInside)
         XCTAssertTrue(closed)
     }
@@ -230,12 +230,12 @@ final class DirectTranslationTests: XCTestCase {
             panel.frame = CGRect(x: 0, y: 0, width: 320, height: 226)
             panel.preview.result = "ကျောင်းသို့ သွားကြည့်ကြရအောင်။\n\nအောက်တွင်ထည့်သွင်းလိုက်ပါပြီ"
             panel.layoutIfNeeded()
-            let actions = try XCTUnwrap(panel.arrangedSubviews.compactMap { $0 as? UIStackView }.first)
+            let footer = try XCTUnwrap(panel.arrangedSubviews.last as? UIStackView)
+            let actions = try XCTUnwrap(footer.arrangedSubviews.last as? UIStackView)
             let replace = try XCTUnwrap(actions.arrangedSubviews.first as? UIButton)
             let append = try XCTUnwrap(actions.arrangedSubviews[1] as? UIButton)
-            let copy = try XCTUnwrap(panel.subviews.first { $0.accessibilityIdentifier == "copyTranslation" } as? UIButton)
+            let copy = try XCTUnwrap(panel.header.subviews.first { $0.accessibilityIdentifier == "copyTranslation" } as? UIButton)
             XCTAssertEqual(actions.arrangedSubviews.count, 2)
-            XCTAssertTrue(panel.arrangedSubviews.last === actions)
             XCTAssertEqual(replace.configuration?.baseForegroundColor, .systemRed)
             XCTAssertEqual(append.configuration?.baseForegroundColor, .systemBlue)
             XCTAssertEqual(copy.accessibilityLabel, "Copy translation")
@@ -244,7 +244,7 @@ final class DirectTranslationTests: XCTestCase {
             XCTAssertEqual(copy.bounds.width, 44)
             XCTAssertGreaterThanOrEqual(copy.bounds.height, 44)
             XCTAssertEqual(copy.frame.maxX, panel.bounds.width - 16)
-            XCTAssertLessThanOrEqual(copy.frame.maxY, panel.preview.frame.minY)
+            XCTAssertLessThanOrEqual(copy.frame.maxY, panel.preview.frame.minY + panel.preview.contentInset.top)
             for button in [replace, append] {
                 let title = try XCTUnwrap(button.titleLabel)
                 let line = CTLineCreateWithAttributedString(try XCTUnwrap(title.attributedText))
@@ -258,8 +258,24 @@ final class DirectTranslationTests: XCTestCase {
             XCTAssertEqual(replace.isEnabled, canReplace)
             XCTAssertTrue(append.isEnabled)
             XCTAssertGreaterThanOrEqual(append.frame.width, replace.frame.width)
-            XCTAssertGreaterThan(panel.preview.bounds.height, 90)
-            XCTAssertGreaterThan(panel.preview.contentSize.height, panel.preview.bounds.height)
+            let preview = panel.preview
+            let height = preview.bounds.height - preview.contentInset.top - preview.contentInset.bottom
+            XCTAssertGreaterThan(height, 90)
+            XCTAssertGreaterThan(preview.contentSize.height, height)
+            if #available(iOS 26, *) {
+                XCTAssertEqual(preview.frame, panel.bounds)
+                XCTAssertFalse(preview.topEdgeEffect.isHidden)
+                XCTAssertFalse(preview.bottomEdgeEffect.isHidden)
+                for (container, edge) in [(panel.header, UIRectEdge.top), (footer, .bottom)] {
+                    let interaction = try XCTUnwrap(container.interactions.compactMap { $0 as? UIScrollEdgeElementContainerInteraction }.first)
+                    XCTAssertEqual(interaction.edge, edge)
+                    XCTAssertTrue(interaction.scrollView === preview)
+                }
+            }
+            XCTAssertGreaterThanOrEqual(preview.label.convert(preview.label.bounds, to: panel).minY, copy.frame.maxY + 14)
+            preview.contentOffset.y = preview.contentSize.height + preview.contentInset.bottom - preview.bounds.height
+            XCTAssertLessThanOrEqual(preview.label.convert(preview.label.bounds, to: panel).maxY, footer.frame.minY - 14)
+            XCTAssertEqual(preview.label.convert(preview.label.bounds, to: panel).minX, 26, accuracy: 1)
             let label = panel.preview.label
             let style = try XCTUnwrap(label.attributedText?.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)
             XCTAssertEqual(style.alignment, .natural)
@@ -270,6 +286,9 @@ final class DirectTranslationTests: XCTestCase {
             panel.layoutIfNeeded()
             XCTAssertEqual(replace.frame.width, append.frame.width, accuracy: 1)
             XCTAssertEqual(label.textAlignment, .center)
+            XCTAssertEqual(preview.contentOffset.y, -preview.contentInset.top, accuracy: 1)
+            XCTAssertEqual(label.convert(label.bounds, to: panel).midY,
+                           (TranslationButton.contentTop + footer.frame.minY - panel.spacing) / 2, accuracy: 1)
 
             // Exercise the largest supported titles without relying on a
             // detached view inheriting the simulator's content size category.
