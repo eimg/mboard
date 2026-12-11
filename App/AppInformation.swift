@@ -227,33 +227,32 @@ private struct BackTapGuide: View {
     }
 
     let action: Action
-    @ScaledMetric(relativeTo: .body) private var lineSpacing: CGFloat = 10
 
     var body: some View {
         List {
             GetMSpeechLink()
             switch action {
             case .dictate:
-                step("MSpeech နှင့် ပူးတွဲအသုံးပြုရန်",
-                     Text("ပင်မ MSpeech App တွင် တစ်ကြိမ် အသံဖြင့် စာရေးကြည့်ပါ။ မိုက်ခရိုဖုန်းနှင့် Live Activities ကို ခွင့်ပြုပါ။ MBoard ကီးဘုတ်အတွက် Allow Full Access ကို ဖွင့်ပါ။"))
+                BurmeseGuideStep(heading: "MSpeech နှင့် ပူးတွဲအသုံးပြုရန်",
+                                 detail: Text("ပင်မ MSpeech App တွင် တစ်ကြိမ် အသံဖြင့် စာရေးကြည့်ပါ။ မိုက်ခရိုဖုန်းနှင့် Live Activities ကို ခွင့်ပြုပါ။ MBoard ကီးဘုတ်အတွက် Allow Full Access ကို ဖွင့်ပါ။"))
             case .translate:
-                step("ဘာသာပြန်ရန် ပြင်ဆင်ပါ",
-                     Text("MSpeech → Menu → View Models တွင် English မော်ဒယ် ရှိမရှိ စစ်ပါ။ မရှိသေးလျှင် ဒေါင်းလုဒ်လုပ်ပါ။ ဤ Shortcut အတွက် MBoard ကီးဘုတ်၏ Allow Full Access ကို ဖွင့်ပါ။ မိုက်ခရိုဖုန်း မလိုပါ။"))
-                step("ဘာသာစကား ရွေးပါ",
-                     Text("MSpeech → Menu → Default Translation Language တွင် ဘာသာစကား ရွေးပါ။ English မှလွဲ၍ အခြားဘာသာစကားများအတွက် iOS 26 နှင့် သက်ဆိုင်ရာ Apple ဘာသာစကားများ လိုအပ်သည်။"))
+                BurmeseGuideStep(heading: "ဘာသာပြန်ရန် ပြင်ဆင်ပါ",
+                                 detail: Text("MSpeech → Menu → View Models တွင် English မော်ဒယ် ရှိမရှိ စစ်ပါ။ မရှိသေးလျှင် ဒေါင်းလုဒ်လုပ်ပါ။ ဤ Shortcut အတွက် MBoard ကီးဘုတ်၏ Allow Full Access ကို ဖွင့်ပါ။ မိုက်ခရိုဖုန်း မလိုပါ။"))
+                BurmeseGuideStep(heading: "ဘာသာစကား ရွေးပါ",
+                                 detail: Text("MSpeech → Menu → Default Translation Language တွင် ဘာသာစကား ရွေးပါ။ English မှလွဲ၍ အခြားဘာသာစကားများအတွက် iOS 26 နှင့် သက်ဆိုင်ရာ Apple ဘာသာစကားများ လိုအပ်သည်။"))
             }
-            step("Shortcut ထည့်ပါ", shortcutPath)
-            step("Back Tap Setting ထည့်ပါ",
-                 Text("Settings → Accessibility → Touch → Back Tap → \(action.gesture) တွင် \(action.rawValue) ကို ရွေးပါ။"))
+            BurmeseGuideStep(heading: "Shortcut ထည့်ပါ", detail: shortcutPath)
+            BurmeseGuideStep(heading: "Back Tap Setting ထည့်ပါ",
+                             detail: Text("Settings → Accessibility → Touch → Back Tap → \(action.gesture) တွင် \(action.rawValue) ကို ရွေးပါ။"))
             switch action {
             case .dictate:
-                step("အသုံးပြုနိုင်ပါပြီ",
-                     Text("MBoard ကီးဘုတ် ဖွင့်ထားချိန်တွင် iPhone ၏ ကျောဘက်ကို နှစ်ချက်တို့ပါ။ “နားထောင်နေသည်…” ပေါ်လာလျှင် စပြောပါ။ ပိတ်ရန် နှစ်ချက် ထပ်တို့ပါ။"))
+                BurmeseGuideStep(heading: "အသုံးပြုနိုင်ပါပြီ",
+                                 detail: Text("MBoard ကီးဘုတ် ဖွင့်ထားချိန်တွင် iPhone ၏ ကျောဘက်ကို နှစ်ချက်တို့ပါ။ “နားထောင်နေသည်…” ပေါ်လာလျှင် စပြောပါ။ ပိတ်ရန် နှစ်ချက် ထပ်တို့ပါ။"))
             case .translate:
-                step("စာကို ဘာသာပြန်ရန်",
-                     Text("အသံဖြင့် စာရေးနေပါက အရင်ပိတ်ပါ။ MBoard ကီးဘုတ် ဖွင့်ထားချိန်တွင် စာမရွေးဘဲ မြန်မာစာအဆုံးတွင် တစ်ချက်တို့ပါ။ App နှစ်ခုလုံးကို အပ်ဒိတ်လုပ်ထားလျှင် စာလုံးရေ ၂၀၀၀ အထိ ဘာသာပြန်နိုင်သည်။"))
-                step("ဘာသာပြန်ချက်ကို စစ်ဆေးပါ",
-                     Text("iPhone ၏ ကျောဘက်ကို သုံးချက်တို့ပါ။ ဘာသာပြန်ချက်ကို စစ်ဆေးပြီး “အစားထိုးပါ” သို့မဟုတ် “အောက်မှာထည့်ပါ” ကို နှိပ်ပါ။ “အောက်မှာထည့်ပါ” က မူရင်းစာအောက်တွင် တစ်ကြောင်းခြား၍ ထည့်ပေးသည်။ အစားထိုးပြီးနောက် Undo ပေါ်လာလျှင် မူရင်းစာကို ပြန်ယူနိုင်သည်။ ဘာသာပြန်ချက်ကို ကူးယူရန် ညာဘက်အပေါ်ထောင့်ရှိ စာရွက်နှစ်ရွက်ပုံကို နှိပ်ပါ။"))
+                BurmeseGuideStep(heading: "စာကို ဘာသာပြန်ရန်",
+                                 detail: Text("အသံဖြင့် စာရေးနေပါက အရင်ပိတ်ပါ။ MBoard ကီးဘုတ် ဖွင့်ထားချိန်တွင် စာမရွေးဘဲ မြန်မာစာအဆုံးတွင် တစ်ချက်တို့ပါ။ App နှစ်ခုလုံးကို အပ်ဒိတ်လုပ်ထားလျှင် စာလုံးရေ ၂၀၀၀ အထိ ဘာသာပြန်နိုင်သည်။"))
+                BurmeseGuideStep(heading: "ဘာသာပြန်ချက်ကို စစ်ဆေးပါ",
+                                 detail: Text("iPhone ၏ ကျောဘက်ကို သုံးချက်တို့ပါ။ ဘာသာပြန်ချက်ကို စစ်ဆေးပြီး “အစားထိုးပါ” သို့မဟုတ် “အောက်မှာထည့်ပါ” ကို နှိပ်ပါ။ “အောက်မှာထည့်ပါ” က မူရင်းစာအောက်တွင် တစ်ကြောင်းခြား၍ ထည့်ပေးသည်။ အစားထိုးပြီးနောက် Undo ပေါ်လာလျှင် မူရင်းစာကို ပြန်ယူနိုင်သည်။ ဘာသာပြန်ချက်ကို ကူးယူရန် ညာဘက်အပေါ်ထောင့်ရှိ စာရွက်နှစ်ရွက်ပုံကို နှိပ်ပါ။"))
             }
         }
         .navigationTitle(action.rawValue)
@@ -264,8 +263,14 @@ private struct BackTapGuide: View {
         let plus = Text("+").font(.title2.bold()).foregroundColor(.blue)
         return Text("Shortcuts App → \(plus) → MSpeech → \(action.rawValue) ကို ရွေး၍ သိမ်းပါ။")
     }
+}
 
-    private func step(_ heading: String, _ detail: Text) -> some View {
+struct BurmeseGuideStep: View {
+    let heading: String
+    let detail: Text
+    @ScaledMetric(relativeTo: .body) private var lineSpacing: CGFloat = 10
+
+    var body: some View {
         VStack(alignment: .leading, spacing: lineSpacing) {
             Text(heading).font(.headline).accessibilityAddTraits(.isHeader)
             detail.font(.body).foregroundStyle(.secondary)

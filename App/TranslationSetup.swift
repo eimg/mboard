@@ -116,6 +116,7 @@ struct TranslationSetup: View {
     @Environment(\.scenePhase) private var scene
     @State private var confirmRemoval = false
     @State private var showGuide = false
+    @ScaledMetric(relativeTo: .body) private var guideLabelSpacing: CGFloat = 5
 
     var body: some View {
         List {
@@ -138,7 +139,9 @@ struct TranslationSetup: View {
             Section {
                 Button { showGuide = true } label: {
                     Label(ToolbarTranslationGuide.title, systemImage: "questionmark.circle")
+                        .lineSpacing(guideLabelSpacing)
                         .fixedSize(horizontal: false, vertical: true)
+                        .padding(.vertical, guideLabelSpacing)
                 }
                 .accessibilityIdentifier("openTranslationGuide")
             }
@@ -163,39 +166,28 @@ struct TranslationSetup: View {
 
 struct ToolbarTranslationGuide: View {
     static let title = "ကီးဘုတ်တွင် ဘာသာပြန်ခြင်း"
-    @ScaledMetric(relativeTo: .body) private var spacing: CGFloat = 8
 
     var body: some View {
         let symbol = UIImage(systemName: "translate") == nil ? "character.bubble" : "translate"
         let icon = Text(Image(systemName: symbol)).accessibilityLabel("Translate")
         List {
-            step("English ဘာသာပြန်စနစ်",
-                 "Translation တွင် Burmese → English Model ကို Download ရယူပါ။")
-            step("ဘာသာပြန်ခြင်း",
-                 "အသံဖြင့်ဖြစ်စေ၊ ကီးဘုတ်ဖြင့်ဖြစ်စေ စာရေးပါ။ ပြီးလျှင် ကီးဘုတ်ပေါ်ရှိ \(icon) ကို နှိပ်ပါ။")
+            BurmeseGuideStep(heading: "English ဘာသာပြန်စနစ်",
+                             detail: Text("Translation တွင် Burmese → English Model ကို Download ရယူပါ။"))
+            BurmeseGuideStep(heading: "ဘာသာပြန်ခြင်း",
+                             detail: Text("အသံဖြင့်ဖြစ်စေ၊ ကီးဘုတ်ဖြင့်ဖြစ်စေ စာရေးပါ။ ပြီးလျှင် ကီးဘုတ်ပေါ်ရှိ \(icon) ကို နှိပ်ပါ။"))
             if #available(iOS 18, *) {
-                step("အခြားဘာသာစကား",
-                     "ဘာသာပြန်ပြီးနောက် အခြားဘာသာစကားကို ရွေးနိုင်သည်။ Apple ၏ လမ်းညွှန်ချက်အတိုင်း လိုအပ်သည်များကို ဆက်လက်၍ Download ရယူရပါသည်။ တစ်ကြိမ် ရယူပြီးလျှင် ထပ်မံရယူရန် မလိုတော့ပါ။")
+                BurmeseGuideStep(heading: "အခြားဘာသာစကား",
+                                 detail: Text("ဘာသာပြန်ပြီးနောက် အခြားဘာသာစကားကို ရွေးနိုင်သည်။ Apple ၏ လမ်းညွှန်ချက်အတိုင်း လိုအပ်သည်များကို ဆက်လက်၍ Download ရယူရပါသည်။ တစ်ကြိမ် ရယူပြီးလျှင် ထပ်မံရယူရန် မလိုတော့ပါ။"))
             }
-            step("ကန့်သတ်ချက်",
-                 "စာလုံးရေ ၂၀၀၀ အထိသာ အများဆုံး လက်ခံသည်။")
-            step("သတိပြုရန်",
-                 "ဘာသာပြန်ရာတွင် လွဲချော်မှုများ ရှိနိုင်ပါသည်။ ဖတ်ရှုစစ်ဆေးပြီးမှသာ အသုံးပြုသင့်ပါသည်။")
-            step("စာဆုံးရှုံးမှု",
-                 "စာတိုတစ်ကြောင်းချင်းကို ဘာသာပြန်ပြီး အစားထိုးလိုက်သည့်အခါ Undo ပေါ်လာလျှင် မူလစာသားကို ပြန်ယူနိုင်သည်။ စာရှည်လျှင် Undo လုပ်၍ မရနိုင်ပါ။ အစားထိုးလိုက်လျှင် မိမိ၏ မူလစာသား ဆုံးရှုံးနိုင်သည်ကို သတိပြုပါ။")
+            BurmeseGuideStep(heading: "ကန့်သတ်ချက်",
+                             detail: Text("စာလုံးရေ ၂၀၀၀ အထိသာ အများဆုံး လက်ခံသည်။"))
+            BurmeseGuideStep(heading: "သတိပြုရန်",
+                             detail: Text("ဘာသာပြန်ရာတွင် လွဲချော်မှုများ ရှိနိုင်ပါသည်။ ဖတ်ရှုစစ်ဆေးပြီးမှသာ အသုံးပြုသင့်ပါသည်။"))
+            BurmeseGuideStep(heading: "စာဆုံးရှုံးမှု",
+                             detail: Text("စာတိုတစ်ကြောင်းချင်းကို ဘာသာပြန်ပြီး အစားထိုးလိုက်သည့်အခါ Undo ပေါ်လာလျှင် မူလစာသားကို ပြန်ယူနိုင်သည်။ စာရှည်လျှင် Undo လုပ်၍ မရနိုင်ပါ။ အစားထိုးလိုက်လျှင် မိမိ၏ မူလစာသား ဆုံးရှုံးနိုင်သည်ကို သတိပြုပါ။"))
         }
         .navigationTitle(Self.title)
         .navigationBarTitleDisplayMode(.inline)
-    }
-
-    private func step(_ title: String, _ detail: LocalizedStringKey) -> some View {
-        VStack(alignment: .leading, spacing: spacing) {
-            Text(verbatim: title).font(.headline).accessibilityAddTraits(.isHeader)
-            Text(detail).foregroundStyle(.secondary)
-        }
-        .lineSpacing(spacing)
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(.vertical, spacing)
     }
 }
 
