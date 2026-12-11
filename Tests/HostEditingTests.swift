@@ -373,6 +373,21 @@ final class HostEditingTests: XCTestCase {
         XCTAssertEqual(host.deletions, 0)
     }
 
+    @MainActor func testRejectedAddBelowCannotBeConfirmedByTheOriginalSuffix() async {
+        for limit in [4, 100] {
+            let host = EditingHost("draft\n\ndone")
+            host.limit = limit
+            host.maximumLength = host.text.utf16.count
+            let original = host.text
+            let field = TranslationField(anchor: host.context, source: original, allowsLongDrafts: true)
+            let added = await field.appendTranslation("draft\n\ndone", in: host)
+            XCTAssertFalse(added)
+            XCTAssertEqual(host.left, original)
+            XCTAssertTrue(host.right.isEmpty)
+            XCTAssertEqual(host.deletions, 0)
+        }
+    }
+
     @MainActor func testWholeFieldTranslationRestoresUnicodeCaretAndUndoes() async throws {
         let host = EditingHost("မင်္ဂလာပါ", right: " 👋🏽")
         host.nilAtEmptyEdges = true

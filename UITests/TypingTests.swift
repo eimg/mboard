@@ -135,6 +135,35 @@ final class TypingTests: XCTestCase {
         XCTAssertEqual(field.value as? String, source + "က")
     }
 
+    func testCancelTranslationDuringDecodingAndRestart() throws {
+        _ = try translationTestGroup()
+        continueAfterFailure = false
+        let sample = longDraft(500)
+        let app = XCUIApplication()
+        app.launchArguments = ["-lastMBoardTab", "keyboard"]
+        app.launchEnvironment["MBOARD_TRANSLATION_FIXTURE"] = sample.source
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("Burmese", in: app)
+        let translate = app.buttons["toolbarTranslate"]
+        let preview = app.staticTexts["translationPreview"]
+        for _ in 0..<3 {
+            translate.tap()
+            XCTAssertTrue(app.staticTexts["translationProgress"].waitForExistence(timeout: 15))
+            XCTAssertFalse(preview.exists)
+            app.buttons["cancelTranslation"].tap()
+            XCTAssertTrue(translate.waitForExistence(timeout: 5))
+            XCTAssertEqual(field.value as? String, sample.source)
+        }
+        translate.tap()
+        XCTAssertTrue(preview.waitForExistence(timeout: 75), app.debugDescription)
+        XCTAssertEqual(preview.label, sample.english)
+        app.buttons["cancelTranslation"].tap()
+        app.buttons["key.က"].tap()
+        XCTAssertEqual(field.value as? String, sample.source + "က")
+    }
+
     func testLongDraft500() throws { try checkLongDraft(500) }
     func testLongDraft1000() throws { try checkLongDraft(1_000) }
     func testLongDraft2000() throws { try checkLongDraft(2_000) }
@@ -4689,6 +4718,103 @@ final class TypingTests: XCTestCase {
         app.buttons["appendTranslation"].tap()
         checkAddedNotice(app)
         XCTAssertEqual(field.value as? String, original + "\n\n" + result)
+    }
+
+    func testTranslationAfterDeletingLetterFollowingFullStop() throws {
+        _ = try translationTestGroup()
+        continueAfterFailure = false
+        let source = "ဒီနေ့ ရုံးမသွားဘူး။"
+        let app = XCUIApplication()
+        app.launchArguments = ["-lastMBoardTab", "keyboard"]
+        app.launchEnvironment["MBOARD_TRANSLATION_FIXTURE"] = source
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("Burmese", in: app)
+        app.buttons["key.က"].tap()
+        XCTAssertEqual(field.value as? String, source + "က")
+        app.buttons["Delete"].firstMatch.tap()
+        XCTAssertEqual(field.value as? String, source)
+        let translate = app.buttons["toolbarTranslate"]
+        let preview = app.staticTexts["translationPreview"]
+        translate.tap()
+        // UIKit can report an empty proxy after deleting the next sentence.
+        // A refusal must preserve the draft and allow a fresh caret to recover.
+        if app.buttons["စာကိုဖတ်လို့မရပါ၊ ပြန်စမ်းကြည့်ပါ"].waitForExistence(timeout: 2) {
+            print("Empty proxy after Delete. Repositioning the caret.")
+            XCTAssertEqual(field.value as? String, source)
+            XCTAssertFalse(app.buttons["replaceTranslation"].exists)
+            field.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+            translate.tap()
+        }
+        XCTAssertTrue(preview.waitForExistence(timeout: 12), app.debugDescription)
+        XCTAssertEqual(preview.label, "I won't go to work today.")
+        XCTAssertEqual(field.value as? String, source)
+        app.buttons["cancelTranslation"].tap()
+    }
+
+    // Keep one field and keyboard open so relaunches cannot mask retained state.
+    func testRepeatedToolbarTranslation() throws {
+        guard let value = ProcessInfo.processInfo.environment["MBOARD_TRANSLATION_CYCLES"],
+              let cycles = Int(value), cycles > 0 else {
+            throw XCTSkip("Set MBOARD_TRANSLATION_CYCLES for a sustained keyboard run.")
+        }
+        _ = try translationTestGroup()
+        continueAfterFailure = false
+        let source = "ထမင်းစားပြီးပြီလား"
+        let english = "Have you finished eating yet?"
+        let app = XCUIApplication()
+        app.launchArguments = ["-lastMBoardTab", "keyboard"]
+        app.launchEnvironment["MBOARD_TRANSLATION_FIXTURE"] = source
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("Burmese", in: app)
+        let translate = app.buttons["toolbarTranslate"]
+        let preview = app.staticTexts["translationPreview"]
+        let key = app.buttons["key.က"]
+        // Catch transient errors before the four-second notice disappears.
+        let failed = app.buttons["စာကိုဖတ်လို့မရပါ၊ ပြန်စမ်းကြည့်ပါ"]
+        let retry = app.buttons["retryTranslation"]
+        for cycle in 1...cycles {
+            let start = Date()
+            translate.tap()
+            while !preview.exists && Date().timeIntervalSince(start) < 12 {
+                XCTAssertFalse(failed.exists, "Draft read failed on cycle \(cycle)")
+                XCTAssertFalse(retry.exists, "Translation failed on cycle \(cycle)\n" + app.debugDescription)
+                Thread.sleep(forTimeInterval: 0.08)
+            }
+            XCTAssertTrue(preview.exists, "Cycle \(cycle)\n" + app.debugDescription)
+            let elapsed = Date().timeIntervalSince(start)
+            XCTAssertEqual(preview.label, english)
+            XCTAssertEqual(field.value as? String, source)
+            if cycle.isMultiple(of: 3) {
+                app.buttons["replaceTranslation"].tap()
+                let undo = app.buttons["Undo translation"]
+                if !undo.exists { XCTAssertTrue(undo.waitForExistence(timeout: 5)) }
+                XCTAssertEqual(field.value as? String, english)
+                undo.tap()
+            } else {
+                app.buttons["cancelTranslation"].tap()
+            }
+            XCTAssertTrue(translate.isHittable)
+            XCTAssertEqual(field.value as? String, source)
+            if cycle.isMultiple(of: 5) {
+                key.tap()
+                XCTAssertEqual(field.value as? String, source + "က")
+                app.buttons["Delete"].firstMatch.tap()
+                XCTAssertEqual(field.value as? String, source)
+            }
+            print("Translation cycle", cycle, "start", start.timeIntervalSince1970,
+                  "preview seconds", elapsed, "end", Date().timeIntervalSince1970)
+        }
+        translate.tap()
+        XCTAssertTrue(preview.waitForExistence(timeout: 12))
+        XCTAssertEqual(preview.label, english)
+        app.buttons["appendTranslation"].tap()
+        checkAddedNotice(app)
+        key.tap()
+        XCTAssertEqual(field.value as? String, source + "\n\n" + english + "က")
     }
 
     func testDirectTranslationReviewReplaceAndUndo() throws {

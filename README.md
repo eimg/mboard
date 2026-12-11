@@ -8,11 +8,11 @@ The keyboard and **MSpeech Lite** share one offline Burmese speech model. Dictat
 
 **[Download MBoard on the App Store](https://apps.apple.com/app/id6839504034)** · Requires iOS or iPadOS 16 or later.
 
-**Release candidate 0.4.1 (build 26)** adds direct keyboard translation, a shared English model and offline voice notes. [Release notes](CHANGELOG.md) · [App Store preparation](APP_STORE.md)
+**Release candidate 0.4.1 (build 27)** translates Burmese drafts and saved MSpeech Lite notes with one shared offline English model. [Release notes](CHANGELOG.md) · [App Store preparation](APP_STORE.md)
 
 <p>
   <a href="docs/images/iphone/01-burmese-light.png"><img src="docs/images/iphone/01-burmese-light.png" width="30%" alt="MBoard keyboard with Translate beside the microphone"></a>
-  <a href="docs/images/iphone/05-translation.png"><img src="docs/images/iphone/05-translation.png" width="30%" alt="English translation preview with Cancel and Replace"></a>
+  <a href="docs/images/iphone/05-translation.png"><img src="docs/images/iphone/05-translation.png" width="30%" alt="English translation preview in the iPhone keyboard"></a>
   <a href="docs/images/iphone/04-voice-notes.png"><img src="docs/images/iphone/04-voice-notes.png" width="30%" alt="MSpeech Lite voice notes"></a>
 </p>
 
@@ -44,6 +44,16 @@ Open the **MSpeech** tab in MBoard and tap the microphone to dictate in Burmese.
 Freococo works offline immediately. History cards show up to five lines. Tap **Expand** on a longer note to read and copy the full text. Copy and Share always use the complete selected version. Open a note’s menu to share or delete it. The calendar appears after you have notes on seven distinct days. **MSpeech → More (…) → Clear History** asks for confirmation. Keyboard dictation stays out of this history. Standalone MSpeech keeps its own notes, speech downloads and preferences. Both apps can use the same downloaded English translation model.
 
 MSpeech Lite and the keyboard use the same bundled quantized Freococo model and minimal ONNX Runtime. The app keeps the transcript and discards the audio after recognition. If a shortcut is starting or standalone MSpeech is using the microphone, finish that session before recording a note. Previously saved transcript versions remain readable and selectable. **More (…) → About MSpeech** explains the difference in Burmese and links to the standalone app for additional models and retranscription.
+
+### Translate a saved note
+
+Tap **Translate** beside Copy on a saved note or in the expanded reader. The translation appears below the Burmese transcript. Tap again to hide it. Each text has a five-line preview. If either is longer, **Expand** shows both in full. The translation has its own Copy button. The note’s Copy and Share actions still use the complete selected transcript.
+
+Lite reuses the keyboard’s English model. If it’s missing, tap **Download Model (424 MB)** on the note or in **MBoard → Translation**. On iOS 18 or later, tap the language above the result to choose another target. Apple Translation uses the English result and may ask to download a language pack. After setup, translation works offline without installing the keyboard or enabling Full Access.
+
+Lite starts with English and remembers the last successful language choice separately from the keyboard and standalone MSpeech. Each open note keeps its own choice. Lite saves translations with the note by source text and language, including the English result for other languages. Removing the model leaves saved translations available. Deleting the note deletes its translations. If a translation fails to save, you can copy it or tap **Retry Save** without translating again.
+
+### Continuous dictation
 
 For continuous dictation on iOS 18 or later, use the standalone **MSpeech → Dictate with MBoard** shortcut. Allow microphone access and Live Activities for MSpeech and Full Access for the MBoard keyboard. If you created a shortcut using the MBoard action in a development build, replace that action with the MSpeech action and check your Back Tap assignment.
 
@@ -103,7 +113,7 @@ Use MBoard and standalone MSpeech 0.4.0 or later. Install the English model (424
 2. Finish any dictation session. Leave the cursor at the end without selecting text. Update both apps for the same 2,000 written units and 32 KiB limit as the toolbar. Older pairings may still stop at 240 characters.
 3. Run the shortcut. Review the translation and choose Add Below, Replace when enabled, or Cancel. Add Below leaves a blank line after the original. Undo restores a verified replacement while the cursor stays in place. Some apps restrict input length or hide the result, which can prevent verification and Undo.
 
-**MSpeech → Menu → Default Translation Language** applies to the shortcut and new note translations. Last Used starts with English and follows the last successful language choice in a note. Pick a named language to keep it pinned. The translation shortcut requires iOS 18 or later for English. Other targets require iOS 26 or later and installed Apple languages. To download them, translate a saved note into that language in MSpeech. The keyboard shows progress and short Burmese recovery messages in the suggestion strip.
+**MSpeech → Menu → Default Translation Language** applies to the shortcut and new note translations in standalone MSpeech. MSpeech Lite keeps its own preference. Last Used starts with English and follows the last successful language choice in a note. Pick a named language to keep it pinned. The translation shortcut requires iOS 18 or later for English. Other targets require iOS 26 or later and installed Apple languages. To download them, translate a saved note into that language in MSpeech. The keyboard shows progress and short Burmese recovery messages in the suggestion strip.
 
 ## Typing with MBoard
 

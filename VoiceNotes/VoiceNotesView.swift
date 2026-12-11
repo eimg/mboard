@@ -25,6 +25,27 @@ struct VoiceNotesView: View {
     @State private var pendingTranscript: UUID?
     @State private var visibleHistory = HistoryViewport()
     @ScaledMetric(relativeTo: .title3) private var transcriptLineSpacing: CGFloat = 12
+    @State private var expandedTranslations: [UUID: TranslationTarget] = [:]
+    @AppStorage("notes.translation.lastSuccessfulTarget", store: translationDefaults)
+    private var preferredTarget = TranslationTarget.english
+
+    private static let translationDefaults: UserDefaults = {
+        #if DEBUG && targetEnvironment(simulator)
+        if let fixture = ProcessInfo.processInfo.environment["MSPEECH_UI_TEST_TRANSCRIPTS"] {
+            let suite = "com.eimg.mboard.test.voiceNotes"
+            let defaults = UserDefaults(suiteName: suite)!
+            if fixture != "reload" { defaults.removePersistentDomain(forName: suite) }
+            return defaults
+        }
+        #endif
+        return .standard
+    }()
+
+    private var defaultTarget: TranslationTarget {
+        if #available(iOS 18, *) { return preferredTarget }
+        return .english
+    }
+
     @State private var transcriptToDelete: SavedTranscript?
     private let blue = Color(uiColor: .systemBlue)
 
@@ -64,12 +85,15 @@ struct VoiceNotesView: View {
             }
             .alert("Clear all history?", isPresented: $confirmingClear) {
                 Button("Clear History", role: .destructive) {
-                    do { try session.clearHistory() }
+                    do {
+                        try session.clearHistory()
+                        expandedTranslations.removeAll()
+                    }
                     catch { clearFailed = true }
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("This permanently deletes every saved transcript on this device.")
+                Text("This permanently deletes every saved transcript and translation on this device.")
             }
             .sheet(isPresented: $showingInformation) { AppInformation() }
             .sheet(isPresented: $showingAbout) { AboutMSpeech() }
@@ -135,8 +159,11 @@ struct VoiceNotesView: View {
         }
         .alert(item: $transcriptToDelete) { entry in
             Alert(title: Text("Delete transcript?"),
-                  message: Text(entry.alternatives.isEmpty ? "This deletes the saved transcript." : "This deletes this transcript and all its saved versions."),
-                  primaryButton: .destructive(Text("Delete")) { session.delete(entry) },
+                  message: Text("This deletes the transcript, all its versions and their translations."),
+                  primaryButton: .destructive(Text("Delete")) {
+                      session.delete(entry)
+                      expandedTranslations[entry.id] = nil
+                  },
                   secondaryButton: .cancel())
         }
         .onDisappear { session.backgrounded() }
@@ -253,7 +280,8 @@ struct VoiceNotesView: View {
 
     private func row(_ entry: SavedTranscript, saved: Bool, latest: Bool = false) -> some View {
         let alternate = entry.selectedAlternative
-        let displayedText = alternate?.text ?? entry.text
+        let displayedText = entry.displayedText
+        let selection = $expandedTranslations[entry.id]
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 2) {
                 let timestamp = Text(entry.created, format: historyFormat(date: latest ? .abbreviated : .omitted, time: .shortened))
@@ -272,6 +300,9 @@ struct VoiceNotesView: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
+                if saved {
+                    TranslationToggle(selection: selection, defaultTarget: defaultTarget)
+                }
                 CopyTranscriptButton(text: displayedText, inReader: false)
                     .id(alternate?.model)
                 if saved {
@@ -299,7 +330,8 @@ struct VoiceNotesView: View {
                     .accessibilityIdentifier("transcriptActions")
                 }
             }
-            TranscriptBody(text: displayedText, latest: latest)
+            TranscriptBody(session: session, entry: entry, saved: saved, latest: latest, selection: selection,
+                           preferredTarget: $preferredTarget, defaultTarget: defaultTarget)
             if !saved {
                 Divider().padding(.top, 8)
                 Text("စာကို မသိမ်းနိုင်သေးပါ။ ကူးယူထားပါ သို့မဟုတ် ပြန်သိမ်းပါ။")
@@ -459,7 +491,7 @@ private struct PreviewOverflow: PreferenceKey {
     }
 }
 
-private struct NoteText: View {
+struct NoteText: View {
     let text: String
     let preview: Bool
     private let limit = 5
@@ -493,11 +525,18 @@ private struct NoteText: View {
 }
 
 private struct TranscriptBody: View {
-    let text: String
+    let session: RecordingSession
+    let entry: SavedTranscript
+    let saved: Bool
     let latest: Bool
+    @Binding var selection: TranslationTarget?
+    @Binding var preferredTarget: TranslationTarget
+    let defaultTarget: TranslationTarget
     @ScaledMetric(relativeTo: .title3) private var leading: CGFloat = 12
     @State private var truncated = false
     @State private var reading = false
+    @State private var transient = NoteTranslationState()
+    @State private var pendingPreference: TranslationTarget?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -516,16 +555,26 @@ private struct TranscriptBody: View {
         .onPreferenceChange(PreviewOverflow.self) { truncated = $0 }
         .sheet(isPresented: $reading) {
             NavigationStack {
-                ScrollView {
-                    content(preview: false)
+                ScrollViewReader { scroll in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 8) {
+                            content(preview: false)
+                        }
                         .padding(.horizontal, 20)
                         .padding(.bottom, 24)
+                    }
+                    .onChange(of: selection != nil) { visible in
+                        if visible { scroll.scrollTo("translationStart", anchor: .top) }
+                    }
                 }
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     SheetCloseItem(identifier: "closeTranscript") { reading = false }
-                    ToolbarItem(placement: .navigationBarTrailing) {
-                        CopyTranscriptButton(text: text, inReader: true)
+                    ToolbarItemGroup(placement: .navigationBarTrailing) {
+                        if saved {
+                            TranslationToggle(selection: $selection, defaultTarget: defaultTarget, inReader: true)
+                        }
+                        CopyTranscriptButton(text: entry.displayedText, inReader: true)
                             .accessibilityIdentifier("copyFullTranscript")
                     }
                 }
@@ -534,23 +583,45 @@ private struct TranscriptBody: View {
         }
     }
 
-    private func content(preview: Bool) -> some View {
-        NoteText(text: text, preview: preview)
+    // Cached-to-cached switches also complete immediately, even though both have a result.
+    private func completedSelection(for request: NoteTranslationRequest) -> TranslationTarget? {
+        let key = request.cacheKey
+        return entry.translations[key] != nil || transient.unsaved[key] != nil ? request.target : nil
+    }
+
+    @ViewBuilder private func content(preview: Bool) -> some View {
+        NoteText(text: entry.displayedText, preview: preview)
             .accessibilityIdentifier(preview ? "transcript" : "fullTranscript")
             .font(preview && latest ? .title2.weight(.medium) : .body)
             .lineSpacing(leading)
             .padding(.vertical, leading / 2)
+        if saved, let selection {
+            let request = NoteTranslationRequest(entry, target: selection)
+            Divider().padding(.top, 8).id("translationStart")
+            NoteTranslationResult(session: session, request: request, translations: entry.translations,
+                                  preview: preview, active: !preview || !reading, transient: $transient) { language in
+                pendingPreference = language
+                self.selection = language
+            }
+            .id(request.cacheKey)
+            .task(id: completedSelection(for: request)) {
+                guard pendingPreference == selection, completedSelection(for: request) != nil else { return }
+                preferredTarget = selection
+                pendingPreference = nil
+            }
+        }
     }
 }
 
-private struct CopyTranscriptButton: View {
+struct CopyTranscriptButton: View {
     let text: String
     let inReader: Bool
+    var translationLanguage: String?
     @State private var copied = false
 
     var body: some View {
-        let label = inReader ? "Copy transcript" : "စာကို ကူးယူရန်"
-        let confirmation = inReader ? "Copied" : "ကူးယူပြီးပါပြီ"
+        let label = translationLanguage.map { "Copy \($0) translation" } ?? (inReader ? "Copy transcript" : "စာကို ကူးယူရန်")
+        let confirmation = inReader || translationLanguage != nil ? "Copied" : "ကူးယူပြီးပါပြီ"
         TranscriptActionButton(symbol: copied ? "checkmark" : "doc.on.doc",
                                label: copied ? confirmation : label, highlighted: copied) {
             UIPasteboard.general.string = text
@@ -566,7 +637,7 @@ private struct CopyTranscriptButton: View {
 }
 
 /// Plain system buttons keep the whole 44-point cell tappable.
-private struct TranscriptActionButton: UIViewRepresentable {
+struct TranscriptActionButton: UIViewRepresentable {
     let symbol: String
     let label: String
     let highlighted: Bool

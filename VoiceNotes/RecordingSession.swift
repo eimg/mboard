@@ -14,6 +14,7 @@ final class RecordingSession: ObservableObject {
         if let fixture = ProcessInfo.processInfo.environment["MSPEECH_UI_TEST_TRANSCRIPTS"] {
             let directory = FileManager.default.temporaryDirectory.appendingPathComponent("MSpeechCalendarUITest")
             let store = TranscriptStore(directory: directory)
+            if fixture == "reload" { return RecordingSession(store: store) }
             do {
                 let entries = try JSONDecoder().decode([SavedTranscript].self, from: Data(fixture.utf8))
                 try store.save(entries)
@@ -245,6 +246,28 @@ final class RecordingSession: ObservableObject {
         } catch {
             notice = Notice(text: (error as? SpeechProblem)?.message ?? "အသံကို စာအဖြစ် ပြောင်း၍ မရပါ။ ပြန်ပြောကြည့်ပါ။", kind: .microphone)
         }
+    }
+
+    #if DEBUG && targetEnvironment(simulator)
+    private var failNextTranslationSave = ProcessInfo.processInfo.environment["MSPEECH_UI_TEST_TRANSCRIPTS"] != nil
+        && ProcessInfo.processInfo.environment["MBOARD_TEST_TRANSLATION_WRITE_FAILURE"] == "1"
+    #endif
+
+    func saveTranslation(_ result: String, for request: NoteTranslationRequest, intermediateEnglish: String? = nil) throws {
+        try Task.checkCancellation()
+        // The note may have been deleted or switched to another transcript during inference.
+        var saved = try store.load()
+        guard let index = saved.firstIndex(where: request.matches) else { return }
+        #if DEBUG && targetEnvironment(simulator)
+        if failNextTranslationSave {
+            failNextTranslationSave = false
+            throw CocoaError(.fileWriteOutOfSpace)
+        }
+        #endif
+        if let intermediateEnglish { saved[index].translations[request.englishKey] = intermediateEnglish }
+        saved[index].translations[request.cacheKey] = result
+        try store.save(saved)
+        entries = saved
     }
 
     // Only notes from earlier builds can have multiple saved versions.

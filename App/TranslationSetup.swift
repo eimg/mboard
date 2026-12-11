@@ -87,6 +87,30 @@ final class TranslationDownload: ObservableObject {
     }
 }
 
+/// The same transfer can be started or resumed from a note or the setup screen.
+struct EnglishModelDownload: View {
+    @ObservedObject var download: TranslationDownload
+
+    var body: some View {
+        if let progress = download.progress {
+            ProgressView(value: progress) { Text(progress >= 1 ? "Verifying…" : "Downloading…") }
+            Text("\(Int(progress * 424)) of 424 MB · \(Int(progress * 100))%")
+                .monospacedDigit().foregroundStyle(.secondary)
+            Button("Pause") { download.pause() }
+        } else {
+            let saved = download.savedBytes
+            Button(saved > 0 ? "Resume Download" : download.error == nil ? "Download Model (424 MB)" : "Try Again") {
+                download.download()
+            }
+            .accessibilityIdentifier("downloadTranslationModel")
+            if saved > 0 {
+                Text("\(saved / 1_000_000) of 424 MB saved").foregroundStyle(.secondary)
+                Button("Cancel Download", role: .destructive) { download.discard() }
+            }
+        }
+    }
+}
+
 struct TranslationSetup: View {
     @ObservedObject private var download = TranslationDownload.shared
     @Environment(\.scenePhase) private var scene
@@ -97,31 +121,18 @@ struct TranslationSetup: View {
         List {
             Section {
                 Label("Burmese → English", systemImage: "character.bubble")
-                if let progress = download.progress {
-                    ProgressView(value: progress) { Text(progress >= 1 ? "Verifying…" : "Downloading…") }
-                    Text("\(Int(progress * 424)) of 424 MB · \(Int(progress * 100))%")
-                        .monospacedDigit().foregroundStyle(.secondary)
-                    Button("Pause") { download.pause() }
-                } else if download.ready {
+                if download.ready && download.progress == nil {
                     Label("Ready offline", systemImage: "checkmark.circle").foregroundStyle(.green)
                     Button("Remove Model", role: .destructive) { confirmRemoval = true }
                 } else {
-                    let saved = download.savedBytes
-                    Button(saved > 0 ? "Resume Download" : download.error == nil ? "Download Model (424 MB)" : "Try Again") {
-                        download.download()
-                    }
-                    .accessibilityIdentifier("downloadTranslationModel")
-                    if saved > 0 {
-                        Text("\(saved / 1_000_000) of 424 MB saved").foregroundStyle(.secondary)
-                        Button("Cancel Download", role: .destructive) { download.discard() }
-                    }
+                    EnglishModelDownload(download: download)
                 }
                 if let error = download.error { Text(error).foregroundStyle(.red) }
             } footer: {
                 if download.ready {
-                    Text("Place the cursor at the end of your Burmese draft without selecting text, then tap Translate next to the keyboard microphone. MBoard and MSpeech share this offline model.")
+                    Text("Place the cursor at the end of your Burmese draft without selecting text, then tap Translate next to the keyboard microphone. You can also tap Translate beside Copy on a saved MSpeech Lite note. MBoard and MSpeech share this offline model.")
                 } else {
-                    Text("If you downloaded the model in MSpeech, open the updated MSpeech app once. Otherwise, download it from Hugging Face here. No typed text is sent.")
+                    Text("If you downloaded the model in MSpeech, open the updated MSpeech app once. Otherwise, download it from Hugging Face here. Your drafts and notes stay on this device.")
                 }
             }
             Section {

@@ -366,7 +366,7 @@ final class DirectTranslationTests: XCTestCase {
         let directory = try stagedModel().directory
         let mib = 1024 * 1024
         let memory = OSAllocatedUnfairLock(initialState: [Int]())
-        let translator = KeyboardTranslator(headroom: {
+        let translator = OfflineTranslator(headroom: {
             memory.withLock { values in values.isEmpty ? 26 * mib : values.removeFirst() }
         })
         // The first two low readings include allocator relief. Exercise both
@@ -385,7 +385,7 @@ final class DirectTranslationTests: XCTestCase {
             _ = try await EnglishPass.translate("က", directory: directory, using: translator,
                 current: { true }, releaseMemory: { releases += 1 })
             XCTFail("Persistent pressure must stop after one retry")
-        } catch KeyboardTranslator.Failure.memory {}
+        } catch OfflineTranslator.Failure.memory {}
         XCTAssertEqual(releases, 1)
         XCTAssertTrue(memory.withLock { $0.isEmpty })
 
@@ -401,7 +401,7 @@ final class DirectTranslationTests: XCTestCase {
             _ = try await EnglishPass.translate("က", directory: directory.appendingPathComponent("absent"),
                 using: translator, current: { true }, releaseMemory: { XCTFail("Only memory failures can retry") })
             XCTFail("A missing model must request setup")
-        } catch KeyboardTranslator.Failure.missingModel {}
+        } catch OfflineTranslator.Failure.missingModel {}
     }
 
     func testOfflineTranslationsAndInputLimit() async throws {
@@ -411,7 +411,7 @@ final class DirectTranslationTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(lines.count, 10)
         for line in lines {
             let example = try JSONDecoder().decode(Example.self, from: Data(line.utf8))
-            let result = try await KeyboardTranslator.shared.translate(example.source, directory: staging)
+            let result = try await OfflineTranslator.shared.translate(example.source, directory: staging)
             XCTAssertEqual(result, example.english)
         }
         // The previous 36 MiB preflight rejected this short second request.
@@ -419,7 +419,7 @@ final class DirectTranslationTests: XCTestCase {
         let example = try JSONDecoder().decode(Example.self, from: Data(lines[0].utf8))
         let mib = 1024 * 1024
         let memory = OSAllocatedUnfairLock(initialState: [Int]())
-        let translator = KeyboardTranslator(headroom: {
+        let translator = OfflineTranslator(headroom: {
             memory.withLock { values in values.isEmpty ? 26 * mib : values.removeFirst() }
         })
         for budget in [[0, 0], [26 * mib, 8 * mib, 8 * mib]] {
@@ -427,7 +427,7 @@ final class DirectTranslationTests: XCTestCase {
             do {
                 _ = try await translator.translate(example.source, directory: staging)
                 XCTFail("Insufficient headroom must stop the English pass")
-            } catch KeyboardTranslator.Failure.memory {}
+            } catch OfflineTranslator.Failure.memory {}
             let recovered = try await translator.translate(example.source, directory: staging)
             XCTAssertEqual(recovered, example.english)
         }

@@ -1,6 +1,6 @@
 # MBoard privacy policy
 
-Effective December 10, 2026. This policy covers the MBoard app and keyboard extension on iPhone and iPad.
+Effective December 11, 2026. This policy covers the MBoard app and keyboard extension on iPhone and iPad.
 
 MBoard processes typing, suggestions, emoji searches and optional offline dictation on the device. MBoard has no accounts, analytics, or service that receives keystrokes or voice recordings.
 
@@ -28,6 +28,8 @@ When you tap the microphone in MSpeech Lite, MBoard recognizes speech offline us
 
 MBoard saves the text and date in private app storage, separate from the keyboard and the standalone MSpeech app. History may be included in device backups. If an earlier build saved several versions of a note, MBoard keeps those versions and your selection. Delete a note from its menu or use Clear History to remove all saved notes. Copy places the displayed text on the system clipboard. Share sends it to the destination you choose. MBoard remembers your last selected tab locally.
 
+When you tap Translate on a saved note, MBoard processes the selected transcript on this device. MBoard saves the translation and any intermediate English result with the note in private app storage. These results may be included in device backups. The keyboard and standalone MSpeech do not receive your notes or translations. Lite remembers your last successful language choice locally. Removing a model keeps saved translations. Deleting a note or clearing history removes the corresponding translations. The translation’s Copy button places the full result on the system clipboard. Model and language downloads use the services described below.
+
 ## Optional continuous dictation with standalone MSpeech
 
 Back Tap uses the standalone MSpeech app’s **Dictate with MBoard** shortcut. MSpeech needs its own microphone permission and Live Activities. On supported versions the session ends after two idle minutes or when you stop it. Keyboard phrases never enter MSpeech Lite history.
@@ -40,7 +42,7 @@ Tapping **Translate** on the keyboard processes the verified draft on this devic
 
 Choosing **Download Model** in MBoard contacts Hugging Face and its file delivery service, which receive ordinary download information including your IP address. Incomplete model files stay in MBoard’s private cache for resuming. Cancel Download removes them. The verified English model is shared locally with MSpeech and excluded from backups. iOS handles other language downloads. Apple may receive the app identifier, language pair and performance metrics, excluding the text.
 
-When you invoke the **Translate with MBoard** shortcut, MBoard sends the active field (up to 2,000 written units or 32 KiB, whichever comes first) to MSpeech through a protected cache on your device only when there is no selection and the keyboard can verify the draft. Only the passage being translated is shared. MSpeech translates locally and returns a preview. For languages other than English, MSpeech uses installed Apple languages on the device. Apple may receive usage and performance metrics such as the app identifier and language pair, excluding the source and translated text. See the [MSpeech privacy policy](https://github.com/eimg/mspeech/blob/main/PRIVACY.md). Completion clears the temporary handoff. A subsequent invocation cleans up interrupted requests. The preview expires after one minute for drafts up to 240 characters and three minutes for longer drafts. After replacement, MBoard keeps the original and translated text in keyboard memory while Undo is available. Translation does not use the microphone, keyboard learning or note history.
+When you invoke the **Translate with MBoard** shortcut, MBoard sends the active field (up to 2,000 written units or 32 KiB, whichever comes first) to MSpeech through a protected cache on your device only when there is no selection and the keyboard can verify the draft. Only the passage being translated is shared. MSpeech translates locally and returns a preview. For languages other than English, MSpeech uses installed Apple languages on the device. Apple may receive usage and performance metrics such as the app identifier and language pair, excluding the source and translated text. See the [MSpeech privacy policy](https://github.com/eimg/mspeech/blob/main/PRIVACY.md). Completion clears the temporary handoff. A subsequent invocation cleans up interrupted requests. The preview expires after one minute for single-line drafts up to 240 characters and three minutes for longer or multiline drafts. After replacement, MBoard keeps the original and translated text in keyboard memory while Undo is available. Translation does not use the microphone, keyboard learning or note history.
 
 In either preview, tapping Copy places only the complete translation on the system clipboard. MBoard does not read the clipboard contents.
 

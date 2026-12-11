@@ -444,8 +444,12 @@ struct TranslationField {
         guard !source.isEmpty, !addition.isEmpty,
               case .selected = await capture(in: host, replacing: source, appending: true), active(host.context), eligible(),
               host.context.matchesCaret(in: anchor, before: source, after: "") else { return false }
+        let before = host.context
         host.insert(addition)
-        guard let tail = await refreshedEnd(in: host, eligible: eligible)?.before, !tail.isEmpty else { return false }
+        // A length-limited editor can reject the entire edit. The original
+        // window might already end with the translation, even after a refresh.
+        guard let end = await refreshedEnd(in: host, eligible: eligible),
+              !end.sameTranslationEnd(as: before), let tail = end.before, !tail.isEmpty else { return false }
         return (source + addition).utf8.suffix(tail.utf8.count).elementsEqual(tail.utf8)
     }
 }

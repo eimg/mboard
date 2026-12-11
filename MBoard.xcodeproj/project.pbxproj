@@ -111,6 +111,7 @@
 		6E6EC5F0B97E3171C4068785 /* RecordingSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80BA94C24886530BEDFA4468 /* RecordingSession.swift */; };
 		FD13F2B59891ADD6EF1BE760 /* SpeechCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0737DD43FF4F67C22B2C68F0 /* SpeechCapture.swift */; };
 		D740297AB65634D6DE46FAB2 /* TranscriptStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95E1DB92B52CCE795AB3F2CF /* TranscriptStore.swift */; };
+		D31A0000000000000000000F /* NoteTranslation.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3140000000000000000000F /* NoteTranslation.swift */; };
 		D81AB38BDEDFDAA41746FB6E /* VoiceNotesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E72719B006B3BDE1185A94E /* VoiceNotesView.swift */; };
 		A01C022B582BFE9E71BA2BDB /* VoiceNotesTests.swift in Tests */ = {isa = PBXBuildFile; fileRef = 9E7C6CF26D60E6C8A315048B /* VoiceNotesTests.swift */; };
 		41A64F18AD539091DF9CBEF1 /* DictationBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3D100000000000000000002 /* DictationBridge.swift */; };
@@ -121,11 +122,16 @@
 		D31A00000000000000000000 /* TranslationModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D31400000000000000000000 /* TranslationModel.swift */; };
 		D31B00000000000000000000 /* TranslationModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D31400000000000000000000 /* TranslationModel.swift */; };
 		D31C00000000000000000000 /* TranslationModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D31400000000000000000000 /* TranslationModel.swift */; };
+		D31A00000000000000000009 /* OfflineTranslator.swift in Sources */ = {isa = PBXBuildFile; fileRef = D31400000000000000000009 /* OfflineTranslator.swift */; };
 		D31A00000000000000000001 /* Languages.swift in Sources */ = {isa = PBXBuildFile; fileRef = D31400000000000000000001 /* Languages.swift */; };
+		D31B00000000000000000009 /* OfflineTranslator.swift in Sources */ = {isa = PBXBuildFile; fileRef = D31400000000000000000009 /* OfflineTranslator.swift */; };
 		D31B00000000000000000001 /* Languages.swift in Sources */ = {isa = PBXBuildFile; fileRef = D31400000000000000000001 /* Languages.swift */; };
+		D31C00000000000000000009 /* OfflineTranslator.swift in Sources */ = {isa = PBXBuildFile; fileRef = D31400000000000000000009 /* OfflineTranslator.swift */; };
 		D31C00000000000000000001 /* Languages.swift in Sources */ = {isa = PBXBuildFile; fileRef = D31400000000000000000001 /* Languages.swift */; };
+		D31A00000000000000000004 /* EnglishTranslator.mm in Sources */ = {isa = PBXBuildFile; fileRef = D31400000000000000000004 /* EnglishTranslator.mm */; settings = {COMPILER_FLAGS = "-O2"; }; };
 		D31B00000000000000000004 /* EnglishTranslator.mm in Sources */ = {isa = PBXBuildFile; fileRef = D31400000000000000000004 /* EnglishTranslator.mm */; settings = {COMPILER_FLAGS = "-O2"; }; };
 		D31C00000000000000000004 /* EnglishTranslator.mm in Sources */ = {isa = PBXBuildFile; fileRef = D31400000000000000000004 /* EnglishTranslator.mm */; settings = {COMPILER_FLAGS = "-O2"; }; };
+		D31A00000000000000000005 /* SentencePiece.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = D31400000000000000000005 /* SentencePiece.xcframework */; };
 		D31B00000000000000000005 /* SentencePiece.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = D31400000000000000000005 /* SentencePiece.xcframework */; };
 		D31C00000000000000000005 /* SentencePiece.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = D31400000000000000000005 /* SentencePiece.xcframework */; };
 		D31D00000000000000000006 /* SentencePiece-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = D31400000000000000000006 /* SentencePiece-LICENSE.txt */; };
@@ -240,9 +246,11 @@
 		80BA94C24886530BEDFA4468 /* RecordingSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RecordingSession.swift"; sourceTree = "<group>"; };
 		0737DD43FF4F67C22B2C68F0 /* SpeechCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SpeechCapture.swift"; sourceTree = "<group>"; };
 		95E1DB92B52CCE795AB3F2CF /* TranscriptStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TranscriptStore.swift"; sourceTree = "<group>"; };
+		D3140000000000000000000F /* NoteTranslation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NoteTranslation.swift"; sourceTree = "<group>"; };
 		9E72719B006B3BDE1185A94E /* VoiceNotesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "VoiceNotesView.swift"; sourceTree = "<group>"; };
 		9E7C6CF26D60E6C8A315048B /* VoiceNotesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "VoiceNotesTests.swift"; sourceTree = "<group>"; };
 		D31400000000000000000000 /* TranslationModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Core/TranslationModel.swift"; sourceTree = "<group>"; };
+		D31400000000000000000009 /* OfflineTranslator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Translation/OfflineTranslator.swift"; sourceTree = "<group>"; };
 		D31400000000000000000001 /* Languages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Translation/Languages.swift"; sourceTree = "<group>"; };
 		D31400000000000000000002 /* Translator.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Translation/Translator.h"; sourceTree = "<group>"; };
 		D31400000000000000000003 /* EnglishTranslator.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Translation/EnglishTranslator.h"; sourceTree = "<group>"; };
@@ -279,6 +287,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				D31A00000000000000000005 /* SentencePiece.xcframework in Frameworks */,
 				D1C720000000000000000007 /* onnxruntime.xcframework in Frameworks */,
 				9A4DD56AF10C3DEFC6A8AA65 /* Foundation.framework in Frameworks */,
 			);
@@ -343,6 +352,7 @@
 				B20000000000000000000000 /* KeyboardThemePalette.swift */,
 				B21000000000000000000000 /* ThemePhotoBackdrop.swift */,
 				D31400000000000000000000 /* TranslationModel.swift */,
+				D31400000000000000000009 /* OfflineTranslator.swift */,
 				D31400000000000000000001 /* Languages.swift */,
 				D31400000000000000000002 /* Translator.h */,
 				D31400000000000000000003 /* EnglishTranslator.h */,
@@ -458,6 +468,7 @@
 				80BA94C24886530BEDFA4468 /* RecordingSession.swift */,
 				0737DD43FF4F67C22B2C68F0 /* SpeechCapture.swift */,
 				95E1DB92B52CCE795AB3F2CF /* TranscriptStore.swift */,
+				D3140000000000000000000F /* NoteTranslation.swift */,
 				9E72719B006B3BDE1185A94E /* VoiceNotesView.swift */,
 			);
 			path = VoiceNotes;
@@ -627,6 +638,7 @@
 				B24000000000000000000003 /* ArithmeticSuggestion.swift in Sources */,
 				B3D100000000000000000003 /* DictationBridge.swift in Sources */,
 				D31C00000000000000000000 /* TranslationModel.swift in Sources */,
+				D31C00000000000000000009 /* OfflineTranslator.swift in Sources */,
 				D31C00000000000000000001 /* Languages.swift in Sources */,
 				D31C00000000000000000004 /* EnglishTranslator.mm in Sources */,
 				D31C00000000000000000008 /* DirectTranslation.swift in Sources */,
@@ -647,9 +659,12 @@
 				6E6EC5F0B97E3171C4068785 /* RecordingSession.swift in Sources */,
 				FD13F2B59891ADD6EF1BE760 /* SpeechCapture.swift in Sources */,
 				D740297AB65634D6DE46FAB2 /* TranscriptStore.swift in Sources */,
+				D31A0000000000000000000F /* NoteTranslation.swift in Sources */,
 				D81AB38BDEDFDAA41746FB6E /* VoiceNotesView.swift in Sources */,
 				41A64F18AD539091DF9CBEF1 /* DictationBridge.swift in Sources */,
 				D31A00000000000000000000 /* TranslationModel.swift in Sources */,
+				D31A00000000000000000004 /* EnglishTranslator.mm in Sources */,
+				D31A00000000000000000009 /* OfflineTranslator.swift in Sources */,
 				D31A00000000000000000001 /* Languages.swift in Sources */,
 				D31A00000000000000000007 /* TranslationSetup.swift in Sources */,
 				D31A000000000000000000AB /* TranslationTransfer.swift in Sources */,
@@ -698,6 +713,7 @@
 				B24000000000000000000001 /* ArithmeticSuggestion.swift in Sources */,
 				B3D100000000000000000001 /* DictationBridge.swift in Sources */,
 				D31B00000000000000000000 /* TranslationModel.swift in Sources */,
+				D31B00000000000000000009 /* OfflineTranslator.swift in Sources */,
 				D31B00000000000000000001 /* Languages.swift in Sources */,
 				D31B00000000000000000004 /* EnglishTranslator.mm in Sources */,
 				D31B00000000000000000008 /* DirectTranslation.swift in Sources */,
@@ -801,7 +817,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 26;
+				CURRENT_PROJECT_VERSION = 27;
 				CODE_SIGN_ENTITLEMENTS = Shared/MBoard.entitlements;
 				INFOPLIST_FILE = Keyboard/Info.plist;
 				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
@@ -824,14 +840,14 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 26;
+				CURRENT_PROJECT_VERSION = 27;
 				CODE_SIGN_ENTITLEMENTS = Shared/MBoard.entitlements;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				MARKETING_VERSION = 0.4.1;
 				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
-				SWIFT_OBJC_BRIDGING_HEADER = Dictation/Recognizer.h;
+				SWIFT_OBJC_BRIDGING_HEADER = Translation/Translator.h;
 				OTHER_LDFLAGS = ("$(inherited)", "-lc++", "-framework", Accelerate);
 				PRODUCT_BUNDLE_IDENTIFIER = com.eimg.mboard;
 				SDKROOT = iphoneos;
@@ -845,7 +861,7 @@
 			buildSettings = {
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 26;
+				CURRENT_PROJECT_VERSION = 27;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MARKETING_VERSION = 0.4.1;
@@ -921,14 +937,14 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 26;
+				CURRENT_PROJECT_VERSION = 27;
 				CODE_SIGN_ENTITLEMENTS = Shared/MBoard.entitlements;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				MARKETING_VERSION = 0.4.1;
 				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
-				SWIFT_OBJC_BRIDGING_HEADER = Dictation/Recognizer.h;
+				SWIFT_OBJC_BRIDGING_HEADER = Translation/Translator.h;
 				OTHER_LDFLAGS = ("$(inherited)", "-lc++", "-framework", Accelerate);
 				PRODUCT_BUNDLE_IDENTIFIER = com.eimg.mboard;
 				SDKROOT = iphoneos;
@@ -943,7 +959,7 @@
 			buildSettings = {
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 26;
+				CURRENT_PROJECT_VERSION = 27;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MARKETING_VERSION = 0.4.1;
@@ -964,7 +980,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 26;
+				CURRENT_PROJECT_VERSION = 27;
 				CODE_SIGN_ENTITLEMENTS = Shared/MBoard.entitlements;
 				INFOPLIST_FILE = Keyboard/Info.plist;
 				CLANG_CXX_LANGUAGE_STANDARD = "c++17";

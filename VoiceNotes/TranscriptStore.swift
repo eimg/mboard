@@ -20,6 +20,8 @@ struct SavedTranscript: Identifiable, Codable, Equatable {
     let text: String
     var alternatives: [ModelTranscript] = []
     var selectedModel: SpeechModel?
+    var translations: [String: String] = [:]
+    var displayedText: String { selectedAlternative?.text ?? text }
     var selectedAlternative: ModelTranscript? {
         alternatives.first { $0.model == selectedModel }
     }
@@ -47,15 +49,17 @@ extension SavedTranscript {
             : alternatives.last?.model
         self.init(id: try fields.decode(UUID.self, forKey: .id),
                   created: try fields.decode(Date.self, forKey: .created),
-                  text: alternate ?? original, alternatives: alternatives, selectedModel: selection)
+                  text: alternate ?? original, alternatives: alternatives, selectedModel: selection,
+                  translations: try fields.decodeIfPresent([String: String].self, forKey: .translations) ?? [:])
     }
 
-    private enum CodingKeys: String, CodingKey { case id, created, text, alternatives, selectedModel }
+    private enum CodingKeys: String, CodingKey { case id, created, text, alternatives, selectedModel, translations }
     func encode(to encoder: Encoder) throws {
         var fields = encoder.container(keyedBy: CodingKeys.self)
         try fields.encode(id, forKey: .id)
         try fields.encode(created, forKey: .created)
         try fields.encode(text, forKey: .text)
+        if !translations.isEmpty { try fields.encode(translations, forKey: .translations) }
         if !alternatives.isEmpty {
             try fields.encode(alternatives, forKey: .alternatives)
             // An explicit null records the choice of the original Freococo transcript.

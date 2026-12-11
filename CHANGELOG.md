@@ -1,7 +1,11 @@
 # Changelog
 
-## 0.4.1 (build 26, release candidate · December 10, 2026)
+## 0.4.1 (build 27, release candidate · December 11, 2026)
 
+- Tap **Translate** beside Copy on a saved MSpeech Lite note or in its expanded reader. Reuse the keyboard’s English model, choose other supported languages on iOS 18 or later and copy the translation separately. Translations stay with the note on your device.
+- Translate up to 2,000 written units from the toolbar or with an updated MSpeech shortcut. Both preserve line breaks and blank lines. Place the cursor at the end without selecting text.
+- Copy a preview without editing the draft, or use Add Below to keep both versions. Replace requires a fully visible original. Add Below warns when the editor cannot confirm the insertion.
+- Pause and resume the English model download. MBoard verifies the files before making the model available offline.
 - Open **MBoard → Translation** or **Help & Info** for a Burmese guide to toolbar translation. The separate Back Tap guide covers the MSpeech shortcut.
 - Tap **Translate** beside the microphone to review and replace Burmese text directly in the keyboard. Download the offline English model in **MBoard → Translation**, or open updated MSpeech once to reuse an existing download.
 - On iOS 18 or later, choose another language in the preview and confirm any required Apple language downloads. The keyboard remembers the last language that produced a translation.

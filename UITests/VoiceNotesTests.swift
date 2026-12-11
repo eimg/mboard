@@ -1,3 +1,4 @@
+import CryptoKit
 import XCTest
 
 final class VoiceNotesTests: XCTestCase {
@@ -154,6 +155,144 @@ final class VoiceNotesTests: XCTestCase {
     }
 
     #if DEBUG && targetEnvironment(simulator)
+    private func noteApp(_ entry: [String: Any], modelAvailable: Bool = false, failFirstSave: Bool = false) throws -> XCUIApplication {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-lastMBoardTab", "notes"]
+        app.launchEnvironment["MSPEECH_UI_TEST_TRANSCRIPTS"] = String(decoding:
+            try JSONSerialization.data(withJSONObject: [entry]), as: UTF8.self)
+        if !modelAvailable { app.launchEnvironment["MBOARD_TEST_NOTE_NO_MODEL"] = "1" }
+        if failFirstSave { app.launchEnvironment["MBOARD_TEST_TRANSLATION_WRITE_FAILURE"] = "1" }
+        app.launch()
+        return app
+    }
+
+    private func requireNoteModel() throws {
+        guard let group = ProcessInfo.processInfo.environment["MBOARD_DICTATION_TEST_GROUP"],
+              TranslationModel(root: URL(fileURLWithPath: group)
+                .appendingPathComponent("Library/Application Support/Translation/English")).installed else {
+            throw XCTSkip("Requires a simulator with the shared English model installed.")
+        }
+    }
+
+    func testTranslateFromExpandedNote() throws {
+        try requireNoteModel()
+        let source = Array(repeating: "ဒီနေ့ ရုံးမသွားဘူး။", count: 6).joined(separator: "\n")
+        let expected = Array(repeating: "I won't go to work today.", count: 6).joined(separator: "\n")
+        let app = try noteApp(["id": UUID().uuidString, "created": 1, "text": source], modelAvailable: true)
+        let expand = app.buttons["expandTranscript"]
+        XCTAssertTrue(expand.waitForExistence(timeout: 6))
+        expand.tap()
+        app.buttons["toggleFullTranslation"].tap()
+        let translated = app.staticTexts["fullTranslation"]
+        XCTAssertTrue(translated.waitForExistence(timeout: 20))
+        XCTAssertEqual(translated.label, expected)
+        app.buttons["closeTranscript"].tap()
+        XCTAssertTrue(app.staticTexts["translationResult"].waitForExistence(timeout: 4))
+        XCTAssertEqual(app.buttons["toggleTranslation"].label, "Hide English translation")
+    }
+
+    func testUnsavedTranslationCanBeCopiedAndRetriedInReader() throws {
+        try requireNoteModel()
+        let source = Array(repeating: "ဒီနေ့ ရုံးမသွားဘူး။", count: 6).joined(separator: "\n")
+        let expected = Array(repeating: "I won't go to work today.", count: 6).joined(separator: "\n")
+        let app = try noteApp(["id": UUID().uuidString, "created": 1, "text": source],
+                              modelAvailable: true, failFirstSave: true)
+        app.buttons["toggleTranslation"].tap()
+        let retry = app.buttons["retrySaveTranslation"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 20))
+        app.buttons["expandTranscript"].tap()
+        XCTAssertTrue(app.staticTexts["fullTranslation"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["fullTranslation"].label, expected)
+        app.buttons["copyFullTranslation"].tap()
+        XCTAssertEqual(app.buttons["copyFullTranslation"].label, "Copied")
+        let readerRetry = app.buttons["retrySaveFullTranslation"]
+        readerRetry.tap()
+        XCTAssertTrue(readerRetry.waitForNonExistence(timeout: 3))
+        app.buttons["closeTranscript"].tap()
+        XCTAssertEqual(app.staticTexts["translationResult"].label, expected)
+        XCTAssertFalse(retry.exists)
+    }
+
+    func testSavedNoteTranslationAndModelRemoval() throws {
+        try requireNoteModel()
+        let source = "ဒီနေ့ ရုံးမသွားဘူး။\n\nကိုအောင်ကို ဖုန်းဆက်ပေးပါလား။"
+        let expected = "I won't go to work today.\n\nPlease call Ko Aung."
+        let app = try noteApp(["id": UUID().uuidString, "created": 1, "text": "Original",
+                               "alternatives": [["model": ["repositoryID": "example/old"], "text": source]]],
+                              modelAvailable: true)
+        let toggle = app.buttons["toggleTranslation"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 6))
+        toggle.tap()
+        let result = app.staticTexts["translationResult"]
+        XCTAssertTrue(result.waitForExistence(timeout: 20))
+        XCTAssertEqual(result.label, expected)
+        XCTAssertEqual(app.staticTexts["transcript"].label, source)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Translated MSpeech Lite note"
+        shot.lifetime = .keepAlways
+        add(shot)
+        app.buttons["copyTranslation"].tap()
+        XCTAssertEqual(app.buttons["copyTranslation"].label, "Copied")
+        toggle.tap()
+        XCTAssertTrue(result.waitForNonExistence(timeout: 3))
+
+        app.terminate()
+        app.launchEnvironment["MSPEECH_UI_TEST_TRANSCRIPTS"] = "reload"
+        app.launchEnvironment["MBOARD_TEST_NOTE_NO_MODEL"] = "1"
+        app.launch()
+        XCTAssertTrue(toggle.waitForExistence(timeout: 6))
+        toggle.tap()
+        XCTAssertTrue(result.waitForExistence(timeout: 3))
+        XCTAssertEqual(result.label, expected)
+        app.buttons["transcriptActions"].tap()
+        app.buttons["Freococo"].tap()
+        XCTAssertTrue(app.buttons["downloadTranslationModel"].waitForExistence(timeout: 3))
+        XCTAssertFalse(result.exists)
+        XCTAssertEqual(app.staticTexts["transcript"].label, "Original")
+        app.buttons["transcriptActions"].tap()
+        app.buttons["old"].tap()
+        XCTAssertEqual(result.label, expected)
+    }
+
+    func testTranslationOnlyOverflowAndCachedLanguagesInReader() throws {
+        let source = "မင်္ဂလာပါ။"
+        let digest = Data(SHA256.hash(data: Data(source.utf8))).base64EncodedString()
+        let english = (1...9).map { "Line \($0)" }.joined(separator: "\n")
+        let app = try noteApp(["id": UUID().uuidString, "created": 1, "text": source,
+                               "translations": ["en/\(digest)": english, "ja/\(digest)": "こんにちは。"]])
+        let toggle = app.buttons["toggleTranslation"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["expandTranscript"].exists)
+        toggle.tap()
+        let expand = app.buttons["expandTranscript"]
+        XCTAssertTrue(expand.waitForExistence(timeout: 4))
+        expand.tap()
+        let full = app.staticTexts["fullTranslation"]
+        XCTAssertTrue(full.waitForExistence(timeout: 4))
+        XCTAssertEqual(full.label, english)
+        XCTAssertEqual(app.staticTexts["fullTranscript"].label, source)
+        app.buttons["copyFullTranslation"].tap()
+        XCTAssertEqual(app.buttons["copyFullTranslation"].label, "Copied")
+        app.buttons["toggleFullTranslation"].tap()
+        XCTAssertTrue(full.waitForNonExistence(timeout: 3))
+        app.buttons["toggleFullTranslation"].tap()
+        XCTAssertTrue(full.waitForExistence(timeout: 3))
+        if #available(iOS 18, *) {
+            app.buttons["fullTranslationLanguage"].tap()
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Japanese'")).firstMatch.tap()
+            XCTAssertEqual(full.label, "こんにちは。")
+        }
+        app.buttons["closeTranscript"].tap()
+        if #available(iOS 18, *) {
+            XCTAssertTrue(expand.waitForNonExistence(timeout: 3))
+            XCTAssertEqual(app.staticTexts["translationResult"].label, "こんにちは。")
+            toggle.tap()
+            toggle.tap()
+            XCTAssertEqual(app.staticTexts["translationResult"].label, "こんにちは。")
+        }
+    }
+
     func testPreviousTranscriptChoiceRemainsReadable() {
         let app = XCUIApplication()
         app.launchArguments = ["-lastMBoardTab", "notes"]

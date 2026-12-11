@@ -12,6 +12,8 @@
 
 The UIKit tab controller hosts the SwiftUI recorder in MSpeech Lite. The app and keyboard compile the same Dictation recognizer and link the same minimal runtime. Keep the model, vocabulary and licenses in the embedded Keyboard.appex only. Run `MBoardUITests/VoiceNotesTests` to check the About menu, history, calendar, both Back Tap guides and offline licenses. The four `testRecorder…` cases cover top notifications, the microphone permission action at large text sizes and retrying an unsaved note. To exercise real inference, install a Debug build on the simulator, copy the [Freococo example](https://huggingface.co/freococo/myanmar_asr/resolve/e40d48e354f6ee1b8e15e4fc513cfba7d624e80a/example.mp3) or the matching MSpeech test fixture into its data container as `tmp/voice-note-test.mp3` and set `TEST_RUNNER_MBOARD_TEST_NOTE=1` for xcodebuild. The test uses a temporary history on the simulator only.
 
+For saved-note translation, use the shared English model and `TEST_RUNNER_MBOARD_DICTATION_TEST_GROUP` described below. Run `VoiceNotesTests/testTranslateFromExpandedNote`, `testSavedNoteTranslationAndModelRemoval`, `testUnsavedTranslationCanBeCopiedAndRetriedInReader` and `testTranslationOnlyOverflowAndCachedLanguagesInReader`. The Debug simulator fixtures use temporary history, simulate a missing model and inject one failed write without removing the shared model. Check Apple language installation and cancellation on a device.
+
 The Swift package contains the composition, layout, completion, dictation bridge and direct-result state logic and can be tested independently from the repository root. WebKit capture and embedded recognition require the Xcode simulator suite below.
 
 ```sh
@@ -20,7 +22,7 @@ swift test
 
 For the UI tests, use an iPhone simulator running iOS 17 or later. Run the practice app once, enable MBoard in iOS Settings, and select it in the practice field using the globe. Make sure the software keyboard is visible, then choose **Product → Test** in Xcode with the **MBoard** scheme.
 
-For Back Tap translation, point `TEST_RUNNER_MBOARD_DICTATION_TEST_GROUP` at the simulator’s `group.com.eimg.mboard.dictation` container. Run the five `TypingTests/testTranslat…` companion cases, excluding `testTranslationSetupInMBoard`. They simulate the companion, covering setup errors, progress, hidden suggestions, microphone exclusion, selection refusal, whole-field review, Burmese caret positions, Replace and Undo. Compare `Core/TranslationBridge.swift` and `Core/TranslationDraft.swift` with their standalone MSpeech counterparts byte for byte. Run `testMultilinePreviewAndInsertionPreserveBlankLines` with the installed English pack for exact preview and Add Below text. Repeat on device with a downloaded Apple language and verify the same blank line. Run `testLongShortcutPreviewAndBlankLine` for a 2,000-character shortcut handoff and check the scrollable preview and exact separator. Test real Back Tap with both 0.4.0 apps on an iPhone before submission.
+For Back Tap translation, point `TEST_RUNNER_MBOARD_DICTATION_TEST_GROUP` at the simulator’s `group.com.eimg.mboard.dictation` container. Run the five `TypingTests/testTranslat…` companion cases, excluding `testTranslationSetupInMBoard`. They simulate the companion, covering setup errors, progress, hidden suggestions, microphone exclusion, selection refusal, whole-field review, Burmese caret positions, Replace and Undo. Compare `Core/TranslationBridge.swift` and `Core/TranslationDraft.swift` with their standalone MSpeech counterparts byte for byte. Run `testMultilinePreviewAndInsertionPreserveBlankLines` with the installed English pack for exact preview and Add Below text. Repeat on device with a downloaded Apple language and verify the same blank line. Run `testLongShortcutPreviewAndBlankLine` for a 2,000-character shortcut handoff and check the scrollable preview and exact separator. Test real Back Tap with both 0.4.1 apps on an iPhone before submission.
 
 For toolbar changes, run `testFlatLogoMenuAndHideKeyboard`, `testIdleToolbarReturnsAfterSuggestionsAndDismissesWithText` and `testThemesSyncBetweenAppAndKeyboard` in `MBoardUITests/TypingTests`. Repeat the theme test in Light Mode and Dark Mode. Check the five equal targets, dismissal with text intact, the transition to suggestions and speech, and the light Jade and dark Harbor logo variants. Run `KeyAppearanceTests/testToolbarContrastFollowsBackgroundWithOppositeKeyStyle` for custom colors and photos.
 
@@ -63,6 +65,22 @@ For app Keyboard Preferences changes, run `testAppCapitalizationPreferenceChange
 For Burmese settings copy, run `testSettingsOptionsUseBurmeseCopy` and inspect the captured preference choices for line wrapping.
 
 ## Check toolbar translation
+
+For a sustained run, use a dedicated simulator with MBoard enabled, the software keyboard visible, the English pack installed and English selected as the translation target. Set `device` to its UDID. Run the following with the default Debug scheme so the practice field can load the sample drafts.
+
+```sh
+dictation_group=$(xcrun simctl get_app_container "$device" com.eimg.mboard group.com.eimg.mboard.dictation)
+TEST_RUNNER_MBOARD_DICTATION_TEST_GROUP="$dictation_group" \
+TEST_RUNNER_MBOARD_TRANSLATION_CYCLES=100 \
+xcodebuild test -scheme MBoard -destination "id=$device" -parallel-testing-enabled NO \
+  -only-testing:MBoardUITests/TypingTests/testRepeatedToolbarTranslation \
+  -only-testing:MBoardUITests/TypingTests/testTranslationAfterDeletingLetterFollowingFullStop \
+  -only-testing:MBoardUITests/TypingTests/testCancelTranslationDuringDecodingAndRestart
+```
+
+The repeated test keeps the same field open, checks the exact English preview on each pass, uses Replace and Undo every third pass and Close otherwise, types and deletes every fifth pass, then checks Add Below and the next keystroke. The cancellation test closes three in-progress translations of a 500-character draft and verifies a complete fourth result. Monitor the `Keyboard.appex/Keyboard` process throughout. Check that its PID stays the same during the loop and compare physical footprint after each cycle with the warmed-up baseline. The log includes Unix timestamps for matching cycles to samples. Preview times include XCTest polling. The simulator skips the device headroom check, so run the injected recovery tests below and repeat on hardware before drawing conclusions about iOS memory limits.
+
+In the iOS 27.2 simulator practice field, type `က` after `ဒီနေ့ ရုံးမသွားဘူး။`, delete the letter and tap Translate. UIKit can report an empty field while the draft remains visible. The full-stop test accepts an immediate correct result or checks that a refusal preserves the draft and tapping back at the end restores translation. Look for `Empty proxy after Delete` in the test log to distinguish the recovery path.
 
 Run `swift test` for resumable transfers, model publishing, removal, caret verification and undo. `TranslationTransferTests` covers cancellation, server range handling and checksum failure. Run `testCancelLongTranslationScanRestoresEnd` for the first keystroke after cancelling a scan. Check `testTranslationPanelKeepsBothActionsAndBurmeseSpacing` for narrow screens, Burmese title centering and both Replace states. Run `testCopyTranslationKeepsMultilinePreviewAndDraft` to check the clipboard, preview and unmodified source with both Full Access settings. Keep `Core/TranslationModel.swift` identical to standalone MSpeech’s `App/TranslationModel.swift`. Run `MBoardUITests/DirectTranslationTests` with `TEST_RUNNER_MBOARD_TEST_TRANSLATION_DIRECTORY` pointing to the verified model, tokenizer and reference.jsonl from MSpeech’s English evaluation. Run `TypingTests/testTranslationSetupInMBoard`, `TypingTests/testDirectTranslationReviewReplaceAndUndo`, `TypingTests/testHighlightedTranslationIsRefusedWithoutEditing`, `TypingTests/testMultiSentenceTranslation` and `TypingTests/testMultiSentenceTranslationInSafari` on an enabled simulator with the English model installed and `TEST_RUNNER_MBOARD_DICTATION_TEST_GROUP` set to the shared group below.
 
