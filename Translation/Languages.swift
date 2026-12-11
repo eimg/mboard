@@ -72,6 +72,12 @@ struct TranslationLanguages {
         return (quick, more.filter { $0 != selected })
     }
 
+    static func wasCancelled(_ error: Error) -> Bool {
+        if #available(iOS 26, *), case TranslationError.alreadyCancelled = error { return true }
+        return error is CancellationError || (error as? URLError)?.code == .cancelled
+            || (error as? CocoaError)?.code == .userCancelled
+    }
+
     @available(iOS 18, *)
     static func load() async -> Self {
         let availability = LanguageAvailability()

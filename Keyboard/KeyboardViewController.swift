@@ -175,18 +175,21 @@ final class KeyboardViewController: UIInputViewController {
     private var translationRequest: TranslationBridge.Request?
     private var translationAnchor: HostContext?
     private var reviewedDraft: TranslationField?
+    private var stopReading = false
+    private var installingLanguage = false
+    private var reviewDeadline = Date.distantFuture
     private var readingIndicator: Task<Void, Never>?
     private var translationCaretTask: Task<Void, Never>? {
         didSet {
             readingIndicator?.cancel()
             readingIndicator = nil
-            if translationCaretTask != nil {
+            if translationCaretTask != nil && translationPanel == nil {
                 readingIndicator = Task { [weak self] in
                     try? await Task.sleep(for: .milliseconds(400))
                     guard let self, !Task.isCancelled, self.translationPanel == nil else { return }
-                    self.showReadingIndicator()
+                    self.showTranslationActivity(applying: false)
                 }
-            } else if translationRequest == nil {
+            } else if translationCaretTask == nil && translationRequest == nil {
                 removeTranslationPanel()
             }
         }
@@ -2392,8 +2395,8 @@ private extension KeyboardViewController {
 
     func showSetupIssue(_ issue: TranslationBridge.SetupIssue) {
         switch issue {
-        case .missingModel: showTranslationNotice("MSpeech တွင် English မော်ဒယ် ဒေါင်းလုဒ်လုပ်ပါ")
-        case .missingLanguage(let language): showTranslationNotice("MSpeech တွင် \(language) ဒေါင်းလုဒ်လုပ်ပါ")
+        case .missingModel: showTranslationNotice("MSpeech တွင် English ရယူပါ")
+        case .missingLanguage(let language): showTranslationNotice("MSpeech တွင် \(language) ရယူပါ")
         case .unsupported: showTranslationNotice("MSpeech တွင် အခြားဘာသာစကား ရွေးပါ")
         case .requiresNewerOS: showTranslationNotice("ဤဘာသာစကားအတွက် iOS 26 လိုအပ်သည်")
         }
@@ -2466,15 +2469,21 @@ private extension KeyboardViewController {
             }
         }
         if anchor.selection?.isEmpty != false, request.includesWholeField == true {
+            stopReading = false
             let field = TranslationField(anchor: anchor, allowsLongDrafts: request.allowsLongDrafts)
             translationCaretTask = Task { [weak self] in
                 guard let self else { bridge?.finish(request); return }
                 var fullyVisible = false
-                let reply = await field.capture(in: editHost) { fullyVisible = $0 }
+                let reply = await field.capture(in: editHost, stopReading: { self.stopReading }) { fullyVisible = $0 }
                 guard !Task.isCancelled else { bridge?.finish(request); return }
                 translationCaretTask = nil
-                if translationEligible {
-                    answerTranslation(request, via: bridge, at: editHost.context, reply: reply, addBelow: !fullyVisible)
+                if stopReading {
+                    bridge?.finish(request)
+                    if editHost.context != field.anchor, editHost.context.document == field.anchor.document {
+                        showTranslationNotice("စာရိုက်မည့်နေရာ စစ်ဆေးပါ")
+                    }
+                } else if translationEligible {
+                    answerTranslation(request, via: bridge, at: editHost.context, reply: reply, canReplace: fullyVisible)
                 } else {
                     bridge?.finish(request)
                 }
@@ -2488,7 +2497,7 @@ private extension KeyboardViewController {
     }
 
     private func answerTranslation(_ request: TranslationBridge.Request, via bridge: TranslationBridge?,
-                                   at anchor: HostContext, reply: TranslationBridge.Reply, addBelow: Bool = false) {
+                                   at anchor: HostContext, reply: TranslationBridge.Reply, canReplace: Bool = false) {
         if let bridge, !hasFullAccess || !bridge.respond(to: request, reply: reply) {
             if request.allowsLongDrafts { bridge.finish(request) }
             return
@@ -2505,24 +2514,27 @@ private extension KeyboardViewController {
         case .selected(let source):
             let longDraft = TranslationDraft.needsSections(source)
             startReview(request, at: anchor, timeout: longDraft ? 180 : 60)
-            reviewedDraft = TranslationField(anchor: anchor, source: source, addBelow: addBelow, allowsLongDrafts: request.allowsLongDrafts)
+            reviewedDraft = TranslationField(anchor: anchor, source: source, canReplace: canReplace, allowsLongDrafts: request.allowsLongDrafts)
             if bridge == nil { presentDirectTranslation(source, request: request) }
         }
     }
 
     func presentDirectTranslation(_ source: String, request: TranslationBridge.Request) {
-        let card = DirectTranslationView(source: source, draft: reviewedDraft, canRequestSetup: hasFullAccess, current: { [weak self] in
+        let card = DirectTranslationView(source: source, canReplace: reviewedDraft?.canReplace == true, installing: { [weak self] busy in
+            guard let self, translationRequest == request else { return }
+            installingLanguage = busy
+            if !busy {
+                reviewDeadline = Date().addingTimeInterval(TranslationDraft.needsSections(source) ? 180 : 60)
+            }
+        }, canRequestSetup: hasFullAccess, current: { [weak self] in
             guard let self else { return false }
             return translationRequest == request && translationEligible && translationAnchor == editHost.context
         }, releaseMemory: { [weak self] in
             guard let self else { return }
             self.releaseTypingCaches()
             await self.localVoice.releaseIfIdle()
-        }, cancel: { [weak self] in
-            guard let self, translationRequest == request else { return }
-            clearTranslation()
-        }, replace: { [weak self] output in
-            self?.replaceTranslation(output, request: request)
+        }, apply: { [weak self] output, action in
+            self?.applyTranslation(output, action: action, request: request)
         })
         let host = UIHostingController(rootView: card)
         directTranslation = host
@@ -2530,6 +2542,7 @@ private extension KeyboardViewController {
         host.view.backgroundColor = .clear
         let panel = UIStackView(arrangedSubviews: [host.view])
         panel.accessibilityViewIsModal = true
+        installTranslationClose(in: panel, request: request)
         presentTranslationPanel(panel)
         host.didMove(toParent: self)
         UIAccessibility.post(notification: .screenChanged, argument: nil)
@@ -2540,16 +2553,15 @@ private extension KeyboardViewController {
         translationAnchor = anchor
         refreshDictation()
         // Hosts can update selection or permissions without a timely delegate callback.
-        let expires = Date().addingTimeInterval(timeout)
+        reviewDeadline = Date().addingTimeInterval(timeout)
         translationTimeout = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
                 if !self.translationEligible || (self.directTranslation == nil && !self.hasFullAccess) || self.translationAnchor != HostContext(self.textDocumentProxy) {
                     self.clearTranslation()
-                } else if Date() >= expires {
-                    let waiting = self.translationPanel == nil
+                } else if !self.installingLanguage && Date() >= self.reviewDeadline {
                     self.clearTranslation()
-                    if waiting { self.showTranslationNotice("ဘာသာပြန်၍ မရပါ။ ပြန်စမ်းကြည့်ပါ") }
+                    self.showTranslationNotice("အချိန်ပြည့်ပါပြီ။ ပြန်စမ်းပါ")
                 }
             }
         }
@@ -2573,6 +2585,7 @@ private extension KeyboardViewController {
         translationRequest = nil
         translationAnchor = nil
         reviewedDraft = nil
+        installingLanguage = false
         translationTimeout?.invalidate()
         translationTimeout = nil
         removeTranslationPanel()
@@ -2580,26 +2593,31 @@ private extension KeyboardViewController {
         if wasTranslating && observingSpeech { refreshDictation() }
     }
 
+    private func installTranslationClose(in panel: UIView, request: TranslationBridge.Request) {
+        TranslationButton.installClose(in: panel) { [weak self] _ in
+            guard let self, translationRequest == request else { return }
+            clearTranslation()
+        }
+    }
+
     func showTranslation(_ translated: String, request: TranslationBridge.Request) {
-        guard let field = reviewedDraft?.forReview(of: translated) else { return }
-        let panel = TranslationReviewPanel(addBelow: field.addBelow)
-        panel.isLayoutMarginsRelativeArrangement = true
-        panel.directionalLayoutMargins = .init(top: 6, leading: 14, bottom: 6, trailing: 14)
+        guard let field = reviewedDraft else { return }
+        let panel = TranslationReviewPanel(canReplace: field.canReplace)
         panel.accessibilityViewIsModal = true
         panel.preview.result = translated
-        panel.cancel = { [weak self] in self?.clearTranslation() }
-        panel.confirm = { [weak self] in self?.replaceTranslation(translated, request: request) }
+        installTranslationClose(in: panel, request: request)
+        panel.confirm = { [weak self] in self?.applyTranslation(translated, action: $0, request: request) }
         presentTranslationPanel(panel)
         UIAccessibility.post(notification: .screenChanged, argument: panel.preview.label)
     }
 
-    func replaceTranslation(_ translated: String, request: TranslationBridge.Request) {
+    func applyTranslation(_ translated: String, action: TranslationAction, request: TranslationBridge.Request) {
         let current = HostContext(textDocumentProxy)
         guard translationRequest == request else { return }
         let local = directTranslation != nil
         guard translationEligible, local || hasFullAccess, translationAnchor == current,
               request.includesWholeField == true, current.selection?.isEmpty != false,
-              let field = reviewedDraft?.forReview(of: translated), field.anchor == current else { clearTranslation(); return }
+              let field = reviewedDraft, field.anchor == current, action == .append || field.canReplace else { clearTranslation(); return }
         clearTranslation()
         clearRecentTap()
         editUndo.clear()
@@ -2608,11 +2626,12 @@ private extension KeyboardViewController {
         doubleSpace = DoubleSpaceShortcut()
         caseChoice = nil
         typingHistory = EnglishTypingHistory()
+        showTranslationActivity(applying: true)
         translationCaretTask = Task { [weak self] in
             guard let self else { return }
             let eligible = { self.translationEligible && (local || self.hasFullAccess) }
             let applied: Bool
-            if field.addBelow {
+            if action == .append {
                 applied = await field.appendTranslation(translated, in: editHost, eligible: eligible)
             } else {
                 applied = await field.replace(with: translated, in: editHost, eligible: eligible)
@@ -2625,40 +2644,40 @@ private extension KeyboardViewController {
             if applied {
                 playKeyFeedback()
                 didType()
-                if field.addBelow {
+                if action == .append {
                     showTranslationNotice("အောက်တွင်ထည့်သွင်းလိုက်ပါပြီ")
                 } else {
                     refreshDictation()
                 }
             } else if editHost.context.document == current.document {
-                showTranslationNotice(field.addBelow
-                    ? "ဘာသာပြန်ချက် အပြည့်အစုံ ဝင်မဝင် စစ်ဆေးပါ"
+                showTranslationNotice(action == .append
+                    ? "စာအပြည့်အစုံ ဝင်မဝင် စစ်ပါ"
                     : "အစားထိုး၍ မရပါ။ မူရင်းစာကို စစ်ဆေးပါ")
             }
             finishQueuedInput(apply: applied || editHost.context == current)
         }
     }
 
-    func showReadingIndicator() {
-        let spinner = UIActivityIndicatorView(style: .medium)
-        spinner.startAnimating()
-        let label = UILabel()
-        label.text = "စာကို စစ်ဆေးနေသည်…"
-        label.font = .preferredFont(forTextStyle: .callout)
-        label.adjustsFontForContentSizeCategory = true
-        label.numberOfLines = 0
-        label.textAlignment = .center
-        label.accessibilityIdentifier = "translationReading"
-        label.heightAnchor.constraint(greaterThanOrEqualToConstant: 34).isActive = true
-        let cancel = TranslationButton.make("မလုပ်တော့ပါ", identifier: "cancelTranslationCapture", style: .text)
-        cancel.addAction(UIAction { [weak self] _ in self?.clearTranslation() }, for: .touchUpInside)
-        let top = UIView(), bottom = UIView()
-        let panel = UIStackView(arrangedSubviews: [top, spinner, label, cancel, bottom])
+    func showTranslationActivity(applying: Bool) {
+        let status = TranslationResultScroll()
+        status.showActivity()
+        status.label.accessibilityIdentifier = applying ? "translationApplying" : "translationReading"
+        status.result = applying ? "ဘာသာပြန်ချက် ထည့်နေသည်…" : "စာကို စစ်ဆေးနေသည်…"
+        let panel = UIStackView(arrangedSubviews: [status])
         panel.axis = .vertical
-        panel.alignment = .center
-        panel.spacing = 8
-        top.heightAnchor.constraint(equalTo: bottom.heightAnchor).isActive = true
+        panel.spacing = 4
+        panel.isLayoutMarginsRelativeArrangement = true
+        panel.directionalLayoutMargins = .init(top: applying ? 8 : TranslationButton.contentTop, leading: 18, bottom: 8, trailing: 18)
+        panel.accessibilityViewIsModal = true
+        if !applying {
+            TranslationButton.installClose(in: panel, identifier: "cancelTranslationCapture") { [weak self, weak status] close in
+                self?.stopReading = true
+                close.isEnabled = false
+                status?.result = "မူရင်းနေရာသို့ ပြန်ရွှေ့နေသည်…"
+            }
+        }
         presentTranslationPanel(panel)
+        UIAccessibility.post(notification: .screenChanged, argument: status.label)
     }
 
     func removeTranslationPanel() {

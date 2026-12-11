@@ -1,4 +1,3 @@
-import CryptoKit
 import SwiftUI
 import Translation
 
@@ -10,13 +9,32 @@ final class TranslationDownload: ObservableObject {
     @Published private(set) var ready = TranslationModel.shared?.installed == true
     @Published private(set) var progress: Double?
     @Published private(set) var error: String?
+    @Published private(set) var savedBytes: Int64 = 0
     private var task: Task<Void, Never>?
+    private var activeAsset: UUID?
+    private let staging = URL.cachesDirectory.appendingPathComponent("Translation-\(TranslationModel.revision)", isDirectory: true)
+
+    init() { refresh() }
 
     func refresh() {
         ready = TranslationModel.shared?.installed == true
-        if ready { error = nil }
+        if ready {
+            error = nil
+            if task == nil { try? FileManager.default.removeItem(at: staging) }
+        }
+        savedBytes = TranslationModel.assets.reduce(0) {
+            $0 + min($1.bytes, TranslationTransfer.size(staging.appendingPathComponent($1.name)))
+        }
     }
-    func cancel() { task?.cancel() }
+    func pause() { task?.cancel() }
+    func discard() {
+        guard task == nil else { return }
+        do {
+            try FileManager.default.removeItem(at: staging)
+            error = nil
+        } catch { self.error = error.localizedDescription }
+        refresh()
+    }
     func remove() {
         guard let model = TranslationModel.shared else { error = "Shared storage is unavailable."; return }
         do {
@@ -31,60 +49,42 @@ final class TranslationDownload: ObservableObject {
         guard !ready, task == nil else { return }
         guard let model = TranslationModel.shared else { error = "Shared storage is unavailable."; return }
         error = nil
-        progress = 0
+        progress = Double(savedBytes) / Double(TranslationModel.size)
         task = Task {
-            defer { task = nil; progress = nil; refresh() }
+            defer { task = nil; activeAsset = nil; progress = nil; refresh() }
             do {
-                let staging = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
                 try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
-                defer { try? FileManager.default.removeItem(at: staging) }
                 let base = URL(string: "https://huggingface.co/freococo/MyanmarTranslator-210M-Pro/resolve/\(TranslationModel.revision)/")!
                 var completed: Int64 = 0
                 for asset in TranslationModel.assets {
-                    try Task.checkCancellation()
+                    let id = UUID()
+                    activeAsset = id
                     let offset = completed
-                    let reporter = ProgressReporter { written in
-                        guard let previous = self.progress else { return }
-                        self.progress = max(previous, min(1, Double(offset + written) / Double(TranslationModel.size)))
+                    let file = staging.appendingPathComponent(asset.name)
+                    let initial = TranslationTransfer.size(file)
+                    try await TranslationTransfer.fetch(from: base.appendingPathComponent(asset.name), to: file,
+                                                        bytes: asset.bytes, sha256: asset.sha256) { written in
+                        // A cached tokenizer is verified first. Keep the existing model progress visible.
+                        guard initial != asset.bytes else { return }
+                        Task { @MainActor in
+                            guard self.activeAsset == id else { return }
+                            self.progress = Double(offset + written) / Double(TranslationModel.size)
+                        }
                     }
-                    let (file, response) = try await URLSession.shared.download(from: base.appendingPathComponent(asset.name), delegate: reporter)
-                    guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { throw URLError(.badServerResponse) }
-                    let target = staging.appendingPathComponent(asset.name)
-                    try FileManager.default.moveItem(at: file, to: target)
-                    try await Self.verify(target, expected: asset.sha256)
                     completed += asset.bytes
                 }
                 try Task.checkCancellation()
                 try Data().write(to: staging.appendingPathComponent("ready"), options: .atomic)
                 try model.publish(from: staging)
             } catch {
-                if !Task.isCancelled { self.error = "Download failed. " + error.localizedDescription }
+                if !Task.isCancelled {
+                    self.error = (error as? URLError)?.code == .cannotDecodeContentData
+                        ? "The downloaded file failed verification. Try again to download a fresh copy."
+                        : "Download failed. " + error.localizedDescription
+                }
             }
         }
     }
-
-    nonisolated static func verify(_ url: URL, expected: String) async throws {
-        let file = try FileHandle(forReadingFrom: url)
-        defer { try? file.close() }
-        var digest = SHA256()
-        while let chunk = try file.read(upToCount: 1 << 20), !chunk.isEmpty {
-            try Task.checkCancellation()
-            digest.update(data: chunk)
-        }
-        guard digest.finalize().map({ String(format: "%02x", $0) }).joined() == expected else {
-            throw URLError(.cannotDecodeContentData)
-        }
-    }
-}
-
-private final class ProgressReporter: NSObject, URLSessionDownloadDelegate, Sendable {
-    let update: @MainActor @Sendable (Int64) -> Void
-    init(_ update: @escaping @MainActor @Sendable (Int64) -> Void) { self.update = update }
-    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
-                    didWriteData bytesWritten: Int64, totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
-        Task { @MainActor in update(totalBytesWritten) }
-    }
-    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {}
 }
 
 struct TranslationSetup: View {
@@ -99,13 +99,22 @@ struct TranslationSetup: View {
                 Label("Burmese → English", systemImage: "character.bubble")
                 if let progress = download.progress {
                     ProgressView(value: progress) { Text(progress >= 1 ? "Verifying…" : "Downloading…") }
-                    Button("Cancel") { download.cancel() }
+                    Text("\(Int(progress * 424)) of 424 MB · \(Int(progress * 100))%")
+                        .monospacedDigit().foregroundStyle(.secondary)
+                    Button("Pause") { download.pause() }
                 } else if download.ready {
                     Label("Ready offline", systemImage: "checkmark.circle").foregroundStyle(.green)
                     Button("Remove Model", role: .destructive) { confirmRemoval = true }
                 } else {
-                    Button("Download Model (424 MB)") { download.download() }
-                        .accessibilityIdentifier("downloadTranslationModel")
+                    let saved = download.savedBytes
+                    Button(saved > 0 ? "Resume Download" : download.error == nil ? "Download Model (424 MB)" : "Try Again") {
+                        download.download()
+                    }
+                    .accessibilityIdentifier("downloadTranslationModel")
+                    if saved > 0 {
+                        Text("\(saved / 1_000_000) of 424 MB saved").foregroundStyle(.secondary)
+                        Button("Cancel Download", role: .destructive) { download.discard() }
+                    }
                 }
                 if let error = download.error { Text(error).foregroundStyle(.red) }
             } footer: {
@@ -148,7 +157,7 @@ struct ToolbarTranslationGuide: View {
     var body: some View {
         List {
             step("English မော်ဒယ်ကို ပြင်ဆင်ပါ",
-                 "MBoard → Translation တွင် Ready offline ဟု ပြလျှင် အသင့်ဖြစ်ပါပြီ။ MSpeech တွင် ဒေါင်းလုဒ်လုပ်ထားပြီးပါက နောက်ဆုံးဗားရှင်း MSpeech ကို တစ်ကြိမ်ဖွင့်ပါ။ မော်ဒယ် မရှိသေးလျှင် Download Model (424 MB) ကို နှိပ်ပါ။")
+                 "MBoard → Translation တွင် Ready offline ဟု ပြလျှင် အသင့်ဖြစ်ပါပြီ။ MSpeech တွင် ဒေါင်းလုဒ်လုပ်ထားပြီးပါက နောက်ဆုံးဗားရှင်း MSpeech ကို တစ်ကြိမ်ဖွင့်ပါ။ မော်ဒယ် မရှိသေးလျှင် Download Model (424 MB) ကို နှိပ်ပါ။ ခဏရပ်ထားရန် Pause ကို နှိပ်ပါ။ ပြန်စရန် Resume Download ကို နှိပ်ပါ။")
             step("Translate ခလုတ်ကို နှိပ်ပါ",
                  "ဘာသာပြန်လိုသော မြန်မာစာထဲတွင် စာမရွေးဘဲ Cursor ချထားပါ။ ကီးဘုတ်ပေါ်ရှိ မိုက်ခရိုဖုန်းဘေးမှ Translate ကို နှိပ်ပါ။ Allow Full Access ဖွင့်ရန်၊ MSpeech ဖွင့်ထားရန်နှင့် Back Tap သတ်မှတ်ရန် မလိုပါ။")
             if #available(iOS 18, *) {
@@ -156,7 +165,7 @@ struct ToolbarTranslationGuide: View {
                      "ဘာသာပြန်ချက်အပေါ်ရှိ ဘာသာစကားအမည်ကို နှိပ်ပါ။ More Languages တွင် အခြားဘာသာစကားများကို ရွေးနိုင်သည်။ လိုအပ်ပါက Download ကို နှိပ်ပြီး Apple ၏ ညွှန်ကြားချက်အတိုင်း ဆက်လုပ်ပါ။ နောက်တစ်ကြိမ်တွင် နောက်ဆုံး ဘာသာပြန်အောင်မြင်ခဲ့သော ဘာသာစကားကို သုံးပေးမည်။")
             }
             step("ဘာသာပြန်ချက်ကို စစ်ဆေးပါ",
-                 "မူရင်းစာနှင့် ဘာသာပြန်ချက် နှစ်ခုလုံး ဝါကျတိုတစ်ကြောင်းစီ ဖြစ်လျှင် “အစားထိုးပါ” ကို နှိပ်နိုင်သည်။ စာရှည်လျှင်၊ ဝါကျ သို့မဟုတ် စာကြောင်း တစ်ကြောင်းထက်ပိုလျှင်၊ မူရင်းစာတစ်ခုလုံးကို တစ်ကြိမ်တည်း မဖတ်နိုင်လျှင် “အောက်မှာ ထည့်ပါ” ကိုသာ အသုံးပြုနိုင်သည်။ “အောက်မှာ ထည့်ပါ” ပေါ်လျှင် မူရင်းစာကို မဖျက်ဘဲ တစ်ကြောင်းခြား၍ ဘာသာပြန်ချက်ကို ထည့်ပေးမည်။ ဤနည်းဖြင့် ထည့်သည့်အခါ Undo မရပါ။ မပြောင်းလိုလျှင် “မလုပ်တော့ပါ” ကို နှိပ်ပါ။ အစားထိုးပြီးနောက် Undo ပေါ်လာလျှင် စာမရိုက်မီ သို့မဟုတ် Cursor မရွှေ့မီ နှိပ်၍ မူရင်းစာကို ပြန်ယူနိုင်သည်။")
+                 "မူရင်းစာကို ထားပြီး တစ်ကြောင်းခြား၍ ဘာသာပြန်ချက်ကို ထည့်ရန် “အောက်မှာထည့်ပါ” ကို နှိပ်ပါ။ မူရင်းစာအစား ဘာသာပြန်ချက်ကို သုံးရန် “အစားထိုးပါ” ကို နှိပ်ပါ။ မူရင်းစာတစ်ခုလုံးကို တစ်ကြိမ်တည်း မဖတ်နိုင်လျှင် အစားထိုး၍ မရပါ။ အစားထိုးပြီးနောက် မူရင်းစာကို အမြဲပြန်ယူနိုင်မည် မဟုတ်ပါ။ Undo ပေါ်လာလျှင် စာမရိုက်မီ သို့မဟုတ် Cursor မရွှေ့မီ နှိပ်၍ ပြန်ယူနိုင်သည်။ မူရင်းစာကို မပြောင်းဘဲ ဘာသာပြန်ချက်ကို ကူးယူရန် ညာဘက်အပေါ်ထောင့်ရှိ စာရွက်နှစ်ရွက်ပုံကို နှိပ်ပါ။ ပိတ်ရန် ဘယ်ဘက်အပေါ်ထောင့်ရှိ × ကို နှိပ်ပါ။")
             step("ဘာသာပြန်၍ မရလျှင်",
                  "အသံဖြင့် စာရေးနေပါက အရင်ရပ်ပါ။ စာလုံး ၂,၀၀၀ အထိ ဘာသာပြန်နိုင်ပါသည်။ စာရှည်လျှင် အပိုင်းလိုက် ဘာသာပြန်သဖြင့် ခဏစောင့်ပေးပါ။ မှတ်ဉာဏ် မလုံလောက်လျှင် MBoard က တစ်ကြိမ် အလိုအလျောက် ပြန်စမ်းပေးပါမည်။ သတိပေးချက် ပေါ်နေသေးလျှင် ခဏစောင့်ပြီး Try Again ကို နှိပ်ပါ။")
         }
@@ -179,7 +188,8 @@ struct ToolbarTranslationGuide: View {
 private struct AppleLanguageSetup: View {
     @State private var languages: TranslationLanguages?
     @State private var configuration: TranslationSession.Configuration?
-    @State private var failure = false
+    @State private var installing: TranslationTarget?
+    @State private var failed: TranslationTarget?
     @Environment(\.scenePhase) private var scene
     var body: some View {
         Section {
@@ -189,41 +199,61 @@ private struct AppleLanguageSetup: View {
                 }
                 ForEach(languages.primary.filter { $0 != .english } + languages.more, id: \.self) { language in
                     let installed = languages.installed.contains(language)
+                    let busy = installing == language
                     Button {
+                        failed = nil
+                        installing = language
                         configuration = .init(source: .init(identifier: "en"), target: .init(identifier: language.rawValue))
                     } label: {
                         HStack {
                             Text(verbatim: language.menuTitle).foregroundStyle(.primary)
                             Spacer()
-                            Image(systemName: installed ? "checkmark" : "arrow.down.circle")
+                            if busy {
+                                ProgressView().controlSize(.small)
+                                Text("Installing…").font(.footnote)
+                            } else if failed == language && !installed {
+                                Text("Try Again")
+                            } else {
+                                Image(systemName: installed ? "checkmark" : "arrow.down.circle")
+                            }
                         }
                     }
-                    .disabled(installed || configuration != nil)
-                    .accessibilityValue(installed ? "Installed" : "Download")
+                    .disabled(installed || installing != nil)
+                    .accessibilityValue(busy ? "Installing" : installed ? "Installed" : failed == language ? "Try Again" : "Download")
+                    if failed == language && !installed {
+                        Text("Couldn’t install \(language.name). Check your connection and available storage or choose another language.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
             } else {
                 ProgressView().accessibilityIdentifier("loadingTranslationLanguages")
             }
-            if failure { Text("Language download unavailable. Please try again.").foregroundStyle(.secondary) }
         } header: { Text("Apple languages") } footer: {
             Text("Other languages use the English result. Choose a language to install its offline pack with Apple.")
         }
         .task(id: scene) {
-            guard languages == nil || scene == .active else { return }
+            guard installing == nil, languages == nil || scene == .active else { return }
             let catalog = await TranslationLanguages.load()
-            if !Task.isCancelled { languages = catalog }
+            if !Task.isCancelled, installing == nil { languages = catalog }
         }
         .translationTask(configuration) { session in
-            defer { configuration = nil }
+            guard let language = installing else { return }
+            defer { configuration = nil; installing = nil }
+            var prepared = false
             do {
                 try await session.prepareTranslation()
-                failure = false
+                prepared = true
             } catch {
-                failure = !Task.isCancelled
+                if !Task.isCancelled && !TranslationLanguages.wasCancelled(error) { failed = language }
             }
             guard !Task.isCancelled else { return }
-            let catalog = await TranslationLanguages.load()
-            if !Task.isCancelled { languages = catalog }
+            var catalog = await TranslationLanguages.load()
+            if !Task.isCancelled {
+                // The system catalog may briefly lag a successful installation.
+                if prepared { catalog.installed.insert(language) }
+                languages = catalog
+                if catalog.installed.contains(language) { failed = nil }
+            }
         }
     }
 }

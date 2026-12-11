@@ -120,7 +120,15 @@ final class ThemePhotoBackdrop: UIView {
             layer.contentsRect = CGRect(x: 0, y: 0, width: 1, height: 1)
         }
         backgroundColor = theme.palette.canvas
-        shade.backgroundColor = custom?.photoShade ?? (coverage == .translationPreview ? theme.toolbarShade : .clear)
+        if coverage == .translationPreview, let custom {
+            // Keep text legible over local highlights and shadows in a photo,
+            // and keep text links distinct from saturated custom colors.
+            let light = theme.toolbarStyle == .light
+            let opacity: CGFloat = custom.photo == nil ? 0.25 : 0.68
+            shade.backgroundColor = (light ? UIColor.white : .black).withAlphaComponent(opacity)
+        } else {
+            shade.backgroundColor = custom?.photoShade ?? .clear
+        }
         toolbarShade.backgroundColor = coverage == .includingToolbar ? theme.toolbarShade : .clear
         // Below a native toolbar the first row sits close to the top edge.
         let radius: CGFloat = coverage == .belowToolbar ? 12 : 20

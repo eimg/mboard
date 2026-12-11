@@ -111,23 +111,33 @@ final class HostEditingTests: XCTestCase {
         return (undo, try XCTUnwrap(undo.available(at: host.context, eligible: true)))
     }
 
-    @MainActor func testReviewReservesReplaceForOneShortSentenceOnBothSides() {
-        let original = "နေကောင်းလား။"
-        let anchor = EditingHost(original).context
-        let short = TranslationField(anchor: anchor, allowsLongDrafts: true)
-        XCTAssertFalse(short.forReview(of: "How are you?").addBelow)
-        XCTAssertFalse(short.forReview(of: "Only 1.5 hours.").addBelow)
-        XCTAssertFalse(short.forReview(of: String(repeating: "a", count: 240)).addBelow)
-        XCTAssertTrue(short.forReview(of: String(repeating: "a", count: 241)).addBelow)
-        XCTAssertTrue(short.forReview(of: String(repeating: "🙂", count: 151)).addBelow)
-        XCTAssertTrue(TranslationField(anchor: anchor, addBelow: true).forReview(of: "Short.").addBelow)
-        XCTAssertFalse(TranslationField(anchor: anchor, source: "မင်္ဂလာပါ၊ နေကောင်းလား။").forReview(of: "Hello!").addBelow)
-        for text in ["One. Two.", "One! Two?", "One\nTwo", "One\r\nTwo", "One\n", "ဟုတ်။ရပါတယ်။",
-                     "一。二。", String(repeating: "မြန်", count: 241)] {
-            XCTAssertTrue(short.forReview(of: text).addBelow, text)
-            XCTAssertTrue(TranslationField(anchor: anchor, source: text).forReview(of: "Short.").addBelow, text)
+    @MainActor func testEitherActionForVisibleMultilineDraftAndShortDraft() async {
+        for source in ["ကို", "မင်္ဂလာပါ။\n\nနေကောင်းလား။"] {
+            let host = EditingHost(source)
+            let field = TranslationField(anchor: host.context, allowsLongDrafts: true)
+            let output = "Hello.\n\nHow are you?"
+            let added = await field.appendTranslation(output, in: host)
+            XCTAssertTrue(added)
+            XCTAssertEqual(host.text, source + "\n\n" + output)
+            host.left = source
+            let replaced = await field.replace(with: output, in: host)
+            XCTAssertTrue(replaced)
+            XCTAssertEqual(host.text, output)
         }
-        XCTAssertFalse(TranslationField(anchor: anchor, source: String(repeating: "မြန်", count: 240)).forReview(of: "Short.").addBelow)
+    }
+
+    @MainActor func testCancelScanRestoresVerifiedCaretInBothDirections() async {
+        let original = "ကခဂဃငစဆဇဈညဋဌဍဎဏတထဒဓနပဖဗဘမယရလဝသ"
+        for point in [2, 7, 9] {
+            let host = EditingHost(original)
+            host.limit = 6
+            let field = TranslationField(anchor: host.context, allowsLongDrafts: true)
+            let result = await field.capture(in: host, stopReading: { host.caretMoves >= point })
+            XCTAssertEqual(result, .noSelection)
+            XCTAssertEqual(host.left, original)
+            XCTAssertTrue(host.right.isEmpty)
+            XCTAssertEqual(host.deletions, 0)
+        }
     }
 
     @MainActor func testDelayedFirstWindowDoesNotRepeatTheCaretMove() async {
@@ -145,6 +155,25 @@ final class HostEditingTests: XCTestCase {
         XCTAssertEqual(reply, .selected(original))
         XCTAssertEqual(host.left, original)
         XCTAssertEqual(host.caretMoves, 6) // two windows in each direction plus the two boundary checks
+        XCTAssertEqual(host.deletions, 0)
+    }
+
+    @MainActor func testTemporaryEmptyLeftWindowDoesNotEndTranslationScan() async {
+        let host = EditingHost("0123456789abcdefghij")
+        host.limit = 10
+        let anchor = host.context
+        let update = Task { @MainActor in
+            // The first move exposes the suffix before the preceding text.
+            host.cachedContext = HostContext(document: host.document, before: nil,
+                                             after: "abcdefghij", selection: nil)
+            try? await Task.sleep(for: .milliseconds(75))
+            host.cachedContext = nil
+        }
+        let reply = await TranslationField(anchor: anchor, allowsLongDrafts: true).capture(in: host)
+        await update.value
+        XCTAssertEqual(reply, .selected("0123456789abcdefghij"))
+        XCTAssertTrue(host.right.isEmpty)
+        XCTAssertEqual(host.caretMoves, 6)
         XCTAssertEqual(host.deletions, 0)
     }
 
@@ -170,11 +199,11 @@ final class HostEditingTests: XCTestCase {
         let shortcut = await TranslationField(anchor: anchor).capture(in: host)
         XCTAssertEqual(shortcut, .tooLong)
         var fullyVisible = true
-        let captured = await TranslationField(anchor: anchor, allowsLongDrafts: true).capture(in: host) { fullyVisible = $0 }
+        let captured = await TranslationField(anchor: anchor, allowsLongDrafts: true).capture(in: host, inspectedEnd: { fullyVisible = $0 })
         XCTAssertFalse(fullyVisible)
         XCTAssertEqual(captured, .selected(original))
-        let field = TranslationField(anchor: anchor, source: original, addBelow: !fullyVisible, allowsLongDrafts: true)
-        XCTAssertTrue(field.addBelow)
+        let field = TranslationField(anchor: anchor, source: original, canReplace: fullyVisible, allowsLongDrafts: true)
+        XCTAssertFalse(field.canReplace)
         let replaced = await field.replace(with: "new", in: host)
         XCTAssertFalse(replaced)
         host.left = original.replacingOccurrences(of: "040", with: "XXX")
@@ -211,11 +240,11 @@ final class HostEditingTests: XCTestCase {
             host.limit = 5_000
             let anchor = host.context
             var visible = false
-            let captured = await TranslationField(anchor: anchor, allowsLongDrafts: true).capture(in: host) { visible = $0 }
+            let captured = await TranslationField(anchor: anchor, allowsLongDrafts: true).capture(in: host, inspectedEnd: { visible = $0 })
             XCTAssertEqual(captured, .selected(original))
             XCTAssertTrue(visible)
-            let field = TranslationField(anchor: anchor, source: original, addBelow: !visible, allowsLongDrafts: true)
-            XCTAssertFalse(field.addBelow)
+            let field = TranslationField(anchor: anchor, source: original, canReplace: visible, allowsLongDrafts: true)
+            XCTAssertTrue(field.canReplace)
             let english = String(repeating: "word ", count: size / 4) + "end"
             let replaced = await field.replace(with: english, in: host)
             XCTAssertTrue(replaced)
@@ -267,7 +296,7 @@ final class HostEditingTests: XCTestCase {
             let anchor = host.context
             let captured = await TranslationField(anchor: anchor, allowsLongDrafts: true).capture(in: host)
             XCTAssertTrue(captured == .selected(text), "read \(size)")
-            let field = TranslationField(anchor: anchor, source: text, addBelow: true, allowsLongDrafts: true)
+            let field = TranslationField(anchor: anchor, source: text, canReplace: false, allowsLongDrafts: true)
             let added = await field.append("\nEnglish", in: host)
             XCTAssertTrue(added, "append \(size)")
             XCTAssertTrue(host.text == text + "\nEnglish")
@@ -314,7 +343,7 @@ final class HostEditingTests: XCTestCase {
         XCTAssertFalse(replaced)
         XCTAssertEqual(host.deletions, 0)
         XCTAssertEqual(host.text, original)
-        let append = TranslationField(anchor: host.context, source: original, addBelow: true)
+        let append = TranslationField(anchor: host.context, source: original, canReplace: false)
         let added = await append.append("\nnew", in: host)
         XCTAssertTrue(added)
         XCTAssertEqual(host.text, original + "\nnew")
@@ -324,7 +353,7 @@ final class HostEditingTests: XCTestCase {
     @MainActor func testAddBelowLeavesOneBlankLineWithoutRemovingExistingBreaks() async {
         for ending in ["", "\n", "\n\n", "\n\n\n"] {
             let host = EditingHost("draft" + ending)
-            let field = TranslationField(anchor: host.context, addBelow: true, allowsLongDrafts: true)
+            let field = TranslationField(anchor: host.context, canReplace: false, allowsLongDrafts: true)
             let added = await field.appendTranslation("first\nsecond", in: host)
             XCTAssertTrue(added)
             XCTAssertEqual(host.text, "draft" + String(repeating: "\n", count: max(2, ending.count)) + "first\nsecond")
@@ -337,7 +366,7 @@ final class HostEditingTests: XCTestCase {
         let host = EditingHost(original)
         host.limit = 4
         host.maximumLength = original.utf16.count + 3
-        let field = TranslationField(anchor: host.context, source: original, addBelow: true)
+        let field = TranslationField(anchor: host.context, source: original, canReplace: false)
         let accepted = await field.append("\ntranslation", in: host)
         XCTAssertFalse(accepted)
         XCTAssertEqual(host.text, original + "\ntr")

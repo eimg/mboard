@@ -105,41 +105,14 @@ struct KeyboardEditUndo {
 struct TranslationField {
     let anchor: HostContext
     let source: String
-    let addBelow: Bool
+    let canReplace: Bool
     let allowsLongDrafts: Bool
 
-    init(anchor: HostContext, source: String? = nil, addBelow: Bool = false, allowsLongDrafts: Bool = false) {
+    init(anchor: HostContext, source: String? = nil, canReplace: Bool = true, allowsLongDrafts: Bool = false) {
         self.allowsLongDrafts = allowsLongDrafts
         self.anchor = anchor
         self.source = source ?? ((anchor.before ?? "") + (anchor.after ?? ""))
-        self.addBelow = addBelow
-    }
-
-    /// Decide from both sides of the edit. iOS may expose only the final
-    /// sentence after insertion, even when the original fit in one window.
-    func forReview(of result: String) -> TranslationField {
-        guard !addBelow else { return self }
-        // The practice field exposed at most 300 UTF-16 units at the caret.
-        let preserve = result.utf16.count > 300 || !Self.shortSentence(source) || !Self.shortSentence(result)
-        return TranslationField(anchor: anchor, source: source, addBelow: preserve, allowsLongDrafts: allowsLongDrafts)
-    }
-
-    private static func shortSentence(_ text: String) -> Bool {
-        var ended = false
-        for (index, unit) in TranslationDraft.Units(text[...]).enumerated() {
-            guard index < 240, let character = unit.first, !character.isNewline else { return false }
-            if character.isWhitespace { continue }
-            // Myanmar comma separates clauses. Full stops inside decimal
-            // numbers are also safe to keep in a single sentence.
-            if character == ".", unit.startIndex > text.startIndex, unit.endIndex < text.endIndex,
-               text[text.index(before: unit.startIndex)].isNumber, text[unit.endIndex].isNumber { continue }
-            if character != "၊", character.unicodeScalars.first?.properties.isSentenceTerminal == true {
-                ended = true
-            } else if ended && !"’”'\"»)]}".contains(character) {
-                return false
-            }
-        }
-        return true
+        self.canReplace = canReplace
     }
 
     private func active(_ context: HostContext) -> Bool {
@@ -165,7 +138,11 @@ struct TranslationField {
         if let previous {
             let current = host.context
             let crossed = distance < 0 ? current.after : current.before
-            if active(current), current == previous || crossed?.isEmpty != false {
+            // At a paragraph boundary UIKit can publish the crossed suffix
+            // before the preceding window. Give it time to arrive before
+            // treating an empty left side as the start of the document.
+            let possibleStart = distance < 0 && current.before?.isEmpty != false
+            if active(current), current == previous || crossed?.isEmpty != false || possibleStart {
                 try? await Task.sleep(nanoseconds: 72_000_000)
             }
         }
@@ -244,6 +221,7 @@ struct TranslationField {
     /// window can cover several sentences in one direction and only one in the
     /// other. Never infer progress from an unchanged window.
     func capture(in host: BurmeseEditHost, replacing expected: String? = nil,
+                 appending: Bool = false, stopReading: () -> Bool = { false },
                  inspectedEnd: (Bool) -> Void = { _ in }) async -> TranslationBridge.Reply {
         guard active(anchor), host.context == anchor, host.hasText else { return .noSelection }
         let left = anchor.before ?? "", right = anchor.after ?? ""
@@ -269,7 +247,13 @@ struct TranslationField {
             return TranslationDraft.oversized(String(complete))
         }
 
+        // A user cancellation is cooperative. Finish validating the last move
+        // before reversing it. Hard task cancellation means the field went away.
         while let visible = host.context.before, !visible.isEmpty {
+            if stopReading() {
+                await restore(prefix: prefix, traversed: "", in: host)
+                return .noSelection
+            }
             let old = host.context
             // WebKit can prepend extra whitespace to the first window of a
             // paragraph. Leave it for the next read at the actual boundary.
@@ -290,7 +274,7 @@ struct TranslationField {
             // A UTF-16 context window can begin inside a Burmese character.
             // Match the exact bytes even when the first scalar is a vowel sign.
             if let expectedBytes, expectedBytes.range(of: Data((window + prefix + right).utf8)) == nil,
-               !(addBelow && window.first?.isNewline == true &&
+               !(appending && window.first?.isNewline == true &&
                  expectedBytes.range(of: Data(("\n" + window.drop(while: { $0.isWhitespace }) + prefix + right).utf8)) != nil) {
                 // A bounded window can slide over an earlier prefix. Undo the
                 // move only if it exposed precisely the window we crossed.
@@ -311,7 +295,7 @@ struct TranslationField {
         }
         let first = host.context
         guard await step(-1, left: "", right: first.after ?? "", in: host) else { return .noSelection }
-        if addBelow, let expected, right.isEmpty, expected.utf8.elementsEqual(prefix.utf8) {
+        if appending, let expected, right.isEmpty, expected.utf8.elementsEqual(prefix.utf8) {
             // The second read walked from the end through the exact reviewed bytes.
             // Recheck the end without scrolling through every sentence a fourth time.
             await traverse(prefix, forward: true, in: host, utf16: &utf16)
@@ -327,6 +311,10 @@ struct TranslationField {
                 old = host.context
             }
             guard active(old) else { return .noSelection }
+            if stopReading() {
+                await restore(prefix: prefix, traversed: draft, in: host)
+                return .noSelection
+            }
             guard let chunk = old.after, !chunk.isEmpty else {
                 // UIKit can hide the line break at a paragraph boundary.
                 // Only cross it when the new left window proves the exact byte.
@@ -395,7 +383,7 @@ struct TranslationField {
     /// Never delete across proxy windows. The proxy can report an empty
     /// document after deleting the last visible sentence, even with text left.
     func replace(with result: String, in host: BurmeseEditHost, eligible: () -> Bool = { true }) async -> Bool {
-        guard !addBelow, !source.isEmpty, !result.isEmpty,
+        guard canReplace, !source.isEmpty, !result.isEmpty,
               case .selected = await capture(in: host, replacing: source), eligible() else { return false }
         let end = host.context
         guard active(end), matches(end, left: source, right: ""),
@@ -453,8 +441,8 @@ struct TranslationField {
     }
 
     func append(_ addition: String, in host: BurmeseEditHost, eligible: () -> Bool = { true }) async -> Bool {
-        guard addBelow, !source.isEmpty, !addition.isEmpty,
-              case .selected = await capture(in: host, replacing: source), active(host.context), eligible(),
+        guard !source.isEmpty, !addition.isEmpty,
+              case .selected = await capture(in: host, replacing: source, appending: true), active(host.context), eligible(),
               host.context.matchesCaret(in: anchor, before: source, after: "") else { return false }
         host.insert(addition)
         guard let tail = await refreshedEnd(in: host, eligible: eligible)?.before, !tail.isEmpty else { return false }

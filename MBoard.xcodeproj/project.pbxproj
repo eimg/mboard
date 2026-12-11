@@ -130,6 +130,7 @@
 		D31C00000000000000000005 /* SentencePiece.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = D31400000000000000000005 /* SentencePiece.xcframework */; };
 		D31D00000000000000000006 /* SentencePiece-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = D31400000000000000000006 /* SentencePiece-LICENSE.txt */; };
 		D31A00000000000000000007 /* TranslationSetup.swift in Sources */ = {isa = PBXBuildFile; fileRef = D31400000000000000000007 /* TranslationSetup.swift */; };
+		D31A000000000000000000AB /* TranslationTransfer.swift in Sources */ = {isa = PBXBuildFile; fileRef = D314000000000000000000AB /* TranslationTransfer.swift */; };
 		D31B00000000000000000008 /* DirectTranslation.swift in Sources */ = {isa = PBXBuildFile; fileRef = D31400000000000000000008 /* DirectTranslation.swift */; };
 		D31C00000000000000000008 /* DirectTranslation.swift in Sources */ = {isa = PBXBuildFile; fileRef = D31400000000000000000008 /* DirectTranslation.swift */; };
 /* End PBXBuildFile section */
@@ -249,6 +250,7 @@
 		D31400000000000000000005 /* SentencePiece.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = "Dictation/Assets/SentencePiece.xcframework"; sourceTree = "<group>"; };
 		D31400000000000000000006 /* SentencePiece-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Translation/SentencePiece-LICENSE.txt"; sourceTree = "<group>"; };
 		D31400000000000000000007 /* TranslationSetup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/TranslationSetup.swift"; sourceTree = "<group>"; };
+		D314000000000000000000AB /* TranslationTransfer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Core/TranslationTransfer.swift"; sourceTree = "<group>"; };
 		D31400000000000000000008 /* DirectTranslation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Keyboard/DirectTranslation.swift"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -348,6 +350,7 @@
 				D31400000000000000000005 /* SentencePiece.xcframework */,
 				D31400000000000000000006 /* SentencePiece-LICENSE.txt */,
 				D31400000000000000000007 /* TranslationSetup.swift */,
+				D314000000000000000000AB /* TranslationTransfer.swift */,
 				D31400000000000000000008 /* DirectTranslation.swift */,
 				B19000000000000000000006 /* MBoard.entitlements */,
 				47EF65890DDBD7DA73531268 /* VoiceNotes */,
@@ -649,6 +652,7 @@
 				D31A00000000000000000000 /* TranslationModel.swift in Sources */,
 				D31A00000000000000000001 /* Languages.swift in Sources */,
 				D31A00000000000000000007 /* TranslationSetup.swift in Sources */,
+				D31A000000000000000000AB /* TranslationTransfer.swift in Sources */,
 				02AB0BE0CC95DD375CAD0A7E /* TranslationBridge.swift in Sources */,
 				D1C730000000000000000003 /* TranslationDraft.swift in Sources */,
 				CF5805DFA2384FE9A674A84C /* Recognizer.mm in Sources */,
