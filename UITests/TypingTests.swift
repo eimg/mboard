@@ -4962,6 +4962,16 @@ final class TypingTests: XCTestCase {
         XCTAssertGreaterThan(text.frame.height, 12)
         XCTAssertEqual(text.frame.midX, app.frame.midX, accuracy: 4)
         XCTAssertGreaterThan(actions.minY - text.frame.maxY, 24)
+        // Sample clear space beside the centered title in the host's current appearance.
+        func backgroundRGB(_ element: XCUIElement) throws -> [Int] {
+            let image = CIImage(cgImage: try XCTUnwrap(element.screenshot().image.cgImage))
+            var pixel = [UInt8](repeating: 0, count: 4)
+            CIContext().render(image, toBitmap: &pixel, rowBytes: 4,
+                               bounds: CGRect(x: 2, y: image.extent.midY, width: 1, height: 1),
+                               format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+            return pixel.prefix(3).map(Int.init)
+        }
+        let systemPreview = try backgroundRGB(text)
         captureComposition(app, "Centered English translation")
         app.buttons["cancelTranslation"].tap()
         XCTAssertEqual(field.value as? String, original)
@@ -4969,21 +4979,19 @@ final class TypingTests: XCTestCase {
         // menu over the theme picker on recent iOS versions.
         menuChoice("Themes", in: app).tap()
         visibleMenuItem("Harbor", in: app).tap()
+        let harborSpace = try backgroundRGB(app.buttons["Space"])
         try await preview()
-        let strip = CIImage(cgImage: try XCTUnwrap(text.screenshot().image.cgImage))
-        var pixel = [UInt8](repeating: 0, count: 4)
-        CIContext().render(strip, toBitmap: &pixel, rowBytes: 4,
-                           bounds: CGRect(x: 2, y: strip.extent.midY, width: 1, height: 1),
-                           format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
-        for (channel, expected) in zip(pixel, [0x15, 0x2B, 0x34]) {
-            XCTAssertLessThanOrEqual(abs(Int(channel) - expected), 5)
+        for (channel, expected) in zip(try backgroundRGB(text), systemPreview) {
+            XCTAssertLessThanOrEqual(abs(channel - expected), 5, "Translation should keep the system backdrop.")
         }
-        captureComposition(app, "Harbor translation preview")
+        captureComposition(app, "System translation preview with Harbor selected")
         field.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 18, dy: 24)).doubleTap()
         let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"),
                                                    object: app.buttons["replaceTranslation"])
         await fulfillment(of: [dismissed], timeout: 3)
         XCTAssertEqual(field.value as? String, original)
+        XCTAssertEqual(try backgroundRGB(app.buttons["Space"]), harborSpace)
+        captureComposition(app, "Harbor restored after translation")
         try await preview()
         app.buttons["replaceTranslation"].tap()
         let undo = app.buttons["Undo translation"]

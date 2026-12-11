@@ -175,7 +175,7 @@ final class DirectDictationTests: XCTestCase {
 
 final class DirectTranslationTests: XCTestCase {
     @MainActor func testNativeTranslationButtonAndBurmeseNoticeHeight() throws {
-        for (style, title) in [(TranslationButton.Style.secondary, "အစားထိုးပါ"), (.primary, "အောက်မှာထည့်ပါ"),
+        for (style, title) in [(TranslationButton.Style.review(.replace), "အစားထိုးပါ"), (.review(.append), "အောက်မှာထည့်ပါ"),
                                (.primary, "Try Again"), (.primary, "Set Up in MBoard"), (.primary, "Download")] {
             let button = TranslationButton.make(title, identifier: "action", style: style)
             // UIKit applies the minimum tap height when the stack lays out its buttons.
@@ -184,6 +184,14 @@ final class DirectTranslationTests: XCTestCase {
             row.layoutIfNeeded()
             XCTAssertGreaterThanOrEqual(button.bounds.height, 44, title)
             XCTAssertEqual(button.configuration?.buttonSize, .small)
+            let expected: UIButton.Configuration
+            if #available(iOS 26, *), case .review = style {
+                expected = .glass()
+            } else {
+                expected = .gray()
+            }
+            XCTAssertEqual(button.configuration?.baseBackgroundColor, expected.baseBackgroundColor, title)
+            XCTAssertEqual(button.configuration?.baseForegroundColor, style == .review(.replace) ? .systemRed : .systemBlue, title)
             if !TranslationTypography.containsMyanmar(title) {
                 let label = try XCTUnwrap(button.titleLabel)
                 XCTAssertEqual(label.center.y, button.bounds.midY, accuracy: 1, title)
@@ -228,7 +236,8 @@ final class DirectTranslationTests: XCTestCase {
             let copy = try XCTUnwrap(panel.subviews.first { $0.accessibilityIdentifier == "copyTranslation" } as? UIButton)
             XCTAssertEqual(actions.arrangedSubviews.count, 2)
             XCTAssertTrue(panel.arrangedSubviews.last === actions)
-            XCTAssertEqual(replace.configuration?.baseForegroundColor, .label)
+            XCTAssertEqual(replace.configuration?.baseForegroundColor, .systemRed)
+            XCTAssertEqual(append.configuration?.baseForegroundColor, .systemBlue)
             XCTAssertEqual(copy.accessibilityLabel, "Copy translation")
             XCTAssertNotNil(copy.configuration?.image)
             XCTAssertNil(copy.configuration?.title)

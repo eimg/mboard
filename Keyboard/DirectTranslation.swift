@@ -129,7 +129,7 @@ private final class MyanmarTranslationButton: UIButton {
 }
 
 struct TranslationButton: UIViewRepresentable {
-    enum Style { case secondary, primary }
+    enum Style: Equatable { case primary, review(TranslationAction) }
     let title: String
     let identifier: String
     let style: Style
@@ -185,15 +185,13 @@ struct TranslationButton: UIViewRepresentable {
     }
 
     static func make(_ title: String, identifier: String, style: Style) -> UIButton {
-        var config = UIButton.Configuration.filled()
-        switch style {
-        case .secondary:
-            config.baseBackgroundColor = .secondarySystemBackground
-            config.baseForegroundColor = .label
-        case .primary:
-            config.baseBackgroundColor = UIColor(red: 0.02, green: 0.33, blue: 0.74, alpha: 1)
-            config.baseForegroundColor = .white
+        var config: UIButton.Configuration
+        if #available(iOS 26, *), case .review = style {
+            config = .glass()
+        } else {
+            config = .gray()
         }
+        config.baseForegroundColor = style == .review(.replace) ? .systemRed : .systemBlue
         config.buttonSize = .small
         config.cornerStyle = .capsule
         // Leave the native compact face inside the full 44-point tap target.
@@ -258,13 +256,13 @@ final class TranslationReviewPanel: UIStackView {
         super.init(frame: .zero)
         axis = .vertical
         spacing = 6
-        let replace = TranslationButton.make("အစားထိုးပါ", identifier: "replaceTranslation", style: .secondary)
+        let replace = TranslationButton.make("အစားထိုးပါ", identifier: "replaceTranslation", style: .review(.replace))
         replace.isEnabled = canReplace
         replace.accessibilityHint = canReplace
             ? "Replaces the original. Undo may be unavailable."
             : "The editor did not show the entire original at once."
         replace.addAction(UIAction { [weak self] _ in self?.confirm?(.replace) }, for: .touchUpInside)
-        let append = TranslationButton.make("အောက်မှာထည့်ပါ", identifier: "appendTranslation", style: .primary)
+        let append = TranslationButton.make("အောက်မှာထည့်ပါ", identifier: "appendTranslation", style: .review(.append))
         append.accessibilityHint = "Keeps the original and adds the translation below it."
         append.addAction(UIAction { [weak self] _ in self?.confirm?(.append) }, for: .touchUpInside)
         TranslationButton.installCopy(copyButton, in: self)

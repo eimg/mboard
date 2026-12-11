@@ -1360,21 +1360,13 @@ final class KeyboardViewController: UIInputViewController {
         speechPreview.setTitleColor(ink, for: .disabled)
         candidates.tintColor = ink
         menuChevron.tintColor = extendsToToolbar ? ink : .secondaryLabel
-        updateTypingBackdrop()
+        updateTypingBackdrop(coversTop: extendsToToolbar)
         rows.overrideUserInterfaceStyle = theme.style
         bottom.overrideUserInterfaceStyle = theme.style
         for key in keyArea.keys { key.palette = palette }
     }
 
-    private func updateTypingBackdrop() {
-        let coverage: ThemePhotoBackdrop.Coverage
-        if let translationPanel {
-            coverage = .translationPreview
-            translationPanel.overrideUserInterfaceStyle = theme.toolbarStyle
-        } else {
-            coverage = themeBehindToolbar && theme != .system && !isSearchingEmoji ? .includingToolbar : .belowToolbar
-        }
-        let coversTop = coverage != .belowToolbar
+    private func updateTypingBackdrop(coversTop: Bool) {
         if coversTop != backdropAtTop.isActive {
             if coversTop {
                 backdropAtKeys.isActive = false
@@ -1384,7 +1376,7 @@ final class KeyboardViewController: UIInputViewController {
                 backdropAtKeys.isActive = true
             }
         }
-        typingBackdrop.display(theme, coverage: coverage)
+        typingBackdrop.display(theme, coverage: coversTop ? .includingToolbar : .belowToolbar)
     }
 
     private var canReturn: Bool {
@@ -2684,9 +2676,7 @@ private extension KeyboardViewController {
         guard let panel = translationPanel else { return }
         panel.removeFromSuperview()
         translationPanel = nil
-        keyArea.alpha = 1
-        keyArea.accessibilityElementsHidden = false
-        updateTypingBackdrop()
+        setTypingHidden(false)
         updateSuggestions()
     }
 
@@ -2699,11 +2689,9 @@ private extension KeyboardViewController {
             panel.leadingAnchor.constraint(equalTo: board.safeAreaLayoutGuide.leadingAnchor),
             panel.trailingAnchor.constraint(equalTo: board.safeAreaLayoutGuide.trailingAnchor)
         ])
-        keyArea.alpha = 0
-        keyArea.accessibilityElementsHidden = true
+        setTypingHidden(true)
         translationPanel = panel
         refreshDictation()
-        updateTypingBackdrop()
     }
 }
 

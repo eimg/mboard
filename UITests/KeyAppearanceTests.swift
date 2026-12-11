@@ -60,7 +60,7 @@ final class KeyAppearanceTests: XCTestCase {
         }
         let theme = KeyboardTheme.custom(CustomColorTheme(photo: ThemePhoto(averageRGB: 0x0000FF)))
         let context = CIContext()
-        for coverage in [ThemePhotoBackdrop.Coverage.belowToolbar, .includingToolbar, .translationPreview] {
+        for coverage in [ThemePhotoBackdrop.Coverage.belowToolbar, .includingToolbar] {
             backdrop.display(theme, draftImage: photo, coverage: coverage)
             host.layoutIfNeeded()
             let output = renderer.image { host.layer.render(in: $0.cgContext) }
