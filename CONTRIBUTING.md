@@ -66,19 +66,37 @@ For Burmese settings copy, run `testSettingsOptionsUseBurmeseCopy` and inspect t
 
 ## Check toolbar translation
 
-For a sustained run, use a dedicated simulator with MBoard enabled, the software keyboard visible, the English pack installed and English selected as the translation target. Set `device` to its UDID. Run the following with the default Debug scheme so the practice field can load the sample drafts.
+Use a dedicated simulator with the software keyboard visible, the English pack installed, English selected as the translation target and MBoard enabled in Safari and the practice field. Set `device` to its UDID. The following tests exercise keyboard dismissal and late background notifications from another app.
+
+```sh
+dictation_group=$(xcrun simctl get_app_container "$device" com.eimg.mboard group.com.eimg.mboard.dictation)
+TEST_RUNNER_MBOARD_DICTATION_TEST_GROUP="$dictation_group" \
+TEST_RUNNER_MBOARD_TRANSLATION_REOPENS=40 \
+TEST_RUNNER_MBOARD_TRANSLATION_HOST_CYCLES=8 \
+TEST_RUNNER_MBOARD_TRANSLATION_IDLE_SECONDS=120 \
+xcodebuild test -scheme MBoard -destination "id=$device" -parallel-testing-enabled NO \
+  -only-testing:MBoardUITests/TypingTests/testOneWordTranslationAfterKeyboardReopens \
+  -only-testing:MBoardUITests/TypingTests/testTranslationAfterHostSwitchesAndIdle
+```
+
+The one-word test compares the translation before dismissal with the first result after repeated reopens and idle. The cross-app test checks the first translation in both a local Safari form and the practice field on every round trip. The final practice-field translation follows the idle interval.
+
+Match the logged timestamps with the extension’s physical footprint and verify the PID stays constant within each test. With the keyboard visible after transitions settle, inspect the simulator keyboard with `heap -s --noContent "$keyboard_pid"`. Expect one `TypingKeyArea` and one layout’s worth of `KeyButton` objects. Check root `KeyboardInputView` counts separately as UIKit can retain empty roots. Take heap snapshots after timing measurements because profiling itself can change the footprint.
+
+For a sustained run, use the same simulator with the default Debug scheme so the practice field can load sample drafts.
 
 ```sh
 dictation_group=$(xcrun simctl get_app_container "$device" com.eimg.mboard group.com.eimg.mboard.dictation)
 TEST_RUNNER_MBOARD_DICTATION_TEST_GROUP="$dictation_group" \
 TEST_RUNNER_MBOARD_TRANSLATION_CYCLES=100 \
+TEST_RUNNER_MBOARD_TRANSLATION_IDLE_SECONDS=300 \
 xcodebuild test -scheme MBoard -destination "id=$device" -parallel-testing-enabled NO \
   -only-testing:MBoardUITests/TypingTests/testRepeatedToolbarTranslation \
   -only-testing:MBoardUITests/TypingTests/testTranslationAfterDeletingLetterFollowingFullStop \
   -only-testing:MBoardUITests/TypingTests/testCancelTranslationDuringDecodingAndRestart
 ```
 
-The repeated test keeps the same field open, checks the exact English preview on each pass, uses Replace and Undo every third pass and Close otherwise, types and deletes every fifth pass, then checks Add Below and the next keystroke. The cancellation test closes three in-progress translations of a 500-character draft and verifies a complete fourth result. Monitor the `Keyboard.appex/Keyboard` process throughout. Check that its PID stays the same during the loop and compare physical footprint after each cycle with the warmed-up baseline. The log includes Unix timestamps for matching cycles to samples. Preview times include XCTest polling. The simulator skips the device headroom check, so run the injected recovery tests below and repeat on hardware before drawing conclusions about iOS memory limits.
+The repeated test keeps the same field open, checks the exact English preview on each pass, uses Replace and Undo every third pass and Close otherwise, and types and deletes every fifth pass. It then leaves the keyboard idle for the configured interval before translating again and checking Add Below and the next keystroke. Omit the idle setting to skip the wait in this test. The cancellation test closes three in-progress translations of a 500-character draft and verifies a complete fourth result. Monitor the `Keyboard.appex/Keyboard` process throughout. Check that its PID stays the same during the loop and compare physical footprint after each cycle with the warmed-up baseline. The log includes Unix timestamps for matching cycles to samples. Preview times include XCTest polling. The simulator skips the device headroom check, so run the injected recovery tests below and repeat on hardware before drawing conclusions about iOS memory limits.
 
 In the iOS 27.2 simulator practice field, type `က` after `ဒီနေ့ ရုံးမသွားဘူး။`, delete the letter and tap Translate. UIKit can report an empty field while the draft remains visible. The full-stop test accepts an immediate correct result or checks that a refusal preserves the draft and tapping back at the end restores translation. Look for `Empty proxy after Delete` in the test log to distinguish the recovery path.
 

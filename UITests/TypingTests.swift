@@ -455,9 +455,7 @@ final class TypingTests: XCTestCase {
         try checkSafariDraft(sample.source, expected: sample.english)
     }
 
-    private func checkSafariDraft(_ translationSample: String, expected: String? = nil, replace: Bool = false) throws {
-        _ = try translationTestGroup()
-        continueAfterFailure = false
+    private func openSafariDraft(_ translationSample: String) throws -> (XCUIApplication, XCUIElement) {
         let html = """
         <!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
         <style>textarea{font:18px system-ui;width:95%;height:90px}</style>
@@ -480,7 +478,7 @@ final class TypingTests: XCTestCase {
             }
         }
         listener.start(queue: queue)
-        defer { listener.cancel() }
+        addTeardownBlock { listener.cancel() }
         wait(for: [ready], timeout: 5)
         let port = try XCTUnwrap(listener.port)
         let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
@@ -490,6 +488,13 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 12))
         field.tap()
         selectKeyboard("Burmese", in: safari)
+        return (safari, field)
+    }
+
+    private func checkSafariDraft(_ translationSample: String, expected: String? = nil, replace: Bool = false) throws {
+        _ = try translationTestGroup()
+        continueAfterFailure = false
+        let (safari, field) = try openSafariDraft(translationSample)
         let button = safari.buttons["toolbarTranslate"]
         button.tap()
         let preview = safari.staticTexts["translationPreview"]
@@ -4753,6 +4758,99 @@ final class TypingTests: XCTestCase {
         app.buttons["cancelTranslation"].tap()
     }
 
+    private func idleBeforeTranslation(_ translate: XCUIElement, defaultSeconds: Int) {
+        let seconds = ProcessInfo.processInfo.environment["MBOARD_TRANSLATION_IDLE_SECONDS"]
+            .flatMap(Int.init) ?? defaultSeconds
+        guard seconds > 0 else { return }
+        print("Keyboard idle start", Date().timeIntervalSince1970)
+        Thread.sleep(forTimeInterval: TimeInterval(seconds))
+        print("Keyboard idle end", Date().timeIntervalSince1970)
+        XCTAssertTrue(translate.isEnabled)
+    }
+
+    // Let the outgoing host finish backgrounding before testing the incoming
+    // keyboard. Refocusing an already visible keyboard can hide the regression.
+    func testTranslationAfterHostSwitchesAndIdle() throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let raw = environment["MBOARD_TRANSLATION_HOST_CYCLES"],
+              let cycles = Int(raw), cycles > 0 else {
+            throw XCTSkip("Set MBOARD_TRANSLATION_HOST_CYCLES for the cross-app keyboard test.")
+        }
+        _ = try translationTestGroup()
+        continueAfterFailure = false
+        let source = "ထမင်းစားပြီးပြီလား"
+        let app = XCUIApplication()
+        app.launchArguments = ["-lastMBoardTab", "keyboard"]
+        app.launchEnvironment["MBOARD_TRANSLATION_FIXTURE"] = source
+        app.launch()
+        let practice = app.textViews["practice"]
+        practice.tap()
+        selectKeyboard("Burmese", in: app)
+        let (safari, draft) = try openSafariDraft(source)
+
+        func check(_ host: XCUIApplication, _ field: XCUIElement, idle: Bool = false) {
+            let translate = host.buttons["toolbarTranslate"]
+            if !translate.waitForExistence(timeout: 1) { field.tap() }
+            XCTAssertTrue(translate.waitForExistence(timeout: 4))
+            Thread.sleep(forTimeInterval: 1)
+            XCTAssertTrue(translate.isEnabled)
+            if idle { idleBeforeTranslation(translate, defaultSeconds: 65) }
+            translate.tap()
+            let preview = host.staticTexts["translationPreview"]
+            XCTAssertTrue(preview.waitForExistence(timeout: 12))
+            XCTAssertEqual(preview.label, "Have you finished eating yet?")
+            host.buttons["cancelTranslation"].tap()
+            XCTAssertEqual(field.value as? String, source)
+        }
+
+        for cycle in 1...cycles {
+            if cycle > 1 { safari.activate() }
+            check(safari, draft)
+            app.activate()
+            check(app, practice, idle: cycle == cycles)
+            print("Keyboard host cycle", cycle, Date().timeIntervalSince1970)
+        }
+    }
+
+    func testOneWordTranslationAfterKeyboardReopens() throws {
+        guard let raw = ProcessInfo.processInfo.environment["MBOARD_TRANSLATION_REOPENS"],
+              let reopens = Int(raw), reopens > 0 else {
+            throw XCTSkip("Set MBOARD_TRANSLATION_REOPENS for the keyboard lifetime test.")
+        }
+        _ = try translationTestGroup()
+        continueAfterFailure = false
+        let source = "မင်္ဂလာပါ"
+        let app = XCUIApplication()
+        app.launchArguments = ["-lastMBoardTab", "keyboard"]
+        app.launchEnvironment["MBOARD_TRANSLATION_FIXTURE"] = source
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("Burmese", in: app)
+        let translate = app.buttons["toolbarTranslate"]
+        func translatedWord() -> String {
+            translate.tap()
+            let preview = app.staticTexts["translationPreview"]
+            XCTAssertTrue(preview.waitForExistence(timeout: 12))
+            let result = preview.label
+            XCTAssertFalse(result.isEmpty)
+            XCTAssertNotEqual(result, source)
+            app.buttons["cancelTranslation"].tap()
+            XCTAssertEqual(field.value as? String, source)
+            return result
+        }
+        let initial = translatedWord()
+        for cycle in 1...reopens {
+            menuChoice("Hide Keyboard", in: app).tap()
+            XCTAssertTrue(translate.waitForNonExistence(timeout: 4))
+            field.tap()
+            XCTAssertTrue(translate.waitForExistence(timeout: 4))
+            print("Keyboard reopen", cycle, Date().timeIntervalSince1970)
+        }
+        idleBeforeTranslation(translate, defaultSeconds: 65)
+        XCTAssertEqual(translatedWord(), initial)
+    }
+
     // Keep one field and keyboard open so relaunches cannot mask retained state.
     func testRepeatedToolbarTranslation() throws {
         guard let value = ProcessInfo.processInfo.environment["MBOARD_TRANSLATION_CYCLES"],
@@ -4808,6 +4906,7 @@ final class TypingTests: XCTestCase {
             print("Translation cycle", cycle, "start", start.timeIntervalSince1970,
                   "preview seconds", elapsed, "end", Date().timeIntervalSince1970)
         }
+        idleBeforeTranslation(translate, defaultSeconds: 0)
         translate.tap()
         XCTAssertTrue(preview.waitForExistence(timeout: 12))
         XCTAssertEqual(preview.label, english)

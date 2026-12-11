@@ -361,6 +361,12 @@ final class KeyboardViewController: UIInputViewController {
         inputView = KeyboardInputView(frame: .zero, inputViewStyle: .default)
     }
 
+    deinit {
+        // UIKit can retain the input view after releasing its controller.
+        // Detach only our layout, after teardown, without capturing the controller.
+        DispatchQueue.main.async { [board] in board.removeFromSuperview() }
+    }
+
     private func bindDirectVoice() {
         directSession.onChange = { [weak self] in self?.refreshDictation() }
         directSession.onMeterChange = { [weak self] in self?.updateDirectVoiceWaveform() }
@@ -682,7 +688,15 @@ final class KeyboardViewController: UIInputViewController {
         if let keyAreaTop, keyAreaTop.constant != top { keyAreaTop.constant = top }
     }
 
-    @objc private func hostBecameInactive() {
+    // Two host apps can have controllers in this process during a switch.
+    // The outgoing host may enter the background after the new one is active.
+    private func isCurrentHost(_ notification: Notification) -> Bool {
+        guard let context = extensionContext else { return false }
+        return notification.object as? NSExtensionContext === context
+    }
+
+    @objc private func hostBecameInactive(_ notification: Notification) {
+        guard isCurrentHost(notification) else { return }
         hostIsActive = false
         clearTranslation()
         editUndo.clear()
@@ -693,7 +707,8 @@ final class KeyboardViewController: UIInputViewController {
         speechAnchor = nil
     }
 
-    @objc private func hostBecameActive() {
+    @objc private func hostBecameActive(_ notification: Notification) {
+        guard isCurrentHost(notification) else { return }
         hostIsActive = true
         guard observingSpeech else { return }
         reloadDirectVoicePreference()

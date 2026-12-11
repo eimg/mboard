@@ -2,6 +2,7 @@
 
 ## 0.4.1 (build 27, release candidate · December 11, 2026)
 
+- Reopening the keyboard releases the previous key layout to reduce memory use. Switching apps no longer lets the previous app disable translation or dictation in the new field.
 - Tap **Translate** beside Copy on a saved MSpeech Lite note or in its expanded reader. Reuse the keyboard’s English model, choose other supported languages on iOS 18 or later and copy the translation separately. Translations stay with the note on your device.
 - Translate up to 2,000 written units from the toolbar or with an updated MSpeech shortcut. Both preserve line breaks and blank lines. Place the cursor at the end without selecting text.
 - Copy a preview without editing the draft, or use Add Below to keep both versions. Replace requires a fully visible original. Add Below warns when the editor cannot confirm the insertion.

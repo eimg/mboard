@@ -13,11 +13,17 @@
 
 ## Release candidate · December 11, 2026
 
-Build 27 includes saved-note translation, long drafts, updated preview controls and resumable model downloads. Upload and select build 27 before submitting 0.4.1. The earlier build 26 predates these changes.
+Build 27 includes saved-note translation, long drafts, updated preview controls and resumable model downloads. The keyboard also releases old key layouts and ignores late background notifications from other hosts.
 
-The local Release archive is `releases/MBoard-0.4.1-27.xcarchive`. Both development signatures, App Groups, version numbers and privacy manifests were verified. The keyboard contains one copy of the speech model and its notices. The English translation model remains an optional download. Distribution export and App Store validation are still pending.
+**Hold for the maintainer’s final device test and approval.** The original build 27 archive predates both keyboard fixes. Do not export or upload it. After approval, create a fresh archive from the tested source, verify both targets and replace build 26 in the draft only after distribution validation and processing.
 
-All 204 core tests passed. The iPhone simulator exercised offline translation, cancellation and restart, repeated Replace and Undo, multiline Add Below, saved-note translations after model removal and WebKit microphone capture with a local speech fixture for recognition. Check downloaded Apple languages, memory pressure and physical Back Tap on hardware before submission.
+All 204 core tests passed. Simulator coverage included offline translation, cancellation and restart, repeated Replace and Undo, multiline Add Below, saved-note translations after model removal and WebKit microphone capture with a local speech fixture for recognition.
+
+### Keyboard memory and host switching · December 11, 2026
+
+After 22 openings in a matched simulator comparison, the updated keyboard retained one key layout and 46 key buttons. The earlier keyboard retained 22 layouts and 1,012 buttons. UIKit can still retain empty input views.
+
+On an iPhone 15 Plus running iOS 27.3, one keyboard process completed 40 reopens, 100 translations, 33 Replace and Undo cycles and a translation after five minutes idle. Median physical footprint over the last 50 translations was 30.64 MiB. The highest recorded sample was 33.03 MiB. Instruments missed most of the idle interval, with 30.64 MiB recorded before it and 30.58 MiB on return. A separate run passed eight Safari and MBoard round trips. These checks used toolbar translation. The paired MSpeech shortcut and physical Back Tap still need a final check.
 
 ### Previous upload · December 10, 2026
 
