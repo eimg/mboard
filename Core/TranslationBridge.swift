@@ -6,13 +6,19 @@ import notify
 /// Local, one-shot handoff. Keep this file identical in MBoard and MSpeech.
 struct TranslationBridge {
     static let changes = "com.eimg.mboard.translate.v1"
+    // Older shortcut versions send one model pass and cannot process long drafts.
     static let selectionLimit = 240
+    static let draftLimit = 2_000
+    static let draftByteLimit = 32 * 1024
+    static let captureTimeout: TimeInterval = 25
     let directory: URL
 
     struct Request: Codable, Equatable {
         let id: UUID
         let invoked: Date
         var includesWholeField: Bool?
+        var supportsLongDrafts: Bool?
+        var allowsLongDrafts: Bool { includesWholeField == true && supportsLongDrafts == true }
     }
 
     // Setup can fail before a text request. Use a separate payload so even an
@@ -71,10 +77,11 @@ struct TranslationBridge {
     }
     #endif
 
-    func begin(at date: Date = Date(), includesWholeField: Bool = false) throws -> Request {
+    func begin(at date: Date = Date(), includesWholeField: Bool = false, supportsLongDrafts: Bool = false) throws -> Request {
         let files = FileManager.default
         try prepareHandoff()
-        let request = Request(id: UUID(), invoked: date, includesWholeField: includesWholeField ? true : nil)
+        let request = Request(id: UUID(), invoked: date, includesWholeField: includesWholeField ? true : nil,
+                              supportsLongDrafts: supportsLongDrafts && includesWholeField ? true : nil)
         try files.createDirectory(at: folder(request), withIntermediateDirectories: false)
         do {
             try write(JSONEncoder().encode(request), to: directory.appendingPathComponent("request"))
@@ -87,26 +94,47 @@ struct TranslationBridge {
     }
 
     func pending(now: Date = Date()) -> Request? {
+        current(now: now, lifetime: 4)
+    }
+
+    // Allow an already active keyboard to finish a slow cursor scan without
+    // letting a newly opened field pick up a stale request.
+    func startReading(_ request: Request) -> Bool {
+        guard request.allowsLongDrafts, pending() == request else { return false }
+        do {
+            try FileManager.default.createDirectory(at: folder(request).appendingPathComponent("reading"), withIntermediateDirectories: false)
+            return true
+        } catch { return false }
+    }
+
+    func isReading(_ request: Request) -> Bool {
+        request.allowsLongDrafts && FileManager.default.fileExists(atPath: folder(request).appendingPathComponent("reading").path)
+    }
+
+    private func current(now: Date, lifetime: TimeInterval) -> Request? {
         guard let data = try? Data(contentsOf: directory.appendingPathComponent("request")),
               let request = try? JSONDecoder().decode(Request.self, from: data),
-              (0...4).contains(now.timeIntervalSince(request.invoked)), exists(request) else { return nil }
+              (0...lifetime).contains(now.timeIntervalSince(request.invoked)), exists(request) else { return nil }
         return request
     }
 
     func exists(_ request: Request) -> Bool { FileManager.default.fileExists(atPath: folder(request).path) }
 
     func respond(to request: Request, selection: String?) -> Bool {
-        respond(to: request, reply: Self.reply(for: selection))
+        respond(to: request, reply: Self.reply(for: selection, longDraft: request.allowsLongDrafts))
     }
 
-    static func reply(for text: String?) -> Reply {
+    static func reply(for text: String?, longDraft: Bool = false) -> Reply {
         guard let text, !text.isEmpty else { return .noSelection }
-        guard text.utf8.count <= 4096, text.count <= selectionLimit else { return .tooLong }
+        if longDraft ? TranslationDraft.oversized(text) : (text.utf8.count > 4096 || text.count > selectionLimit) {
+            return .tooLong
+        }
         return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .noSelection : .selected(text)
     }
 
     func respond(to request: Request, reply: Reply) -> Bool {
-        guard pending() == request else { return false }
+        guard current(now: Date(), lifetime: isReading(request) ? Self.captureTimeout : 4) == request else { return false }
+        if case .selected(let text) = reply, Self.reply(for: text, longDraft: request.allowsLongDrafts) != reply { return false }
         let claim = folder(request).appendingPathComponent("keyboard")
         do {
             // Exclusive claim prevents two keyboard controllers from answering the same shortcut.

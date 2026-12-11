@@ -10,6 +10,7 @@ private final class EditingHost: BurmeseEditHost {
     var marked: String?
     var selected: String?
     var limit = 100
+    var utf16Limit: Int?
     var delaysUnmarkContext = false
     var delaysInsertContext = false
     var cachedContext: HostContext?
@@ -40,6 +41,10 @@ private final class EditingHost: BurmeseEditHost {
     var context: HostContext {
         contextReads += 1
         let visibleLeft = left + (excludesMark ? "" : (marked ?? ""))
+        if let limit = utf16Limit {
+            return HostContext(document: document, before: (visibleLeft as NSString).substring(from: max(0, visibleLeft.utf16.count - limit)),
+                               after: (right as NSString).substring(to: min(right.utf16.count, limit)), selection: selected)
+        }
         return cachedContext ?? HostContext(document: document, before: hidesLeft || (nilAtEmptyEdges && visibleLeft.isEmpty) ? nil : String(visibleLeft.suffix(limit)),
                     after: hidesRight || (nilAtEmptyEdges && right.isEmpty) ? nil : String(right.prefix(limit)), selection: marked == nil ? selected : nil)
     }
@@ -104,6 +109,239 @@ final class HostEditingTests: XCTestCase {
         var undo = KeyboardEditUndo()
         undo.record(text, from: before, to: host.context, wasEmpty: wasEmpty)
         return (undo, try XCTUnwrap(undo.available(at: host.context, eligible: true)))
+    }
+
+    @MainActor func testReviewReservesReplaceForOneShortSentenceOnBothSides() {
+        let original = "နေကောင်းလား။"
+        let anchor = EditingHost(original).context
+        let short = TranslationField(anchor: anchor, allowsLongDrafts: true)
+        XCTAssertFalse(short.forReview(of: "How are you?").addBelow)
+        XCTAssertFalse(short.forReview(of: "Only 1.5 hours.").addBelow)
+        XCTAssertFalse(short.forReview(of: String(repeating: "a", count: 240)).addBelow)
+        XCTAssertTrue(short.forReview(of: String(repeating: "a", count: 241)).addBelow)
+        XCTAssertTrue(short.forReview(of: String(repeating: "🙂", count: 151)).addBelow)
+        XCTAssertTrue(TranslationField(anchor: anchor, addBelow: true).forReview(of: "Short.").addBelow)
+        XCTAssertFalse(TranslationField(anchor: anchor, source: "မင်္ဂလာပါ၊ နေကောင်းလား။").forReview(of: "Hello!").addBelow)
+        for text in ["One. Two.", "One! Two?", "One\nTwo", "One\r\nTwo", "One\n", "ဟုတ်။ရပါတယ်။",
+                     "一。二。", String(repeating: "မြန်", count: 241)] {
+            XCTAssertTrue(short.forReview(of: text).addBelow, text)
+            XCTAssertTrue(TranslationField(anchor: anchor, source: text).forReview(of: "Short.").addBelow, text)
+        }
+        XCTAssertFalse(TranslationField(anchor: anchor, source: String(repeating: "မြန်", count: 240)).forReview(of: "Short.").addBelow)
+    }
+
+    @MainActor func testDelayedFirstWindowDoesNotRepeatTheCaretMove() async {
+        let original = "0123456789abcdefghij"
+        let host = EditingHost(original)
+        host.limit = 10
+        let anchor = host.context
+        host.cachedContext = anchor
+        let update = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(75))
+            host.cachedContext = nil
+        }
+        let reply = await TranslationField(anchor: anchor, allowsLongDrafts: true).capture(in: host)
+        await update.value
+        XCTAssertEqual(reply, .selected(original))
+        XCTAssertEqual(host.left, original)
+        XCTAssertEqual(host.caretMoves, 6) // two windows in each direction plus the two boundary checks
+        XCTAssertEqual(host.deletions, 0)
+    }
+
+    @MainActor func testOversizedDraftDetectedBeforeReachingStartAndReturnsToEnd() async {
+        let text = (0..<300).map { String(format: "%03d", $0) + " မြန်မာစာကို ရေးကြမယ်။\n" }.joined()
+        let host = EditingHost(text)
+        host.utf16Limit = 300
+        let field = TranslationField(anchor: host.context, allowsLongDrafts: true)
+        let reply = await field.capture(in: host)
+        XCTAssertEqual(reply, .tooLong)
+        XCTAssertEqual(host.left, text)
+        XCTAssertTrue(host.right.isEmpty)
+        XCTAssertEqual(host.deletions, 0)
+        XCTAssertLessThan(host.caretMoves, text.utf16.count / 300)
+    }
+
+    @MainActor func testWindowedLongToolbarDraftIsAppendOnlyAndRechecked() async {
+        let original = (0..<100).map { String(format: "%03d", $0) + String(repeating: "က", count: 17) }.joined()
+        XCTAssertEqual(original.count, 2_000)
+        let host = EditingHost(original)
+        host.limit = 400
+        let anchor = host.context
+        let shortcut = await TranslationField(anchor: anchor).capture(in: host)
+        XCTAssertEqual(shortcut, .tooLong)
+        var fullyVisible = true
+        let captured = await TranslationField(anchor: anchor, allowsLongDrafts: true).capture(in: host) { fullyVisible = $0 }
+        XCTAssertFalse(fullyVisible)
+        XCTAssertEqual(captured, .selected(original))
+        let field = TranslationField(anchor: anchor, source: original, addBelow: !fullyVisible, allowsLongDrafts: true)
+        XCTAssertTrue(field.addBelow)
+        let replaced = await field.replace(with: "new", in: host)
+        XCTAssertFalse(replaced)
+        host.left = original.replacingOccurrences(of: "040", with: "XXX")
+        XCTAssertEqual(host.context, anchor)
+        let changed = host.text
+        let added = await field.append("\nnew", in: host)
+        XCTAssertFalse(added)
+        XCTAssertEqual(host.text, changed)
+        XCTAssertEqual(host.deletions, 0)
+        let tooLong = EditingHost(original + "က")
+        tooLong.limit = 3_000
+        let oversized = await TranslationField(anchor: tooLong.context, allowsLongDrafts: true).capture(in: tooLong)
+        XCTAssertEqual(oversized, .tooLong)
+        XCTAssertEqual(tooLong.caretMoves, 0)
+    }
+
+    @MainActor func testLimitCountsReassembledStacksAcrossHostWindows() async {
+        let tail = (0..<100).map { String(format: "%03d", $0) + String(repeating: "က", count: 17) }.joined().dropLast()
+        let original = "ကျောင်း" + tail
+        let host = EditingHost(original)
+        host.utf16Limit = original.utf16.count - 3
+        XCTAssertTrue(host.context.before?.hasPrefix("ာ") == true)
+        let captured = await TranslationField(anchor: host.context, allowsLongDrafts: true).capture(in: host)
+        XCTAssertEqual(captured, .selected(original))
+        XCTAssertEqual(host.left, original)
+        XCTAssertEqual(host.deletions, 0)
+    }
+
+    @MainActor func testFullyVisibleLongToolbarReplacementAndUndo() async throws {
+        for size in [241, 500, 1_000, 2_000] {
+            let original = String(String(repeating: "မြန်မာစာ ရေးပါ ", count: 300).prefix(size))
+            XCTAssertEqual(original.count, size)
+            let host = EditingHost(original)
+            host.limit = 5_000
+            let anchor = host.context
+            var visible = false
+            let captured = await TranslationField(anchor: anchor, allowsLongDrafts: true).capture(in: host) { visible = $0 }
+            XCTAssertEqual(captured, .selected(original))
+            XCTAssertTrue(visible)
+            let field = TranslationField(anchor: anchor, source: original, addBelow: !visible, allowsLongDrafts: true)
+            XCTAssertFalse(field.addBelow)
+            let english = String(repeating: "word ", count: size / 4) + "end"
+            let replaced = await field.replace(with: english, in: host)
+            XCTAssertTrue(replaced)
+            XCTAssertEqual(host.text, english)
+            var undo = KeyboardEditUndo()
+            undo.recordFieldTranslation(english, source: original, document: anchor.document, to: host.context)
+            let id = try XCTUnwrap(undo.available(at: host.context, eligible: true))
+            XCTAssertTrue(undo.undo(id, in: host, eligible: true))
+            XCTAssertTrue(host.text.utf8.elementsEqual(original.utf8))
+        }
+    }
+
+    @MainActor func testLongReplacementRecoversRejectedDeletionAndTruncatedInsertion() async {
+        let original = String(repeating: "က", count: 500)
+        for rejectDeletion in [true, false] {
+            let host = EditingHost(original)
+            host.limit = 2_000
+            host.maximumLength = 505
+            if rejectDeletion { host.rejectDeletesAfter = 257 }
+            let field = TranslationField(anchor: host.context, allowsLongDrafts: true)
+            let result = await field.replace(with: String(repeating: "word ", count: 120) + "end", in: host)
+            XCTAssertFalse(result)
+            XCTAssertGreaterThan(host.deletions, 257)
+            XCTAssertEqual(host.text, original)
+        }
+    }
+
+    @MainActor func testLongerVerifiedOutputOutsideOneWindowIsNotUndoable() async {
+        let original = String(repeating: "က", count: 241)
+        let translated = (1...120).map { String(format: "%03d", $0) }.joined()
+        let host = EditingHost(original)
+        host.limit = 300
+        let field = TranslationField(anchor: host.context, allowsLongDrafts: true)
+        let applied = await field.replace(with: translated, in: host)
+        XCTAssertTrue(applied)
+        XCTAssertEqual(host.text, translated)
+        XCTAssertEqual(host.deletions, original.count)
+        var undo = KeyboardEditUndo()
+        undo.recordFieldTranslation(translated, source: original, document: field.anchor.document, to: host.context)
+        XCTAssertNil(undo.available(at: host.context, eligible: true))
+    }
+
+    @MainActor func testBurmeseDraftAcrossUTF16Windows() async {
+        let phrase = "ရန်ကုန်ကနေ မန္တလေးကို သွားချင်ပါတယ် မနက်ဖြန် မနက်ကိုးနာရီမှာ တွေ့ကြမယ် "
+        for size in [500, 1_000, 2_000] {
+            let text = String(String(repeating: phrase, count: 50).prefix(size - 1)) + "က"
+            let host = EditingHost(text)
+            host.utf16Limit = 300
+            let anchor = host.context
+            let captured = await TranslationField(anchor: anchor, allowsLongDrafts: true).capture(in: host)
+            XCTAssertTrue(captured == .selected(text), "read \(size)")
+            let field = TranslationField(anchor: anchor, source: text, addBelow: true, allowsLongDrafts: true)
+            let added = await field.append("\nEnglish", in: host)
+            XCTAssertTrue(added, "append \(size)")
+            XCTAssertTrue(host.text == text + "\nEnglish")
+            XCTAssertEqual(host.deletions, 0)
+        }
+    }
+
+    @MainActor func testReadsEntireDraftAndRefusesChangedHiddenText() async {
+        let host = EditingHost("first.mid.last")
+        host.limit = 5
+        let original = host.text
+        let anchor = host.context
+        let capture = await TranslationField(anchor: anchor).capture(in: host)
+        XCTAssertEqual(capture, .selected(original))
+        XCTAssertEqual(host.context, anchor)
+        host.left = "first.new.last"
+        XCTAssertEqual(host.context, anchor)
+        let field = TranslationField(anchor: anchor, source: original)
+        let replaced = await field.replace(with: "translated", in: host)
+        XCTAssertFalse(replaced)
+        XCTAssertEqual(host.deletions, 0)
+        XCTAssertEqual(host.text, "first.new.last")
+    }
+
+    @MainActor func testTranslationNeverEditsAnUnverifiedSelection() async {
+        let host = EditingHost("Before ", right: " after")
+        host.selected = "First. Last."
+        let field = TranslationField(anchor: host.context)
+        let capture = await field.capture(in: host)
+        XCTAssertEqual(capture, .noSelection)
+        let replaced = await field.replace(with: "translated", in: host)
+        XCTAssertFalse(replaced)
+        XCTAssertEqual(host.selected, "First. Last.")
+        XCTAssertEqual(host.caretMoves, 0)
+        XCTAssertEqual(host.deletions, 0)
+    }
+
+    @MainActor func testMultiWindowTranslationCannotDeleteTheOriginal() async {
+        let original = "abcdefghijkl"
+        let host = EditingHost(original)
+        host.limit = 4
+        let field = TranslationField(anchor: host.context, source: original)
+        let replaced = await field.replace(with: "new", in: host)
+        XCTAssertFalse(replaced)
+        XCTAssertEqual(host.deletions, 0)
+        XCTAssertEqual(host.text, original)
+        let append = TranslationField(anchor: host.context, source: original, addBelow: true)
+        let added = await append.append("\nnew", in: host)
+        XCTAssertTrue(added)
+        XCTAssertEqual(host.text, original + "\nnew")
+        XCTAssertEqual(host.deletions, 0)
+    }
+
+    @MainActor func testAddBelowLeavesOneBlankLineWithoutRemovingExistingBreaks() async {
+        for ending in ["", "\n", "\n\n", "\n\n\n"] {
+            let host = EditingHost("draft" + ending)
+            let field = TranslationField(anchor: host.context, addBelow: true, allowsLongDrafts: true)
+            let added = await field.appendTranslation("first\nsecond", in: host)
+            XCTAssertTrue(added)
+            XCTAssertEqual(host.text, "draft" + String(repeating: "\n", count: max(2, ending.count)) + "first\nsecond")
+            XCTAssertEqual(host.deletions, 0)
+        }
+    }
+
+    @MainActor func testLengthLimitedAdditionNeverDeletesOriginal() async {
+        let original = "abcdefghijkl"
+        let host = EditingHost(original)
+        host.limit = 4
+        host.maximumLength = original.utf16.count + 3
+        let field = TranslationField(anchor: host.context, source: original, addBelow: true)
+        let accepted = await field.append("\ntranslation", in: host)
+        XCTAssertFalse(accepted)
+        XCTAssertEqual(host.text, original + "\ntr")
+        XCTAssertEqual(host.deletions, 0)
     }
 
     @MainActor func testWholeFieldTranslationRestoresUnicodeCaretAndUndoes() async throws {
@@ -197,6 +435,23 @@ final class HostEditingTests: XCTestCase {
         XCTAssertFalse(edit.replaceSelection(at: original, in: host))
         XCTAssertEqual(host.text, "achangedb")
         XCTAssertEqual(host.deletions, 0)
+    }
+
+    @MainActor func testTranslationUndoAcceptsEquivalentEndButRejectsChangedBytes() throws {
+        let host = EditingHost("Café")
+        var undo = KeyboardEditUndo()
+        undo.recordFieldTranslation(host.text, source: "ကော်ဖီ", document: host.document, to: host.context)
+        let id = try XCTUnwrap(undo.available(at: host.context, eligible: true))
+        host.nilAtEmptyEdges = true
+        XCTAssertFalse(undo.observe(host.context, eligible: true))
+        XCTAssertTrue(undo.undo(id, in: host, eligible: true))
+        XCTAssertEqual(host.text, "ကော်ဖီ")
+        host.left = "Café"
+        undo.recordFieldTranslation(host.text, source: "ကော်ဖီ", document: host.document, to: host.context)
+        let next = try XCTUnwrap(undo.available(at: host.context, eligible: true))
+        host.left = "Cafe\u{301}"
+        XCTAssertFalse(undo.undo(next, in: host, eligible: true))
+        XCTAssertTrue(host.left.utf8.elementsEqual("Cafe\u{301}".utf8))
     }
 
     @MainActor func testTranslationUndoRestoresVerbatimSelectionOnceIncludingSelectAll() throws {

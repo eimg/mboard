@@ -410,6 +410,21 @@ final class CompletionTests: XCTestCase {
         XCTAssertTrue(matches.contains(Completion(title: "ထမင်းစားပွဲ", suffix: "ွဲ")))
     }
 
+    func testMappedBurmeseDictionaryMatchesSortedLines() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let file = root.appendingPathComponent("Core/Resources/BurmeseWords.txt")
+        let words = try String(contentsOf: file, encoding: .utf8).split(separator: "\n").map(String.init)
+        let list = BurmeseWordList.shared
+        for index in stride(from: 0, to: words.count, by: 137) {
+            let word = words[index]
+            XCTAssertTrue(list.contains(word), word)
+            XCTAssertEqual(list.matches(word), Array(words[index...].prefix(4).prefix { $0.utf8.starts(with: word.utf8) }))
+        }
+        XCTAssertTrue(list.contains(try XCTUnwrap(words.last)))
+        XCTAssertFalse(list.contains("a"))
+        XCTAssertTrue(list.matches("🪷").isEmpty)
+    }
+
     func testBundledICUAndConversationalBurmese() {
         XCTAssertTrue(Completions.matches(before: "ကမ္ဘာစ", language: .burmese)
             .contains(Completion(title: "ကမ္ဘာစစ်", suffix: "စ်")))

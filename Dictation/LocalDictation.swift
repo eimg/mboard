@@ -102,13 +102,25 @@ final class LocalDictation {
         }
     }
 
-    func prepare(in hostView: UIView) {
+    /// A new keyboard controller may inherit a live capture. For an idle
+    /// keyboard, WebAudioCapture.start attaches WebKit on the microphone tap.
+    func reattachIfCapturing(in hostView: UIView) {
+        guard phase == .starting || phase == .recording else { return }
         capture.attach(to: hostView)
     }
 
     func tearDown() {
         cancel()
         capture.detach()
+    }
+
+    /// Wait for the recognizer to release its model before retrying translation.
+    /// The next microphone tap reattaches WebKit. Pending text belongs to the session.
+    func releaseIfIdle() async {
+        guard phase == .idle else { return }
+        cancel(unloadModel: false)
+        capture.detach()
+        await unload()
     }
 
     func start(in hostView: UIView, phrase: UUID) {

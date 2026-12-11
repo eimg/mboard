@@ -18,6 +18,29 @@ private final class DictationCaptureFixture: DictationAudioCapture {
 }
 
 final class DirectDictationTests: XCTestCase {
+    @MainActor func testMemoryRecoveryDetachesIdleWebKitAndPreservesActiveCapture() async {
+        let capture = WebAudioCapture()
+        var unloads = 0
+        let voice = LocalDictation(capture: capture, microphoneAllowed: { true }, unload: { unloads += 1 })
+        let host = UIView()
+        voice.reattachIfCapturing(in: host)
+        XCTAssertFalse(capture.isAttached)
+        capture.attach(to: host)
+        XCTAssertTrue(capture.isAttached)
+        await voice.releaseIfIdle()
+        XCTAssertFalse(capture.isAttached)
+        XCTAssertEqual(unloads, 1)
+        voice.start(in: host, phrase: UUID())
+        defer { voice.tearDown() }
+        let nextHost = UIView()
+        voice.reattachIfCapturing(in: nextHost)
+        XCTAssertTrue(host.subviews.isEmpty)
+        await voice.releaseIfIdle()
+        XCTAssertTrue(capture.isAttached)
+        XCTAssertNotEqual(voice.phase, .idle)
+        XCTAssertEqual(unloads, 1)
+    }
+
     @MainActor func testSessionRetainsCompletionWithoutAKeyboardController() async {
         let capture = DictationCaptureFixture()
         let voice = LocalDictation(capture: capture, microphoneAllowed: { true },
@@ -32,6 +55,7 @@ final class DirectDictationTests: XCTestCase {
         session.result.observe(context, eligible: false)
         voice.finish()
         await fulfillment(of: [finished], timeout: 3)
+        await voice.releaseIfIdle()
         XCTAssertNil(session.result.take(id, at: context, eligible: true, automatically: true))
         XCTAssertEqual(session.result.take(id, at: context, eligible: true), "စာ")
     }
@@ -150,6 +174,50 @@ final class DirectDictationTests: XCTestCase {
 }
 
 final class DirectTranslationTests: XCTestCase {
+    @MainActor func testNativeTranslationButtonAndBurmeseNoticeHeight() throws {
+        for (style, title) in [(TranslationButton.Style.text, "မလုပ်တော့ပါ"), (.secondary, "မလုပ်တော့ပါ"),
+                               (.primary, "Try Again"), (.primary, "Set Up in MBoard"), (.primary, "Download")] {
+            let button = TranslationButton.make(title, identifier: "action", style: style)
+            // UIKit applies the minimum tap height when the stack lays out its buttons.
+            let row = UIStackView(arrangedSubviews: [button])
+            row.frame.size = row.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
+            row.layoutIfNeeded()
+            XCTAssertGreaterThanOrEqual(button.bounds.height, 44, title)
+            XCTAssertEqual(button.configuration?.title, title)
+        }
+        let notice = SuggestionButton(type: .system)
+        notice.frame = CGRect(x: 0, y: 0, width: 245, height: KeyboardSizing.toolbarHeight)
+        notice.usesFullTitleHeight = true
+        notice.titleLabel?.font = .preferredFont(forTextStyle: .footnote)
+        notice.setTitle("အောက်တွင်ထည့်သွင်းလိုက်ပါပြီ", for: .normal)
+        notice.layoutIfNeeded()
+        let label = try XCTUnwrap(notice.titleLabel)
+        XCTAssertEqual(label.bounds.height, notice.bounds.height, accuracy: 1)
+        XCTAssertEqual(label.center.y, notice.bounds.midY, accuracy: 1)
+    }
+
+    @MainActor func testPreviewMeasuresRenderedTextAndReflows() {
+        let scroll = TranslationResultScroll(frame: CGRect(x: 0, y: 0, width: 360, height: 150))
+        let body = UIFont.preferredFont(forTextStyle: .body)
+        let small = UIFont.preferredFont(forTextStyle: .subheadline)
+        // Equal character counts can have very different rendered widths.
+        scroll.result = String(repeating: "i", count: 150)
+        scroll.layoutIfNeeded()
+        XCTAssertEqual(scroll.label.font.pointSize, body.pointSize)
+        XCTAssertEqual(scroll.label.center.y, scroll.bounds.midY, accuracy: 1)
+        scroll.result = String(repeating: "W", count: 150)
+        scroll.layoutIfNeeded()
+        XCTAssertEqual(scroll.label.font.pointSize, small.pointSize)
+        XCTAssertGreaterThanOrEqual(scroll.label.frame.minY, 14)
+        XCTAssertGreaterThanOrEqual(scroll.contentSize.height - scroll.label.frame.maxY, 14)
+        scroll.frame.size.height = 600
+        scroll.layoutIfNeeded()
+        XCTAssertEqual(scroll.label.font.pointSize, body.pointSize)
+        scroll.result = "ကျောင်း"
+        scroll.layoutIfNeeded()
+        XCTAssertEqual(scroll.label.center.y, scroll.bounds.midY, accuracy: 1)
+    }
+
     @MainActor
     func testColdLanguagePackStatusBeforeDownloadPrompt() async throws {
         guard #available(iOS 18, *) else { throw XCTSkip("Apple Translation requires iOS 18.") }
@@ -183,7 +251,7 @@ final class DirectTranslationTests: XCTestCase {
         XCTAssertEqual(pass.text, "Hello")
     }
 
-    func testOfflineTranslationsAndInputLimit() async throws {
+    private func stagedModel() throws -> (directory: URL, source: URL) {
         guard let directory = ProcessInfo.processInfo.environment["MBOARD_TEST_TRANSLATION_DIRECTORY"] else {
             throw XCTSkip("Set MBOARD_TEST_TRANSLATION_DIRECTORY to the verified model and reference set.")
         }
@@ -191,11 +259,58 @@ final class DirectTranslationTests: XCTestCase {
         let src = URL(fileURLWithPath: directory)
         let staging = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try fm.createDirectory(at: staging, withIntermediateDirectories: true)
-        defer { try? fm.removeItem(at: staging) }
+        addTeardownBlock { try? fm.removeItem(at: staging) }
         for asset in TranslationModel.assets {
             try fm.copyItem(at: src.appendingPathComponent(asset.name), to: staging.appendingPathComponent(asset.name))
         }
         try Data().write(to: staging.appendingPathComponent("ready"))
+        return (staging, src)
+    }
+
+    @MainActor func testOneLetterMemoryRecoveryRetriesOnceAndChecksDraft() async throws {
+        let directory = try stagedModel().directory
+        let mib = 1024 * 1024
+        let memory = OSAllocatedUnfairLock(initialState: [Int]())
+        let translator = KeyboardTranslator(headroom: {
+            memory.withLock { values in values.isEmpty ? 26 * mib : values.removeFirst() }
+        })
+        // The first two low readings include allocator relief. Exercise both
+        // a blocked load and an interrupted inference, then the same letter.
+        for budget in [[19, 19], [26, 8, 8]] {
+            memory.withLock { $0 = budget.map { $0 * mib } }
+            var releases = 0
+            let result = try await EnglishPass.translate("က", directory: directory, using: translator,
+                current: { true }, releaseMemory: { releases += 1 })
+            XCTAssertFalse(result.isEmpty)
+            XCTAssertEqual(releases, 1)
+        }
+        var releases = 0
+        memory.withLock { $0 = Array(repeating: 19 * mib, count: 4) }
+        do {
+            _ = try await EnglishPass.translate("က", directory: directory, using: translator,
+                current: { true }, releaseMemory: { releases += 1 })
+            XCTFail("Persistent pressure must stop after one retry")
+        } catch KeyboardTranslator.Failure.memory {}
+        XCTAssertEqual(releases, 1)
+        XCTAssertTrue(memory.withLock { $0.isEmpty })
+
+        memory.withLock { $0 = [19 * mib, 19 * mib, 26 * mib] }
+        var current = true
+        do {
+            _ = try await EnglishPass.translate("က", directory: directory, using: translator,
+                current: { current }, releaseMemory: { current = false })
+            XCTFail("The draft changed during cleanup")
+        } catch is CancellationError {}
+        XCTAssertEqual(memory.withLock { $0 }, [26 * mib])
+        do {
+            _ = try await EnglishPass.translate("က", directory: directory.appendingPathComponent("absent"),
+                using: translator, current: { true }, releaseMemory: { XCTFail("Only memory failures can retry") })
+            XCTFail("A missing model must request setup")
+        } catch KeyboardTranslator.Failure.missingModel {}
+    }
+
+    func testOfflineTranslationsAndInputLimit() async throws {
+        let (staging, src) = try stagedModel()
         struct Example: Decodable { let source, english: String }
         let lines = try String(contentsOf: src.appendingPathComponent("reference.jsonl"), encoding: .utf8).split(separator: "\n")
         XCTAssertGreaterThanOrEqual(lines.count, 10)
@@ -224,8 +339,15 @@ final class DirectTranslationTests: XCTestCase {
         memory.withLock { $0 = [18 * mib, 26 * mib] }
         let afterRelief = try await translator.translate(example.source, directory: staging)
         XCTAssertEqual(afterRelief, example.english)
+        let native = try EnglishTranslator(directory: staging.path)
+        let dense = String(repeating: "က🪷", count: 100)
+        XCTAssertFalse(native.fitsInput(dense))
+        let parts = try TranslationDraft.parts(dense, fits: native.fitsInput)
+        XCTAssertGreaterThan(parts.count, 1)
+        XCTAssertEqual(parts.map(\.text).joined(), dense)
+        XCTAssertTrue(parts.allSatisfy { native.fitsInput($0.text) })
         do {
-            _ = try await KeyboardTranslator.shared.translate(String(repeating: "က🪷", count: 100), directory: staging)
+            _ = try native.translate(dense, cancelled: { _ in false })
             XCTFail("A token-heavy input must be rejected before decoding")
         } catch { XCTAssertTrue(error.localizedDescription.contains("shorter")) }
     }

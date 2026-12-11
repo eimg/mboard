@@ -643,9 +643,9 @@ enum Completions {
     }
 }
 
-private struct BurmeseWordList {
+struct BurmeseWordList {
     static let shared = BurmeseWordList()
-    private let words: [ArraySlice<UInt8>]
+    private let data: Data
 
     private init() {
         #if SWIFT_PACKAGE
@@ -653,32 +653,54 @@ private struct BurmeseWordList {
         #else
         let bundle = Bundle.main
         #endif
-        guard let url = bundle.url(forResource: "BurmeseWords", withExtension: "txt"),
-              let data = try? Data(contentsOf: url) else { words = []; return }
-        words = Array(data).split(separator: 10)
+        // The bundle is read-only. Let iOS reclaim clean file pages instead of
+        // retaining a heap copy and an ArraySlice for every word.
+        guard let url = bundle.url(forResource: "BurmeseWords", withExtension: "txt") else {
+            data = Data()
+            return
+        }
+        data = (try? Data(contentsOf: url, options: .mappedIfSafe)) ?? Data()
     }
 
-    private func lowerBound(_ needle: String.UTF8View) -> Int {
-        // The bundled lines are sorted by UTF-8. Search by bytes so a partial
-        // Myanmar grapheme can match its continuation without scanning the list.
-        var low = 0, high = words.count
+    private func line(at start: Int, in bytes: UnsafeRawBufferPointer) -> Range<Int> {
+        start..<(bytes[start...].firstIndex(of: 10) ?? bytes.count)
+    }
+
+    private func lowerBound(_ needle: String.UTF8View, in bytes: UnsafeRawBufferPointer) -> Int {
+        // Both bounds are line starts (or EOF). Compare UTF-8 so partial
+        // Myanmar graphemes still match the beginning of a word.
+        var low = 0, high = bytes.count
         while low < high {
-            let mid = low + (high - low) / 2
-            if words[mid].lexicographicallyPrecedes(needle) { low = mid + 1 }
-            else { high = mid }
+            var start = low + (high - low) / 2
+            while start > low && bytes[start - 1] != 10 { start -= 1 }
+            let range = line(at: start, in: bytes)
+            if bytes[range].lexicographicallyPrecedes(needle) {
+                low = min(range.upperBound + 1, bytes.count)
+            } else {
+                high = start
+            }
         }
         return low
     }
 
     func contains(_ word: String) -> Bool {
-        let bytes = word.utf8
-        let index = lowerBound(bytes)
-        return index < words.count && words[index].elementsEqual(bytes)
+        data.withUnsafeBytes { bytes in
+            let start = lowerBound(word.utf8, in: bytes)
+            return start < bytes.count && bytes[line(at: start, in: bytes)].elementsEqual(word.utf8)
+        }
     }
 
     func matches(_ prefix: String) -> [String] {
-        let needle = prefix.utf8
-        return words[lowerBound(needle)...].prefix(4).prefix(while: { $0.starts(with: needle) })
-            .map { String(decoding: $0, as: UTF8.self) }
+        data.withUnsafeBytes { bytes in
+            var start = lowerBound(prefix.utf8, in: bytes)
+            var matches = [String]()
+            while start < bytes.count && matches.count < 4 {
+                let range = line(at: start, in: bytes)
+                guard bytes[range].starts(with: prefix.utf8) else { break }
+                matches.append(String(decoding: bytes[range], as: UTF8.self))
+                start = range.upperBound + 1
+            }
+            return matches
+        }
     }
 }

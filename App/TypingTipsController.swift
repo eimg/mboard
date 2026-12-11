@@ -36,7 +36,7 @@ final class TypingTipsController: UIViewController, UITableViewDataSource {
             identifier: "typingTips.dictation",
             inlineMicrophoneLabel: "မိုက်ခရိုဖုန်းခလုတ်"),
         Tip(title: "ကီးဘုတ်မှ ဘာသာပြန်ရန်",
-            detail: "MBoard → Translation တွင် English မော်ဒယ်ကို ပြင်ဆင်ပါ။ မြန်မာစာကို ရွေးပြီး မိုက်ခရိုဖုန်းဘေးမှ Translate ကို နှိပ်ပါ။ ဘာသာပြန်ချက်ကို စစ်ဆေးပြီး “အစားထိုးပါ” ကို နှိပ်ပါ။",
+            detail: "MBoard → Translation တွင် English မော်ဒယ်ကို ပြင်ဆင်ပါ။ စာမရွေးဘဲ မြန်မာစာထဲတွင် တစ်ချက်တို့ပြီး မိုက်ခရိုဖုန်းဘေးမှ Translate ကို နှိပ်ပါ။ ဘာသာပြန်ချက်ကို စစ်ဆေးပြီး “အစားထိုးပါ” သို့မဟုတ် “အောက်မှာ ထည့်ပါ” ကို နှိပ်ပါ။",
             examples: [],
             identifier: "typingTips.translation")
     ]

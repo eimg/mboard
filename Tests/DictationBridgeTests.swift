@@ -160,6 +160,26 @@ final class TranslationBridgeTests: XCTestCase {
         XCTAssertEqual(TranslationBridge.reply(for: " \n\t"), .noSelection)
     }
 
+    func testLongDraftsRequireAnUpdatedWholeFieldRequest() throws {
+        let bridge = TranslationBridge(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: bridge.directory) }
+        let text = String(repeating: "က", count: 2_000)
+        let old = try bridge.begin(includesWholeField: true)
+        XCTAssertFalse(bridge.startReading(old))
+        XCTAssertTrue(bridge.respond(to: old, selection: text))
+        XCTAssertEqual(bridge.takeReply(old), .tooLong)
+        let active = try bridge.begin(includesWholeField: true, supportsLongDrafts: true)
+        XCTAssertTrue(bridge.startReading(active))
+        XCTAssertFalse(bridge.startReading(active))
+        XCTAssertNil(bridge.pending(now: active.invoked.addingTimeInterval(5)))
+        XCTAssertTrue(bridge.respond(to: active, selection: text))
+        XCTAssertEqual(bridge.takeReply(active), .selected(text))
+        let next = try bridge.begin(includesWholeField: true, supportsLongDrafts: true)
+        XCTAssertFalse(bridge.respond(to: active, selection: text))
+        XCTAssertTrue(bridge.respond(to: next, selection: text + "က"))
+        XCTAssertEqual(bridge.takeReply(next), .tooLong)
+    }
+
     func testNextInvocationRetiresInterruptedTextEvenWhenSetupFails() throws {
         let bridge = TranslationBridge(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
         defer { try? FileManager.default.removeItem(at: bridge.directory) }

@@ -110,7 +110,7 @@ struct TranslationSetup: View {
                 if let error = download.error { Text(error).foregroundStyle(.red) }
             } footer: {
                 if download.ready {
-                    Text("Select Burmese text or place the cursor in a short draft, then tap Translate next to the keyboard microphone. MBoard and MSpeech share this offline model.")
+                    Text("Place the cursor at the end of your Burmese draft without selecting text, then tap Translate next to the keyboard microphone. MBoard and MSpeech share this offline model.")
                 } else {
                     Text("If you downloaded the model in MSpeech, open the updated MSpeech app once. Otherwise, download it from Hugging Face here. No typed text is sent.")
                 }
@@ -150,15 +150,15 @@ struct ToolbarTranslationGuide: View {
             step("English မော်ဒယ်ကို ပြင်ဆင်ပါ",
                  "MBoard → Translation တွင် Ready offline ဟု ပြလျှင် အသင့်ဖြစ်ပါပြီ။ MSpeech တွင် ဒေါင်းလုဒ်လုပ်ထားပြီးပါက နောက်ဆုံးဗားရှင်း MSpeech ကို တစ်ကြိမ်ဖွင့်ပါ။ မော်ဒယ် မရှိသေးလျှင် Download Model (424 MB) ကို နှိပ်ပါ။")
             step("Translate ခလုတ်ကို နှိပ်ပါ",
-                 "ဘာသာပြန်လိုသော မြန်မာစာကို ရွေးပါ။ စာတိုတစ်ခုလုံးကို ဘာသာပြန်ရန် စာထဲတွင် Cursor ချထားပါ။ ကီးဘုတ်ပေါ်ရှိ မိုက်ခရိုဖုန်းဘေးမှ Translate ကို နှိပ်ပါ။ Allow Full Access ဖွင့်ရန်၊ MSpeech ဖွင့်ထားရန်နှင့် Back Tap သတ်မှတ်ရန် မလိုပါ။")
+                 "ဘာသာပြန်လိုသော မြန်မာစာထဲတွင် စာမရွေးဘဲ Cursor ချထားပါ။ ကီးဘုတ်ပေါ်ရှိ မိုက်ခရိုဖုန်းဘေးမှ Translate ကို နှိပ်ပါ။ Allow Full Access ဖွင့်ရန်၊ MSpeech ဖွင့်ထားရန်နှင့် Back Tap သတ်မှတ်ရန် မလိုပါ။")
             if #available(iOS 18, *) {
                 step("ဘာသာစကား ရွေးပါ",
                      "ဘာသာပြန်ချက်အပေါ်ရှိ ဘာသာစကားအမည်ကို နှိပ်ပါ။ More Languages တွင် အခြားဘာသာစကားများကို ရွေးနိုင်သည်။ လိုအပ်ပါက Download ကို နှိပ်ပြီး Apple ၏ ညွှန်ကြားချက်အတိုင်း ဆက်လုပ်ပါ။ နောက်တစ်ကြိမ်တွင် နောက်ဆုံး ဘာသာပြန်အောင်မြင်ခဲ့သော ဘာသာစကားကို သုံးပေးမည်။")
             }
             step("ဘာသာပြန်ချက်ကို စစ်ဆေးပါ",
-                 "မူရင်းစာကို ပြောင်းရန် “အစားထိုးပါ” ကို နှိပ်ပါ။ မပြောင်းလိုလျှင် “မလုပ်တော့ပါ” ကို နှိပ်ပါ။ အစားထိုးပြီးနောက် Undo ပေါ်လာလျှင် စာမရိုက်မီ သို့မဟုတ် Cursor မရွှေ့မီ နှိပ်၍ မူရင်းစာကို ပြန်ယူနိုင်သည်။")
+                 "မူရင်းစာနှင့် ဘာသာပြန်ချက် နှစ်ခုလုံး ဝါကျတိုတစ်ကြောင်းစီ ဖြစ်လျှင် “အစားထိုးပါ” ကို နှိပ်နိုင်သည်။ စာရှည်လျှင်၊ ဝါကျ သို့မဟုတ် စာကြောင်း တစ်ကြောင်းထက်ပိုလျှင်၊ မူရင်းစာတစ်ခုလုံးကို တစ်ကြိမ်တည်း မဖတ်နိုင်လျှင် “အောက်မှာ ထည့်ပါ” ကိုသာ အသုံးပြုနိုင်သည်။ “အောက်မှာ ထည့်ပါ” ပေါ်လျှင် မူရင်းစာကို မဖျက်ဘဲ တစ်ကြောင်းခြား၍ ဘာသာပြန်ချက်ကို ထည့်ပေးမည်။ ဤနည်းဖြင့် ထည့်သည့်အခါ Undo မရပါ။ မပြောင်းလိုလျှင် “မလုပ်တော့ပါ” ကို နှိပ်ပါ။ အစားထိုးပြီးနောက် Undo ပေါ်လာလျှင် စာမရိုက်မီ သို့မဟုတ် Cursor မရွှေ့မီ နှိပ်၍ မူရင်းစာကို ပြန်ယူနိုင်သည်။")
             step("ဘာသာပြန်၍ မရလျှင်",
-                 "အသံဖြင့် စာရေးနေပါက အရင်ရပ်ပါ။ စာလုံး ၂၄၀ ထက် မပိုသော စာပိုဒ်တိုကို ရွေးပါ။ မှတ်ဉာဏ် မလုံလောက်လျှင် Try Again ကို နှိပ်ပါ သို့မဟုတ် ပိုတိုသော စာကို ရွေးပြီး ပြန်စမ်းပါ။")
+                 "အသံဖြင့် စာရေးနေပါက အရင်ရပ်ပါ။ စာလုံး ၂,၀၀၀ အထိ ဘာသာပြန်နိုင်ပါသည်။ စာရှည်လျှင် အပိုင်းလိုက် ဘာသာပြန်သဖြင့် ခဏစောင့်ပေးပါ။ မှတ်ဉာဏ် မလုံလောက်လျှင် MBoard က တစ်ကြိမ် အလိုအလျောက် ပြန်စမ်းပေးပါမည်။ သတိပေးချက် ပေါ်နေသေးလျှင် ခဏစောင့်ပြီး Try Again ကို နှိပ်ပါ။")
         }
         .navigationTitle("Translate")
         .navigationBarTitleDisplayMode(.inline)

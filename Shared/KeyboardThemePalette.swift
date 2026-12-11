@@ -194,6 +194,10 @@ extension KeyboardTheme {
         return cache
     }()
 
+    static func releaseSwatches() {
+        swatches.removeAllObjects()
+    }
+
     func swatch(in traits: UITraitCollection) -> UIImage {
         let key = id as NSString
         if let cached = Self.swatches.object(forKey: key), cached.theme == self,

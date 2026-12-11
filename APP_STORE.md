@@ -19,11 +19,21 @@ Apple validated and processed build 26. It was attached to the 0.4.1 draft with 
 
 The app and keyboard use build 26. Both share the English model with MSpeech 0.4.1. The translation weights are an optional download.
 
-For review, open **MBoard → Translation** and download the shared English model if needed. Select Burmese text in the practice field and tap **Translate**. Check Cancel, Replace and Undo. This path works without standalone MSpeech or Full Access. On iOS 18 or later, switch to Japanese, confirm any missing Apple pack, then translate another draft with Japanese remembered. The iOS 26 requirement for additional languages applies to the separate MSpeech shortcut.
+For review, open **MBoard → Translation** and download the shared English model if needed. Type Burmese in the practice field and tap **Translate** without selecting text. Check Cancel, Replace, Add Below and Undo. This path works without standalone MSpeech or Full Access. On iOS 18 or later, switch to Japanese, confirm any missing Apple pack, then translate another draft with Japanese remembered. The iOS 26 requirement for additional languages applies to the separate MSpeech shortcut.
+
+### Burmese drafts and review controls · December 11, 2026
+
+Both translation paths now count up to 2,000 written units, grouping stacked Burmese letters and marks with their syllable. The 32 KiB limit still applies. In the simulator, both paths translated the same 90-sentence draft beyond 2,000 Swift characters and matched every reference sentence. The shortcut test used a simulated keyboard reply. The two review panels share the same native buttons. Check on-device memory pressure and the physical Back Tap gesture before release.
+
+The simulator also verified a short multiline draft with the offline English model. The toolbar preview, Add Below insertion and MSpeech shortcut result preserved the typed breaks and blank line. Test a downloaded Apple language on device before release.
+
+### Long draft tests · December 10, 2026
+
+These tests cover changes made after the previous upload. On the iPhone simulator the toolbar translated 500, 1,000 and 2,000 characters in the practice field and 2,000 in a Safari textarea. The largest test compares all 89 sentences and the paragraph breaks with known English outputs. It checks Add Below against the full original plus the translation. The simulator keyboard process reached a measured peak of about 59 MiB in the repeated test run. Before release, repeat with the new keyboard on physical hardware, including after dictation. The updated MSpeech and MBoard builds also support 2,000-character shortcut drafts. Test the actual Triple Back Tap gesture on hardware before release.
 
 ### Toolbar memory check · December 10, 2026
 
-An instrumented Release keyboard on one iPhone 15 Plus running iOS 27.3 completed 18 practice drafts and three English/Japanese switches in one process. The peak physical footprint was 37.8 MiB. A separate run that included inputs at the 240-character and 128-token limits peaked at 40.7 MiB. Those longer fixtures were supplied directly to the translation engine because the host exposed shorter selections.
+Before long-draft support, an instrumented Release keyboard on one iPhone 15 Plus running iOS 27.3 completed 18 practice drafts and three English/Japanese switches in one process. The peak physical footprint was 37.8 MiB. A separate run that included inputs at the 240-character and 128-token limits peaked at 40.7 MiB. Those longer fixtures were supplied directly to the translation engine because the host exposed shorter selections.
 
 With temporary test allocations reducing available memory to about 19 MiB, the keyboard declined two requests. After the allocations were released, switching to English and tapping Try Again in Japanese both recovered without restarting the keyboard. The 58.4 MiB process peak in that run includes the test allocations. These are observations on one device. Keep the physical checks below for other hosts and devices.
 
@@ -31,7 +41,7 @@ With temporary test allocations reducing available memory to about 19 MiB, the k
 
 MBoard is an offline Burmese and English keyboard for iPhone and iPad. Switch languages with a tap or a swipe on Space, type Burmese vowels in either order, and complete words as you type.
 
-Translate Burmese right on the keyboard. Select a passage or leave the cursor in a short draft, then tap Translate beside the microphone. Read the result before you replace the original. Changed your mind? Tap Undo.
+Translate Burmese right on the keyboard. Leave the cursor at the end of your draft and tap Translate beside the microphone. Review the result before replacing the original or adding the translation below it. Undo can restore a verified replacement.
 
 Download the Burmese-to-English model (424 MB) once in MBoard under Translation. It works offline without Full Access, a microphone or a separate app. On iOS 18 or later, tap the language above the translation to choose another supported language. Apple Translation uses the English result and may need an additional language download.
 

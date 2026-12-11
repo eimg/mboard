@@ -216,14 +216,27 @@ struct Network {
         cblas_saxpy(int(state.size()), 1, delta.data(), 1, state.data(), 1);
     }
 
-    NSString *translate(NSString *text, BOOL (^cancelled)(NSUInteger)) {
+    std::vector<int> encode(NSString *text) {
         std::vector<int> ids;
         // Passing a C string would silently translate only the prefix before a NUL.
         if ([text rangeOfString:@"\0"].location != NSNotFound)
             throw std::runtime_error("The text contains an unsupported null character.");
         require(tokenizer.Encode(text.UTF8String, &ids).ok());
+        return ids;
+    }
+
+    NSString *translate(NSString *text, BOOL (^cancelled)(NSUInteger)) {
+        auto ids = encode(text);
         if (ids.empty() || ids.size() > maxInput)
             throw std::runtime_error("Choose a shorter passage.");
+        // Reuse the tokenizer and mapped weights, never the previous sentence's
+        // attention buffers. Release them before allocating encoder scratch.
+        for (auto &layer : decoder) {
+            Floats().swap(layer.self.keys);
+            Floats().swap(layer.self.values);
+            Floats().swap(layer.cross.keys);
+            Floats().swap(layer.cross.values);
+        }
         ids.insert(ids.begin(), english);
         ids.push_back(eos);
         // Budget source, normalized input, gate/up and output before touching
@@ -244,10 +257,6 @@ struct Network {
         source = normalized(std::move(source), encNorm);
         for (auto &layer : decoder) {
             if (cancelled(crossBytes)) return nil;
-            layer.self.keys.clear();
-            layer.self.values.clear();
-            layer.cross.keys.clear();
-            layer.cross.values.clear();
             addKeys(layer.cross, source, false);
             layer.self.keys.reserve(maxOutput * width);
             layer.self.values.reserve(maxOutput * width);
@@ -297,6 +306,13 @@ void report(NSError **out, const std::exception &e) {
         catch (const std::exception &e) { report(error, e); return nil; }
     }
     return self;
+}
+
+- (BOOL)fitsInput:(NSString *)text {
+    try {
+        auto ids = _network->encode(text);
+        return !ids.empty() && ids.size() <= maxInput;
+    } catch (const std::exception &) { return NO; }
 }
 
 - (NSString *)translate:(NSString *)text cancelled:(BOOL (^)(NSUInteger))cancelled error:(NSError **)error {

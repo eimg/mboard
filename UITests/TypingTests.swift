@@ -19,6 +19,468 @@ extension XCUIApplication {
 }
 
 final class TypingTests: XCTestCase {
+    private let translationSample = "ဒီနေ့ ရာသီဥတု အရမ်းကောင်းတယ်။ မနက်ဖြန် သူငယ်ချင်းတွေနဲ့ ပန်းခြံထဲမှာ လမ်းလျှောက်ဖို့ စီစဉ်ထားတယ်။ ပြီးရင် အားလုံးအတူတူ ထမင်းစားကြမယ်။ ညနေကျရင် အိမ်ပြန်လာမယ်။"
+
+    private func translationTestGroup() throws -> String {
+        guard let group = ProcessInfo.processInfo.environment["MBOARD_DICTATION_TEST_GROUP"],
+              TranslationModel(root: URL(fileURLWithPath: group)
+                .appendingPathComponent("Library/Application Support/Translation/English")).installed else {
+            throw XCTSkip("Requires a simulator with the shared English pack installed.")
+        }
+        return group
+    }
+
+    // Whole-sentence fixtures with independent reference translations. A
+    // missing, duplicated or reordered section must fail even in the middle.
+    private func longDraft(_ count: Int) -> (source: String, english: String) {
+        let examples = [
+            ("မနက်ဖြန် မနက်ကိုးနာရီမှာ တွေ့ကြမယ်။", "We will meet tomorrow at 9 am."),
+            ("ဒီနေ့ ရုံးမသွားဘူး။", "I won't go to work today."),
+            ("ရန်ကုန်ကနေ မန္တလေးကို သွားချင်ပါတယ်။", "I want to go from Yangon to Mandalay."),
+            ("ကိုအောင်ကို ဖုန်းဆက်ပေးပါလား။", "Please call Ko Aung."),
+            ("Zoom meeting ကို Friday မှာ လုပ်မယ်။", "Zoom meeting will be held on Friday."),
+            ("ဒီဇင်ဘာလ ဆယ်ရက်နေ့မှာ ပြန်လာမယ်။", "He will return on December 10th.")
+        ]
+        let fill: (Int, [Int])
+        switch count {
+        case 500: fill = (17, [0, 1, 2, 1, 2, 3])
+        case 1_000: fill = (39, [0, 1, 0, 1, 2, 1, 3])
+        default: fill = (83, [0, 1, 0, 4, 1, 4])
+        }
+        let indices = (0..<fill.0).map { $0 % examples.count } + fill.1
+        var source = "", english = ""
+        for (i, index) in indices.enumerated() {
+            let gap = i == 0 ? "" : (i.isMultiple(of: 7) ? "\n" : " ")
+            source += gap + examples[index].0
+            english += gap + examples[index].1
+        }
+        XCTAssertEqual(source.count, count)
+        return (source, english)
+    }
+
+    private func checkAddedNotice(_ app: XCUIApplication, capture: Bool = false) {
+        let notice = app.buttons["အောက်တွင်ထည့်သွင်းလိုက်ပါပြီ"]
+        XCTAssertTrue(notice.waitForExistence(timeout: 5))
+        XCTAssertFalse(notice.isEnabled)
+        XCTAssertFalse(app.buttons["Undo translation"].exists)
+        XCTAssertTrue(app.buttons["Space"].isHittable)
+        if capture { captureComposition(app, "Add Below confirmation") }
+    }
+
+    private func checkLongDraft(_ size: Int, extraSentence: Bool = false) throws {
+        _ = try translationTestGroup()
+        continueAfterFailure = false
+        var sample = longDraft(size)
+        if extraSentence {
+            sample.source += " မနက်ဖြန် မနက်ကိုးနာရီမှာ တွေ့ကြမယ်။"
+            sample.english += " We will meet tomorrow at 9 am."
+            XCTAssertGreaterThan(sample.source.count, 2_000)
+            XCTAssertFalse(TranslationDraft.oversized(sample.source))
+        }
+        let app = XCUIApplication()
+        app.launchArguments = ["-lastMBoardTab", "keyboard"]
+        app.launchEnvironment["MBOARD_TRANSLATION_FIXTURE"] = sample.source
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("Burmese", in: app)
+        XCTAssertEqual(field.value as? String, sample.source)
+        let start = Date()
+        app.buttons["toolbarTranslate"].tap()
+        if size == 500 {
+            XCTAssertTrue(app.staticTexts["translationProgress"].waitForExistence(timeout: 15))
+            XCTAssertGreaterThanOrEqual(app.buttons["cancelTranslation"].frame.height, 44)
+            captureComposition(app, "Long translation progress")
+        }
+        let preview = app.staticTexts["translationPreview"]
+        XCTAssertTrue(preview.waitForExistence(timeout: 75), app.debugDescription)
+        print("Long draft", size, "preview seconds", Date().timeIntervalSince(start))
+        XCTAssertEqual(preview.label, sample.english)
+        if size == 500 { captureComposition(app, "Long toolbar preview") }
+        XCTAssertEqual(field.value as? String, sample.source)
+        XCTAssertFalse(app.buttons["replaceTranslation"].exists)
+        app.buttons["appendTranslation"].tap()
+        let appended = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", sample.source + "\n\n" + sample.english), object: field)
+        wait(for: [appended], timeout: 35)
+        checkAddedNotice(app, capture: size == 500)
+        if size == 500 {
+            XCTAssertTrue(app.buttons["အောက်တွင်ထည့်သွင်းလိုက်ပါပြီ"].waitForNonExistence(timeout: 5))
+        }
+    }
+
+    func testLongDraft500() throws { try checkLongDraft(500) }
+    func testLongDraft1000() throws { try checkLongDraft(1_000) }
+    func testLongDraft2000() throws { try checkLongDraft(2_000) }
+    func testStackedDraftBeyond2000SwiftCharacters() throws { try checkLongDraft(2_000, extraSentence: true) }
+
+    @MainActor func testPreserveOriginalWhenTranslationSpansSentences() async throws {
+        let group = try translationTestGroup()
+        let bridge = TranslationBridge(directory: URL(fileURLWithPath: group)
+            .appendingPathComponent("Library/Caches/MBoardTranslation-v1"))
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-lastMBoardTab", "keyboard"]
+        try enableDictationAccess(in: app)
+        let source = "မနက်ဖြန်လာမယ် စောင့်ပေးပါနော်"
+        app.launchEnvironment["MBOARD_TRANSLATION_FIXTURE"] = source
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("Burmese", in: app)
+        for english in ["I'll come tomorrow. Please wait for me.", "I'll come tomorrow.\nPlease wait for me."] {
+            XCTAssertEqual(field.value as? String, source)
+            let request = try bridge.begin(includesWholeField: true, supportsLongDrafts: true)
+            defer { bridge.finish(request) }
+            var reply: TranslationBridge.Reply?
+            for _ in 0..<50 {
+                reply = bridge.takeReply(request)
+                if reply != nil { break }
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            XCTAssertEqual(reply, .selected(source))
+            try bridge.publish(english, for: request)
+            let append = app.buttons["appendTranslation"]
+            XCTAssertTrue(append.waitForExistence(timeout: 5))
+            XCTAssertFalse(app.buttons["replaceTranslation"].exists)
+            if !english.contains("\n") {
+                app.buttons["cancelTranslation"].tap()
+                continue
+            }
+            append.tap()
+            checkAddedNotice(app)
+            XCTAssertEqual(field.value as? String, source + "\n\n" + english)
+        }
+    }
+
+    @MainActor func testLongShortcutPreviewAndBlankLine() async throws {
+        let group = try translationTestGroup()
+        let bridge = TranslationBridge(directory: URL(fileURLWithPath: group)
+            .appendingPathComponent("Library/Caches/MBoardTranslation-v1"))
+        let sample = longDraft(2_000)
+        let app = XCUIApplication()
+        continueAfterFailure = false
+        app.launchArguments = ["-lastMBoardTab", "keyboard"]
+        try enableDictationAccess(in: app)
+        app.launchEnvironment["MBOARD_TRANSLATION_FIXTURE"] = sample.source
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("Burmese", in: app)
+        XCTAssertEqual(field.value as? String, sample.source)
+        let request = try bridge.begin(includesWholeField: true, supportsLongDrafts: true)
+        defer { bridge.finish(request) }
+        var reply: TranslationBridge.Reply?
+        for _ in 0..<250 {
+            reply = bridge.takeReply(request)
+            if reply != nil { break }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTAssertTrue(bridge.isReading(request))
+        XCTAssertEqual(reply, .selected(sample.source))
+        try bridge.publish(sample.english, for: request)
+        let append = app.buttons["appendTranslation"]
+        XCTAssertTrue(append.waitForExistence(timeout: 5))
+        XCTAssertTrue(bridge.wasReceived(request))
+        XCTAssertFalse(app.buttons["replaceTranslation"].exists)
+        let preview = app.staticTexts["translationPreview"]
+        XCTAssertEqual(preview.label, sample.english)
+        let scroll = app.scrollViews.containing(.staticText, identifier: "translationPreview").firstMatch
+        XCTAssertGreaterThanOrEqual(preview.frame.minY - scroll.frame.minY, 12)
+        captureComposition(app, "Long shortcut preview")
+        let start = preview.frame.minY
+        scroll.swipeUp()
+        XCTAssertLessThan(preview.frame.minY, start)
+        XCTAssertTrue(append.isHittable)
+        append.tap()
+        let added = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", sample.source + "\n\n" + sample.english), object: field)
+        await fulfillment(of: [added], timeout: 25)
+        checkAddedNotice(app)
+        app.buttons["key.က"].tap()
+        XCTAssertFalse(app.buttons["အောက်တွင်ထည့်သွင်းလိုက်ပါပြီ"].exists)
+    }
+
+    @MainActor func testMultiSentenceTranslation() async throws {
+        let group = try translationTestGroup()
+        let bridge = TranslationBridge(directory: URL(fileURLWithPath: group)
+            .appendingPathComponent("Library/Caches/MBoardTranslation-v1"))
+        continueAfterFailure = false
+        let sample = translationSample + " ဒီတစ်ခါတော့ အချိန်နည်းနည်းပိုရလို့ စိတ်အေးအေးနဲ့ နားနိုင်မယ်။ နောက်တစ်ပတ်လည်း ပြန်သွားချင်တယ်။"
+        let app = XCUIApplication()
+        app.launchArguments = ["-lastMBoardTab", "keyboard"]
+        try enableDictationAccess(in: app)
+        app.launchEnvironment["MBOARD_TRANSLATION_FIXTURE"] = sample
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("Burmese", in: app)
+        XCTAssertEqual(field.value as? String, sample)
+        let button = app.buttons["toolbarTranslate"]
+        button.tap()
+        let preview = app.staticTexts["translationPreview"]
+        XCTAssertTrue(preview.waitForExistence(timeout: 15), app.debugDescription)
+        let output = preview.label
+        XCTAssertEqual(field.value as? String, sample)
+        XCTAssertFalse(app.buttons["replaceTranslation"].exists)
+        app.buttons["appendTranslation"].tap()
+        let added = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", sample + "\n\n" + output), object: field)
+        await fulfillment(of: [added], timeout: 5)
+        XCTAssertFalse(app.buttons["Undo translation"].waitForExistence(timeout: 1))
+
+        // Start the shortcut with the same original in a fresh field.
+        app.terminate()
+        app.launch()
+        field.tap()
+        selectKeyboard("Burmese", in: app)
+        let request = try bridge.begin(includesWholeField: true)
+        defer { bridge.finish(request) }
+        var reply: TranslationBridge.Reply?
+        for _ in 0..<35 {
+            reply = bridge.takeReply(request)
+            if reply != nil { break }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTAssertEqual(reply, .selected(sample))
+        try bridge.publish("First sentence. Second sentence. Third sentence. Last sentence.", for: request)
+        XCTAssertTrue(app.buttons["appendTranslation"].waitForExistence(timeout: 5))
+        app.buttons["appendTranslation"].tap()
+        let combined = sample + "\n\nFirst sentence. Second sentence. Third sentence. Last sentence."
+        await fulfillment(of: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", combined), object: field)], timeout: 5)
+        XCTAssertFalse(app.buttons["Undo translation"].waitForExistence(timeout: 1))
+    }
+
+    private func continuousDraft(_ size: Int) -> String {
+        let phrase: String
+        switch size {
+        case 241: phrase = "အခါခါ အလကား လာရတာပါ "
+        case 300: phrase = "မမ က အလကား ရတာပါ "
+        default: phrase = "ရန်ကုန်ကနေ မန္တလေးကို သွားချင်ပါတယ် မနက်ဖြန် မနက်ကိုးနာရီမှာ တွေ့ကြမယ် "
+        }
+        return String(String(repeating: phrase, count: size / phrase.count + 1).prefix(size - 1)) + "က"
+    }
+
+    private func checkContinuousDraft(_ size: Int, numberedList: Bool = false) throws {
+        _ = try translationTestGroup()
+        continueAfterFailure = false
+        let sample: String
+        if size > 2_000 {
+            sample = (0..<100).map { String(format: "%03d", $0) + String(repeating: "က", count: 17) }.joined() + "က"
+        } else if numberedList {
+            let numbers = (1...65).map { String(format: "%03d", $0) }.joined(separator: ", ")
+            // Measure the boundary in written units. စာရင်း occupies more
+            // Swift characters than the two syllables shown to the user.
+            sample = TranslationDraft.Units(("စာရင်း " + numbers)[...]).prefix(size).joined()
+        } else {
+            sample = continuousDraft(size)
+        }
+        XCTAssertEqual(numberedList ? Array(TranslationDraft.Units(sample[...])).count : sample.count, size)
+        let app = XCUIApplication()
+        app.launchArguments = ["-lastMBoardTab", "keyboard"]
+        app.launchEnvironment["MBOARD_TRANSLATION_FIXTURE"] = sample
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("Burmese", in: app)
+        XCTAssertEqual(field.value as? String, sample)
+        app.buttons["toolbarTranslate"].tap()
+        if size > 2_000 {
+            XCTAssertTrue(app.buttons["စာလုံးရေ ၂၀၀၀ အထိသာရပါသည်"].waitForExistence(timeout: 8))
+            XCTAssertFalse(app.buttons["replaceTranslation"].exists)
+            XCTAssertFalse(app.buttons["appendTranslation"].exists)
+            XCTAssertEqual(field.value as? String, sample)
+            return
+        }
+        let preview = app.staticTexts["translationPreview"]
+        XCTAssertTrue(preview.waitForExistence(timeout: 80))
+        let output = preview.label
+        XCTAssertFalse(output.isEmpty)
+        XCTAssertNotEqual(output, sample)
+        XCTAssertEqual(field.value as? String, sample)
+        XCTAssertFalse(app.buttons["replaceTranslation"].exists)
+        app.buttons["appendTranslation"].tap()
+        let added = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", sample + "\n\n" + output), object: field)
+        wait(for: [added], timeout: 30)
+        checkAddedNotice(app)
+    }
+
+    func testVisibleLongListUsesAddBelow() throws { try checkContinuousDraft(241, numberedList: true) }
+    func testContinuousDraft241() throws { try checkContinuousDraft(241) }
+    func testContinuousDraft300() throws { try checkContinuousDraft(300) }
+    func testContinuousDraft500() throws { try checkContinuousDraft(500) }
+    func testContinuousDraft1000() throws { try checkContinuousDraft(1_000) }
+    func testContinuousDraft2000() throws { try checkContinuousDraft(2_000) }
+    func testOversizedDraftRefused() throws { try checkContinuousDraft(2_001) }
+
+    func testLongDraftWithTrailingBlankLine() throws {
+        try checkDraftAtEnd(longDraft(2_000).source + "\n\n", overLimit: false)
+    }
+
+    func testOversizedDraftAcrossParagraphs() throws {
+        let draft = (0..<180).map { String(format: "%03d", $0) + " မြန်မာစာကို ရေးကြမယ်။\n" }.joined()
+        try checkDraftAtEnd(draft, overLimit: true)
+    }
+
+    func testShortMultilineDraftUsesAddBelow() throws {
+        try checkDraftAtEnd("ဒီနေ့\nလာမယ်", overLimit: false)
+    }
+
+    func testMultilinePreviewAndInsertionPreserveBlankLines() throws {
+        let source = "မင်္ဂလာပါ။ နေကောင်းလား။\nဒီနေ့ ရုံးမသွားဘူး။\n\nကိုအောင်ကို ဖုန်းဆက်ပေးပါလား။"
+        let english = "Hello. How are you doing?\nI won't go to work today.\n\nPlease call Ko Aung."
+        try checkDraftAtEnd(source, overLimit: false, expectedEnglish: english)
+    }
+
+    private func checkDraftAtEnd(_ draft: String, overLimit: Bool, expectedEnglish: String? = nil) throws {
+        _ = try translationTestGroup()
+        XCTAssertEqual(TranslationDraft.oversized(draft), overLimit)
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-lastMBoardTab", "keyboard"]
+        app.launchEnvironment["MBOARD_TRANSLATION_FIXTURE"] = draft
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("Burmese", in: app)
+        XCTAssertEqual(field.value as? String, draft)
+        app.buttons["toolbarTranslate"].tap()
+        let expected = app.buttons[overLimit ? "စာလုံးရေ ၂၀၀၀ အထိသာရပါသည်" : "appendTranslation"]
+        let failed = app.buttons["စာကိုဖတ်လို့မရပါ၊ ပြန်စမ်းကြည့်ပါ"]
+        let deadline = Date().addingTimeInterval(overLimit ? 24 : 75)
+        while !expected.exists && !failed.exists && Date() < deadline { Thread.sleep(forTimeInterval: 0.2) }
+        XCTAssertFalse(failed.exists)
+        XCTAssertTrue(expected.exists)
+        XCTAssertFalse(app.buttons["replaceTranslation"].exists)
+        XCTAssertEqual(field.value as? String, draft)
+        if let expectedEnglish {
+            XCTAssertEqual(app.staticTexts["translationPreview"].label, expectedEnglish)
+            expected.tap()
+            let added = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", draft + "\n\n" + expectedEnglish), object: field)
+            wait(for: [added], timeout: 10)
+            checkAddedNotice(app)
+        } else if !overLimit { app.buttons["cancelTranslation"].tap() }
+    }
+
+    func testHighlightedTranslationIsRefusedWithoutEditing() throws {
+        let app = XCUIApplication()
+        _ = try translationTestGroup()
+        let sample = translationSample
+        app.launchArguments = ["-lastMBoardTab", "keyboard"]
+        app.launchEnvironment["MBOARD_TRANSLATION_FIXTURE"] = sample
+        app.launchEnvironment["MBOARD_TEST_RANGE"] = "all"
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("Burmese", in: app)
+        app.buttons["toolbarTranslate"].tap()
+        XCTAssertTrue(app.buttons["Select မလုပ်ဘဲ တစ်ချက်တို့ပြီး ပြန်စမ်းပါ"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["replaceTranslation"].exists)
+        XCTAssertFalse(app.buttons["appendTranslation"].exists)
+        XCTAssertEqual(field.value as? String, sample)
+    }
+
+    func testVisibleShortDraftInSafari() throws {
+        XCUIApplication().launch()
+        try checkSafariDraft("ဒီနေ့ ရုံးမသွားဘူး။", replace: true)
+    }
+
+    func testMultiSentenceTranslationInSafari() throws {
+        try checkSafariDraft(translationSample)
+    }
+
+    func testLongDraft2000InSafari() throws {
+        let sample = longDraft(2_000)
+        XCUIApplication().launch()
+        try checkSafariDraft(sample.source, expected: sample.english)
+    }
+
+    private func checkSafariDraft(_ translationSample: String, expected: String? = nil, replace: Bool = false) throws {
+        _ = try translationTestGroup()
+        continueAfterFailure = false
+        let html = """
+        <!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+        <style>textarea{font:18px system-ui;width:95%;height:90px}</style>
+        <textarea aria-label="Draft" onclick="this.setSelectionRange(this.value.length,this.value.length)">\(translationSample)</textarea>
+        <textarea aria-label="Limited draft" maxlength="\(translationSample.utf16.count + 5)"
+            onclick="this.setSelectionRange(this.value.length,this.value.length)">\(translationSample)</textarea>
+        """
+        let parameters = NWParameters.tcp
+        parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
+        let listener = try NWListener(using: parameters)
+        let queue = DispatchQueue(label: "Safari typing fixture")
+        let ready = expectation(description: "Local form is available")
+        listener.stateUpdateHandler = { if case .ready = $0 { ready.fulfill() } }
+        listener.newConnectionHandler = { connection in
+            connection.start(queue: queue)
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 8192) { _, _, _, error in
+                guard error == nil else { connection.cancel(); return }
+                let response = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(html.utf8.count)\r\nConnection: close\r\n\r\n" + html
+                connection.send(content: Data(response.utf8), completion: .contentProcessed { _ in connection.cancel() })
+            }
+        }
+        listener.start(queue: queue)
+        defer { listener.cancel() }
+        wait(for: [ready], timeout: 5)
+        let port = try XCTUnwrap(listener.port)
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        safari.terminate()
+        safari.open(try XCTUnwrap(URL(string: "http://127.0.0.1:\(port.rawValue)/")))
+        let field = safari.textViews["Draft"]
+        XCTAssertTrue(field.waitForExistence(timeout: 12))
+        field.tap()
+        selectKeyboard("Burmese", in: safari)
+        let button = safari.buttons["toolbarTranslate"]
+        button.tap()
+        let preview = safari.staticTexts["translationPreview"]
+        if expected != nil || replace {
+            let failed = safari.buttons["စာကိုဖတ်လို့မရပါ၊ ပြန်စမ်းကြည့်ပါ"]
+            let end = Date().addingTimeInterval(75)
+            while !preview.exists && !failed.exists && Date() < end { Thread.sleep(forTimeInterval: 0.4) }
+            XCTAssertFalse(failed.exists)
+        }
+        XCTAssertTrue(preview.waitForExistence(timeout: expected == nil ? 25 : 1), safari.debugDescription)
+        let original = try XCTUnwrap(field.value as? String)
+        let output = preview.label
+        XCTAssertEqual(original, translationSample)
+        if replace {
+            XCTAssertTrue(safari.buttons["replaceTranslation"].exists)
+            safari.buttons["replaceTranslation"].tap()
+            let undo = safari.buttons["speechPreview"]
+            XCTAssertTrue(undo.waitForExistence(timeout: 5))
+            XCTAssertEqual(field.value as? String, output)
+            XCTAssertEqual(undo.label, "Undo translation")
+            undo.tap()
+            XCTAssertEqual(field.value as? String, original)
+            let restricted = safari.textViews["Limited draft"]
+            restricted.tap()
+            button.tap()
+            XCTAssertTrue(preview.waitForExistence(timeout: 15))
+            safari.buttons["replaceTranslation"].tap()
+            XCTAssertTrue(safari.buttons["အစားထိုး၍ မရပါ။ မူရင်းစာကို စစ်ဆေးပါ"].waitForExistence(timeout: 5))
+            XCTAssertEqual(restricted.value as? String, original)
+            XCTAssertFalse(safari.buttons["Undo translation"].exists)
+            return
+        }
+        if let expected { XCTAssertEqual(output, expected) }
+        XCTAssertFalse(safari.buttons["replaceTranslation"].exists)
+        safari.buttons["appendTranslation"].tap()
+        let added = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", original + "\n\n" + output), object: field)
+        wait(for: [added], timeout: 25)
+        XCTAssertEqual(field.value as? String, original + "\n\n" + output)
+        XCTAssertFalse(safari.buttons["Undo translation"].exists)
+        if expected != nil { return }
+
+        // The second field has room for only five additional UTF-16 units.
+        let restricted = safari.textViews["Limited draft"]
+        restricted.tap()
+        button.tap()
+        XCTAssertTrue(preview.waitForExistence(timeout: 10))
+        safari.buttons["appendTranslation"].tap()
+        Thread.sleep(forTimeInterval: 1.5)
+        let limited = try XCTUnwrap(restricted.value as? String)
+        XCTAssertTrue(limited.hasPrefix(original))
+        XCTAssertLessThanOrEqual(limited.utf16.count, original.utf16.count + 5)
+        XCTAssertFalse(safari.buttons["Undo translation"].exists)
+    }
+
     /// Opt-in capture of the shipping typing and emoji UI with invented sample text.
     func testCaptureAppStoreScreenshots() throws {
         let appearance = ProcessInfo.processInfo.environment["MBOARD_STORE_APPEARANCE"]
@@ -4164,6 +4626,11 @@ final class TypingTests: XCTestCase {
         XCTAssertEqual(field.value as? String, original)
         let language = app.buttons["translationLanguage"]
         if #available(iOS 18, *) { XCTAssertTrue(language.isHittable) }
+        let cancel = app.buttons["cancelTranslation"].frame
+        let replace = app.buttons["replaceTranslation"].frame
+        XCTAssertGreaterThanOrEqual(cancel.height, 44)
+        XCTAssertEqual(cancel.width, replace.width, accuracy: 1)
+        XCTAssertGreaterThan(cancel.width + replace.width, app.frame.width * 0.8)
         captureComposition(app, "Direct translation")
         app.buttons["cancelTranslation"].tap()
         XCTAssertEqual(field.value as? String, original)
@@ -4174,6 +4641,7 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue(undo.waitForExistence(timeout: 5))
         XCTAssertEqual(field.value as? String, output)
         XCTAssertEqual(undo.label, "Undo translation")
+        XCTAssertFalse(app.buttons["အောက်တွင်ထည့်သွင်းလိုက်ပါပြီ"].exists)
         undo.tap()
         XCTAssertEqual(field.value as? String, original)
     }
@@ -4259,7 +4727,7 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue(notice.waitForNonExistence(timeout: 5))
 
         let empty = try bridge.begin(includesWholeField: true)
-        await expectMessage("ဘာသာပြန်လိုသောစာကို ရွေးပါ")
+        await expectMessage("စာကိုဖတ်လို့မရပါ၊ ပြန်စမ်းကြည့်ပါ")
         XCTAssertEqual(bridge.takeReply(empty), .noSelection)
         bridge.finish(empty)
         app.buttons["key.က"].tap()
@@ -4316,7 +4784,7 @@ final class TypingTests: XCTestCase {
         XCTAssertEqual(field.value as? String, draft)
     }
 
-    @MainActor func testTranslationReplacesOnlyTheReviewedSelection() async throws {
+    @MainActor func testTranslationProtectsSelectionAndReviewsWholeDraft() async throws {
         guard let group = ProcessInfo.processInfo.environment["MBOARD_DICTATION_TEST_GROUP"] else {
             throw XCTSkip("Requires the simulator companion App Group path.")
         }
@@ -4348,9 +4816,21 @@ final class TypingTests: XCTestCase {
             (lower.exists ? lower : app.buttons["key." + character.uppercased()]).tap()
         }
         let original = try XCTUnwrap(field.value as? String)
-        func preview(_ english: String = "blue") async throws {
-            field.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 54, dy: 24)).doubleTap()
-            let request = try bridge.begin()
+        field.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 54, dy: 24)).doubleTap()
+        let selection = try bridge.begin(includesWholeField: true)
+        var selectionReply: TranslationBridge.Reply?
+        for _ in 0..<35 {
+            selectionReply = bridge.takeReply(selection)
+            if selectionReply != nil { break }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        bridge.finish(selection)
+        XCTAssertEqual(selectionReply, .noSelection)
+        XCTAssertFalse(app.buttons["replaceTranslation"].exists)
+        XCTAssertEqual(field.value as? String, original)
+        func preview(_ english: String = "blue", addBelow: Bool = false) async throws {
+            field.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: 24)).tap()
+            let request = try bridge.begin(includesWholeField: true)
             defer { bridge.finish(request) }
             var reply: TranslationBridge.Reply?
             for _ in 0..<35 {
@@ -4358,11 +4838,11 @@ final class TypingTests: XCTestCase {
                 if reply != nil { break }
                 try await Task.sleep(for: .milliseconds(100))
             }
-            XCTAssertEqual(reply, .selected("red"))
+            XCTAssertEqual(reply, .selected(original))
             try bridge.publish(english, for: request)
-            let replace = app.buttons["replaceTranslation"]
-            XCTAssertTrue(replace.waitForExistence(timeout: 5))
-            XCTAssertEqual(replace.label, "အစားထိုးပါ")
+            let action = app.buttons[addBelow ? "appendTranslation" : "replaceTranslation"]
+            XCTAssertTrue(action.waitForExistence(timeout: 5))
+            XCTAssertEqual(action.label, addBelow ? "အောက်မှာ ထည့်ပါ" : "အစားထိုးပါ")
             XCTAssertFalse(app.buttons["Space"].isHittable)
             XCTAssertTrue(bridge.wasReceived(request))
             XCTAssertEqual(field.value as? String, original)
@@ -4377,7 +4857,8 @@ final class TypingTests: XCTestCase {
         captureComposition(app, "Centered English translation")
         app.buttons["cancelTranslation"].tap()
         XCTAssertEqual(field.value as? String, original)
-        field.tap()
+        // Tapping the already-focused caret here would reopen the host edit
+        // menu over the theme picker on recent iOS versions.
         menuChoice("Themes", in: app).tap()
         visibleMenuItem("Harbor", in: app).tap()
         try await preview()
@@ -4397,21 +4878,21 @@ final class TypingTests: XCTestCase {
         XCTAssertEqual(field.value as? String, original)
         try await preview()
         app.buttons["replaceTranslation"].tap()
-        XCTAssertEqual((field.value as? String)?.lowercased(), "hi blue go")
         let undo = app.buttons["Undo translation"]
         XCTAssertTrue(undo.waitForExistence(timeout: 3))
+        XCTAssertEqual(field.value as? String, "blue")
         undo.tap()
         XCTAssertEqual(field.value as? String, original)
         XCTAssertFalse(undo.exists)
         let longResult = String(repeating: "A longer translation wraps onto several lines. ", count: 10) + "Last sentence."
-        try await preview(longResult)
+        try await preview(longResult, addBelow: true)
         XCTAssertEqual(text.label, longResult)
         XCTAssertGreaterThan(text.frame.height, actions.minY - text.frame.minY)
         let scroll = app.scrollViews.containing(.staticText, identifier: "translationPreview").firstMatch
         let top = text.frame.minY
         scroll.swipeUp()
         XCTAssertLessThan(text.frame.minY, top)
-        XCTAssertTrue(app.buttons["replaceTranslation"].isHittable)
+        XCTAssertTrue(app.buttons["appendTranslation"].isHittable)
         app.buttons["cancelTranslation"].tap()
         XCTAssertEqual(field.value as? String, original)
     }

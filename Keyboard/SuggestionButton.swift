@@ -2,6 +2,9 @@ import UIKit
 
 final class SuggestionButton: UIButton {
     var visualInsets = UIEdgeInsets.zero
+    var usesFullTitleHeight = false {
+        didSet { if oldValue != usesFullTitleHeight { setNeedsLayout() } }
+    }
     private var arithmeticChoice: Completion?
     private var previewLabel: UILabel?
     private var previewWidth: CGFloat?
@@ -44,9 +47,9 @@ final class SuggestionButton: UIButton {
             label.bounds.size.height = band.height
             label.center = CGPoint(x: band.midX, y: band.midY)
         } else if let label = titleLabel {
-            if currentTitle?.unicodeScalars.contains(where: { (0x1040...0x1049).contains($0.value) }) == true {
+            if usesFullTitleHeight || currentTitle?.unicodeScalars.contains(where: { (0x1040...0x1049).contains($0.value) }) == true {
                 // UIButton's system-font height can clip Myanmar fallback descenders.
-                label.bounds.size.height = max(label.bounds.height, band.height)
+                label.bounds.size.height = usesFullTitleHeight ? band.height : max(label.bounds.height, band.height)
             }
             label.center.y = band.midY
         }

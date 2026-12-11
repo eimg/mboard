@@ -1,5 +1,17 @@
 import Foundation
 
+private extension HostContext {
+    // An editor can report either nil or "" at the end of a field. Require
+    // the exact same visible bytes, document and unselected end position.
+    func sameTranslationEnd(as other: HostContext) -> Bool {
+        guard document != nil, document == other.document,
+              selection?.isEmpty != false, other.selection?.isEmpty != false,
+              after?.isEmpty != false, other.after?.isEmpty != false,
+              let before, !before.isEmpty, let prior = other.before else { return false }
+        return before.utf8.elementsEqual(prior.utf8)
+    }
+}
+
 /// Own only the latest verified insertion while its field and caret stay unchanged.
 /// Dictation removes its insertion. Translation restores the original passage.
 struct KeyboardEditUndo {
@@ -56,8 +68,11 @@ struct KeyboardEditUndo {
     }
 
     func available(at context: HostContext, eligible: Bool) -> UUID? {
-        guard eligible, let insertion, insertion.caret == context else { return nil }
-        return insertion.id
+        guard eligible, let insertion else { return nil }
+        if isTranslation, insertion.caret.after?.isEmpty != false {
+            return context.sameTranslationEnd(as: insertion.caret) ? insertion.id : nil
+        }
+        return insertion.caret == context ? insertion.id : nil
     }
 
     /// Once invalidated, returning to the old caret cannot resurrect Undo.
@@ -73,10 +88,12 @@ struct KeyboardEditUndo {
     @MainActor
     mutating func undo(_ id: UUID, in host: BurmeseEditHost, eligible: Bool) -> Bool {
         guard let insertion, insertion.id == id else { return false }
+        let current = host.context
+        let verified = available(at: current, eligible: eligible) == id
         clear()
-        guard eligible, host.context == insertion.caret else { return false }
+        guard verified else { return false }
         if let source = insertion.originalSelection, !source.isEmpty {
-            return TextReplacementMatch(input: insertion.text, replacement: source).replace(at: insertion.caret, in: host)
+            return TextReplacementMatch(input: insertion.text, replacement: source).replace(at: current, in: host)
         }
         return VerifiedSuffixDeletion.remove(insertion.text, anchoredAt: insertion.caret, in: host)
     }
@@ -87,7 +104,48 @@ struct KeyboardEditUndo {
 @MainActor
 struct TranslationField {
     let anchor: HostContext
-    var source: String { (anchor.before ?? "") + (anchor.after ?? "") }
+    let source: String
+    let addBelow: Bool
+    let allowsLongDrafts: Bool
+
+    init(anchor: HostContext, source: String? = nil, addBelow: Bool = false, allowsLongDrafts: Bool = false) {
+        self.allowsLongDrafts = allowsLongDrafts
+        self.anchor = anchor
+        self.source = source ?? ((anchor.before ?? "") + (anchor.after ?? ""))
+        self.addBelow = addBelow
+    }
+
+    /// Decide from both sides of the edit. iOS may expose only the final
+    /// sentence after insertion, even when the original fit in one window.
+    func forReview(of result: String) -> TranslationField {
+        guard !addBelow else { return self }
+        // The practice field exposed at most 300 UTF-16 units at the caret.
+        let preserve = result.utf16.count > 300 || !Self.shortSentence(source) || !Self.shortSentence(result)
+        return TranslationField(anchor: anchor, source: source, addBelow: preserve, allowsLongDrafts: allowsLongDrafts)
+    }
+
+    private static func shortSentence(_ text: String) -> Bool {
+        var ended = false
+        for (index, unit) in TranslationDraft.Units(text[...]).enumerated() {
+            guard index < 240, let character = unit.first, !character.isNewline else { return false }
+            if character.isWhitespace { continue }
+            // Myanmar comma separates clauses. Full stops inside decimal
+            // numbers are also safe to keep in a single sentence.
+            if character == ".", unit.startIndex > text.startIndex, unit.endIndex < text.endIndex,
+               text[text.index(before: unit.startIndex)].isNumber, text[unit.endIndex].isNumber { continue }
+            if character != "၊", character.unicodeScalars.first?.properties.isSentenceTerminal == true {
+                ended = true
+            } else if ended && !"’”'\"»)]}".contains(character) {
+                return false
+            }
+        }
+        return true
+    }
+
+    private func active(_ context: HostContext) -> Bool {
+        !Task.isCancelled && anchor.document != nil && context.document == anchor.document
+            && context.selection?.isEmpty != false
+    }
 
     private func matches(_ context: HostContext, left: String, right: String) -> Bool {
         context.document == anchor.document && context.selection?.isEmpty != false
@@ -97,10 +155,20 @@ struct TranslationField {
 
     /// The keyboard proxy predicts a position immediately. UIKit and WebKit
     /// can publish a different Unicode boundary on the next host update.
-    private func move(_ distance: Int, in host: BurmeseEditHost) async {
+    private func move(_ distance: Int, in host: BurmeseEditHost, crossing previous: HostContext? = nil) async {
         guard distance != 0, !Task.isCancelled else { return }
         host.moveCaret(byUTF16: distance)
         try? await Task.sleep(nanoseconds: 48_000_000)
+        // A busy editor may still be publishing the old window. Wait once
+        // for the same move, without sending another cursor command. Edge
+        // probes expect no change and must not take this path.
+        if let previous {
+            let current = host.context
+            let crossed = distance < 0 ? current.after : current.before
+            if active(current), current == previous || crossed?.isEmpty != false {
+                try? await Task.sleep(nanoseconds: 72_000_000)
+            }
+        }
     }
 
     private func step(_ distance: Int, left: String, right: String, in host: BurmeseEditHost) async -> Bool {
@@ -144,29 +212,252 @@ struct TranslationField {
         return await step(sign * text.count, left: left, right: right, in: host)
     }
 
-    func verified(in host: BurmeseEditHost, endingAtFieldEnd: Bool = false) async -> Bool {
-        guard anchor.document != nil, anchor.selection?.isEmpty != false, host.context == anchor, host.hasText,
-              case .selected = TranslationBridge.reply(for: source) else { return false }
-        let left = anchor.before ?? ""
-        let right = anchor.after ?? ""
-        guard await cross(left, forward: false, left: "", right: source, in: host) else { return false }
-        guard await step(-1, left: "", right: source, in: host),
-              await cross(source, forward: true, left: source, right: "", in: host) else {
-            if matches(host.context, left: "", right: source) {
-                _ = await cross(left, forward: true, left: left, right: right, in: host)
-            }
-            return false
+    /// WebKit counts characters. UIKit may instead land partway through
+    /// the window by counting UTF-16 units. Correct only that exact split.
+    private func traverse(_ chunk: String, forward: Bool, in host: BurmeseEditHost, utf16: inout Bool) async {
+        let previous = host.context
+        if utf16 {
+            await move((forward ? 1 : -1) * chunk.utf16.count, in: host, crossing: previous)
+            return
         }
-        let endVerified = await step(1, left: source, right: "", in: host)
-        guard matches(host.context, left: source, right: "") else { return false }
-        if endingAtFieldEnd && endVerified { return true }
-        guard await cross(right, forward: false, left: left, right: right, in: host) else { return false }
-        return endVerified && host.context == anchor
+        let sign = forward ? 1 : -1
+        // NSString groups some Myanmar syllables that Swift splits. WebKit
+        // steps by these composed sequences, UIKit by UTF-16 units.
+        var count = 0
+        chunk.enumerateSubstrings(in: chunk.startIndex..<chunk.endIndex,
+                                  options: [.byComposedCharacterSequences, .substringNotRequired]) { _, _, _, _ in
+            count += 1
+        }
+        await move(sign * count, in: host, crossing: previous)
+        let units = chunk as NSString
+        guard units.length > count, active(host.context), host.context != previous else { return }
+        let split = forward ? count : units.length - count
+        let partialLeft = (forward ? previous.before ?? "" : "") + units.substring(to: split)
+        let partialRight = units.substring(from: split) + (forward ? "" : previous.after ?? "")
+        if host.context.matchesCaret(in: previous, before: partialLeft, after: partialRight) {
+            utf16 = true
+            await move(sign * (units.length - count), in: host, crossing: host.context)
+        }
     }
 
+    /// Read to the start, then independently read forward to the end. A context
+    /// window can cover several sentences in one direction and only one in the
+    /// other. Never infer progress from an unchanged window.
+    func capture(in host: BurmeseEditHost, replacing expected: String? = nil,
+                 inspectedEnd: (Bool) -> Void = { _ in }) async -> TranslationBridge.Reply {
+        guard active(anchor), host.context == anchor, host.hasText else { return .noSelection }
+        let left = anchor.before ?? "", right = anchor.after ?? ""
+        let stepLimit = allowsLongDrafts ? 128 : 24
+        let expectedBytes = expected.map { Data($0.utf8) }
+        var prefix = "", draft = ""
+        var steps = 0
+        var utf16 = false
+        // A partial window may end before an asat. Enforce the byte cap
+        // throughout the scan and check syllables on the complete draft.
+        func oversized(_ text: String) -> Bool {
+            allowsLongDrafts ? text.utf8.count > TranslationBridge.draftByteLimit : TranslationBridge.reply(for: text) == .tooLong
+        }
+        // When reading backwards from the end we already know a suffix.
+        // Ignore orphaned vowel signs at its left edge until the base arrives.
+        // This can prove an over-limit draft before reaching the scan budget.
+        func oversizedSuffix(_ suffix: String) -> Bool {
+            guard allowsLongDrafts, right.isEmpty else { return false }
+            let complete = suffix.drop { character in
+                guard let first = character.unicodeScalars.first else { return false }
+                return (0x102B...0x103E).contains(first.value)
+            }
+            return TranslationDraft.oversized(String(complete))
+        }
+
+        while let visible = host.context.before, !visible.isEmpty {
+            let old = host.context
+            // WebKit can prepend extra whitespace to the first window of a
+            // paragraph. Leave it for the next read at the actual boundary.
+            let line = visible.drop(while: { $0.isWhitespace })
+            let chunk = line.isEmpty ? String(visible.suffix(1)) : String(line)
+            let suffix = chunk + prefix
+            let tooLong = oversized(suffix + right) || oversizedSuffix(suffix)
+            if tooLong || steps >= stepLimit {
+                _ = await cross(prefix, forward: true, left: left, right: right, in: host)
+                return tooLong ? .tooLong : .noSelection
+            }
+            steps += 1
+            await traverse(chunk, forward: false, in: host, utf16: &utf16)
+            let next = host.context
+            guard active(next), next != old else { return .noSelection }
+            prefix = suffix
+            let window = next.before ?? ""
+            // A UTF-16 context window can begin inside a Burmese character.
+            // Match the exact bytes even when the first scalar is a vowel sign.
+            if let expectedBytes, expectedBytes.range(of: Data((window + prefix + right).utf8)) == nil,
+               !(addBelow && window.first?.isNewline == true &&
+                 expectedBytes.range(of: Data(("\n" + window.drop(while: { $0.isWhitespace }) + prefix + right).utf8)) != nil) {
+                // A bounded window can slide over an earlier prefix. Undo the
+                // move only if it exposed precisely the window we crossed.
+                if next.after == chunk, next.before?.count == chunk.count, old.after?.isEmpty == false {
+                    _ = await cross(prefix, forward: true, left: left, right: right, in: host)
+                }
+                return .noSelection
+            }
+            guard let seen = next.after, !seen.isEmpty,
+                  (prefix + right).utf8.starts(with: seen.utf8.prefix((prefix + right).utf8.count)) else {
+                // Only reverse a move into a hidden edge when the visible side
+                // disappeared as expected. Never move back over an outside edit.
+                if next.after == nil && old.after == nil && next.before?.isEmpty != false {
+                    _ = await cross(prefix, forward: true, left: left, right: right, in: host)
+                }
+                return .noSelection
+            }
+        }
+        let first = host.context
+        guard await step(-1, left: "", right: first.after ?? "", in: host) else { return .noSelection }
+        if addBelow, let expected, right.isEmpty, expected.utf8.elementsEqual(prefix.utf8) {
+            // The second read walked from the end through the exact reviewed bytes.
+            // Recheck the end without scrolling through every sentence a fourth time.
+            await traverse(prefix, forward: true, in: host, utf16: &utf16)
+            let last = host.context
+            guard active(last), last.matchesCaret(in: anchor, before: expected, after: ""),
+                  await step(1, left: last.before ?? "", right: "", in: host) else { return .noSelection }
+            return .selected(expected)
+        }
+        while true {
+            var old = host.context
+            if old.after?.isEmpty != false {
+                try? await Task.sleep(nanoseconds: 60_000_000)
+                old = host.context
+            }
+            guard active(old) else { return .noSelection }
+            guard let chunk = old.after, !chunk.isEmpty else {
+                // UIKit can hide the line break at a paragraph boundary.
+                // Only cross it when the new left window proves the exact byte.
+                await move(1, in: host)
+                let next = host.context
+                guard active(next) else { return .noSelection }
+                if next == old { break }
+                guard let seen = next.before, seen.last == "\n",
+                      (draft + "\n").utf8.suffix(seen.utf8.count).elementsEqual(seen.utf8),
+                      steps < 2 * stepLimit else { return .noSelection }
+                draft += "\n"
+                steps += 1
+                if oversized(draft) { return .tooLong }
+                continue
+            }
+            if oversized(draft + chunk) || steps >= 2 * stepLimit {
+                await restore(prefix: prefix, traversed: draft, in: host)
+                return steps >= 2 * stepLimit ? .noSelection : .tooLong
+            }
+            steps += 1
+            draft += chunk
+            await traverse(chunk, forward: true, in: host, utf16: &utf16)
+            let next = host.context
+            guard active(next), next != old, let seen = next.before, !seen.isEmpty else { return .noSelection }
+            if !draft.utf8.suffix(seen.utf8.count).elementsEqual(seen.utf8) {
+                // A synthetic leading space is never copied into the source.
+                // Require both the exact line and the original backward read.
+                let line = seen.drop(while: { $0.isWhitespace })
+                guard seen.first?.isNewline == true, !line.isEmpty,
+                      draft.hasSuffix("\n" + line), prefix.utf8.starts(with: draft.utf8) else { return .noSelection }
+            }
+        }
+        let end = host.context
+        guard draft.utf8.starts(with: (prefix + right).utf8) else { return .noSelection }
+        if allowsLongDrafts && TranslationDraft.oversized(draft) {
+            await restore(prefix: prefix, traversed: draft, in: host)
+            return .tooLong
+        }
+        if let expected, draft.utf8.elementsEqual(expected.utf8) { return .selected(draft) }
+        await restore(prefix: prefix, traversed: draft, in: host)
+        guard active(host.context), expected == nil,
+              host.context == anchor || (right.isEmpty && prefix.utf8.elementsEqual(draft.utf8)
+                 && host.context.matchesCaret(in: anchor, before: draft, after: "")) else { return .noSelection }
+        inspectedEnd(end.before?.utf8.elementsEqual(draft.utf8) == true)
+        if allowsLongDrafts {
+            return draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .noSelection : .selected(draft)
+        }
+        return TranslationBridge.reply(for: draft)
+    }
+
+    private func restore(prefix: String, traversed: String, in host: BurmeseEditHost) async {
+        guard active(host.context) else { return }
+        let forward = traversed.utf16.count < prefix.utf16.count
+        let longer = forward ? prefix : traversed
+        let shorter = forward ? traversed : prefix
+        guard longer.utf8.starts(with: shorter.utf8) else { return }
+        let distance = String(longer.unicodeScalars.dropFirst(shorter.unicodeScalars.count))
+        _ = await cross(distance, forward: forward, left: anchor.before ?? "", right: anchor.after ?? "", in: host)
+    }
+
+    func verified(in host: BurmeseEditHost) async -> Bool {
+        guard case .selected(let text) = await capture(in: host) else { return false }
+        return source.utf8.elementsEqual(text.utf8)
+    }
+
+    /// Never delete across proxy windows. The proxy can report an empty
+    /// document after deleting the last visible sentence, even with text left.
     func replace(with result: String, in host: BurmeseEditHost, eligible: () -> Bool = { true }) async -> Bool {
-        guard !result.isEmpty, await verified(in: host, endingAtFieldEnd: true), !Task.isCancelled, eligible(),
-              matches(host.context, left: source, right: "") else { return false }
-        return TextReplacementMatch(input: source, replacement: result).replace(at: host.context, in: host, wholeField: true)
+        guard !addBelow, !source.isEmpty, !result.isEmpty,
+              case .selected = await capture(in: host, replacing: source), eligible() else { return false }
+        let end = host.context
+        guard active(end), matches(end, left: source, right: ""),
+              VerifiedSuffixDeletion.remove(source, anchoredAt: end, in: host) else { return false }
+        guard !host.hasText else {
+            if active(host.context) { host.insert(source) }
+            return false
+        }
+        host.insert(result)
+        guard let inserted = await refreshedEnd(in: host, eligible: eligible) else { return false }
+        if matches(inserted, left: result, right: "") { return true }
+        if !host.hasText, inserted.before?.isEmpty != false {
+            host.insert(source)
+            return false
+        }
+
+        // A repeated prefix can also be the tail of a longer insertion. Check
+        // both field boundaries before removing an apparent partial result.
+        guard let visible = inserted.before, !visible.isEmpty else { return false }
+        let readback = TranslationField(anchor: inserted, allowsLongDrafts: true)
+        var fullyVisible = false
+        guard case .selected(let actual) = await readback.capture(in: host, inspectedEnd: { fullyVisible = $0 }),
+              active(host.context), eligible(), host.context == inserted else { return false }
+        if actual.utf8.elementsEqual(result.utf8) { return true }
+        guard fullyVisible, actual.utf8.elementsEqual(visible.utf8),
+              result.utf8.starts(with: actual.utf8) else { return false }
+        _ = TextReplacementMatch(input: actual, replacement: source).replace(at: inserted, in: host, wholeField: true)
+        return false
+    }
+
+    /// WebKit may echo the complete insertion even when maxlength accepted
+    /// only a prefix. Ask the editor for a fresh context before offering Undo.
+    private func refreshedEnd(in host: BurmeseEditHost, eligible: () -> Bool) async -> HostContext? {
+        let projected = host.context
+        guard active(projected), eligible(), projected.after?.isEmpty != false else { return nil }
+        if !host.hasText, projected.before?.isEmpty != false { return projected }
+        try? await Task.sleep(nanoseconds: 80_000_000)
+        let settled = host.context
+        guard active(settled), settled.sameTranslationEnd(as: projected), eligible() else { return nil }
+        await move(-1, in: host, crossing: settled)
+        let inside = host.context
+        guard active(inside), inside.after?.isEmpty == false, eligible() else { return nil }
+        await move(1, in: host, crossing: inside)
+        let end = host.context
+        guard active(end), eligible(), end.after?.isEmpty != false else { return nil }
+        return end
+    }
+
+    func appendTranslation(_ translation: String, in host: BurmeseEditHost, eligible: () -> Bool = { true }) async -> Bool {
+        guard !translation.isEmpty else { return false }
+        // Preserve existing paragraph breaks and only add the missing ones.
+        let breaks = source.reversed().prefix(2).prefix(while: { $0.isNewline }).count
+        let separator = String(repeating: "\n", count: 2 - breaks)
+        return await append(separator + translation, in: host, eligible: eligible)
+    }
+
+    func append(_ addition: String, in host: BurmeseEditHost, eligible: () -> Bool = { true }) async -> Bool {
+        guard addBelow, !source.isEmpty, !addition.isEmpty,
+              case .selected = await capture(in: host, replacing: source), active(host.context), eligible(),
+              host.context.matchesCaret(in: anchor, before: source, after: "") else { return false }
+        host.insert(addition)
+        guard let tail = await refreshedEnd(in: host, eligible: eligible)?.before, !tail.isEmpty else { return false }
+        return (source + addition).utf8.suffix(tail.utf8.count).elementsEqual(tail.utf8)
     }
 }

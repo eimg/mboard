@@ -262,6 +262,17 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
 
     func textViewDidBeginEditing(_ textView: UITextView) {
         placeholder.isHidden = true
+        #if DEBUG && targetEnvironment(simulator)
+        if let sample = ProcessInfo.processInfo.environment["MBOARD_TRANSLATION_FIXTURE"] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                textView.text = sample
+                let mode = ProcessInfo.processInfo.environment["MBOARD_TEST_RANGE"]
+                let size = sample.utf16.count
+                textView.selectedRange = mode == "all" ? NSRange(location: 0, length: size)
+                    : NSRange(location: size, length: 0)
+            }
+        }
+        #endif
     }
 
     func textViewDidEndEditing(_ textView: UITextView) {
