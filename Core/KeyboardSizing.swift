@@ -12,6 +12,7 @@ struct KeyboardSizing {
     let typingHeight: CGFloat
     let keyScale: CGFloat
     let verticalThemeInset: CGFloat
+    let translationGrowth: CGFloat
 
     init(isPad: Bool, width: CGFloat, availableHeight: CGFloat, compact: Bool,
          language: Language, numberRow: Bool, heightStyle: KeyboardHeight = .default, theme: KeyboardTheme = .system) {
@@ -39,6 +40,12 @@ struct KeyboardSizing {
         let spare = max(0, heightLimit - Self.topInset - typingHeight - (searchPanel - Self.toolbarHeight))
         verticalThemeInset = min(theme.extraVerticalInset, floor(spare / 2))
         keyScale = 1 + 0.3 * growth
+
+        // Respect the typing preferences even if a short window caps Taller.
+        let reviewHeight: CGFloat = 345
+        let extraReadingSpace = reviewHeight - (Self.topInset + typingHeight + 2 * verticalThemeInset)
+        let canExpand = heightStyle == .default && !numberRow && !compact && availableHeight > width
+        translationGrowth = canExpand && reviewHeight <= heightLimit && extraReadingSpace >= 30 ? extraReadingSpace : 0
     }
 }
 

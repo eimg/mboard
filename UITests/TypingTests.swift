@@ -68,7 +68,7 @@ final class TypingTests: XCTestCase {
     }
 
     private func scrollTranslation(_ scroll: XCUIElement) {
-        // A full-height swipe can begin on the floating action buttons.
+        // Stop mid-result so the screenshot captures text at both edges.
         let from = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.66))
         let to = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.32))
         from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.2)
@@ -92,11 +92,14 @@ final class TypingTests: XCTestCase {
         field.tap()
         selectKeyboard("Burmese", in: app)
         XCTAssertEqual(field.value as? String, sample.source)
+        let typingTop = app.buttons["toolbarTranslate"].frame.minY
+        var progressTop: CGFloat = 0
         let start = Date()
         app.buttons["toolbarTranslate"].tap()
         if size == 500 {
             XCTAssertTrue(app.staticTexts["translationProgress"].waitForExistence(timeout: 15))
             let close = app.buttons["cancelTranslation"]
+            progressTop = close.frame.minY
             XCTAssertGreaterThanOrEqual(close.frame.height, 44)
             XCTAssertLessThan(close.frame.maxY, app.staticTexts["translationProgress"].frame.minY)
             XCTAssertFalse(app.buttons["copyTranslation"].exists)
@@ -107,6 +110,12 @@ final class TypingTests: XCTestCase {
         print("Long draft", size, "preview seconds", Date().timeIntervalSince(start))
         XCTAssertEqual(preview.label, sample.english)
         if size == 500 {
+            let close = app.buttons["cancelTranslation"].frame
+            let action = app.buttons["appendTranslation"].frame
+            let initialHeight = action.maxY + 8 - (progressTop - 12)
+            if app.frame.height > app.frame.width, app.frame.height >= 640, initialHeight <= 315 {
+                XCTAssertEqual(progressTop - close.minY, 345 - initialHeight, accuracy: 2)
+            }
             captureComposition(app, "Long toolbar preview")
             let scroll = app.scrollViews.containing(.staticText, identifier: "translationPreview").firstMatch
             let start = preview.frame.minY
@@ -114,6 +123,8 @@ final class TypingTests: XCTestCase {
             XCTAssertLessThan(preview.frame.minY, start)
             XCTAssertTrue(app.buttons["copyTranslation"].isHittable)
             XCTAssertTrue(app.buttons["cancelTranslation"].isHittable)
+            XCTAssertEqual(app.buttons["cancelTranslation"].frame.minY, close.minY, accuracy: 1)
+            XCTAssertEqual(app.buttons["appendTranslation"].frame.minY, action.minY, accuracy: 1)
             captureComposition(app, "Scrolled toolbar preview")
         }
         XCTAssertEqual(field.value as? String, sample.source)
@@ -124,6 +135,7 @@ final class TypingTests: XCTestCase {
         wait(for: [appended], timeout: 35)
         checkAddedNotice(app, capture: size == 500)
         if size == 500 {
+            XCTAssertEqual(app.buttons["toolbarTranslate"].frame.minY, typingTop, accuracy: 1)
             XCTAssertTrue(app.buttons["အောက်တွင်ထည့်သွင်းလိုက်ပါပြီ"].waitForNonExistence(timeout: 5))
         }
     }
@@ -164,6 +176,7 @@ final class TypingTests: XCTestCase {
         selectKeyboard("Burmese", in: app)
         let translate = app.buttons["toolbarTranslate"]
         let preview = app.staticTexts["translationPreview"]
+        let typingTop = translate.frame.minY
         for _ in 0..<3 {
             translate.tap()
             XCTAssertTrue(app.staticTexts["translationProgress"].waitForExistence(timeout: 15))
@@ -176,8 +189,48 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue(preview.waitForExistence(timeout: 75), app.debugDescription)
         XCTAssertEqual(preview.label, sample.english)
         app.buttons["cancelTranslation"].tap()
+        XCTAssertTrue(translate.waitForExistence(timeout: 5))
+        XCTAssertEqual(translate.frame.minY, typingTop, accuracy: 1)
+        XCTAssertEqual(field.value as? String, sample.source)
         app.buttons["key.က"].tap()
         XCTAssertEqual(field.value as? String, sample.source + "က")
+    }
+
+    func testTallerKeepsLongTranslationAtTypingHeight() throws {
+        _ = try translationTestGroup()
+        continueAfterFailure = false
+        let sample = longDraft(500)
+        let app = XCUIApplication()
+        app.launchArguments = ["-lastMBoardTab", "keyboard"]
+        app.launchEnvironment["MBOARD_TRANSLATION_FIXTURE"] = sample.source
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("Burmese", in: app)
+        openKeyboardPreferences(in: app)
+        let taller = preferenceChoice("keyboardHeight.taller", in: app)
+        let restoreDefault = !taller.isSelected
+        if restoreDefault { taller.tap() }
+        returnToPractice(in: app)
+        addTeardownBlock {
+            guard restoreDefault else { return }
+            if app.buttons["cancelTranslation"].exists { app.buttons["cancelTranslation"].tap() }
+            self.openKeyboardPreferences(in: app)
+            self.preferenceChoice("keyboardHeight.default", in: app).tap()
+            self.returnToPractice(in: app)
+        }
+        let translate = app.buttons["toolbarTranslate"]
+        let typingTop = translate.frame.minY
+        translate.tap()
+        XCTAssertTrue(app.staticTexts["translationProgress"].waitForExistence(timeout: 15))
+        let close = app.buttons["cancelTranslation"]
+        let progressTop = close.frame.minY
+        XCTAssertTrue(app.staticTexts["translationPreview"].waitForExistence(timeout: 75))
+        XCTAssertEqual(close.frame.minY, progressTop, accuracy: 1)
+        close.tap()
+        XCTAssertTrue(translate.waitForExistence(timeout: 5))
+        XCTAssertEqual(translate.frame.minY, typingTop, accuracy: 1)
+        XCTAssertEqual(field.value as? String, sample.source)
     }
 
     func testLongDraft500() throws { try checkLongDraft(500) }
@@ -260,7 +313,9 @@ final class TypingTests: XCTestCase {
         let copy = app.buttons["copyTranslation"]
         XCTAssertTrue(copy.isHittable)
         let scroll = app.scrollViews.containing(.staticText, identifier: "translationPreview").firstMatch
-        XCTAssertGreaterThanOrEqual(preview.frame.minY - scroll.frame.minY, 12)
+        XCTAssertEqual(preview.frame.minY - scroll.frame.minY, 10, accuracy: 1)
+        XCTAssertGreaterThan(scroll.frame.minY, copy.frame.maxY)
+        XCTAssertLessThan(scroll.frame.maxY, append.frame.minY)
         captureComposition(app, "Long shortcut preview")
         let start = preview.frame.minY
         scrollTranslation(scroll)
@@ -4951,6 +5006,7 @@ final class TypingTests: XCTestCase {
         let original = try XCTUnwrap(field.value as? String)
         let button = app.buttons["toolbarTranslate"]
         XCTAssertTrue(button.isHittable)
+        let typingTop = button.frame.minY
         button.tap()
         let preview = app.staticTexts["translationPreview"]
         XCTAssertTrue(preview.waitForExistence(timeout: 12), app.debugDescription)
@@ -4966,6 +5022,7 @@ final class TypingTests: XCTestCase {
         }
         let cancel = app.buttons["cancelTranslation"].frame
         let replace = app.buttons["replaceTranslation"].frame
+        XCTAssertEqual(cancel.minY - 12, typingTop - KeyboardSizing.topInset, accuracy: 2)
         XCTAssertGreaterThanOrEqual(cancel.height, 44)
         let append = app.buttons["appendTranslation"].frame
         XCTAssertEqual(append.width, replace.width, accuracy: 1)

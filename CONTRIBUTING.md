@@ -66,7 +66,9 @@ For Burmese settings copy, run `testSettingsOptionsUseBurmeseCopy` and inspect t
 
 ## Check toolbar translation
 
-On iOS 26 or later, inspect the screenshots from `testLongDraft500` and `testLongShortcutPreviewAndBlankLine` before and after scrolling. Check that text softens under the fixed controls and that the first and last lines can scroll fully clear of them. Check short text centering, Close, Replace and Undo with `testDirectTranslationReviewReplaceAndUndo`. Earlier iOS versions keep the preview between the controls.
+Inspect the screenshots from `testLongDraft500` and `testLongShortcutPreviewAndBlankLine` before and after scrolling. Check that text stays between the fixed controls, the keyboard corners remain unchanged and the backdrop continues into the system globe row without a separate band. Check short text centering, full-height action capsules, Close, Replace and Undo with `testDirectTranslationReviewReplaceAndUndo`.
+
+With Default height and Number Row off, compare the portrait phone’s progress view and long result. The header should rise once, the action row should stay above the globe strip, and scrolling should keep both controls in place. Switch targets during the review and verify the expanded height holds. On Close, Replace and Add Below the header should slide back before typing resumes. Check that Taller and Number Row each skip both movements. Run `TypingTests/testCancelTranslationDuringDecodingAndRestart` and `TypingTests/testTallerKeepsLongTranslationAtTypingHeight` for dismissal and saved height. Run `DirectTranslationTests/testExpansionRequiresMoreThanOneExtraRenderedLine` and `KeyboardSizingTests` for the overflow threshold and scene limits.
 
 Use a dedicated simulator with the software keyboard visible, the English pack installed, English selected as the translation target and MBoard enabled in Safari and the practice field. Set `device` to its UDID. The following tests exercise keyboard dismissal and late background notifications from another app.
 

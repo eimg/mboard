@@ -195,6 +195,10 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
     private var translationPanel: UIStackView?
+    private var translationGrowth: CGFloat = 0
+    private var translationTop: NSLayoutConstraint?
+    private var translationStartHeight: CGFloat?
+    private var translationLift: CGFloat = 0
     private var directTranslation: UIHostingController<DirectTranslationView>?
     private var translationTimeout: Timer?
     private var shortcutObserver: Int32?
@@ -647,6 +651,22 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
 
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        guard let start = translationStartHeight, let top = translationTop,
+              translationLift == 0, translationGrowth > 0, board.bounds.height > start else { return }
+        translationLift = min(translationGrowth, board.bounds.height - start)
+        guard !UIAccessibility.isReduceMotionEnabled else { return }
+        // iOS positions the keyboard in one step. Animate the review into the
+        // space actually granted, keeping the bottom actions in place.
+        top.constant = translationLift
+        UIView.performWithoutAnimation { board.layoutIfNeeded() }
+        top.constant = 0
+        UIView.animate(withDuration: 0.22, delay: 0, options: [.allowUserInteraction, .curveEaseOut]) {
+            self.board.layoutIfNeeded()
+        }
+    }
+
     private func updateKeyboardHeight() {
         // Before attachment the zero-sized view has no scene. Sizing it here
         // requests Default even when Taller or a spacious iPad layout is saved.
@@ -675,7 +695,9 @@ final class KeyboardViewController: UIInputViewController {
             panelHeight = reserveResults ? (compact ? KeyboardSizing.compactEmojiSearchResultsHeight : KeyboardSizing.emojiSearchResultsHeight) : 42
             panelHeight += keyArea.spacing
         }
-        let requestedHeight = contentTopInset + contentHeight + panelHeight
+        translationGrowth = sizing.translationGrowth
+        let extra = translationStartHeight == nil ? 0 : translationGrowth
+        let requestedHeight = contentTopInset + contentHeight + panelHeight + extra
         if let height {
             if height.constant != requestedHeight { height.constant = requestedHeight }
         } else {
@@ -2540,8 +2562,10 @@ private extension KeyboardViewController {
             guard let self else { return }
             self.releaseTypingCaches()
             await self.localVoice.releaseIfIdle()
+        }, requestExpansion: { [weak self] in
+            self?.expandTranslation(request) ?? false
         }, apply: { [weak self] output, action in
-            self?.applyTranslation(output, action: action, request: request)
+            self?.finishTranslationReview(request) { $0.applyTranslation(output, action: action, request: request) }
         })
         let host = UIHostingController(rootView: card)
         directTranslation = host
@@ -2602,8 +2626,7 @@ private extension KeyboardViewController {
 
     private func installTranslationClose(in panel: UIView, request: TranslationBridge.Request) {
         TranslationButton.installClose(in: panel) { [weak self] _ in
-            guard let self, translationRequest == request else { return }
-            clearTranslation()
+            self?.finishTranslationReview(request) { $0.clearTranslation() }
         }
     }
 
@@ -2611,9 +2634,12 @@ private extension KeyboardViewController {
         guard let field = reviewedDraft else { return }
         let panel = TranslationReviewPanel(canReplace: field.canReplace)
         panel.accessibilityViewIsModal = true
+        panel.preview.requestExpansion = { [weak self] in self?.expandTranslation(request) ?? false }
         panel.preview.result = translated
         installTranslationClose(in: panel.header, request: request)
-        panel.confirm = { [weak self] in self?.applyTranslation(translated, action: $0, request: request) }
+        panel.confirm = { [weak self] action in
+            self?.finishTranslationReview(request) { $0.applyTranslation(translated, action: action, request: request) }
+        }
         presentTranslationPanel(panel)
         UIAccessibility.post(notification: .screenChanged, argument: panel.preview.label)
     }
@@ -2687,10 +2713,42 @@ private extension KeyboardViewController {
         UIAccessibility.post(notification: .screenChanged, argument: status.label)
     }
 
+    func expandTranslation(_ request: TranslationBridge.Request) -> Bool {
+        guard translationRequest == request, translationPanel != nil, translationStartHeight == nil,
+              translationGrowth > 0, board.bounds.height > 0 else { return false }
+        // Keep this decision across scrolling, remeasurement and target changes.
+        translationStartHeight = board.bounds.height
+        view.setNeedsLayout()
+        return true
+    }
+
+    private func finishTranslationReview(_ request: TranslationBridge.Request,
+                                         then finish: @escaping (KeyboardViewController) -> Void) {
+        guard translationRequest == request, let panel = translationPanel, panel.isUserInteractionEnabled else { return }
+        guard let top = translationTop, translationLift > 0, translationGrowth > 0,
+              !UIAccessibility.isReduceMotionEnabled else { finish(self); return }
+        // Reverse the header movement before surrendering the extra space to iOS.
+        // Host changes still tear down immediately and cancel this pending action.
+        panel.isUserInteractionEnabled = false
+        top.constant = min(translationLift, translationGrowth)
+        UIView.animate(withDuration: 0.22, delay: 0, options: [.beginFromCurrentState, .curveEaseInOut]) {
+            self.board.layoutIfNeeded()
+        } completion: { [weak self, weak panel] _ in
+            guard let self, let panel, translationPanel === panel, translationRequest == request else { return }
+            finish(self)
+        }
+    }
+
     func removeTranslationPanel() {
         guard let panel = translationPanel else { return }
         panel.removeFromSuperview()
         translationPanel = nil
+        translationTop = nil
+        if translationStartHeight != nil {
+            translationStartHeight = nil
+            translationLift = 0
+            updateKeyboardHeight()
+        }
         setTypingHidden(false)
         updateSuggestions()
     }
@@ -2698,8 +2756,10 @@ private extension KeyboardViewController {
     func presentTranslationPanel(_ panel: UIStackView) {
         panel.translatesAutoresizingMaskIntoConstraints = false
         board.addSubview(panel)
+        let top = panel.topAnchor.constraint(equalTo: board.topAnchor)
+        translationTop = top
         NSLayoutConstraint.activate([
-            panel.topAnchor.constraint(equalTo: board.topAnchor),
+            top,
             panel.bottomAnchor.constraint(equalTo: board.safeAreaLayoutGuide.bottomAnchor),
             panel.leadingAnchor.constraint(equalTo: board.safeAreaLayoutGuide.leadingAnchor),
             panel.trailingAnchor.constraint(equalTo: board.safeAreaLayoutGuide.trailingAnchor)

@@ -9,6 +9,31 @@ final class KeyboardSizingTests: XCTestCase {
                        language: language, numberRow: numbers, heightStyle: style, theme: theme)
     }
 
+    func testLongTranslationUsesOnePortraitHeightWithRoomForHost() {
+        let phone = sizing(pad: false, width: 430, height: 932)
+        XCTAssertEqual(phone.translationGrowth, 60)
+        let themed = sizing(pad: false, width: 430, height: 932, theme: .builtIn(.jade))
+        XCTAssertEqual(KeyboardSizing.topInset + themed.typingHeight + 2 * themed.verticalThemeInset
+                       + themed.translationGrowth, 345)
+        XCTAssertEqual(sizing(pad: false, width: 430, height: 932, numbers: true).translationGrowth, 0)
+        XCTAssertEqual(sizing(pad: false, width: 430, height: 932, style: .taller).translationGrowth, 0)
+        XCTAssertEqual(sizing(pad: false, width: 430, height: 480).translationGrowth, 0)
+        XCTAssertEqual(sizing(pad: false, width: 932, height: 430, compact: true).translationGrowth, 0)
+        XCTAssertEqual(sizing(width: 600, height: 550).translationGrowth, 0)
+        XCTAssertEqual(sizing().translationGrowth, 0)
+    }
+
+    func testTranslationHonorsTallerEvenWhenTheWindowCapsKeyGrowth() {
+        for language in [Language.burmese, .english] {
+            let normal = sizing(pad: false, width: 320, height: 568, language: language)
+            let taller = sizing(pad: false, width: 320, height: 568, language: language, style: .taller)
+            XCTAssertGreaterThan(normal.translationGrowth, 0)
+            XCTAssertGreaterThan(taller.typingHeight, normal.typingHeight)
+            XCTAssertEqual(taller.translationGrowth, 0)
+            XCTAssertEqual(sizing(pad: false, width: 320, height: 568, language: language, numbers: true).translationGrowth, 0)
+        }
+    }
+
     func testThemePaddingUsesOnlySpareHeight() {
         let system = sizing()
         XCTAssertEqual(system.verticalThemeInset, 0)

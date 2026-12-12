@@ -183,7 +183,13 @@ final class DirectTranslationTests: XCTestCase {
             row.frame.size = row.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
             row.layoutIfNeeded()
             XCTAssertGreaterThanOrEqual(button.bounds.height, 44, title)
-            XCTAssertEqual(button.configuration?.buttonSize, .small)
+            if case .review = style {
+                XCTAssertEqual(button.configuration?.buttonSize, .medium)
+                XCTAssertEqual(button.configuration?.background.backgroundInsets, .zero)
+                XCTAssertEqual(button.bounds.height, 44, accuracy: 0.5, title)
+            } else {
+                XCTAssertEqual(button.configuration?.buttonSize, .small)
+            }
             let expected: UIButton.Configuration
             if #available(iOS 26, *), case .review = style {
                 expected = .glass()
@@ -218,7 +224,7 @@ final class DirectTranslationTests: XCTestCase {
         panel.layoutIfNeeded()
         let close = try XCTUnwrap(panel.header.subviews.first { $0.accessibilityIdentifier == "cancelTranslation" } as? UIButton)
         XCTAssertEqual(close.buttonType, .close)
-        XCTAssertEqual(close.frame, CGRect(x: 16, y: 16, width: 44, height: 44))
+        XCTAssertEqual(close.frame, CGRect(x: 16, y: 12, width: 44, height: 44))
         XCTAssertLessThanOrEqual(close.frame.maxY, panel.preview.frame.minY + panel.preview.contentInset.top)
         close.sendActions(for: .touchUpInside)
         XCTAssertTrue(closed)
@@ -228,7 +234,8 @@ final class DirectTranslationTests: XCTestCase {
         for canReplace in [false, true] {
             let panel = TranslationReviewPanel(canReplace: canReplace)
             panel.frame = CGRect(x: 0, y: 0, width: 320, height: 226)
-            panel.preview.result = "ကျောင်းသို့ သွားကြည့်ကြရအောင်။\n\nအောက်တွင်ထည့်သွင်းလိုက်ပါပြီ"
+            let paragraph = "ကျောင်းသို့ သွားကြည့်ကြရအောင်။\n\nအောက်တွင်ထည့်သွင်းလိုက်ပါပြီ"
+            panel.preview.result = [paragraph, paragraph].joined(separator: "\n")
             panel.layoutIfNeeded()
             let footer = try XCTUnwrap(panel.arrangedSubviews.last as? UIStackView)
             let actions = try XCTUnwrap(footer.arrangedSubviews.last as? UIStackView)
@@ -259,22 +266,24 @@ final class DirectTranslationTests: XCTestCase {
             XCTAssertTrue(append.isEnabled)
             XCTAssertGreaterThanOrEqual(append.frame.width, replace.frame.width)
             let preview = panel.preview
-            let height = preview.bounds.height - preview.contentInset.top - preview.contentInset.bottom
-            XCTAssertGreaterThan(height, 90)
-            XCTAssertGreaterThan(preview.contentSize.height, height)
-            if #available(iOS 26, *) {
-                XCTAssertEqual(preview.frame, panel.bounds)
-                XCTAssertFalse(preview.topEdgeEffect.isHidden)
-                XCTAssertFalse(preview.bottomEdgeEffect.isHidden)
-                for (container, edge) in [(panel.header, UIRectEdge.top), (footer, .bottom)] {
-                    let interaction = try XCTUnwrap(container.interactions.compactMap { $0 as? UIScrollEdgeElementContainerInteraction }.first)
-                    XCTAssertEqual(interaction.edge, edge)
-                    XCTAssertTrue(interaction.scrollView === preview)
+            XCTAssertEqual(preview.frame.height, 106, accuracy: 0.5)
+            XCTAssertEqual(preview.frame.minY, copy.frame.maxY + 6, accuracy: 0.5)
+            XCTAssertEqual(preview.frame.maxY, footer.frame.minY - 6, accuracy: 0.5)
+            XCTAssertTrue(preview.clipsToBounds)
+            XCTAssertEqual(preview.label.frame.minY, 10, accuracy: 0.5)
+            let overflow = preview.contentSize.height - preview.bounds.height
+            XCTAssertGreaterThan(overflow, 0)
+            let readingFrame = preview.frame
+            for offset in [0, overflow / 2, overflow] {
+                preview.contentOffset.y = offset
+                preview.layoutIfNeeded()
+                XCTAssertEqual(preview.frame, readingFrame)
+                if #available(iOS 26, *) {
+                    XCTAssertTrue(preview.topEdgeEffect.isHidden)
+                    XCTAssertTrue(preview.bottomEdgeEffect.isHidden)
                 }
             }
-            XCTAssertGreaterThanOrEqual(preview.label.convert(preview.label.bounds, to: panel).minY, copy.frame.maxY + 14)
-            preview.contentOffset.y = preview.contentSize.height + preview.contentInset.bottom - preview.bounds.height
-            XCTAssertLessThanOrEqual(preview.label.convert(preview.label.bounds, to: panel).maxY, footer.frame.minY - 14)
+            XCTAssertEqual(preview.label.frame.maxY, preview.bounds.maxY - 10, accuracy: 0.5)
             XCTAssertEqual(preview.label.convert(preview.label.bounds, to: panel).minX, 26, accuracy: 1)
             let label = panel.preview.label
             let style = try XCTUnwrap(label.attributedText?.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)
@@ -286,6 +295,10 @@ final class DirectTranslationTests: XCTestCase {
             panel.layoutIfNeeded()
             XCTAssertEqual(replace.frame.width, append.frame.width, accuracy: 1)
             XCTAssertEqual(label.textAlignment, .center)
+            if #available(iOS 26, *) {
+                XCTAssertTrue(preview.topEdgeEffect.isHidden)
+                XCTAssertTrue(preview.bottomEdgeEffect.isHidden)
+            }
             XCTAssertEqual(preview.contentOffset.y, -preview.contentInset.top, accuracy: 1)
             XCTAssertEqual(label.convert(label.bounds, to: panel).midY,
                            (TranslationButton.contentTop + footer.frame.minY - panel.spacing) / 2, accuracy: 1)
@@ -296,7 +309,7 @@ final class DirectTranslationTests: XCTestCase {
             for button in [replace, append] {
                 button.configurationUpdateHandler = nil
                 var title = try XCTUnwrap(button.configuration?.attributedTitle)
-                title.font = UIFont.systemFont(ofSize: 19)
+                title.font = UIFont.systemFont(ofSize: 19, weight: .medium)
                 button.configuration?.attributedTitle = title
             }
             panel.layoutIfNeeded()
@@ -308,6 +321,30 @@ final class DirectTranslationTests: XCTestCase {
                 XCTAssertGreaterThanOrEqual(title.bounds.width, width * 0.7)
             }
         }
+    }
+
+    @MainActor func testExpansionRequiresMoreThanOneExtraRenderedLine() {
+        let scroll = TranslationResultScroll(frame: CGRect(x: 0, y: 0, width: 320, height: 160))
+        var requests = 0
+        scroll.requestExpansion = { requests += 1; return true }
+        scroll.result = "Short"
+        scroll.layoutIfNeeded()
+        XCTAssertEqual(requests, 0)
+        let sample = UILabel()
+        sample.numberOfLines = 0
+        sample.font = .preferredFont(forTextStyle: .subheadline)
+        sample.text = "One\nTwo\nThree"
+        scroll.frame.size.height = 20 + ceil(sample.sizeThatFits(scroll.bounds.size).height)
+        scroll.result = "One\nTwo\nThree\nFour"
+        scroll.layoutIfNeeded()
+        XCTAssertGreaterThan(scroll.contentSize.height, scroll.bounds.height)
+        XCTAssertEqual(requests, 0)
+        scroll.result = "One\nTwo\nThree\nFour\nFive"
+        scroll.layoutIfNeeded()
+        XCTAssertEqual(requests, 1)
+        scroll.contentOffset.y = 12
+        scroll.layoutIfNeeded()
+        XCTAssertEqual(requests, 1)
     }
 
     @MainActor func testPreviewMeasuresRenderedTextAndReflows() {
@@ -322,8 +359,8 @@ final class DirectTranslationTests: XCTestCase {
         scroll.result = String(repeating: "W", count: 150)
         scroll.layoutIfNeeded()
         XCTAssertEqual(scroll.label.font.pointSize, small.pointSize)
-        XCTAssertGreaterThanOrEqual(scroll.label.frame.minY, 14)
-        XCTAssertGreaterThanOrEqual(scroll.contentSize.height - scroll.label.frame.maxY, 14)
+        XCTAssertEqual(scroll.label.frame.minY, 10, accuracy: 0.5)
+        XCTAssertEqual(scroll.contentSize.height - scroll.label.frame.maxY, 10, accuracy: 0.5)
         scroll.frame.size.height = 600
         scroll.layoutIfNeeded()
         XCTAssertEqual(scroll.label.font.pointSize, body.pointSize)
