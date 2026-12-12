@@ -79,14 +79,14 @@ struct TranslationLanguages {
     }
 
     @available(iOS 18, *)
-    static func load() async -> Self {
+    static func load(toEnglish: Bool = false) async -> Self {
         let availability = LanguageAvailability()
         let english = Locale.Language(identifier: "en")
         var supported = Set<TranslationTarget>()
         var installed = Set<TranslationTarget>()
         for language in await availability.supportedLanguages where language.languageCode != "en" {
             if Task.isCancelled { break }
-            let status = await availability.status(from: english, to: language)
+            let status = await availability.status(from: toEnglish ? language : english, to: toEnglish ? english : language)
             if status == .installed || status == .supported {
                 supported.insert(TranslationTarget(language))
                 if status == .installed { installed.insert(TranslationTarget(language)) }

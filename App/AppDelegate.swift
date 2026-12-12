@@ -106,7 +106,7 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         var instructions: [SetupRow] = [
             .instruction("Settings → General → Keyboard → Keyboards ထဲက Add New Keyboard ကို နှိပ်ပြီး MBoard ကို ရွေးပါ။")
         ]
-        var features = "အသံဖြင့် စာရေးခြင်း"
+        var features = "Copy လုပ်ထားသည့်စာကို မြန်မာလို ဖတ်ခြင်း၊ အသံဖြင့် စာရေးခြင်း"
         if #available(iOS 18, *) { features += "၊ MSpeech ၏ Translate with MBoard Shortcut" }
         features += KeyboardHaptics.isSupported ? "၊ ခလုတ်နှိပ်သံ သို့မဟုတ် Haptic Feedback" : " သို့မဟုတ် ခလုတ်နှိပ်သံ"
         instructions.append(.instruction("\(features) သုံးလိုပါက Keyboards စာရင်းထဲက MBoard ကို ထပ်နှိပ်ပြီး Allow Full Access ကို ဖွင့်ပါ။"))

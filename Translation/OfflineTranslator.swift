@@ -2,7 +2,7 @@ import Foundation
 import os
 import Darwin
 
-/// Keep one native translator alive only for the current English pass, including
+/// Keep one native translator alive only for the current pass, including
 /// when a cancelled request is still unwinding on a different keyboard controller.
 actor OfflineTranslator {
     static let shared = OfflineTranslator()
@@ -31,7 +31,9 @@ actor OfflineTranslator {
         return false
     }
 
-    func translate(_ source: String, directory: URL, progress: Progress? = nil) throws -> String {
+    enum Target { case english, burmese }
+
+    func translate(_ source: String, directory: URL, target: Target = .english, progress: Progress? = nil) throws -> String {
         try Task.checkCancellation()
         guard !TranslationDraft.oversized(source) else { throw TranslationDraft.Failure.tooLong }
         guard TranslationModel.complete(directory) else { throw Failure.missingModel }
@@ -41,6 +43,7 @@ actor OfflineTranslator {
         defer { malloc_zone_pressure_relief(nil, 0) }
         return try autoreleasepool {
             let translator = try EnglishTranslator(directory: directory.path)
+            translator.translatesToBurmese = target == .burmese
             let parts = try TranslationDraft.parts(source, fits: translator.fitsInput)
             progress?.completedUnitCount = 0
             progress?.totalUnitCount = Int64(parts.count)

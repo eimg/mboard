@@ -1,12 +1,12 @@
 # MBoard privacy policy
 
-Effective December 11, 2026. This policy covers the MBoard app and keyboard extension on iPhone and iPad.
+Effective December 12, 2026. This policy covers the MBoard app and keyboard extension on iPhone and iPad.
 
 MBoard processes typing, suggestions, emoji searches and optional offline dictation on the device. MBoard has no accounts, analytics, or service that receives keystrokes or voice recordings.
 
 ## Optional Full Access for haptic feedback
 
-Versions 0.1 and 0.1.1 do not request Full Access. Starting in 0.1.2, you can grant **Allow Full Access** in iOS Settings to feel key taps on a supported iPhone. Granting this permission also gives the keyboard the ability to use the network. MBoard uses it for on-device haptic feedback, optional key tap sounds, optional on-device keyboard dictation and optional local communication with MSpeech. The keyboard makes no network requests and does not record which keys produced a vibration.
+Versions 0.1 and 0.1.1 do not request Full Access. Starting in 0.1.2, you can grant **Allow Full Access** in iOS Settings to feel key taps on a supported iPhone. Granting this permission also gives the keyboard the ability to use the network. MBoard uses it for reading copied text on request, on-device haptic feedback, optional key tap sounds, optional on-device keyboard dictation and optional local communication with MSpeech. The keyboard makes no network requests and does not record which keys produced a vibration.
 
 **နှိပ်လိုက်တိုင်း** (Every Keypress) is the default feedback preference. You can save any haptic choice in Keyboard Preferences. The keyboard checks Full Access before producing feedback. You control the permission separately in **Settings → General → Keyboard → Keyboards → MBoard**. You can leave it off or revoke it at any time and continue typing, using suggestions and selecting alternates. Choosing **ပိတ်ထားပါ** (Off) in the Haptic Feedback section disables vibration. To revoke Full Access, turn it off in iOS Settings.
 
@@ -44,7 +44,7 @@ Choosing **Download Model** in MBoard contacts Hugging Face and its file deliver
 
 When you invoke the **Translate with MBoard** shortcut, MBoard sends the active field (up to 2,000 written units or 32 KiB, whichever comes first) to MSpeech through a protected cache on your device only when there is no selection and the keyboard can verify the draft. Only the passage being translated is shared. MSpeech translates locally and returns a preview. For languages other than English, MSpeech uses installed Apple languages on the device. Apple may receive usage and performance metrics such as the app identifier and language pair, excluding the source and translated text. See the [MSpeech privacy policy](https://github.com/eimg/mspeech/blob/main/PRIVACY.md). Completion clears the temporary handoff. A subsequent invocation cleans up interrupted requests. The preview expires after one minute for single-line drafts up to 240 characters and three minutes for longer or multiline drafts. After replacement, MBoard keeps the original and translated text in keyboard memory while Undo is available. Translation does not use the microphone, keyboard learning or note history.
 
-In either preview, tapping Copy places only the complete translation on the system clipboard. MBoard does not read the clipboard contents.
+With Allow Full Access, tapping **Read in Burmese** or holding **Translate** asks the keyboard to read the current text on the system clipboard. iOS may ask for permission to paste. MBoard detects the language and translates on the device. The copied text, intermediate English and result stay in memory for the reader session. MBoard does not monitor the clipboard, add the text to history or use it for keyboard learning. Tapping Copy in a translation preview places the complete translation on the system clipboard.
 
 ## What the keyboard remembers
 

@@ -121,7 +121,7 @@ struct TranslationSetup: View {
     var body: some View {
         List {
             Section {
-                Label("Burmese → English", systemImage: "character.bubble")
+                Label("Burmese ↔ English", systemImage: "character.bubble")
                 if download.ready && download.progress == nil {
                     Label("Ready offline", systemImage: "checkmark.circle").foregroundStyle(.green)
                     Button("Remove Model", role: .destructive) { confirmRemoval = true }
@@ -131,7 +131,7 @@ struct TranslationSetup: View {
                 if let error = download.error { Text(error).foregroundStyle(.red) }
             } footer: {
                 if download.ready {
-                    Text("Place the cursor at the end of your Burmese draft without selecting text, then tap Translate next to the keyboard microphone. You can also tap Translate beside Copy on a saved MSpeech Lite note. MBoard and MSpeech share this offline model.")
+                    Text("Tap Translate at the end of a Burmese draft with no selection. Copy a message, then tap the MBoard logo and choose Read in Burmese. You can also hold Translate. Reading copied text requires Allow Full Access. Saved MSpeech Lite notes also offer Translate beside Copy. MBoard and MSpeech share this offline model.")
                 } else {
                     Text("If you downloaded the model in MSpeech, open the updated MSpeech app once. Otherwise, download it from Hugging Face here. Your drafts and notes stay on this device.")
                 }
@@ -170,11 +170,14 @@ struct ToolbarTranslationGuide: View {
     var body: some View {
         let symbol = UIImage(systemName: "translate") == nil ? "character.bubble" : "translate"
         let icon = Text(Image(systemName: symbol)).accessibilityLabel("Translate")
+        let clipboard = Text(Image(systemName: "doc.on.clipboard")).accessibilityLabel("Clipboard")
         List {
             BurmeseGuideStep(heading: "English ဘာသာပြန်စနစ်",
-                             detail: Text("Translation တွင် Burmese → English Model ကို Download ရယူပါ။"))
+                             detail: Text("Translation တွင် Burmese ↔ English Model ကို Download ရယူပါ။"))
             BurmeseGuideStep(heading: "ဘာသာပြန်ခြင်း",
                              detail: Text("အသံဖြင့်ဖြစ်စေ၊ ကီးဘုတ်ဖြင့်ဖြစ်စေ စာရေးပါ။ ပြီးလျှင် ကီးဘုတ်ပေါ်ရှိ \(icon) ကို နှိပ်ပါ။"))
+            BurmeseGuideStep(heading: "မြန်မာလို ဖတ်ရန်",
+                             detail: Text("Allow Full Access ဖွင့်ထားပါ။ ဖတ်လိုသည့်စာကို Copy လုပ်ပြီး MBoard လိုဂိုကို နှိပ်ပါ။ \(clipboard) Read in Burmese ကို ရွေးပါ။ \(icon) ကို ဖိထား၍လည်း ဖတ်နိုင်သည်။ မူရင်းဘာသာစကား မှားနေလျှင် အပေါ်ရှိ ဘာသာစကားအမည်ကို နှိပ်ပြီး ပြောင်းနိုင်သည်။"))
             if #available(iOS 18, *) {
                 BurmeseGuideStep(heading: "အခြားဘာသာစကား",
                                  detail: Text("ဘာသာပြန်ပြီးနောက် အခြားဘာသာစကားကို ရွေးနိုင်သည်။ Apple ၏ လမ်းညွှန်ချက်အတိုင်း လိုအပ်သည်များကို ဆက်လက်၍ Download ရယူရပါသည်။ တစ်ကြိမ် ရယူပြီးလျှင် ထပ်မံရယူရန် မလိုတော့ပါ။"))

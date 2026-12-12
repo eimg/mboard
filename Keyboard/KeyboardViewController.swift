@@ -116,6 +116,7 @@ final class KeyboardViewController: UIInputViewController {
     private let idleActions = UIStackView()
     private let themesButton = UIButton(type: .system)
     private let translateButton = UIButton(type: .system)
+    private var clipboardRead: ClipboardRead?
     private let hideButton = UIButton(type: .system)
     private let suggestionSlot = UIView()
     private lazy var idleMenuWidth = menuButton.widthAnchor.constraint(equalTo: suggestionSlot.widthAnchor, multiplier: 0.5)
@@ -199,7 +200,7 @@ final class KeyboardViewController: UIInputViewController {
     private var translationTop: NSLayoutConstraint?
     private var translationStartHeight: CGFloat?
     private var translationExpanded = false
-    private var directTranslation: UIHostingController<DirectTranslationView>?
+    private var directTranslation: UIViewController?
     private var translationTimeout: Timer?
     private var shortcutObserver: Int32?
     private var speechObserver: Int32?
@@ -459,7 +460,7 @@ final class KeyboardViewController: UIInputViewController {
         mark.isUserInteractionEnabled = false
         menuButton.addSubview(mark)
         menuButton.accessibilityLabel = "MBoard Menu"
-        menuButton.accessibilityHint = "Keyboard settings."
+        menuButton.accessibilityHint = "Read copied text and change keyboard settings."
         menuButton.showsMenuAsPrimaryAction = true
         menuChevron.translatesAutoresizingMaskIntoConstraints = false
         menuButton.addSubview(menuChevron)
@@ -508,11 +509,21 @@ final class KeyboardViewController: UIInputViewController {
         speechPreview.accessibilityIdentifier = "speechPreview"
         speechButton.addAction(UIAction { [weak self] _ in self?.tapDictation() }, for: .touchUpInside)
         toolbar.addArrangedSubview(suggestionSlot)
-        translateButton.setImage(UIImage(systemName: "translate") ?? UIImage(systemName: "character.bubble"), for: .normal)
         translateButton.setPreferredSymbolConfiguration(.init(pointSize: 18), forImageIn: .normal)
         translateButton.accessibilityIdentifier = "toolbarTranslate"
+        translateButton.setImage(UIImage(systemName: "translate") ?? UIImage(systemName: "character.bubble"), for: .normal)
         translateButton.accessibilityLabel = "Translate"
-        translateButton.addAction(UIAction { [weak self] _ in self?.beginDirectTranslation() }, for: .touchUpInside)
+        translateButton.accessibilityHint = "Translates your draft. Hold to read copied text in Burmese."
+        translateButton.accessibilityCustomActions = [
+            UIAccessibilityCustomAction(name: "Read in Burmese") { [weak self] _ in
+                self?.beginDirectTranslation(readClipboard: true)
+                return true
+            }
+        ]
+        translateButton.addAction(UIAction { [weak self] _ in
+            self?.beginDirectTranslation(readClipboard: false)
+        }, for: .touchUpInside)
+        translateButton.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(readCopiedText(_:))))
         toolbar.addArrangedSubview(translateButton)
         toolbar.addArrangedSubview(speechButton)
         // Suggestion targets also cover the gaps above and below the toolbar.
@@ -720,7 +731,10 @@ final class KeyboardViewController: UIInputViewController {
     @objc private func hostBecameInactive(_ notification: Notification) {
         guard isCurrentHost(notification) else { return }
         hostIsActive = false
-        clearTranslation()
+        // The paste permission sheet temporarily deactivates the host.
+        if notification.name == .NSExtensionHostDidEnterBackground || !awaitingPastePermission {
+            clearTranslation()
+        }
         editUndo.clear()
         guard observingSpeech else { return }
         finishDirectVoice()
@@ -732,6 +746,10 @@ final class KeyboardViewController: UIInputViewController {
     @objc private func hostBecameActive(_ notification: Notification) {
         guard isCurrentHost(notification) else { return }
         hostIsActive = true
+        if let clipboardRead, clipboardRead.pending {
+            if clipboardRead.current() { clipboardRead.resume() }
+            else { clearTranslation() }
+        }
         guard observingSpeech else { return }
         reloadDirectVoicePreference()
         refreshDictation()
@@ -823,7 +841,11 @@ final class KeyboardViewController: UIInputViewController {
         let hide = UIAction(title: "Hide Keyboard", image: UIImage(systemName: "keyboard.chevron.compact.down")) { [weak self] _ in
             self?.hideKeyboard()
         }
-        menuButton.menu = UIMenu(children: [themes, english, suggestions, replacements, learned, hide])
+        let read = UIAction(title: "Read in Burmese", image: UIImage(systemName: "doc.on.clipboard")) { [weak self] _ in
+            self?.beginDirectTranslation(readClipboard: true)
+        }
+        read.subtitle = "Translate copied text"
+        menuButton.menu = UIMenu(children: [read, themes, english, suggestions, replacements, learned, hide])
     }
 
     private func hideKeyboard() {
@@ -2431,15 +2453,58 @@ private extension KeyboardViewController {
         }
     }
 
-    func beginDirectTranslation() {
+    var awaitingPastePermission: Bool {
+        !hostIsActive && clipboardRead?.pending == true
+    }
+
+    var fieldIsEmpty: Bool {
+        !editor.isMarked && !textDocumentProxy.hasText && textDocumentProxy.selectedText?.isEmpty != false
+    }
+
+    @objc func readCopiedText(_ gesture: UILongPressGestureRecognizer) {
+        guard gesture.state == .began, translateButton.isEnabled else { return }
+        beginDirectTranslation(readClipboard: true)
+    }
+
+    func beginDirectTranslation(readClipboard: Bool) {
         guard translationEligible, translationCaretTask == nil, translationRequest == nil else { return }
         playKeyFeedback()
         clearTranslation()
         let request = TranslationBridge.Request(id: UUID(), invoked: Date(), includesWholeField: true, supportsLongDrafts: true)
         let context = editHost.context
-        if TranslationModel.shared?.installed != true {
+        if readClipboard && !hasFullAccess {
+            showTranslationNotice("စာဖတ်ရန် Allow Full Access ဖွင့်ပါ")
+        } else if !readClipboard && fieldIsEmpty {
+            startReview(request, at: context)
+            let prompt = EmptyTranslationPrompt { [weak self] in
+                guard let self, translationRequest == request, translationEligible, translationAnchor == editHost.context else { return }
+                clearTranslation()
+                beginDirectTranslation(readClipboard: true)
+            }
+            presentLocalPanel(prompt, request: request)
+        } else if TranslationModel.shared?.installed != true {
             startReview(request, at: context)
             presentDirectTranslation("", request: request)
+        } else if readClipboard {
+            startReview(request, at: context, timeout: 180, requiresAccess: true)
+            let read = ClipboardRead(current: { [weak self] in
+                guard let self else { return false }
+                return translationRequest == request && hasFullAccess && translationEligible && translationAnchor == editHost.context
+            })
+            clipboardRead = read
+            let reader = ClipboardReader(read: read, requestExpansion: { [weak self] in
+                self?.expandTranslation(request) ?? false
+            }, installing: { [weak self] busy in
+                guard let self, translationRequest == request else { return }
+                installingLanguage = busy
+                if !busy { reviewDeadline = Date().addingTimeInterval(180) }
+            }, releaseMemory: { [weak self] in
+                guard let self else { return }
+                self.releaseTypingCaches()
+                await self.localVoice.releaseIfIdle()
+            })
+            presentLocalPanel(reader, request: request)
+            read.start()
         } else {
             captureTranslation(request, via: nil, context: context)
         }
@@ -2542,7 +2607,7 @@ private extension KeyboardViewController {
             return
         case .selected(let source):
             let longDraft = TranslationDraft.needsSections(source)
-            startReview(request, at: anchor, timeout: longDraft ? 180 : 60)
+            startReview(request, at: anchor, timeout: longDraft ? 180 : 60, requiresAccess: bridge != nil)
             reviewedDraft = TranslationField(anchor: anchor, source: source, canReplace: canReplace, allowsLongDrafts: request.allowsLongDrafts)
             if bridge == nil { presentDirectTranslation(source, request: request) }
         }
@@ -2567,6 +2632,10 @@ private extension KeyboardViewController {
         }, apply: { [weak self] output, action in
             self?.applyTranslation(output, action: action, request: request)
         })
+        presentLocalPanel(card, request: request)
+    }
+
+    func presentLocalPanel<Content: View>(_ card: Content, request: TranslationBridge.Request) {
         let host = UIHostingController(rootView: card)
         directTranslation = host
         addChild(host)
@@ -2579,7 +2648,8 @@ private extension KeyboardViewController {
         UIAccessibility.post(notification: .screenChanged, argument: nil)
     }
 
-    func startReview(_ request: TranslationBridge.Request, at anchor: HostContext, timeout: TimeInterval = 60) {
+    func startReview(_ request: TranslationBridge.Request, at anchor: HostContext, timeout: TimeInterval = 60,
+                     requiresAccess: Bool = false) {
         translationRequest = request
         translationAnchor = anchor
         refreshDictation()
@@ -2588,7 +2658,8 @@ private extension KeyboardViewController {
         translationTimeout = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                if !self.translationEligible || (self.directTranslation == nil && !self.hasFullAccess) || self.translationAnchor != HostContext(self.textDocumentProxy) {
+                if self.awaitingPastePermission && Date() < self.reviewDeadline { return }
+                if !self.translationEligible || (requiresAccess && !self.hasFullAccess) || self.translationAnchor != HostContext(self.textDocumentProxy) {
                     self.clearTranslation()
                 } else if !self.installingLanguage && Date() >= self.reviewDeadline {
                     self.clearTranslation()
@@ -2613,6 +2684,7 @@ private extension KeyboardViewController {
             host.removeFromParent()
             directTranslation = nil
         }
+        clipboardRead = nil
         translationRequest = nil
         translationAnchor = nil
         reviewedDraft = nil
@@ -2770,7 +2842,7 @@ private extension KeyboardViewController {
     func trackSpeechContext(_ context: HostContext) {
         if translationNotice != nil, translationNoticeAnchor != context || !translationEligible { dismissTranslationNotice() }
         if translationCaretTask != nil && !translationEligible
-            || translationRequest != nil && (translationAnchor != context || !translationEligible) {
+            || translationRequest != nil && (translationAnchor != context || (!translationEligible && !awaitingPastePermission)) {
             clearTranslation()
         }
         let undoCleared = editUndo.observe(context, eligible: canUndoEdit)

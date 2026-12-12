@@ -15,7 +15,7 @@ namespace {
 using Floats = std::vector<float>;
 using Weight = const uint16_t *;
 constexpr int width = 768, head = 64, inner = 2816, layers = 8, vocab = 65664;
-constexpr int english = 65537, bos = 1, eos = 2, maxInput = 128, maxOutput = 192;
+constexpr int burmese = 65536, english = 65537, bos = 1, eos = 2, maxInput = 128, maxOutput = 192;
 
 void require(bool ok) {
     if (!ok) throw std::runtime_error("Invalid translation model. Remove it and download it again.");
@@ -225,7 +225,7 @@ struct Network {
         return ids;
     }
 
-    NSString *translate(NSString *text, BOOL (^cancelled)(NSUInteger)) {
+    NSString *translate(NSString *text, int target, BOOL (^cancelled)(NSUInteger)) {
         auto ids = encode(text);
         if (ids.empty() || ids.size() > maxInput)
             throw std::runtime_error("Choose a shorter passage.");
@@ -237,7 +237,7 @@ struct Network {
             Floats().swap(layer.cross.keys);
             Floats().swap(layer.cross.values);
         }
-        ids.insert(ids.begin(), english);
+        ids.insert(ids.begin(), target);
         ids.push_back(eos);
         // Budget source, normalized input, gate/up and output before touching
         // their pages. Check each layer again as the decoder cache grows.
@@ -317,7 +317,7 @@ void report(NSError **out, const std::exception &e) {
 
 - (NSString *)translate:(NSString *)text cancelled:(BOOL (^)(NSUInteger))cancelled error:(NSError **)error {
     try {
-        NSString *output = _network->translate(text, cancelled);
+        NSString *output = _network->translate(text, self.translatesToBurmese ? burmese : english, cancelled);
         if (!output) {
             if (error) *error = [NSError errorWithDomain:NSCocoaErrorDomain code:NSUserCancelledError userInfo:nil];
             return nil;

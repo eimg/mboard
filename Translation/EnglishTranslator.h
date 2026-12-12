@@ -2,6 +2,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 @interface EnglishTranslator : NSObject
+@property(nonatomic) BOOL translatesToBurmese;
 - (nullable instancetype)initWithDirectory:(NSString *)directory error:(NSError **)error;
 - (BOOL)fitsInput:(NSString *)text;
 // The callback receives the next layer's estimated scratch space in bytes.

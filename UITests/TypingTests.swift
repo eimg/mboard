@@ -21,7 +21,7 @@ extension XCUIApplication {
 final class TypingTests: XCTestCase {
     private let translationSample = "ဒီနေ့ ရာသီဥတု အရမ်းကောင်းတယ်။ မနက်ဖြန် သူငယ်ချင်းတွေနဲ့ ပန်းခြံထဲမှာ လမ်းလျှောက်ဖို့ စီစဉ်ထားတယ်။ ပြီးရင် အားလုံးအတူတူ ထမင်းစားကြမယ်။ ညနေကျရင် အိမ်ပြန်လာမယ်။"
 
-    private func translationTestGroup() throws -> String {
+    func translationTestGroup() throws -> String {
         guard let group = ProcessInfo.processInfo.environment["MBOARD_DICTATION_TEST_GROUP"],
               TranslationModel(root: URL(fileURLWithPath: group)
                 .appendingPathComponent("Library/Application Support/Translation/English")).installed else {
@@ -67,7 +67,7 @@ final class TypingTests: XCTestCase {
         if capture { captureComposition(app, "Add Below confirmation") }
     }
 
-    private func scrollTranslation(_ scroll: XCUIElement) {
+    func scrollTranslation(_ scroll: XCUIElement) {
         // Stop mid-result so the screenshot captures text at both edges.
         let from = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.66))
         let to = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.32))
@@ -766,7 +766,7 @@ final class TypingTests: XCTestCase {
         return item
     }
 
-    private func menuChoice(_ title: String, in app: XCUIApplication) -> XCUIElement {
+    func menuChoice(_ title: String, in app: XCUIApplication) -> XCUIElement {
         app.buttons["MBoard Menu"].tap()
         return visibleMenuItem(title, in: app)
     }
@@ -2016,7 +2016,7 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue(practice.isHittable)
     }
 
-    private func selectKeyboard(_ language: String, in app: XCUIApplication) {
+    func selectKeyboard(_ language: String, in app: XCUIApplication) {
         // Remote keyboard buttons can appear after the practice field receives focus.
         let switches = app.buttons.matching(NSPredicate(format: "label IN %@", ["Switch to English", "Switch to Burmese"]))
         let globe = app.buttons["Next keyboard"].firstMatch
@@ -2354,7 +2354,7 @@ final class TypingTests: XCTestCase {
         }
     }
 
-    private func enableDictationAccess(in app: XCUIApplication) throws {
+    func enableDictationAccess(in app: XCUIApplication) throws {
         #if targetEnvironment(simulator)
         app.launchArguments += ["-lastMBoardTab", "keyboard"]
         let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
@@ -5070,6 +5070,7 @@ final class TypingTests: XCTestCase {
         let field = app.textViews["practice"]
         field.tap()
         selectKeyboard("Burmese", in: app)
+        app.buttons["key.က"].tap()
         app.buttons["toolbarTranslate"].tap()
         let setup = app.buttons["requestTranslationSetup"]
         XCTAssertTrue(setup.waitForExistence(timeout: 5))
@@ -5086,7 +5087,7 @@ final class TypingTests: XCTestCase {
         let setup = app.cells["openTranslation"]
         for _ in 0..<5 where !setup.isHittable { app.tables.firstMatch.swipeUp() }
         setup.tap()
-        XCTAssertTrue(app.staticTexts["Burmese → English"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Burmese ↔ English"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["downloadTranslationModel"].exists || app.buttons["Remove Model"].exists)
         if #available(iOS 18, *) {
             XCTAssertTrue(app.activityIndicators["loadingTranslationLanguages"].waitForNonExistence(timeout: 12))
@@ -5098,6 +5099,7 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["ကီးဘုတ်တွင် ဘာသာပြန်ခြင်း"].waitForExistence(timeout: 4))
         XCTAssertTrue(app.staticTexts["English ဘာသာပြန်စနစ်"].exists)
         XCTAssertTrue(app.staticTexts["ဘာသာပြန်ခြင်း"].exists)
+        XCTAssertTrue(app.staticTexts["မြန်မာလို ဖတ်ရန်"].exists)
         if #available(iOS 18, *) { XCTAssertTrue(app.staticTexts["အခြားဘာသာစကား"].exists) }
         captureComposition(app, "Keyboard translation guide")
         let undo = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Undo'")).firstMatch
