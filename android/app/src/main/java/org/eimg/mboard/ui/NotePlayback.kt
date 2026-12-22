@@ -12,6 +12,7 @@ import android.speech.tts.TextToSpeech
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.*
@@ -492,12 +493,25 @@ internal class TextReader(private val host: VoiceNotes, private val playback: No
         minLines = 3
         maxLines = 12
         isVerticalScrollBarEnabled = true
-        // The tab's ScrollView otherwise intercepts the drag before EditText
-        // gets a chance to scroll. Keep native taps and selection handles.
+        // Let EditText start a drag, then let the tab take over when the
+        // finger keeps moving past either end. Leave taps and selection native.
+        val slop = ViewConfiguration.get(host).scaledTouchSlop
+        var previousY = 0f
         setOnTouchListener { view, event ->
             when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> if (view.canScrollVertically(-1) || view.canScrollVertically(1))
-                    view.parent.requestDisallowInterceptTouchEvent(true)
+                MotionEvent.ACTION_DOWN -> {
+                    previousY = event.y
+                    view.parent.requestDisallowInterceptTouchEvent(
+                        view.canScrollVertically(-1) || view.canScrollVertically(1))
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val delta = previousY - event.y
+                    if (kotlin.math.abs(delta) > slop) {
+                        previousY = event.y
+                        if (!view.canScrollVertically(if (delta > 0) 1 else -1))
+                            view.parent.requestDisallowInterceptTouchEvent(false)
+                    }
+                }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
                     view.parent.requestDisallowInterceptTouchEvent(false)
             }

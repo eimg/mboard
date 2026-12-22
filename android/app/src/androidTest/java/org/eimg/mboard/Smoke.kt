@@ -473,31 +473,59 @@ class Smoke : Instrumentation() {
                 }
                 click("Paste")
                 waitFor(longDraft)
+                lateinit var field: android.widget.EditText
+                lateinit var page: android.widget.ScrollView
                 runOnMainSync {
-                    val field = visible(longDraft) as android.widget.EditText
-                    val cursor = field.selectionStart
-                    val rect = android.graphics.Rect()
-                    check(field.getGlobalVisibleRect(rect))
-                    // Dispatch through the tab so its ScrollView can intercept a drag.
-                    val first = if (field.canScrollVertically(1)) 1 else -1
-                    for (direction in listOf(first, -first)) {
-                        val initial = field.scrollY
-                        val down = SystemClock.uptimeMillis()
-                        for (i in 0..10) {
-                            val action = when (i) {
-                                0 -> MotionEvent.ACTION_DOWN
-                                10 -> MotionEvent.ACTION_UP
-                                else -> MotionEvent.ACTION_MOVE
-                            }
-                            val y = rect.exactCenterY() + direction * rect.height() * (5 - i) / 16f
-                            val event = MotionEvent.obtain(down, down + i * 16L, action, rect.exactCenterX(), y, 0)
-                            activity.window.decorView.dispatchTouchEvent(event)
-                            event.recycle()
-                        }
-                        check((field.scrollY - initial) * direction > 0) { "Swipe did not scroll the draft" }
-                    }
-                    check(field.selectionStart == cursor && field.text.toString() == longDraft)
+                    field = visible(longDraft) as android.widget.EditText
+                    page = generateSequence(field.parent) { it.parent }.filterIsInstance<android.widget.ScrollView>().first()
+                    // Exercise the same overflow as a short screen even on a tall emulator.
+                    field.maxLines = maxOf(field.maxLines, page.height / field.lineHeight)
                 }
+                waitForIdleSync()
+                var result: Result<Unit>? = null
+                runOnMainSync {
+                    result = runCatching {
+                        val cursor = field.selectionStart
+                        fun swipe(direction: Int) {
+                            val rect = android.graphics.Rect()
+                            check(field.getGlobalVisibleRect(rect))
+                            val down = SystemClock.uptimeMillis()
+                            for (i in 0..10) {
+                                val action = when (i) {
+                                    0 -> MotionEvent.ACTION_DOWN
+                                    10 -> MotionEvent.ACTION_UP
+                                    else -> MotionEvent.ACTION_MOVE
+                                }
+                                val y = rect.exactCenterY() + direction * rect.height() * (5 - i) / 16f
+                                val event = MotionEvent.obtain(down, down + i * 16L, action, rect.exactCenterX(), y, 0)
+                                activity.window.decorView.dispatchTouchEvent(event)
+                                event.recycle()
+                            }
+                        }
+                        val bottom = field.layout.height - field.height + field.totalPaddingTop + field.totalPaddingBottom
+                        page.scrollTo(0, 0)
+                        check(page.canScrollVertically(1)) { "Reader page should overflow" }
+                        field.scrollTo(0, bottom / 2)
+                        for (direction in listOf(1, -1)) {
+                            val initial = field.scrollY
+                            swipe(direction)
+                            check((field.scrollY - initial) * direction > 0 && page.scrollY == 0) {
+                                "The draft must scroll before the page"
+                            }
+                        }
+                        field.scrollTo(0, bottom - field.lineHeight)
+                        swipe(1)
+                        check(page.scrollY > 0 && !field.canScrollVertically(1)) { "Swipe stuck at bottom of draft" }
+                        val scrolled = page.scrollY
+                        field.scrollTo(0, 0)
+                        swipe(-1)
+                        check(page.scrollY < scrolled && field.scrollY == 0) { "Swipe stuck at top of draft" }
+                        check(field.selectionStart == cursor && field.text.toString() == longDraft)
+                        field.maxLines = 12
+                        page.scrollTo(0, 0)
+                    }
+                }
+                checkNotNull(result).getOrThrow()
             }
             val sample = "မင်္ဂလာပါ။ Hello world. Please read this message aloud."
             runOnMainSync {
