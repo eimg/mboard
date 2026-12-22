@@ -100,15 +100,19 @@ final class VoiceNotesTests: XCTestCase {
         XCTAssertFalse(app.buttons["readerStop"].exists)
         app.buttons["voiceNotesSettings"].tap()
         app.buttons["openSavedAudio"].tap()
-        let card = app.otherElements.matching(identifier: "savedAudioCard").containing(.button, identifier: source).firstMatch
+        let title = String(source.prefix { !$0.isNewline })
+        let card = app.otherElements.matching(identifier: "savedAudioCard")
+            .containing(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 5))
         card.buttons["playSavedAudio"].tap()
-        XCTAssertTrue(card.staticTexts["savedAudioPreparing"].waitForExistence(timeout: 8))
         return (app, card)
     }
 
     func testCancellingQueuedPlaybackKeepsReading() throws {
-        let (app, card) = try queueSavedReading("မင်္ဂလာပါ။ Save this reading without playing it. Hello world.")
+        // Keep a real render in progress while opening the library on fast devices.
+        let source = (1...20).map { "မင်္ဂလာပါ။ Save section \($0) without playing it. Hello world." }.joined(separator: "\n\n")
+        let (app, card) = try queueSavedReading(source)
+        XCTAssertTrue(card.staticTexts["savedAudioPreparing"].waitForExistence(timeout: 8))
         XCTAssertEqual(card.buttons["playSavedAudio"].label, "Cancel request")
         card.buttons["playSavedAudio"].tap()
         XCTAssertTrue(card.staticTexts["savedAudioReady"].waitForExistence(timeout: 45))
@@ -123,7 +127,7 @@ final class VoiceNotesTests: XCTestCase {
     }
 
     func testSavedReadingInBothTabs() throws {
-        let source = "မင်္ဂလာပါ။ This is a saved reading. Hello world."
+        let source = "မင်္ဂလာပါ။ This is a saved reading. Hello again."
         let (app, card) = try queueSavedReading(source)
         XCTAssertTrue(card.buttons["pauseOriginal"].waitForExistence(timeout: 45))
         card.buttons["pauseOriginal"].tap()

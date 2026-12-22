@@ -73,11 +73,13 @@ On a wide iPad with two or more saved notes, choose a note on the left to read i
 
 Freococo works offline immediately. Short notes show up to five lines. Long notes show up to seven lines and a duration. Tap **Expand** on a truncated short note to read and copy the full text. Copy and Share always use the complete selected version. Open a note’s menu to share or delete it. The calendar appears after you have notes on seven distinct days. **MSpeech → Menu (…) → Clear History** asks for confirmation. Keyboard dictation stays out of this history. Standalone MSpeech keeps its own notes, speech downloads and preferences. Both apps can use the same downloaded English translation model.
 
-MSpeech Lite and the keyboard use the same bundled quantized Freococo model and minimal ONNX Runtime. If a dictation shortcut is starting or active, finish that session before recording a note. Only notes with previously saved alternatives show a speech model selector. **Menu (…) → About MSpeech** explains the difference in Burmese and links to the standalone app for additional models and retranscription.
+MSpeech Lite and the keyboard share the bundled quantized Freococo model. The keyboard uses a minimal ONNX Runtime. The app uses the full runtime for recognition and Read Aloud. If a dictation shortcut is starting or active, finish that session before recording a note. Only notes with previously saved alternatives show a speech model selector. **Menu (…) → About MSpeech** explains the difference in Burmese and links to the standalone app for additional models and retranscription.
 
 ### Listen in MSpeech Lite
 
 On the **MSpeech** tab, tap the speaker above the microphone on the empty screen or to its left in history to open **အသံထွက်ဖတ်ရန်** (Read Aloud). Type or paste Burmese, English or a mix of both. If you see **Choose a voice**, tap it to preview the voices and download one. Your draft stays in the reader. Tap **အသံထွက်ဖတ်ပါ** to listen offline. Pause, resume, stop or choose 0.8×, 1× or 1.2×. Tap the voice name to switch installed voices or open **Manage Voices**. Clear offers Undo. Tap **Back** to return to your notes. Playback stops and your draft stays in memory. Reader text never becomes a saved note. Playback needs no microphone permission, keyboard setup or translation download.
+
+MSpeech Lite prepares the next sentences on the device while you listen. You may hear a pause if generation falls behind playback.
 
 For longer passages, tap **Save Audio** beside Play with a downloaded voice selected. Keep MBoard open and wait for **Saved audio ready** in the reader. Tap Play to listen and seek through the finished audio without waiting between paragraphs. Find it again in **… → Saved Audio**.
 

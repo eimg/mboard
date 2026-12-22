@@ -5,9 +5,42 @@ import os
 import SwiftUI
 
 import UniformTypeIdentifiers
-import WebKit
 import notify
+#if !MSPEECH_LITE || targetEnvironment(simulator)
+import WebKit
+#endif
 
+@MainActor protocol SpeechRendering: AnyObject {
+    var failed: Bool { get }
+    func next(_ text: String?, wide: Bool) async throws -> SpeechRenderer.Window?
+    func discardText()
+    func close()
+}
+
+enum SpeechRenderer {
+    enum Failure: Error { case generation }
+    struct Window {
+        let pcm: Data
+        let phraseEnd: Bool
+        let sentenceEnd: Bool
+        let renderSeconds: Double
+    }
+
+    // The app can amortize the overlapping context over a larger window.
+    // Keep the smaller working set in the extension and during thermal pressure.
+    static var wideWindows: Bool {
+        #if MSPEECH_LITE
+        let temperature = ProcessInfo.processInfo.thermalState
+        return (temperature == .nominal || temperature == .fair) &&
+            ProcessInfo.processInfo.physicalMemory >= 4 * 1024 * 1024 * 1024
+        #else
+        return false
+        #endif
+    }
+}
+
+// The simulator also exercises the extension renderer in the hosted test suite.
+#if !MSPEECH_LITE || targetEnvironment(simulator)
 /// Keep scripts bundled. Only allow verified voice data from the shared folder. Stream weights to WebContent
 /// without building a model-sized Data object in the extension.
 @MainActor private final class VoiceAssets: NSObject, WKURLSchemeHandler {
@@ -72,8 +105,9 @@ import notify
     }
 }
 
-@MainActor final class SpeechRenderer: NSObject, WKNavigationDelegate {
-    enum Failure: Error { case generation }
+@MainActor final class WebSpeechRenderer: NSObject, WKNavigationDelegate, SpeechRendering {
+    typealias Failure = SpeechRenderer.Failure
+    typealias Window = SpeechRenderer.Window
     private let page: WKWebView
     private var ready = false
     private(set) var failed = false
@@ -99,25 +133,6 @@ import notify
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { failed = true }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { failed = true }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { failed = true }
-
-    struct Window {
-        let pcm: Data
-        let phraseEnd: Bool
-        let sentenceEnd: Bool
-        let renderSeconds: Double
-    }
-
-    // The app can amortize the overlapping context over a larger window.
-    // Keep the smaller working set in the extension and during thermal pressure.
-    static var wideWindows: Bool {
-        #if MSPEECH_LITE
-        let temperature = ProcessInfo.processInfo.thermalState
-        return (temperature == .nominal || temperature == .fair) &&
-            ProcessInfo.processInfo.physicalMemory >= 4 * 1024 * 1024 * 1024
-        #else
-        return false
-        #endif
-    }
 
     func next(_ text: String?, wide: Bool = false) async throws -> Window? {
         // A cold WebContent process can take more than five seconds just to
@@ -154,6 +169,8 @@ import notify
         page.removeFromSuperview()
     }
 }
+
+#endif
 
 /// Output only. Schedule contiguous 24 kHz mono buffers on one playback timeline.
 /// Keep at most two converted buffers on the player while rendering the next.
@@ -348,8 +365,8 @@ enum SystemReading {
     @Published var rate: Float = 1 {
         didSet { output?.rate = rate; wakeProducer(); _ = updateSystemRate() }
     }
-    private weak var host: UIView?
-    private var renderer: SpeechRenderer?
+    private let makeRenderer: (URL) -> SpeechRendering?
+    private var renderer: SpeechRendering?
     private var output: SpeechOutput?
     private var setup: Task<Void, Never>?
     private var idle: Task<Void, Never>?
@@ -371,10 +388,19 @@ enum SystemReading {
     private var route: NSObjectProtocol?
     private var initialOutputs = Set<String>()
 
-    init(host: UIView, idleTimeout: Duration = .seconds(45)) {
-        self.host = host
+    #if MSPEECH_LITE
+    init(idleTimeout: Duration = .seconds(45)) {
+        makeRenderer = { NativeSpeechRenderer(folder: $0) }
         self.idleTimeout = idleTimeout
     }
+    #endif
+
+    #if !MSPEECH_LITE || targetEnvironment(simulator)
+    init(host: UIView, idleTimeout: Duration = .seconds(45)) {
+        makeRenderer = { [weak host] folder in host.map { WebSpeechRenderer(in: $0, folder: folder) } }
+        self.idleTimeout = idleTimeout
+    }
+    #endif
 
     static let limitMessage = "စာလုံးရေ ၂၀၀၀ သို့မဟုတ် 32 KiB ထက် မကျော်ရပါ။"
     static let preparing = "ခဏစောင့်ပါ..."
@@ -425,14 +451,14 @@ enum SystemReading {
         setup = Task { [weak self] in
             guard !Task.isCancelled else { return }
             await prepare()
-            guard !Task.isCancelled, let self, let host else { return }
+            guard !Task.isCancelled, let self else { return }
             guard (try? await makeRoom(for: SpeechMemory.renderer)) == true else { return }
-            renderer = SpeechRenderer(in: host, folder: folder)
+            renderer = makeRenderer(folder)
             releaseWhenIdle()
         }
     }
 
-    // Keep the same WebKit stream and Int16 reserve through the Play tap.
+    // Keep the same speech stream and Int16 reserve through the Play tap.
     // No audio session or player is needed to render the first sentence.
     func preview(_ text: String, current: @escaping () -> Bool, prepare: @escaping () async -> Void) {
         // A memory warning during the draft scan must not immediately trigger
@@ -496,7 +522,7 @@ enum SystemReading {
             await self?.setup?.value
             guard let self, !Task.isCancelled else { return }
             guard current(), let renderer else { close(); return }
-            // WebKit and the player advance independently. Coalesce wakeups,
+            // Synthesis and the player advance independently. Coalesce wakeups,
             // never audio. Only the main actor touches the reserve and player.
             let (changes, signal) = AsyncThrowingStream<Void, Error>.makeStream(bufferingPolicy: .bufferingNewest(1))
             var reserve = SpeechReserve()

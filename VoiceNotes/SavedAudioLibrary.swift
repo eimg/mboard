@@ -62,7 +62,7 @@ final class SavedAudioLibrary: ObservableObject {
     @Published private(set) var failures: [UUID: Failure] = [:]
     @Published private(set) var rendering: UUID?
     @Published var notice: String?
-    private weak var host: UIView?
+    private var active = false
     private var work: Task<Void, Never>?
     private var scan: Task<Void, Never>?
     private var observers = Set<AnyCancellable>()
@@ -90,13 +90,13 @@ final class SavedAudioLibrary: ObservableObject {
         }.store(in: &observers)
     }
 
-    func activate(in view: UIView?) {
-        host = view
+    func activate() {
+        active = true
         refresh()
     }
 
     func deactivate() {
-        host = nil
+        active = false
         priority = nil
         typing = false
         work?.cancel()
@@ -165,7 +165,7 @@ final class SavedAudioLibrary: ObservableObject {
     static let deleted = Notification.Name("MBoard.savedAudioDeleted")
 
     private func schedule() {
-        guard host != nil, !typing, !listening, NoteSpeech.canPlay else {
+        guard active, !typing, !listening, NoteSpeech.canPlay else {
             work?.cancel()
             return
         }
@@ -183,14 +183,14 @@ final class SavedAudioLibrary: ObservableObject {
             do {
                 if !immediate { try await Task.sleep(for: .seconds(1)) }
                 try Task.checkCancellation()
-                guard let host, scan == nil, pending(item), items.contains(where: { $0.id == item.id }) else { return }
+                guard active, scan == nil, pending(item), items.contains(where: { $0.id == item.id }) else { return }
                 rendering = item.id
                 guard let voice = item.voice.folder else {
                     failures[item.id] = .missingVoice(item.voice)
                     return
                 }
                 let folder = try store.folder(item.id)
-                let file = try await SavedAudioRender.generate(item, folder: folder, voice: voice, host: host)
+                let file = try await SavedAudioRender.generate(item, folder: folder, voice: voice)
                 files[item.id] = file
                 cancelPriority(item.id)
                 // A scan started before publication may have missed this file.
@@ -208,7 +208,7 @@ final class SavedAudioLibrary: ObservableObject {
 enum SavedAudioRender {
     /// Use a separate, silent renderer. At most one model window is copied into
     /// the scratch file at a time. No audio session or playback engine is opened.
-    @MainActor static func generate(_ item: SavedAudio, folder: URL, voice: URL, host: UIView) async throws -> SavedAudioFile {
+    @MainActor static func generate(_ item: SavedAudio, folder: URL, voice: URL) async throws -> SavedAudioFile {
         let source = folder.appendingPathComponent("source.wav")
         let output = folder.appendingPathComponent("preparing.m4a")
         let final = folder.appendingPathComponent(SavedAudioStore.audioName)
@@ -218,7 +218,7 @@ enum SavedAudioRender {
         }
         clean()
         defer { clean() }
-        try await synthesize(item.text, voice: voice, host: host, to: source)
+        try await synthesize(item.text, voice: voice, to: source)
         try Task.checkCancellation()
         try await encode(source, speed: item.speed, to: output)
         try Task.checkCancellation()
@@ -233,24 +233,18 @@ enum SavedAudioRender {
         return file
     }
 
-    @MainActor private static func synthesize(_ text: String, voice: URL, host: UIView, to url: URL) async throws {
-        let renderer = SpeechRenderer(in: host, folder: voice)
+    @MainActor private static func synthesize(_ text: String, voice: URL, to url: URL) async throws {
+        let renderer = NativeSpeechRenderer(folder: voice)
         defer { renderer.close() }
-        // Cancelling the Swift task alone doesn't interrupt a WebKit inference.
-        // Release that page promptly when interactive speech needs the device.
-        try await withTaskCancellationHandler {
-            do {
-                try await writeSpeech(text, using: renderer, to: url)
-            } catch {
-                try Task.checkCancellation()
-                throw error
-            }
-        } onCancel: {
-            Task { @MainActor [weak renderer] in renderer?.close() }
+        do {
+            try await writeSpeech(text, using: renderer, to: url)
+        } catch {
+            try Task.checkCancellation()
+            throw error
         }
     }
 
-    @MainActor private static func writeSpeech(_ text: String, using renderer: SpeechRenderer, to url: URL) async throws {
+    @MainActor private static func writeSpeech(_ text: String, using renderer: NativeSpeechRenderer, to url: URL) async throws {
         try Task.checkCancellation()
         guard let format = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 24000,
                                          channels: 1, interleaved: true) else { throw SpeechRenderer.Failure.generation }

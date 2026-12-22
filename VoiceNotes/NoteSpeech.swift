@@ -2,8 +2,7 @@ import AVFoundation
 import Combine
 import SwiftUI
 
-/// A single renderer for the entire screen, including sheets. Never attach the
-/// WebKit page to a recyclable history row or store speech in a transcript.
+/// A single renderer for the entire screen, including sheets.
 @MainActor
 final class NoteSpeech: ObservableObject {
     enum Source: Equatable {
@@ -14,7 +13,6 @@ final class NoteSpeech: ObservableObject {
         case translation(UUID, String)
     }
 
-    let host = UIView()
     let voice: ReadAloud
     @Published private(set) var source: Source?
 
@@ -61,7 +59,7 @@ final class NoteSpeech: ObservableObject {
     private var listening: AnyCancellable?
 
     init() {
-        voice = ReadAloud(host: host)
+        voice = ReadAloud()
         listening = voice.$active.combineLatest($original).sink { active, original in
             SavedAudioLibrary.shared.setListening(active || original != nil)
         }
@@ -286,12 +284,6 @@ struct OriginalPlaybackControls: View {
             }.buttonStyle(.borderless)
         }
     }
-}
-
-struct NoteSpeechHost: UIViewRepresentable {
-    let speech: NoteSpeech
-    func makeUIView(context: Context) -> UIView { speech.host }
-    func updateUIView(_ uiView: UIView, context: Context) {}
 }
 
 struct NoteSpeaker: View {

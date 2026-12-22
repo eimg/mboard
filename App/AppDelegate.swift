@@ -29,7 +29,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     private var setupObserver: Int32?
     private var readingObserver: Int32?
     func sceneDidBecomeActive(_ scene: UIScene) {
-        SavedAudioLibrary.shared.activate(in: window?.rootViewController?.view)
+        SavedAudioLibrary.shared.activate()
         VoiceDownloads.shared.refreshInstalled()
         RecordingSession.shared.refreshPermission()
         (window?.rootViewController as? MBoardTabs)?.checkTranslationSetup()

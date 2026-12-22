@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		E91A00000000000000000004 /* NativeSpeechRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = E91A00000000000000000003 /* NativeSpeechRenderer.swift */; };
 		1FA000000000000000000010 /* Engine.m in Sources */ = {isa = PBXBuildFile; fileRef = 1FA000000000000000000001; };
 		1FA000000000000000000011 /* MBoardInk.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1FA000000000000000000002; };
 		1FA000000000000000000012 /* MBoardInk.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1FA000000000000000000002; };
@@ -163,7 +164,7 @@
 		02AB0BE0CC95DD375CAD0A7E /* TranslationBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76ECC690DBB9F13988E9C847 /* TranslationBridge.swift */; };
 		CF5805DFA2384FE9A674A84C /* Recognizer.mm in Sources */ = {isa = PBXBuildFile; fileRef = D1C700000000000000000104 /* Recognizer.mm */; };
 		81E041E5FFD67A54CBC41F95 /* Transcriber.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1C700000000000000000103 /* Transcriber.swift */; };
-		D1C720000000000000000007 /* onnxruntime.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = D1C700000000000000000108 /* onnxruntime.xcframework */; };
+		E91A00000000000000000006 /* Nara.mm in Sources */ = {isa = PBXBuildFile; fileRef = E91A00000000000000000002 /* Nara.mm */; };
 		D31A00000000000000000000 /* TranslationModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D31400000000000000000000 /* TranslationModel.swift */; };
 		D31B00000000000000000000 /* TranslationModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D31400000000000000000000 /* TranslationModel.swift */; };
 		D31C00000000000000000000 /* TranslationModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D31400000000000000000000 /* TranslationModel.swift */; };
@@ -273,6 +274,10 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		E91A00000000000000000005 /* AppBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AppBridge.h; sourceTree = "<group>"; };
+		E91A00000000000000000003 /* NativeSpeechRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeSpeechRenderer.swift; sourceTree = "<group>"; };
+		E91A00000000000000000001 /* Nara.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Nara.h; sourceTree = "<group>"; };
+		E91A00000000000000000002 /* Nara.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = Nara.mm; sourceTree = "<group>"; };
 		1FA000000000000000000001 /* Engine.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = Handwriting/Engine.m; sourceTree = SOURCE_ROOT; };
 		1FA000000000000000000002 /* MBoardInk.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; path = MBoardInk.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		1FA000000000000000000003 /* Engine.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Handwriting/Engine.xcconfig; sourceTree = SOURCE_ROOT; };
@@ -444,7 +449,6 @@
 			files = (
 				D31A00000000000000000005 /* SentencePiece.xcframework in Frameworks */,
 				1FA000000000000000000011 /* MBoardInk.framework in Frameworks */,
-				D1C720000000000000000007 /* onnxruntime.xcframework in Frameworks */,
 				9A4DD56AF10C3DEFC6A8AA65 /* Foundation.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -687,6 +691,10 @@
 				0737DD43FF4F67C22B2C68F0 /* SpeechCapture.swift */,
 				95E1DB92B52CCE795AB3F2CF /* TranscriptStore.swift */,
 				D3140000000000000000000F /* NoteTranslation.swift */,
+				E91A00000000000000000003 /* NativeSpeechRenderer.swift */,
+				E91A00000000000000000001 /* Nara.h */,
+				E91A00000000000000000002 /* Nara.mm */,
+				E91A00000000000000000005 /* AppBridge.h */,
 				CDEC01000000000000000000 /* NoteSpeech.swift */,
 				9E72719B006B3BDE1185A94E /* VoiceNotesView.swift */,
 				FA3D00000000000000000011 /* SavedAudioLibrary.swift */,
@@ -1079,6 +1087,8 @@
 				02AB0BE0CC95DD375CAD0A7E /* TranslationBridge.swift in Sources */,
 				D1C730000000000000000003 /* TranslationDraft.swift in Sources */,
 				CF5805DFA2384FE9A674A84C /* Recognizer.mm in Sources */,
+				E91A00000000000000000004 /* NativeSpeechRenderer.swift in Sources */,
+				E91A00000000000000000006 /* Nara.mm in Sources */,
 				81E041E5FFD67A54CBC41F95 /* Transcriber.swift in Sources */,
 				0882EE9AAD1815D53061CCDE /* AppDelegate.swift in Sources */,
 				EAB000000000000000000001 /* TypingTipsController.swift in Sources */,
@@ -1321,8 +1331,11 @@
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				MARKETING_VERSION = 0.7.0;
 				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
-				SWIFT_OBJC_BRIDGING_HEADER = Translation/Translator.h;
-				OTHER_LDFLAGS = ("$(inherited)", "-lc++", "-framework", Accelerate);
+				SWIFT_OBJC_BRIDGING_HEADER = VoiceNotes/AppBridge.h;
+				"NARA_RUNTIME[sdk=iphoneos*]" = "$(SRCROOT)/Dictation/Assets/Nara/ios-arm64/onnxruntime.framework";
+				"NARA_RUNTIME[sdk=iphonesimulator*]" = "$(SRCROOT)/Dictation/Assets/Nara/ios-arm64_x86_64-simulator/onnxruntime.framework";
+				FRAMEWORK_SEARCH_PATHS = ("$(inherited)", "$(NARA_RUNTIME)/..");
+				OTHER_LDFLAGS = ("$(inherited)", "-lc++", "-framework", Accelerate, "$(NARA_RUNTIME)/onnxruntime", "-framework", CoreML, "-framework", JavaScriptCore);
 				PRODUCT_BUNDLE_IDENTIFIER = com.eimg.mboard;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) MSPEECH_LITE";
 				SDKROOT = iphoneos;
@@ -1420,8 +1433,11 @@
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				MARKETING_VERSION = 0.7.0;
 				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
-				SWIFT_OBJC_BRIDGING_HEADER = Translation/Translator.h;
-				OTHER_LDFLAGS = ("$(inherited)", "-lc++", "-framework", Accelerate);
+				SWIFT_OBJC_BRIDGING_HEADER = VoiceNotes/AppBridge.h;
+				"NARA_RUNTIME[sdk=iphoneos*]" = "$(SRCROOT)/Dictation/Assets/Nara/ios-arm64/onnxruntime.framework";
+				"NARA_RUNTIME[sdk=iphonesimulator*]" = "$(SRCROOT)/Dictation/Assets/Nara/ios-arm64_x86_64-simulator/onnxruntime.framework";
+				FRAMEWORK_SEARCH_PATHS = ("$(inherited)", "$(NARA_RUNTIME)/..");
+				OTHER_LDFLAGS = ("$(inherited)", "-lc++", "-framework", Accelerate, "$(NARA_RUNTIME)/onnxruntime", "-framework", CoreML, "-framework", JavaScriptCore);
 				PRODUCT_BUNDLE_IDENTIFIER = com.eimg.mboard;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) MSPEECH_LITE";
 				SDKROOT = iphoneos;

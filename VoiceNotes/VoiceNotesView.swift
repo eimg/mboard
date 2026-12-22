@@ -131,7 +131,6 @@ struct VoiceNotesView: View {
                 }
             }
         }
-        .background(NoteSpeechHost(speech: speech).frame(width: 1, height: 1).allowsHitTesting(false))
         .environmentObject(speech)
         .onReceive(NotificationCenter.default.publisher(for: .willStartKeyboardDictation)) { _ in speech.close() }
         .onReceive(session.$entries) { notes in

@@ -35,7 +35,6 @@ final class SpeechPreviewTests: XCTestCase {
         let store = SavedAudioStore(root: root)
         let item = SavedAudio(text: "Hello world.", voice: .htetMyat, speed: 1)
         try store.save(item)
-        let host = UIView()
         let library = SavedAudioLibrary(store: store)
         defer {
             library.deactivate()
@@ -44,7 +43,7 @@ final class SpeechPreviewTests: XCTestCase {
         let url = try store.folder(item.id).appendingPathComponent(SavedAudioStore.audioName)
         try Data("incomplete".utf8).write(to: url)
         library.setListening(true)
-        library.activate(in: host)
+        library.activate()
         for _ in 0..<100 where library.items.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertEqual(library.items, [item])
         XCTAssertNil(library.files[item.id])
@@ -70,29 +69,29 @@ final class SpeechPreviewTests: XCTestCase {
 
     @MainActor func testInterruptedSavedAudioKeepsOnlyTheRequest() async throws {
         let installed = try installTestVoice()
-        let host = UIView()
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let store = SavedAudioStore(root: root)
         let item = SavedAudio(text: "Hello world. Please save this reading.", voice: .htetMyat, speed: 1)
         try store.save(item)
         let folder = try store.folder(item.id)
-        let task = Task { try await SavedAudioRender.generate(item, folder: folder, voice: installed, host: host) }
-        for _ in 0..<100 where host.subviews.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
-        XCTAssertFalse(host.subviews.isEmpty)
+        let task = Task { try await SavedAudioRender.generate(item, folder: folder, voice: installed) }
+        let scratch = folder.appendingPathComponent("source.wav")
+        for _ in 0..<100 where !FileManager.default.fileExists(atPath: scratch.path) {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: scratch.path))
         task.cancel()
         do {
             _ = try await task.value
             XCTFail("An interrupted render should not publish audio.")
         } catch is CancellationError {}
-        XCTAssertTrue(host.subviews.isEmpty)
         XCTAssertEqual(try store.load(), [item])
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), ["reading.json"])
     }
 
     @MainActor func testSavedAudioIsPlayableAtTheChosenSpeed() async throws {
         let installed = try installTestVoice()
-        let host = UIView()
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let store = SavedAudioStore(root: root)
@@ -101,11 +100,10 @@ final class SpeechPreviewTests: XCTestCase {
             let item = SavedAudio(text: "မင်္ဂလာပါ။ Hello world.", voice: .htetMyat, speed: speed)
             try store.save(item)
             let folder = try store.folder(item.id)
-            let file = try await SavedAudioRender.generate(item, folder: folder, voice: installed, host: host)
+            let file = try await SavedAudioRender.generate(item, folder: folder, voice: installed)
             let player = try AVAudioPlayer(contentsOf: file.url)
             XCTAssertGreaterThan(player.duration, 0.5)
             durations.append(player.duration)
-            XCTAssertTrue(host.subviews.isEmpty)
             XCTAssertEqual(Set(try FileManager.default.contentsOfDirectory(atPath: folder.path)),
                            ["reading.json", "Reading.m4a"])
         }
@@ -195,10 +193,9 @@ final class SpeechPreviewTests: XCTestCase {
 
     @MainActor func testMultipleParagraphsDrainAfterPauseAndResume() async throws {
         _ = try installTestVoice()
-        let host = UIView()
-        let voice = ReadAloud(host: host)
+        let voice = ReadAloud()
         defer { voice.close() }
-        let text = "Hello world.\n\nမင်္ဂလာပါ။\n\nHello again.\n\nGoodbye."
+        let text = "Hello world.\n\nမင်္ဂလာပါ။\n\nမနက်စောစော လမ်းလျှောက်ထွက်တော့ မိုးဖွဲဖွဲလေး ရွာနေတယ်။\n\nGoodbye."
         voice.start(text, current: { true }, prepare: {})
         try await waitForPlayback(voice)
         voice.togglePause()
@@ -206,6 +203,7 @@ final class SpeechPreviewTests: XCTestCase {
         voice.rate = 1.2
         voice.togglePause()
         for _ in 0..<900 where voice.active {
+            XCTAssertFalse(voice.isPreparing, "Playback ran out of audio between paragraphs")
             try await Task.sleep(for: .milliseconds(50))
         }
         XCTAssertFalse(voice.active)
