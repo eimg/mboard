@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.eimg.mboard.R
+import org.eimg.mboard.speech.savedAudio
 import org.eimg.mboard.speech.NoteRecording
 import org.eimg.mboard.speech.Recording
 import org.eimg.mboard.speech.ReadingVoices
@@ -330,6 +331,7 @@ class VoiceNotes : MBoardActivity() {
     override fun onResume() {
         super.onResume()
         prefs.data.registerOnSharedPreferenceChangeListener(voiceListener)
+        savedAudio.changed = { reader?.refreshSaved() }
         reader?.refreshVoice()
         maintainAudio()
         updateOptions()
@@ -355,6 +357,7 @@ class VoiceNotes : MBoardActivity() {
     }
 
     override fun onPause() {
+        savedAudio.changed = null
         prefs.data.unregisterOnSharedPreferenceChangeListener(voiceListener)
         notice.removeCallbacks(expireAudio)
         playback.stop()

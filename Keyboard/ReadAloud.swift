@@ -107,7 +107,19 @@ import notify
         let renderSeconds: Double
     }
 
-    func next(_ text: String?) async throws -> Window? {
+    // The app can amortize the overlapping context over a larger window.
+    // Keep the smaller working set in the extension and during thermal pressure.
+    static var wideWindows: Bool {
+        #if MSPEECH_LITE
+        let temperature = ProcessInfo.processInfo.thermalState
+        return (temperature == .nominal || temperature == .fair) &&
+            ProcessInfo.processInfo.physicalMemory >= 4 * 1024 * 1024 * 1024
+        #else
+        return false
+        #endif
+    }
+
+    func next(_ text: String?, wide: Bool = false) async throws -> Window? {
         // A cold WebContent process can take more than five seconds just to
         // start navigating. Continue as soon as it loads, or fail on a deadline.
         let deadline = ContinuousClock.now.advanced(by: .seconds(15))
@@ -116,9 +128,9 @@ import notify
         }
         try Task.checkCancellation()
         guard ready, !failed else { throw Failure.generation }
-        var arguments: [String: Any] = [:]
+        var arguments: [String: Any] = ["wide": wide]
         if let text { arguments["text"] = text }
-        let result = try await page.callAsyncJavaScript("return await nextSpeech(typeof text === 'string' ? text : null)",
+        let result = try await page.callAsyncJavaScript("return await nextSpeech(typeof text === 'string' ? text : null, wide)",
                                                         arguments: arguments, in: nil, contentWorld: .page)
         if result is NSNull { return nil }
         guard let packet = result as? [String: Any], let encoded = packet["pcm"] as? String,
@@ -126,7 +138,7 @@ import notify
               let sentenceEnd = packet["sentenceEnd"] as? Bool,
               let milliseconds = packet["milliseconds"] as? Double,
               let data = Data(base64Encoded: encoded), !data.isEmpty,
-              data.count <= 110_000, data.count.isMultiple(of: 2) else { throw Failure.generation }
+              data.count <= (wide ? 174_000 : 110_000), data.count.isMultiple(of: 2) else { throw Failure.generation }
         return Window(pcm: data, phraseEnd: phraseEnd, sentenceEnd: sentenceEnd, renderSeconds: milliseconds / 1000)
     }
 
@@ -143,50 +155,6 @@ import notify
     }
 }
 
-/// Only hand completed sentences to the player. A partial next sentence counts
-/// toward the head start but stays here until its final window arrives.
-private struct SpeechReserve {
-    private var pcm = Data()
-    var isEmpty: Bool { pcm.isEmpty }
-    var conversionBytes: Int { SpeechMemory.conversion(pcmBytes: pcm.count) }
-    private var readyBytes = 0
-    private var renderedSeconds = 0.0
-    private var audioSeconds = 0.0
-
-    var hasSentence: Bool { readyBytes > 0 }
-
-    mutating func append(_ window: SpeechRenderer.Window) {
-        pcm.append(window.pcm)
-        let duration = Double(window.pcm.count) / 48_000
-        audioSeconds += duration
-        renderedSeconds += window.renderSeconds
-        // Prefer a phrase boundary on long runs without sentence punctuation.
-        // Keep a hard limit even if one model phrase is exceptionally long.
-        let pending = pcm.count - readyBytes
-        if window.sentenceEnd || (window.phraseEnd && pending >= 12 * 48_000) || pending >= 20 * 48_000 {
-            readyBytes = pcm.count
-        }
-    }
-
-    func ready(rate: Float, playing: Bool) -> Bool {
-        guard hasSentence else { return false }
-        if playing { return true }
-
-        // Aim to cover two more decoder calls at the observed inference speed.
-        let cost = renderedSeconds / audioSeconds * Double(rate)
-        let target = min(8.5, max(3.2, 4.4 * cost + 0.8))
-        return Double(pcm.count) / 48_000 >= target
-    }
-
-    mutating func take(finished: Bool) -> Data {
-        let count = finished ? pcm.count : readyBytes
-        readyBytes = 0
-        let audio = pcm.prefix(count)
-        pcm = Data(pcm.dropFirst(count))
-        return audio
-    }
-}
-
 /// Output only. Schedule contiguous 24 kHz mono buffers on one playback timeline.
 /// Keep at most two converted buffers on the player while rendering the next.
 @MainActor private final class SpeechOutput {
@@ -195,6 +163,7 @@ private struct SpeechReserve {
     private let pitch = AVAudioUnitTimePitch()
     private let format = AVAudioFormat(standardFormatWithSampleRate: 24000, channels: 1)!
     private(set) var queued = 0
+    var onSpace: (() -> Void)?
     var rate: Float {
         get { pitch.rate }
         set { pitch.rate = newValue }
@@ -223,7 +192,10 @@ private struct SpeechReserve {
         }
         queued += 1
         source.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
-            Task { @MainActor in self?.queued -= 1 }
+            Task { @MainActor in
+                self?.queued -= 1
+                self?.onSpace?()
+            }
         }
         if !paused && !source.isPlaying { source.play() }
     }
@@ -374,7 +346,7 @@ enum SystemReading {
     @Published private(set) var paused = false
     @Published private(set) var sectionProgress: String?
     @Published var rate: Float = 1 {
-        didSet { output?.rate = rate; _ = updateSystemRate() }
+        didSet { output?.rate = rate; wakeProducer(); _ = updateSystemRate() }
     }
     private weak var host: UIView?
     private var renderer: SpeechRenderer?
@@ -383,8 +355,16 @@ enum SystemReading {
     private var idle: Task<Void, Never>?
     private let idleTimeout: Duration
     private var task: Task<Void, Never>?
+    private var synthesis: Task<Void, Never>?
     private var previewText: String?
     private var playGate: CheckedContinuation<Void, Never>?
+    private var spaceGate: CheckedContinuation<Void, Never>?
+
+    private func wakeProducer() {
+        spaceGate?.resume()
+        spaceGate = nil
+    }
+
     var previewReady: Bool { playGate != nil }
     private var ownsSession = false
     private var interruption: NSObjectProtocol?
@@ -516,73 +496,110 @@ enum SystemReading {
             await self?.setup?.value
             guard let self, !Task.isCancelled else { return }
             guard current(), let renderer else { close(); return }
+            // WebKit and the player advance independently. Coalesce wakeups,
+            // never audio. Only the main actor touches the reserve and player.
+            let (changes, signal) = AsyncThrowingStream<Void, Error>.makeStream(bufferingPolicy: .bufferingNewest(1))
+            var reserve = SpeechReserve()
+            var finished = false
+            synthesis = Task { @MainActor [self] in
+                do {
+                    for (index, part) in parts.enumerated() {
+                        var input: String? = part
+                        while true {
+                            // A short thermal budget must still allow startup and recovery.
+                            while self.paused || (reserve.full(seconds: self.lookAheadSeconds) &&
+                                reserve.ready(rate: self.rate, playing: (self.output?.queued ?? 0) > 0)) {
+                                try Task.checkCancellation()
+                                await withCheckedContinuation { self.spaceGate = $0 }
+                                try Task.checkCancellation()
+                            }
+                            let wide = (self.output?.queued ?? 0) > 0 && SpeechRenderer.wideWindows &&
+                                SpeechMemory.decision(available: self.available, needed: 2 * SpeechMemory.window,
+                                                      queued: 0) == .proceed
+                            guard try await self.makeRoom(for: SpeechMemory.window * (wide ? 2 : 1)) else { return }
+                            if parts.count > 1 && input != nil {
+                                self.sectionProgress = "\(index + 1) / \(parts.count)"
+                            }
+                            let window = try await renderer.next(input, wide: wide)
+                            try Task.checkCancellation()
+                            guard current() else { self.close(); return }
+                            if let window {
+                                input = nil
+                                reserve.append(window.pcm, phraseEnd: window.phraseEnd,
+                                               sentenceEnd: window.sentenceEnd, renderSeconds: window.renderSeconds)
+                            } else {
+                                reserve.finish()
+                                if input != nil && parts.count == 1 {
+                                    self.stop(self.active ? "Enter Burmese or English text." : "")
+                                    return
+                                }
+                            }
+                            if !self.active {
+                                self.releaseWhenIdle()
+                                guard reserve.hasSentence else { continue }
+                                await withCheckedContinuation { self.playGate = $0 }
+                                try Task.checkCancellation()
+                                guard self.active, current() else { self.close(); return }
+                            }
+                            signal.yield()
+                            if window == nil { break }
+                        }
+                    }
+                    finished = true
+                    signal.yield()
+                } catch { signal.finish(throwing: error) }
+            }
+            defer { signal.finish() }
             do {
-                var index = 0
-                var input: String? = parts[0]
-                var reserve = SpeechReserve()
-                while true {
-                    while paused {
-                        try await Task.sleep(nanoseconds: 20_000_000)
-                    }
-                    guard try await makeRoom(for: SpeechMemory.window) else { return }
-                    if parts.count > 1 && input != nil {
-                        sectionProgress = "\(index + 1) / \(parts.count)"
-                    }
-                    let window = try await renderer.next(input)
+                for try await _ in changes {
                     try Task.checkCancellation()
                     guard current() else { close(); return }
-                    if let window {
-                        input = nil
-                        reserve.append(window)
-                    } else if index + 1 < parts.count {
-                        index += 1
-                        input = parts[index]
-                        continue
-                    } else if reserve.isEmpty {
-                        if input != nil { stop(active ? "Enter Burmese or English text." : ""); return }
-                        break
-                    }
-                    if !active {
-                        // Keep the timeout armed during silent synthesis too.
-                        // A stalled WebKit request may never return a sentence.
-                        releaseWhenIdle()
-                        guard reserve.hasSentence || window == nil else { continue }
-                        await withCheckedContinuation { self.playGate = $0 }
-                        try Task.checkCancellation()
-                        guard active, current() else { close(); return }
-                    }
-                    if window != nil {
+                    while (output?.queued ?? 0) < 2 {
                         let playing = (output?.queued ?? 0) > 0
-                        if !playing && !paused { status = Self.preparing }
-                        guard reserve.ready(rate: rate, playing: playing) else { continue }
-                    }
-                    while (output?.queued ?? 0) >= 2 {
-                        try await Task.sleep(nanoseconds: 20_000_000)
-                    }
-                    let conversion = reserve.conversionBytes
-                    guard try await makeRoom(for: conversion + (ownsSession ? 0 : SpeechMemory.engine)) else { return }
-                    guard current() else { close(); return }
-                    if !ownsSession {
-                        try await beginSession()
-                        try Task.checkCancellation()
-                        guard current() else { close(); return }
-                        output = try SpeechOutput(rate: rate)
+                        if finished && !reserve.hasSentence {
+                            if !playing { stop(); return }
+                            break
+                        }
+                        guard finished || reserve.ready(rate: rate, playing: playing) else {
+                            if !playing && !paused {
+                                status = Self.preparing
+                                wakeProducer()
+                            }
+                            break
+                        }
+                        let conversion = reserve.conversionBytes
+                        if !ownsSession {
+                            guard try await makeRoom(for: conversion + SpeechMemory.engine) else { return }
+                            try await beginSession()
+                            try Task.checkCancellation()
+                            guard current() else { close(); return }
+                            output = try SpeechOutput(rate: rate)
+                            output?.onSpace = { signal.yield() }
+                        }
                         guard try await makeRoom(for: conversion) else { return }
+                        guard current() else { close(); return }
+                        try output?.enqueue(reserve.take(), paused: paused)
+                        wakeProducer()
+                        if !paused { status = Self.reading }
                     }
-                    try output?.enqueue(reserve.take(finished: window == nil), paused: paused)
-                    if !paused { status = Self.reading }
-                    if window == nil { break }
                 }
-                while (output?.queued ?? 0) > 0 {
-                    try await Task.sleep(nanoseconds: 20_000_000)
-                }
-                try Task.checkCancellation()
-                stop()
             } catch {
                 guard !Task.isCancelled else { return }
                 close(active ? "Couldn’t play speech. Try again." : "")
             }
         }
+    }
+
+    private var lookAheadSeconds: Int {
+        switch ProcessInfo.processInfo.thermalState {
+        case .serious, .critical: return 5
+        default: break
+        }
+        #if MSPEECH_LITE
+        return 30
+        #else
+        return 15
+        #endif
     }
 
     private func beginSession() async throws {
@@ -636,6 +653,7 @@ enum SystemReading {
             return
         }
         output?.setPaused(paused)
+        if !paused { wakeProducer() }
         status = paused ? "Paused" : ((output?.queued ?? 0) == 0 ? Self.preparing : Self.reading)
     }
 
@@ -655,6 +673,9 @@ enum SystemReading {
         synth = nil
         spoken = nil
         sectionProgress = nil
+        synthesis?.cancel()
+        synthesis = nil
+        wakeProducer()
         task?.cancel()
         task = nil
         resumePreview()
@@ -724,7 +745,7 @@ struct SaveAudioButton: View {
     var writable = true
     var current: () -> Bool = { true }
     @Binding var error: String?
-    @State private var saved: SavedAudio?
+    @Binding var saved: SavedAudio?
 
     var body: some View {
         let done = saved?.voice == voice && saved?.speed == speed && saved?.text.utf8.elementsEqual(text.utf8) == true
@@ -932,6 +953,7 @@ struct SpeechControls: View {
     var writable = true
     var needsVoice = false
     @State private var saveError: String?
+    @State private var saved: SavedAudio?
 
     var body: some View {
         if let saveError {
@@ -969,7 +991,7 @@ struct SpeechControls: View {
                 }
                 if voice.systemCode(text) == nil, let selected = voice.selected {
                     SaveAudioButton(text: text, voice: selected, speed: voice.rate, writable: writable,
-                                    current: current, error: $saveError)
+                                    current: current, error: $saveError, saved: $saved)
                 }
             }
             .padding(.horizontal, row.inset)

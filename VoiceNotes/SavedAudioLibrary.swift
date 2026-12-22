@@ -256,7 +256,7 @@ enum SavedAudioRender {
                                          channels: 1, interleaved: true) else { throw SpeechRenderer.Failure.generation }
         let writer = try PCMWriter(format: format, url: url)
         var input: String? = text
-        while let window = try await renderer.next(input) {
+        while let window = try await renderer.next(input, wide: SpeechRenderer.wideWindows) {
             try Task.checkCancellation()
             input = nil
             try await writer.append(window.pcm)

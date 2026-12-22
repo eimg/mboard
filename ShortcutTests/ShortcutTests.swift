@@ -193,6 +193,25 @@ final class SpeechPreviewTests: XCTestCase {
         XCTAssertTrue(host.subviews.isEmpty)
     }
 
+    @MainActor func testMultipleParagraphsDrainAfterPauseAndResume() async throws {
+        _ = try installTestVoice()
+        let host = UIView()
+        let voice = ReadAloud(host: host)
+        defer { voice.close() }
+        let text = "Hello world.\n\nမင်္ဂလာပါ။\n\nHello again.\n\nGoodbye."
+        voice.start(text, current: { true }, prepare: {})
+        try await waitForPlayback(voice)
+        voice.togglePause()
+        XCTAssertTrue(voice.paused)
+        voice.rate = 1.2
+        voice.togglePause()
+        for _ in 0..<900 where voice.active {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertFalse(voice.active)
+        XCTAssertEqual(voice.status, "")
+    }
+
     @MainActor func testPlayRebuildsTerminatedPreview() async throws {
         _ = try installTestVoice()
         let host = UIView()

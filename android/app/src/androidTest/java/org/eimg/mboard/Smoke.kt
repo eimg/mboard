@@ -482,8 +482,18 @@ class Smoke : Instrumentation() {
                 val reading = SavedReading.load(targetContext).single()
                 check(reading.text == sample && reading.speed == 1.2f)
                 check(!reading.audio(targetContext).exists())
+                waitFor("Saved · Waiting")
                 waitFor("Resume")
                 click("Stop")
+                waitFor("Saved audio ready")
+                click("Read text aloud")
+                waitFor("Saved audio position")
+                click("Stop")
+                waitFor("Saved audio ready")
+                click("1×")
+                waitFor("Save Audio")
+                // Return to a pending request for the library's cancellation check.
+                reading.audio(targetContext).delete()
                 return
             }
             click("Resume")
@@ -768,7 +778,8 @@ class Smoke : Instrumentation() {
                         voice.cancel()
                         voice = org.eimg.mboard.speech.BurmeseVoice(targetContext, fast = false) { msg, _ -> result.add(msg) }
                         voice.preview("Hello world.")
-                        voice.play("Hello world.")
+                        // Multiple saved-note sections share one start and one completion.
+                        voice.play("Hello world.", following = listOf("မင်္ဂလာပါ။", "One more section."))
                     }
                     for (expected in listOf("ခဏစောင့်ပါ...", "အသံထွက်ဖတ်နေသည်", "")) {
                         check(result.poll(90, java.util.concurrent.TimeUnit.SECONDS) == expected)

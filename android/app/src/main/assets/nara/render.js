@@ -34,7 +34,7 @@ function expand(feature, indices) {
 }
 
 async function* decode(decoder, {durations, prosody, text, style}) {
-    const step = 88, context = 10, hop = 600, fade = 240;
+    const context = 10, hop = 600, fade = 240;
     const counts = Array.from(durations.data, Number);
     const frames = counts.reduce((a,b) => a+b,0);
     if (frames > 6000 || !counts.length || counts.some(n => n < 1)) throw Error('Invalid duration');
@@ -44,7 +44,7 @@ async function* decode(decoder, {durations, prosody, text, style}) {
     // Keep just the end of the previous window for the crossfade.
     let overlap, gain;
     for (let pos = 0; pos < frames;) {
-        const end = Math.min(frames, pos + step);
+        const end = Math.min(frames, pos + windowFrames);
         const left = Math.max(0, pos - context), right = Math.min(frames, end + context);
         const selection = indices.subarray(left,right);
         const {audio} = await decoder.run({style, prosody:expand(prosody,selection), text:expand(text,selection)});
@@ -116,8 +116,12 @@ async function* speech(input) {
 }
 
 let stream, queue = Promise.resolve();
-function nextSpeech(text) {
+let windowFrames = 88;
+function nextSpeech(text, wide = false) {
     const result = queue.then(async () => {
+        // Change stride only between serialized requests. The overlap and
+        // crossfade at the previous boundary are independent of this stride.
+        windowFrames = wide ? 144 : 88;
         if (text != null) stream = speech(text);
         const active = stream;
         if (!active) return null;

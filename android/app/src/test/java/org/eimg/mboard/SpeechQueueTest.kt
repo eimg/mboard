@@ -64,6 +64,46 @@ class SpeechQueueTest {
         assertNull(low.recorded())
     }
 
+    @Test fun lowMemoryLookAheadCountsAudioTimeAndStillAdmitsLongSentences() {
+        val job = SpeechQueue("short sentences", false)
+        job.start()
+        val shortReady = java.util.concurrent.CountDownLatch(1)
+        val work = FutureTask {
+            repeat(6) { job.append(ShortArray(24_000), true, true, 500) }
+            shortReady.countDown()
+            repeat(10) { job.append(ShortArray(48_000), false, false, 500) }
+            job.finish()
+        }
+        Thread(work).apply { isDaemon = true; start() }
+        try {
+            assertTrue(shortReady.await(3, TimeUnit.SECONDS))
+            assertTrue(job.ready(1f))
+            assertFalse(job.finished)
+            repeat(5) { job.consumed() }
+            assertFalse(job.finished)
+            job.consumed()
+            work.get(3, TimeUnit.SECONDS)
+            assertEquals(10, job.peek()?.size)
+        } finally { job.cancel() }
+    }
+
+    @Test fun sectionsShareTheStartupBufferWithoutCachingUnderTheFirstSection() {
+        val job = SpeechQueue("first", true, following = listOf("second"))
+        job.start()
+        val first = ShortArray(24_000)
+        job.append(first, true, true, 300)
+        assertFalse(job.ready(1f))
+        assertEquals("second", job.remaining.next())
+        val second = ShortArray(48_000)
+        job.append(second, true, true, 600)
+        assertTrue(job.ready(1f))
+        job.finish()
+        assertSame(first, job.peek()?.single())
+        job.consumed()
+        assertSame(second, job.peek()?.single())
+        assertNull(job.recorded())
+    }
+
     @Test fun largePassagesDiscardReplayAndKeepProducing() {
         val job = SpeechQueue("long", true)
         job.start()

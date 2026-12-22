@@ -179,7 +179,7 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
         }
     }
 
-    fun play(text: String, language: String? = null, translation: Boolean = false) {
+    fun play(text: String, language: String? = null, translation: Boolean = false, following: List<String> = emptyList()) {
         if (selected != voices.selected) changeVoice(voices.selected)
         if (closed.get() || request?.started == true) return
         try { Passage.validate(text) } catch (e: Passage.Problem) {
@@ -214,12 +214,12 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
             stop(VOICE_SETUP)
             return
         }
-        if (request?.text != text) stopPlayback()
-        if (cachedText != text) {
+        if (request?.text != text || following.isNotEmpty()) stopPlayback()
+        if (cachedText != text || following.isNotEmpty()) {
             replay = null
             cachedText = null
         }
-        val job = request ?: SpeechQueue(text, fast, replay).also {
+        val job = request ?: SpeechQueue(text, fast, replay, following).also {
             request = it
             if (replay == null) {
                 pending = text
@@ -244,6 +244,7 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
         val text = pending ?: return
         if (!ready) return
         pending = null
+        val more = job.remaining.hasNext()
         val page = frontend ?: return
         page.evaluateJavascript("readingPhrases(" + JSONObject.quote(text) + ", phonemize)") { result ->
             if (request !== job) return@evaluateJavascript
@@ -263,7 +264,19 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
                     voice.render(JSONArray(result), job.cancelled) { pcm, phraseEnd, sentenceEnd ->
                         job.append(pcm, phraseEnd, sentenceEnd, SystemClock.elapsedRealtime() - start)
                     }
-                    job.finish()
+                    // The audio track keeps consuming the same queue across note
+                    // sections. Hold at most one section's pronunciation at a time.
+                    if (!more) job.finish()
+                    else main.post {
+                        if (request !== job) return@post
+                        val next = job.remaining.next()
+                        try { Passage.validate(next) } catch (_: Passage.Problem) {
+                            return@post stop(LIMIT_MESSAGE)
+                        }
+                        pending = next
+                        main.postDelayed(pronunciationTimeout, 15000)
+                        pronounce()
+                    }
                 } catch (_: Exception) { failed(job) }
                 catch (_: LinkageError) { failed(job) }
             }

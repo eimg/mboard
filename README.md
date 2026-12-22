@@ -79,6 +79,8 @@ MSpeech Lite and the keyboard use the same bundled quantized Freococo model and 
 
 On the **MSpeech** tab, tap the speaker above the microphone on the empty screen or to its left in history to open **အသံထွက်ဖတ်ရန်** (Read Aloud). Type or paste Burmese, English or a mix of both. If you see **Choose a voice**, tap it to preview the voices and download one. Your draft stays in the reader. Tap **အသံထွက်ဖတ်ပါ** to listen offline. Pause, resume, stop or choose 0.8×, 1× or 1.2×. Tap the voice name to switch installed voices or open **Manage Voices**. Clear offers Undo. Tap **Back** to return to your notes. Playback stops and your draft stays in memory. Reader text never becomes a saved note. Playback needs no microphone permission, keyboard setup or translation download.
 
+For longer passages, tap **Save Audio** beside Play with a downloaded voice selected. Keep MBoard open and wait for **Saved audio ready** in the reader. Tap Play to listen and seek through the finished audio without waiting between paragraphs. Find it again in **… → Saved Audio**.
+
 For a text-only note, tap the speaker on the card or in its expanded reader to read the entire selected transcript, including lines hidden in the preview. English translations have a separate speaker. Opening the expanded note keeps the same playback controls. Changing transcript version or deleting a note stops playback. Keep typed or pasted drafts within 2,000 written units and 32 KiB.
 
 ### Translate a saved note

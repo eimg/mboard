@@ -400,6 +400,31 @@ struct TextReader: View {
     @State private var selected = ReadingVoice.selected
     @State private var installed = ReadingVoice.installed
     @State private var saveError: String?
+    @State private var saved: SavedAudio?
+    @ObservedObject private var library = SavedAudioLibrary.shared
+
+    private var savedID: UUID? {
+        guard let saved, voice.systemCode(draft.text) == nil, saved.voice == selected,
+              saved.speed == voice.rate, saved.text.utf8.elementsEqual(draft.text.utf8) else { return nil }
+        return saved.id
+    }
+
+    @ViewBuilder private func savedStatus(_ id: UUID) -> some View {
+        Group {
+            if library.files[id] != nil {
+                Label("Saved audio ready", systemImage: "checkmark.circle")
+            } else if library.rendering == id {
+                HStack { ProgressView(); Text("Preparing saved audio…") }
+            } else if library.failures[id] != nil {
+                Text("Open Saved Audio in the menu to retry.")
+            } else {
+                Label("Saved · Waiting", systemImage: "clock")
+            }
+        }
+        .font(.subheadline).foregroundStyle(.secondary)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("readerSavedStatus")
+    }
 
     private func refreshVoices() {
         installed = ReadingVoice.installed
@@ -513,7 +538,7 @@ struct TextReader: View {
             }
             .padding(.horizontal, 16).padding(.top, 10)
             .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
-            if let saveError {
+            if let saveError = saveError ?? speech.playbackError {
                 Text(saveError).font(.footnote).foregroundStyle(.secondary)
             } else if voice.status == ReadAloud.reading {
                 Text(voice.status).font(.subheadline).foregroundStyle(.secondary)
@@ -523,55 +548,71 @@ struct TextReader: View {
                     .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("readerNotice")
             }
-            let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout()) : AnyLayout(HStackLayout())
-            layout {
-                voiceMenu
-                if !type.isAccessibilitySize { Spacer(minLength: 0) }
-                PlaybackSpeed(rate: $voice.rate)
-            }.padding(.horizontal, 2)
-            let needsVoice = selected == nil && voice.systemCode(draft.text) == nil
-            HStack {
-                Button {
-                    editing = false
-                    draft.notice = ""
-                    if needsVoice { managingVoices = true }
-                    else { speech.play(draft.text, from: .reader) }
-                } label: {
-                    if needsVoice {
-                        Label("အသံရွေးချယ်ရန်", systemImage: "arrow.down.circle")
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.vertical, 4)
-                            .frame(maxWidth: .infinity)
-                    } else if voice.isPreparing {
-                        SpeechPreparationLabel(color: .white).frame(maxWidth: .infinity)
-                    } else {
-                        HStack(spacing: 8) {
-                            Image(systemName: voice.active && !voice.paused ? "pause.fill" : "play.fill")
-                                .accessibilityHidden(true)
-                            Text(voice.active ? (voice.paused ? "Resume" : "Pause") : "အသံထွက်ဖတ်ပါ")
-                                .multilineTextAlignment(.center)
-                                .lineLimit(nil)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
+            if let original = speech.original, case .savedAudio = speech.source {
+                OriginalPlaybackControls(playback: original)
+            } else {
+                if let id = savedID { savedStatus(id) }
+                readerControls(count: count)
+            }
+        }
+    }
+
+    @ViewBuilder private func readerControls(count: Int?) -> some View {
+        let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout()) : AnyLayout(HStackLayout())
+        layout {
+            voiceMenu
+            if !type.isAccessibilitySize { Spacer(minLength: 0) }
+            PlaybackSpeed(rate: $voice.rate)
+        }.padding(.horizontal, 2)
+        let needsVoice = selected == nil && voice.systemCode(draft.text) == nil
+        HStack {
+            Button {
+                editing = false
+                draft.notice = ""
+                if needsVoice { managingVoices = true }
+                else if !voice.active, let id = savedID, let file = library.files[id] {
+                    // Saved speed is baked into the file. Start at normal file speed.
+                    speech.playFile(file.url, source: .savedAudio(id))
+                    if speech.playbackError != nil { library.refresh() }
+                } else { speech.play(draft.text, from: .reader) }
+            } label: {
+                if needsVoice {
+                    Label("အသံရွေးချယ်ရန်", systemImage: "arrow.down.circle")
+                        .fixedSize(horizontal: false, vertical: true)
                         .padding(.vertical, 4)
                         .frame(maxWidth: .infinity)
+                } else if voice.isPreparing {
+                    SpeechPreparationLabel(color: .white).frame(maxWidth: .infinity)
+                } else {
+                    HStack(spacing: 8) {
+                        Image(systemName: voice.active && !voice.paused ? "pause.fill" : "play.fill")
+                            .accessibilityHidden(true)
+                        Text(voice.active ? (voice.paused ? "Resume" : "Pause") : "အသံထွက်ဖတ်ပါ")
+                            .multilineTextAlignment(.center)
+                            .lineLimit(nil)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                }
-                .buttonStyle(.borderedProminent)
-                .accessibilityHint(voice.isPreparing ? "Pause" : "")
-                .disabled(!needsVoice && (count == nil || draft.text.allSatisfy(\.isWhitespace) || draft.text.utf8.contains(0)))
-                .accessibilityIdentifier("readerPlay")
-                if voice.active {
-                    Button { speech.close() } label: {
-                        Label("Stop", systemImage: "stop.fill")
-                    }.buttonStyle(SpeechIconStyle()).accessibilityIdentifier("readerStop")
-                }
-                if voice.systemCode(draft.text) == nil, let selected {
-                    SaveAudioButton(text: draft.text, voice: selected, speed: voice.rate, error: $saveError)
+                    .padding(.vertical, 4)
+                    .frame(maxWidth: .infinity)
                 }
             }
-            .buttonBorderShape(.capsule).controlSize(.large).font(.headline)
+            .buttonStyle(.borderedProminent)
+            .accessibilityHint(voice.isPreparing ? "Pause" : "")
+            .disabled(!needsVoice && (count == nil || draft.text.allSatisfy(\.isWhitespace) || draft.text.utf8.contains(0)))
+            .accessibilityIdentifier("readerPlay")
+            if voice.active {
+                Button { speech.close() } label: {
+                    Label("Stop", systemImage: "stop.fill")
+                }.buttonStyle(SpeechIconStyle()).accessibilityIdentifier("readerStop")
+            }
+            if voice.systemCode(draft.text) == nil, let selected {
+                SaveAudioButton(text: draft.text, voice: selected, speed: voice.rate, error: $saveError, saved: $saved)
+                    .onChange(of: saved?.id) { id in
+                        if id != nil { editing = false }
+                    }
+            }
         }
+        .buttonBorderShape(.capsule).controlSize(.large).font(.headline)
     }
 }
 

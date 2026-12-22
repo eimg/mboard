@@ -9,10 +9,11 @@ import org.eimg.mboard.speech.savedAudio
 
 /** A check is acknowledgement of the on-disk request, independent of playback. */
 internal class SaveAudioButton(context: Context, private val feedback: () -> Unit = {},
-                               private val error: (String) -> Unit) {
+                               private val changed: () -> Unit = {}, private val error: (String) -> Unit) {
     private data class Input(val text: String, val voice: ReadingVoice, val speed: Float)
     private var input: Input? = null
-    private var saved: SavedReading? = null
+    var saved: SavedReading? = null
+        private set
     private var writing = false
     val button = context.iconButton(R.drawable.ic_save_audio, "Save Audio") { save(context) }.apply {
         background = context.ripple(context.colors.soft, 26)
@@ -33,6 +34,7 @@ internal class SaveAudioButton(context: Context, private val feedback: () -> Uni
         button.alpha = if (input == null) 0.4f else 1f
         button.setImageResource(if (saved != null) R.drawable.ic_check else R.drawable.ic_save_audio)
         button.contentDescription = if (saved != null) "Saved" else "Save Audio"
+        changed()
     }
 
     private fun save(context: Context) {

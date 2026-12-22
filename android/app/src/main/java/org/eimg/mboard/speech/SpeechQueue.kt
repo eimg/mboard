@@ -9,12 +9,18 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal typealias Sentence = List<ShortArray>
 
 /** Single producer, single player. Queue and replay share immutable PCM windows. */
-internal class SpeechQueue(val text: String, private val fast: Boolean, replay: List<Sentence>? = null) {
+internal class SpeechQueue(val text: String, private val fast: Boolean, replay: List<Sentence>? = null,
+                           following: List<String> = emptyList()) {
+    // Only the main thread advances the text. A replay key covers one passage only.
+    val remaining = following.iterator()
     val cancelled = AtomicBoolean()
     private val play = CountDownLatch(1)
     val started get() = play.count == 0L
-    private val sentences = LinkedBlockingQueue<Sentence>(if (fast) Int.MAX_VALUE else 3)
-    private val space = if (fast && replay == null) Semaphore(60 * RATE) else null
+    private val sentences = LinkedBlockingQueue<Sentence>()
+    // Count audio time instead of sentences. Several short sentences should
+    // not stall the worker. A single long sentence can use the entire budget.
+    private val budget = (if (fast) 60 else 15) * RATE
+    private val space = if (replay == null) Semaphore(budget) else null
 
     // Playback offsets belong to the main thread.
     var windowIndex = 0
@@ -22,9 +28,9 @@ internal class SpeechQueue(val text: String, private val fast: Boolean, replay: 
     var written = 0L
     @Volatile var finished = false
         private set
-    @Volatile private var generated = 0
+    @Volatile private var generated = 0L
     @Volatile private var firstCost = 1.0
-    private var recording = if (fast && replay == null) mutableListOf<Sentence>() else null
+    private var recording = if (fast && replay == null && following.isEmpty()) mutableListOf<Sentence>() else null
     private var pending = mutableListOf<ShortArray>()
     private var pendingSamples = 0
 
@@ -46,12 +52,12 @@ internal class SpeechQueue(val text: String, private val fast: Boolean, replay: 
 
     fun consumed() {
         val sentence = sentences.remove()
-        space?.release(sentence.sumOf { it.size })
+        space?.release(minOf(budget, sentence.sumOf { it.size }))
     }
 
     fun ready(speed: Float): Boolean {
         if (!started || peek() == null) return false
-        if (finished || sentences.remainingCapacity() == 0) return true
+        if (finished) return true
         // A fast renderer can start after one window. Keep the established
         // two-window head start on slower devices or at a higher playback rate.
         val seconds = if (fast && firstCost * speed < 0.60) 2.2 else 4.4
@@ -65,11 +71,11 @@ internal class SpeechQueue(val text: String, private val fast: Boolean, replay: 
         pendingSamples += samples.size
         generated += samples.size
         if (!sentenceEnd && !(phraseEnd && pendingSamples >= 12 * RATE) && pendingSamples < 20 * RATE) return
-        if (generated == pendingSamples) firstCost = elapsedMillis * 24.0 / generated
+        if (generated == pendingSamples.toLong()) firstCost = elapsedMillis * 24.0 / generated
         if (generated > MAX_CACHE_SAMPLES) recording = null
         recording?.add(pending)
         if (space != null) {
-            while (!space.tryAcquire(pendingSamples, 50, TimeUnit.MILLISECONDS)) check(!cancelled.get())
+            while (!space.tryAcquire(minOf(budget, pendingSamples), 50, TimeUnit.MILLISECONDS)) check(!cancelled.get())
         }
         while (!sentences.offer(pending, 50, TimeUnit.MILLISECONDS)) check(!cancelled.get())
         pending = mutableListOf()
