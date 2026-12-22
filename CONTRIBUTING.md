@@ -67,6 +67,24 @@ Run `MBOARD_TEST_RELEASE_PACKS=1 swift test --filter ReadingVoiceTests` with all
 
 When preparing 0.7.0, check upgrades with a downloaded voice and with only the previously bundled Htet Myat. Existing downloads should stay selected. Without an installed voice, check the one-time setup guidance and play each sample offline.
 
+### Check keyboard speech threads
+
+After preparing the web assets, use Node 22+, Chromium and Playwright Core (tested with 1.66.1). Install `playwright-core` in a parent directory of the checkout. Compare the Htet Myat ZIP's byte count and SHA-256 with `android/app/src/main/assets/voices/catalog.json` before extracting it outside the repo. From the repo root run
+
+```sh
+CHROMIUM=/usr/bin/chromium node Scripts/voices/check-web-speech.mjs /path/to/unpacked-htet-myat
+```
+
+The test intercepts requests for a synthetic HTTPS origin and uses local files. It checks rejection without isolation, blocked workers, copied memory, a stalled worker and a simulated ORT downgrade. A fresh plain page renders the single-thread baseline. Isolated pages run with two threads (hidden constructor) and three threads. Check live workers and equal sample counts. Times are milliseconds from setup to model readiness and to first PCM. Cost is summed inference seconds per second of PCM. Append `--wide` to try 144 frames after two windows. This harness cannot measure the keyboard's IPC, playback gaps or WebKit's handling of a private scheme.
+
+Build the keyboard for iOS 16 and current iOS. On a supported simulator run the hosted `SpeechPreviewTests`, including `testFreshSingleThreadPageRendersAndReplaysAfterSetupFailure`, `testThreadedSetupRetriesOnceAndIgnoresRetiredPage`, `testStopDuringThreadedSetupPreventsRetry` and the terminated-preview, early Play and idle tests. Run the paragraph and clipboard UI tests above. For a Debug-only fault injection, replace the threaded warm-up body in the WebKit call with `if (threads > 1) await new Promise(() => {});` before the normal warm-up. Expect one new page at about 15 seconds and the original passage once. Repeat with an exception, Stop, dismissal and a memory warning during setup. Check that cancellation never revives a page. Undo the injection.
+
+For the iPhone 15 Plus, use synthetic drafts only, offline with Htet Myat, Low Power Mode off and a cool device. Add `SPEECH_METRICS` to the Keyboard target's Debug active compilation conditions. Compare `SPEECH_SINGLE`, no override (two requested when eligible), then `SPEECH_THREE`. Rebuild between configurations and rotate the order over three runs. Check the actual **Speech ready** count. Two load events followed by ready at one indicate fallback. In a separate Instruments run confirm concurrent WebContent worker CPU activity during inference. If the private origin never isolates, report single-thread results only.
+
+- Use the same 500, 1,000 and 2,000 unit passages above at 1× and 1.2×. Separate immediate Play after opening, Play after preview preparation, and replay. Time **play** to first **enqueue** and confirm audible onset separately. Count and sum **empty** to next **enqueue** intervals, excluding pauses and final drain. These are queue estimates. Check audible gaps against an audio trace.
+- Each **window** reports timestamp, render milliseconds, PCM bytes and thermal state. Include preview work. Divide summed milliseconds by 1,000 and then by summed bytes / 48,000. Sustaining 1.2× requires below 0.833 seconds per audio second with room for bridge and scheduling costs. Watch thermal changes across repeated runs.
+- Record peak and settled physical footprint separately for Keyboard and WebContent, including fallback, 45-second idle expiry and panel dismissal. Check jetsam, stale pages, replay after Stop, interruption and immediate direct dictation. Compare 256 KiB paced reads and the app's wide-window eligibility separately in experimental builds, retaining the queued-buffer and double memory checks. Restore normal build conditions afterward.
+
 ## Try a change
 
 Use a disposable iOS 17 or later simulator. Set `device` to its UDID, run the app once, enable MBoard in Settings and select it in the practice field with the software keyboard visible. Run UI tests serially. Use fictional notes and a synthetic clipboard.

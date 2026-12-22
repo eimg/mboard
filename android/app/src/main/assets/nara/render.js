@@ -6,9 +6,39 @@ async function asset(file) {
     return new Uint8Array(await response.arrayBuffer());
 }
 
-async function configure() {
+// An isolated page can still lack module workers or shared-memory cloning.
+// Prove that a worker can mutate the same Wasm page before loading either model.
+async function checkSpeechThreads() {
+    if (globalThis.crossOriginIsolated !== true) throw Error('Speech page not isolated');
+    const memory = new WebAssembly.Memory({initial:1, maximum:1, shared:true});
+    const view = new Int32Array(memory.buffer);
+    const source = `self.onmessage = ({data}) => {
+        if (self.crossOriginIsolated === true) Atomics.store(new Int32Array(data.buffer), 0, 1);
+        self.postMessage(null);
+    };`;
+    const url = URL.createObjectURL(new Blob([source], {type:'text/javascript'}));
+    let worker, timer;
+    try {
+        worker = new Worker(url, {type:'module'});
+        await new Promise((resolve, reject) => {
+            timer = setTimeout(() => reject(Error('Speech worker timeout')), 1500);
+            worker.onerror = worker.onmessageerror = reject;
+            worker.onmessage = resolve;
+            worker.postMessage(memory);
+        });
+        if (Atomics.load(view, 0) !== 1) throw Error('Speech memory not shared');
+        // ORT 1.24.2 checks the global even when Wasm exposes its constructor.
+        if (typeof SharedArrayBuffer === 'undefined') globalThis.SharedArrayBuffer = memory.buffer.constructor;
+    } finally {
+        clearTimeout(timer);
+        worker?.terminate();
+        URL.revokeObjectURL(url);
+    }
+}
+
+async function configure(threads) {
     const module = URL.createObjectURL(new Blob([await asset('ort-wasm-simd-threaded.mjs')], {type:'text/javascript'}));
-    ort.env.wasm.numThreads = 1;
+    ort.env.wasm.numThreads = threads;
     ort.env.wasm.wasmPaths = {mjs:module, wasm:new URL('pack/ort-wasm-simd-threaded.wasm',location.href).href};
 }
 
@@ -82,13 +112,16 @@ function encodePCM(pcm, gain) {
 // Session setup contains no draft or clipboard data. One request at a time
 // owns the sessions, including when a stopped read is immediately restarted.
 let setup;
-function warmSpeech() {
+function warmSpeech(threads = 1) {
     if (!setup) setup = (async () => {
+        if (![1,2,3].includes(threads)) throw Error('Invalid speech thread count');
+        if (threads > 1) await checkSpeechThreads();
         const json = async name => JSON.parse(new TextDecoder().decode(await asset(name+'.json')));
         const phonemize = burmeseFrontend(await json('rules'));
         const voice = await json('voice');
-        await configure();
+        await configure(threads);
         const encoder = await session('encoder');
+        if (ort.env.wasm.numThreads !== threads) throw Error('Speech thread downgrade');
         const decoder = await session('decoder');
         return {phonemize, voice, encoder, decoder};
     })();

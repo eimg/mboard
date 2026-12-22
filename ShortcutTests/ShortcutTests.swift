@@ -301,6 +301,59 @@ final class SpeechPreviewTests: XCTestCase {
         XCTAssertTrue(renderer.failed, "Idle reader should release the model")
     }
 
+    @MainActor func testThreadedSetupRetriesOnceAndIgnoresRetiredPage() throws {
+        let host = UIView()
+        let renderer = WebSpeechRenderer(in: host, folder: FileManager.default.temporaryDirectory, threads: 2)
+        defer { renderer.close() }
+        let first = try XCTUnwrap(host.subviews.first as? WKWebView)
+        renderer.webViewWebContentProcessDidTerminate(first)
+        let second = try XCTUnwrap(host.subviews.first as? WKWebView)
+        XCTAssertNil(first.superview)
+        XCTAssertFalse(first === second)
+        renderer.webViewWebContentProcessDidTerminate(first)
+        XCTAssertFalse(renderer.failed)
+        XCTAssertEqual(host.subviews, [second])
+        renderer.webViewWebContentProcessDidTerminate(second)
+        XCTAssertTrue(renderer.failed)
+        XCTAssertTrue(host.subviews.isEmpty)
+    }
+
+    @MainActor func testStopDuringThreadedSetupPreventsRetry() throws {
+        let host = UIView()
+        let renderer = WebSpeechRenderer(in: host, folder: FileManager.default.temporaryDirectory, threads: 2)
+        let page = try XCTUnwrap(host.subviews.first as? WKWebView)
+        renderer.stopStream(discardReplay: false)
+        renderer.webViewWebContentProcessDidTerminate(page)
+        XCTAssertTrue(host.subviews.isEmpty)
+    }
+
+    @MainActor func testFreshSingleThreadPageRendersAndReplaysAfterSetupFailure() async throws {
+        let host = UIView()
+        let renderer = WebSpeechRenderer(in: host, folder: try installTestVoice(), threads: 2)
+        defer { renderer.close() }
+        let original = try XCTUnwrap(host.subviews.first as? WKWebView)
+        renderer.webViewWebContentProcessDidTerminate(original)
+        let text = "Hello world."
+        var audio = [Data]()
+        while let window = try await renderer.next(audio.isEmpty ? text : nil) {
+            audio.append(window.pcm)
+        }
+        XCTAssertFalse(audio.isEmpty)
+        XCTAssertNil(original.superview)
+        XCTAssertEqual(host.subviews.count, 1)
+        let page = try XCTUnwrap(host.subviews.first as? WKWebView)
+        let threads = try await page.evaluateJavaScript("ort.env.wasm.numThreads")
+        XCTAssertEqual(threads as? Int, 1)
+        renderer.stopStream(discardReplay: false)
+        for (index, pcm) in audio.enumerated() {
+            let window = try await renderer.next(index == 0 ? text : nil)
+            XCTAssertEqual(window?.pcm, pcm)
+            XCTAssertEqual(window?.renderSeconds, 0)
+        }
+        let end = try await renderer.next(nil)
+        XCTAssertNil(end)
+    }
+
     @MainActor func testPlayRebuildsTerminatedPreview() async throws {
         _ = try installTestVoice()
         let host = UIView()

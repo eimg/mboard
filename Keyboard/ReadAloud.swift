@@ -96,7 +96,17 @@ struct SpeechReplay {
 /// without building a model-sized Data object in the extension.
 @MainActor private final class VoiceAssets: NSObject, WKURLSchemeHandler {
     private let folder: URL
-    init(folder: URL) { self.folder = folder }
+    private let isolated: Bool
+    init(folder: URL, isolated: Bool) {
+        self.folder = folder
+        self.isolated = isolated
+    }
+    private var retired = false
+    func retire() {
+        retired = true
+        for load in loads.values { load.cancel() }
+    }
+
     private var loads = [ObjectIdentifier: Task<Void, Never>]()
 
     #if MSPEECH_LITE
@@ -112,6 +122,10 @@ struct SpeechReplay {
             // WebKit may cancel before the first main-actor turn. Sending even
             // the response headers to a stopped scheme task raises an exception.
             guard !Task.isCancelled else { return }
+            guard !retired else {
+                task.didFailWithError(URLError(.cancelled))
+                return
+            }
             guard let url = task.request.url, url.host == "local",
                   let root = resources.url(forResource: "nara", withExtension: nil),
                   ["/index.html", "/frontend.js", "/render.js", "/pack/ort.wasm.min.js",
@@ -133,8 +147,12 @@ struct SpeechReplay {
                 }
                 let file = try FileHandle(forReadingFrom: resource)
                 defer { try? file.close() }
-                task.didReceive(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil,
-                    headerFields: ["Content-Type": mime, "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store"])!)
+                var headers = ["Content-Type": mime, "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store"]
+                if isolated {
+                    headers["Cross-Origin-Opener-Policy"] = "same-origin"
+                    headers["Cross-Origin-Embedder-Policy"] = "require-corp"
+                }
+                task.didReceive(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: headers)!)
                 while !Task.isCancelled {
                     guard let chunk = try file.read(upToCount: 128 * 1024) else {
                         task.didFinish()
@@ -159,43 +177,119 @@ struct SpeechReplay {
 @MainActor final class WebSpeechRenderer: NSObject, WKNavigationDelegate, SpeechRendering {
     typealias Failure = SpeechRenderer.Failure
     typealias Window = SpeechRenderer.Window
-    private let page: WKWebView
+    private weak var host: UIView?
+    private let folder: URL
+    private var page: WKWebView?
+    private var assets: VoiceAssets?
+    private var threads: Int
+    private var watchdog: Task<Void, Never>?
     private var ready = false
     private(set) var failed = false
 
-    init(in host: UIView, folder: URL) {
+    private static var preferredThreads: Int {
+        let info = ProcessInfo.processInfo
+        guard info.physicalMemory >= 4 * 1024 * 1024 * 1024,
+              info.activeProcessorCount >= 4, !info.isLowPowerModeEnabled,
+              info.thermalState == .nominal else { return 1 }
+        #if DEBUG && SPEECH_SINGLE
+        return 1
+        #elseif DEBUG && SPEECH_THREE
+        return 3
+        #else
+        return 2
+        #endif
+    }
+
+    convenience init(in host: UIView, folder: URL) {
+        self.init(in: host, folder: folder, threads: Self.preferredThreads)
+    }
+
+    init(in host: UIView, folder: URL, threads: Int) {
+        self.host = host
+        self.folder = folder
+        self.threads = threads
+        super.init()
+        load()
+    }
+
+    private func load() {
+        guard let host else { failed = true; return }
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        configuration.setURLSchemeHandler(VoiceAssets(folder: folder), forURLScheme: "mboard-voice")
-        page = WKWebView(frame: CGRect(x: 0, y: 0, width: 1, height: 1), configuration: configuration)
-        super.init()
+        let assets = VoiceAssets(folder: folder, isolated: threads > 1)
+        self.assets = assets
+        configuration.setURLSchemeHandler(assets, forURLScheme: "mboard-voice")
+        let page = WKWebView(frame: CGRect(x: 0, y: 0, width: 1, height: 1), configuration: configuration)
+        self.page = page
         page.navigationDelegate = self
         page.isUserInteractionEnabled = false
         page.accessibilityElementsHidden = true
         page.alpha = 0.01
         host.insertSubview(page, at: 0)
+        #if DEBUG && SPEECH_METRICS
+        print("Speech load", Date.timeIntervalSinceReferenceDate, threads)
+        #endif
+        armTimeout(page, seconds: 15)
         page.load(URLRequest(url: URL(string: "mboard-voice://local/index.html")!))
     }
 
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        ready = true
-        webView.evaluateJavaScript("void warmSpeech().catch(() => {})", completionHandler: nil)
+    // A stuck Wasm initializer can block the page's own event loop. Never
+    // await it in a task group that would also have to await its cancellation.
+    private func armTimeout(_ page: WKWebView, seconds: Int) {
+        watchdog?.cancel()
+        watchdog = Task { [weak self, weak page] in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled, let page else { return }
+            self?.reject(page)
+        }
     }
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { failed = true }
-    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { failed = true }
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { failed = true }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard page === webView, !ready else { return }
+        armTimeout(webView, seconds: threads > 1 ? 15 : 30)
+        webView.callAsyncJavaScript("await warmSpeech(threads); return ort.env.wasm.numThreads",
+                                    arguments: ["threads": threads], in: nil, in: .page) {
+            [weak self, weak webView] result in
+            guard let self, let webView, self.page === webView else { return }
+            guard case .success(let count) = result, count as? Int == self.threads else {
+                self.reject(webView)
+                return
+            }
+            self.watchdog?.cancel()
+            self.ready = true
+            #if DEBUG && SPEECH_METRICS
+            print("Speech ready", Date.timeIntervalSinceReferenceDate, self.threads)
+            #endif
+        }
+    }
+
+    // Only retry before accepting any text. Retire the entire ORT environment
+    // first. Late navigation/JS callbacks cannot affect a replacement page.
+    private func reject(_ webView: WKWebView) {
+        guard webView === page else { return }
+        let retry = threads > 1 && !ready
+        unload()
+        guard retry else { failed = true; return }
+        threads = 1
+        #if !targetEnvironment(simulator)
+        guard SpeechMemory.decision(available: Int(os_proc_available_memory()), needed: SpeechMemory.renderer,
+                                    queued: 0) == .proceed else { failed = true; return }
+        #endif
+        load()
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { reject(webView) }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { reject(webView) }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { reject(webView) }
 
     private var replay = SpeechReplay(limit: 2 << 20)
 
     func next(_ text: String?, wide: Bool = false) async throws -> Window? {
-        // A cold WebContent process can take more than five seconds just to
-        // start navigating. Continue as soon as it loads, or fail on a deadline.
-        let deadline = ContinuousClock.now.advanced(by: .seconds(15))
-        while !ready && !failed && ContinuousClock.now < deadline {
+        while !ready && !failed {
             try await Task.sleep(nanoseconds: 20_000_000)
         }
         try Task.checkCancellation()
-        guard ready, !failed else { throw Failure.generation }
+        guard ready, !failed, let page else { throw Failure.generation }
         if let text { replay.begin(text) }
         if let window = replay.take() { return window }
         if replay.complete { return nil }
@@ -204,6 +298,7 @@ struct SpeechReplay {
         let result = try await page.callAsyncJavaScript("return await nextSpeech(typeof text === 'string' ? text : null, wide)",
                                                         arguments: arguments, in: nil, contentWorld: .page)
         try Task.checkCancellation()
+        guard self.page === page else { throw Failure.generation }
         if result is NSNull { replay.append(nil); return nil }
         guard let packet = result as? [String: Any], let encoded = packet["pcm"] as? String,
               let phraseEnd = packet["phraseEnd"] as? Bool,
@@ -212,6 +307,10 @@ struct SpeechReplay {
               let data = Data(base64Encoded: encoded), !data.isEmpty,
               data.count <= (wide ? 174_000 : 110_000), data.count.isMultiple(of: 2) else { throw Failure.generation }
         let window = Window(pcm: data, phraseEnd: phraseEnd, sentenceEnd: sentenceEnd, renderSeconds: milliseconds / 1000)
+        #if DEBUG && SPEECH_METRICS
+        print("Speech window", Date.timeIntervalSinceReferenceDate, milliseconds, data.count,
+              ProcessInfo.processInfo.thermalState.rawValue)
+        #endif
         replay.append(window)
         return window
     }
@@ -219,11 +318,24 @@ struct SpeechReplay {
     func stopStream(discardReplay: Bool) {
         // WebKit can discard or finish a pending request after cancellation.
         if discardReplay || !replay.complete { replay.clear() }
-        if ready && !failed { page.evaluateJavaScript("stopSpeech()", completionHandler: nil) }
+        guard ready else { close(); return }
+        page?.evaluateJavaScript("stopSpeech()", completionHandler: nil)
     }
 
     func close() {
-        guard page.navigationDelegate != nil else { return }
+        failed = true
+        unload()
+        replay.clear()
+    }
+
+    private func unload() {
+        watchdog?.cancel()
+        watchdog = nil
+        ready = false
+        guard let page else { return }
+        self.page = nil
+        assets?.retire()
+        assets = nil
         page.navigationDelegate = nil
         page.stopLoading()
         page.loadHTMLString("", baseURL: nil)
@@ -268,10 +380,16 @@ struct SpeechReplay {
                 samples[i] = Float(bytes.loadUnaligned(fromByteOffset: i*2, as: Int16.self)) / 32768
             }
         }
+        #if DEBUG && SPEECH_METRICS && !MSPEECH_LITE
+        if queued == 0 { print("Speech enqueue", Date.timeIntervalSinceReferenceDate) }
+        #endif
         queued += 1
         source.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
             Task { @MainActor in
                 self?.queued -= 1
+                #if DEBUG && SPEECH_METRICS && !MSPEECH_LITE
+                if self?.queued == 0 { print("Speech empty", Date.timeIntervalSinceReferenceDate) }
+                #endif
                 self?.onSpace?()
             }
         }
@@ -563,6 +681,9 @@ enum SystemReading {
             }
         }
         guard choice != nil else { close(Self.voiceSetup); return }
+        #if DEBUG && SPEECH_METRICS && !MSPEECH_LITE
+        print("Speech play", Date.timeIntervalSinceReferenceDate)
+        #endif
         idle?.cancel()
         active = true
         status = Self.preparing
@@ -770,6 +891,14 @@ enum SystemReading {
         task = nil
         resumePreview()
         renderer?.stopStream(discardReplay: discardReplay)
+        #if !MSPEECH_LITE || targetEnvironment(simulator)
+        // Stop during setup also cancels the watchdog and any pending retry.
+        if renderer == nil || (renderer as? WebSpeechRenderer)?.failed == true {
+            setup?.cancel()
+            renderer = nil
+            setup = nil
+        }
+        #endif
         output?.stop()
         output = nil
         if let interruption { NotificationCenter.default.removeObserver(interruption) }
