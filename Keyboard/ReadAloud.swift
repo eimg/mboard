@@ -13,7 +13,7 @@ import WebKit
 @MainActor protocol SpeechRendering: AnyObject {
     var failed: Bool { get }
     func next(_ text: String?, wide: Bool) async throws -> SpeechRenderer.Window?
-    func discardText()
+    func stopStream(discardReplay: Bool)
     func close()
 }
 
@@ -36,6 +36,57 @@ enum SpeechRenderer {
         #else
         return false
         #endif
+    }
+}
+
+/// A single voice owns this cache. Rate is applied downstream of these samples.
+/// The native stream stays positioned just beyond the last cached window.
+struct SpeechReplay {
+    let limit: Int
+    private var text: String?
+    private var windows = [SpeechRenderer.Window]()
+    private var bytes = 0
+    private var cursor = 0
+    private(set) var complete = false
+
+    init(limit: Int) { self.limit = limit }
+
+    mutating func clear() { self = Self(limit: limit) }
+
+    var hasPartialStream: Bool { !complete && !windows.isEmpty }
+
+    private func matches(_ input: String) -> Bool { text?.utf8.elementsEqual(input.utf8) == true }
+
+    func audio(for input: String) -> [Data]? {
+        complete && matches(input) ? windows.map { $0.pcm } : nil
+    }
+
+    mutating func begin(_ input: String) {
+        if !matches(input) {
+            clear()
+            text = input
+        }
+        cursor = 0
+    }
+
+    mutating func take() -> SpeechRenderer.Window? {
+        guard cursor < windows.count else { return nil }
+        let window = windows[cursor]
+        cursor += 1
+        return .init(pcm: window.pcm, phraseEnd: window.phraseEnd,
+                     sentenceEnd: window.sentenceEnd, renderSeconds: 0)
+    }
+
+    mutating func append(_ window: SpeechRenderer.Window?) {
+        guard text != nil else { return }
+        guard let window else {
+            complete = !windows.isEmpty
+            return
+        }
+        guard window.pcm.count <= limit - bytes else { clear(); return }
+        bytes += window.pcm.count
+        windows.append(window)
+        cursor = windows.count
     }
 }
 
@@ -134,6 +185,8 @@ enum SpeechRenderer {
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { failed = true }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { failed = true }
 
+    private var replay = SpeechReplay(limit: 2 << 20)
+
     func next(_ text: String?, wide: Bool = false) async throws -> Window? {
         // A cold WebContent process can take more than five seconds just to
         // start navigating. Continue as soon as it loads, or fail on a deadline.
@@ -143,21 +196,29 @@ enum SpeechRenderer {
         }
         try Task.checkCancellation()
         guard ready, !failed else { throw Failure.generation }
+        if let text { replay.begin(text) }
+        if let window = replay.take() { return window }
+        if replay.complete { return nil }
         var arguments: [String: Any] = ["wide": wide]
         if let text { arguments["text"] = text }
         let result = try await page.callAsyncJavaScript("return await nextSpeech(typeof text === 'string' ? text : null, wide)",
                                                         arguments: arguments, in: nil, contentWorld: .page)
-        if result is NSNull { return nil }
+        try Task.checkCancellation()
+        if result is NSNull { replay.append(nil); return nil }
         guard let packet = result as? [String: Any], let encoded = packet["pcm"] as? String,
               let phraseEnd = packet["phraseEnd"] as? Bool,
               let sentenceEnd = packet["sentenceEnd"] as? Bool,
               let milliseconds = packet["milliseconds"] as? Double,
               let data = Data(base64Encoded: encoded), !data.isEmpty,
               data.count <= (wide ? 174_000 : 110_000), data.count.isMultiple(of: 2) else { throw Failure.generation }
-        return Window(pcm: data, phraseEnd: phraseEnd, sentenceEnd: sentenceEnd, renderSeconds: milliseconds / 1000)
+        let window = Window(pcm: data, phraseEnd: phraseEnd, sentenceEnd: sentenceEnd, renderSeconds: milliseconds / 1000)
+        replay.append(window)
+        return window
     }
 
-    func discardText() {
+    func stopStream(discardReplay: Bool) {
+        // WebKit can discard or finish a pending request after cancellation.
+        if discardReplay || !replay.complete { replay.clear() }
         if ready && !failed { page.evaluateJavaScript("stopSpeech()", completionHandler: nil) }
     }
 
@@ -389,7 +450,7 @@ enum SystemReading {
     private var initialOutputs = Set<String>()
 
     #if MSPEECH_LITE
-    init(idleTimeout: Duration = .seconds(45)) {
+    init(idleTimeout: Duration = .seconds(120)) {
         makeRenderer = { NativeSpeechRenderer(folder: $0) }
         self.idleTimeout = idleTimeout
     }
@@ -454,6 +515,9 @@ enum SystemReading {
             guard !Task.isCancelled, let self else { return }
             guard (try? await makeRoom(for: SpeechMemory.renderer)) == true else { return }
             renderer = makeRenderer(folder)
+            #if MSPEECH_LITE
+            if let native = renderer as? NativeSpeechRenderer { SavedAudioLibrary.shared.reader = native }
+            #endif
             releaseWhenIdle()
         }
     }
@@ -465,8 +529,8 @@ enum SystemReading {
         // another automatic load when the panel appears. Play can still retry.
         guard current(), !active, status.isEmpty else { return }
         if systemCode(text) != nil || selected?.folder == nil { close(); return }
-        if previewText == text { return }
-        if previewText != nil { stop() }
+        if previewText?.utf8.elementsEqual(text.utf8) == true { return }
+        if previewText != nil { stop(discardReplay: true) }
         prewarm(prepare: prepare)
         guard text.contains(where: { !$0.isWhitespace }), !TranslationDraft.oversized(text) else { return }
         releaseWhenIdle()
@@ -480,7 +544,7 @@ enum SystemReading {
         // WebKit can be reclaimed while the first sentence is waiting for Play.
         // A partial reserve is only usable with its original live stream.
         if choice != selected || renderer?.failed == true { close(); selected = choice }
-        if let previewText, previewText != text { stop() }
+        if let previewText, !previewText.utf8.elementsEqual(text.utf8) { stop(discardReplay: true) }
         let parts: [String]
         if TranslationDraft.oversized(text) {
             guard savedNote, let sections = try? TranslationDraft.sections(text, limit: 1500),
@@ -693,7 +757,7 @@ enum SystemReading {
         stop(message)
     }
 
-    func stop(_ message: String = "") {
+    func stop(_ message: String = "", discardReplay: Bool = false) {
         synth?.delegate = nil
         synth?.stopSpeaking(at: .immediate)
         synth = nil
@@ -705,7 +769,7 @@ enum SystemReading {
         task?.cancel()
         task = nil
         resumePreview()
-        renderer?.discardText()
+        renderer?.stopStream(discardReplay: discardReplay)
         output?.stop()
         output = nil
         if let interruption { NotificationCenter.default.removeObserver(interruption) }

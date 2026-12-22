@@ -51,6 +51,7 @@ private actor SavedAudioIndex {
 @MainActor
 final class SavedAudioLibrary: ObservableObject {
     static let shared = SavedAudioLibrary()
+    weak var reader: NativeSpeechRenderer?
     private let store: SavedAudioStore
     private let index = SavedAudioIndex()
     @Published private(set) var items: [SavedAudio] = []
@@ -190,7 +191,10 @@ final class SavedAudioLibrary: ObservableObject {
                     return
                 }
                 let folder = try store.folder(item.id)
-                let file = try await SavedAudioRender.generate(item, folder: folder, voice: voice)
+                let cached = await reader?.cachedAudio(for: item.text, voice: voice)
+                try Task.checkCancellation()
+                if cached == nil { reader?.releaseIdleModel() }
+                let file = try await SavedAudioRender.generate(item, folder: folder, voice: voice, cached: cached)
                 files[item.id] = file
                 cancelPriority(item.id)
                 // A scan started before publication may have missed this file.
@@ -206,9 +210,8 @@ final class SavedAudioLibrary: ObservableObject {
 }
 
 enum SavedAudioRender {
-    /// Use a separate, silent renderer. At most one model window is copied into
-    /// the scratch file at a time. No audio session or playback engine is opened.
-    @MainActor static func generate(_ item: SavedAudio, folder: URL, voice: URL) async throws -> SavedAudioFile {
+    /// Reuse complete, unscaled samples or synthesize silently without retaining a second replay.
+    @MainActor static func generate(_ item: SavedAudio, folder: URL, voice: URL, cached: [Data]? = nil) async throws -> SavedAudioFile {
         let source = folder.appendingPathComponent("source.wav")
         let output = folder.appendingPathComponent("preparing.m4a")
         let final = folder.appendingPathComponent(SavedAudioStore.audioName)
@@ -218,7 +221,7 @@ enum SavedAudioRender {
         }
         clean()
         defer { clean() }
-        try await synthesize(item.text, voice: voice, to: source)
+        try await synthesize(item.text, voice: voice, cached: cached, to: source)
         try Task.checkCancellation()
         try await encode(source, speed: item.speed, to: output)
         try Task.checkCancellation()
@@ -233,22 +236,30 @@ enum SavedAudioRender {
         return file
     }
 
-    @MainActor private static func synthesize(_ text: String, voice: URL, to url: URL) async throws {
-        let renderer = NativeSpeechRenderer(folder: voice)
+    @MainActor private static func synthesize(_ text: String, voice: URL, cached: [Data]?, to url: URL) async throws {
+        let renderer = NativeSpeechRenderer(folder: voice, replayLimit: 0)
         defer { renderer.close() }
         do {
-            try await writeSpeech(text, using: renderer, to: url)
+            try await writeSpeech(text, using: renderer, cached: cached, to: url)
         } catch {
             try Task.checkCancellation()
             throw error
         }
     }
 
-    @MainActor private static func writeSpeech(_ text: String, using renderer: NativeSpeechRenderer, to url: URL) async throws {
+    @MainActor private static func writeSpeech(_ text: String, using renderer: NativeSpeechRenderer, cached: [Data]?, to url: URL) async throws {
         try Task.checkCancellation()
         guard let format = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 24000,
                                          channels: 1, interleaved: true) else { throw SpeechRenderer.Failure.generation }
         let writer = try PCMWriter(format: format, url: url)
+        if let cached {
+            for samples in cached {
+                try Task.checkCancellation()
+                try await writer.append(samples)
+            }
+            await writer.finish()
+            return
+        }
         var input: String? = text
         while let window = try await renderer.next(input, wide: SpeechRenderer.wideWindows) {
             try Task.checkCancellation()

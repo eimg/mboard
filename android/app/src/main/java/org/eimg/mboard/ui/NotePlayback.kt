@@ -108,6 +108,40 @@ internal class SpeechStatus(context: Context) : LinearLayout(context) {
 /** Only the visible source owns a player. No speech engine per history row. */
 internal class NotePlayback(private val host: MBoardActivity) {
     private var engine: BurmeseVoice? = null
+    private var reader: BurmeseVoice? = null
+    private val expireReader = Runnable {
+        val voice = reader ?: return@Runnable
+        if (host.savedAudio.reader === voice) host.savedAudio.reader = null
+        reader = null
+        voice.cancel()
+    }
+
+    fun closeReader() {
+        stop()
+        handler.removeCallbacks(expireReader)
+        expireReader.run()
+    }
+
+    fun draftChanged() {
+        stop()
+        reader?.discardReplay()
+    }
+
+    private fun readerVoice(): BurmeseVoice {
+        handler.removeCallbacks(expireReader)
+        reader?.let { return it }
+        // The callback always targets the current play request, never an old draft.
+        val voice = BurmeseVoice(host, reader = true) { status, active ->
+            if (reader != null && engine === reader) {
+                listener?.invoke(status, active, reader?.paused == true)
+                if (!active) release()
+            }
+        }
+        reader = voice
+        host.savedAudio.reader = voice
+        return voice
+    }
+
     private var focus: AudioFocusRequest? = null
     private var listener: ((String, Boolean, Boolean) -> Unit)? = null
     private var owner: View? = null
@@ -125,7 +159,12 @@ internal class NotePlayback(private val host: MBoardActivity) {
 
     private fun release() {
         releaseOriginal()
-        engine?.cancel()
+        engine?.let { voice ->
+            if (voice === reader) {
+                voice.stopForReplay()
+                handler.postDelayed(expireReader, voice.idleMillis)
+            } else voice.cancel()
+        }
         engine = null
         focus?.let { audio.abandonAudioFocusRequest(it) }
         focus = null
@@ -158,7 +197,7 @@ internal class NotePlayback(private val host: MBoardActivity) {
             return
         }
         lateinit var voice: BurmeseVoice
-        voice = BurmeseVoice(host) { status, active ->
+        voice = if (!savedNote && language == null) readerVoice() else BurmeseVoice(host) { status, active ->
             if (engine === voice) {
                 if (language != null && !active && status.isEmpty() && index < sections.lastIndex) {
                     voice.play(sections[++index], language, translation = savedNote && language != null)
@@ -615,7 +654,7 @@ internal class TextReader(private val host: VoiceNotes, private val playback: No
         }
         AlertDialog.Builder(host).setTitle("Reading voice")
             .setSingleChoiceItems(names.toTypedArray(), selected) { dialog, index ->
-                playback.stop()
+                playback.closeReader()
                 override = when {
                     index == 0 -> null
                     index <= installed.size -> { voices.select(installed[index - 1]); "my" }
@@ -707,8 +746,7 @@ internal class TextReader(private val host: VoiceNotes, private val playback: No
         refreshVoice()
         field.doAfterTextChanged {
             if (!field.hasFocus()) field.scrollTo(0, 0)
-            playback.stop(field)
-            playback.stop(savedSlot)
+            playback.draftChanged()
             undo = null
             refresh()
         }
@@ -751,6 +789,6 @@ internal class TextReader(private val host: VoiceNotes, private val playback: No
         var oversized = false
         val pasted = host.explicitPaste { oversized = true }
             ?: return show(if (oversized) BurmeseVoice.LIMIT_MESSAGE else "No readable text to paste", false, false)
-        field.setText(pasted)
+        if (field.text.toString() != pasted) field.setText(pasted)
     }
 }

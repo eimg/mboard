@@ -49,6 +49,35 @@ class SpeechQueueTest {
         assertNull(job.recorded())
     }
 
+    @Test fun readerResumesOnlyAtACompletePhraseAndCanReplayAtANewSpeed() {
+        val job = SpeechQueue("draft", false, reader = true)
+        job.start()
+        val first = ShortArray(24000)
+        job.append(first, true, false, 100)
+        job.append(first, true, true, 200)
+        // Forced queue boundary inside the next phrase. Regenerate that phrase in full.
+        job.consumed()
+        job.append(ShortArray(480000), false, false, 300)
+        job.cancel()
+        val prefix = requireNotNull(job.recorded())
+        assertFalse(prefix.complete)
+        val resumed = SpeechQueue("draft", false, prefix, reader = true)
+        assertEquals(2, resumed.resumeAt)
+        resumed.start()
+        assertTrue(resumed.ready(1.2f))
+        assertSame(first, resumed.peek()?.first())
+        resumed.consumed()
+        assertNull(resumed.peek())
+        val last = ShortArray(24000)
+        resumed.append(last, true, true, 100)
+        resumed.finish()
+        val cached = requireNotNull(resumed.recorded())
+        assertTrue(cached.complete)
+        assertEquals(2, cached.sentences.size)
+        assertSame(last, cached.sentences.last().single())
+        assertTrue(SpeechQueue("draft", false, cached, reader = true).finished)
+    }
+
     @Test fun startupRespondsToRenderSpeedAndMemoryProfile() {
         fun queue(fast: Boolean, milliseconds: Long) = SpeechQueue("sample", fast).apply {
             start()

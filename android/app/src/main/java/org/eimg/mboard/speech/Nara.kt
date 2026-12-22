@@ -139,9 +139,9 @@ internal class Nara(private val fast: Boolean, val folder: File) : AutoCloseable
         }
     }
 
-    fun render(phrases: JSONArray, cancelled: AtomicBoolean, sink: (ShortArray, Boolean, Boolean) -> Unit) {
+    fun render(phrases: JSONArray, cancelled: AtomicBoolean, startPhrase: Int = 0, sink: (ShortArray, Boolean, Boolean) -> Unit) {
         require(phrases.length() > 0)
-        for (i in 0 until phrases.length()) {
+        for (i in startPhrase until phrases.length()) {
             check(!cancelled.get())
             val item = phrases.getJSONObject(i)
             val phrase = item.getJSONArray("symbols")

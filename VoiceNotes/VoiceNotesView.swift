@@ -251,7 +251,7 @@ struct VoiceNotesView: View {
     private var readerPasteButton: some View {
         PasteButton(payloadType: String.self) { values in
             guard readingText else { return }
-            speech.close()
+            speech.stopReader()
             guard values.count == 1, let value = values.first,
                   !value.utf8.contains(0), !value.allSatisfy(\.isWhitespace) else {
                 readerDraft.notice = "No readable text to paste."
@@ -261,6 +261,7 @@ struct VoiceNotesView: View {
                 readerDraft.notice = ReadAloud.limitMessage
                 return
             }
+            if !readerDraft.text.utf8.elementsEqual(value.utf8) { speech.stopReader(discardReplay: true) }
             readerDraft = ReaderDraft(text: value)
         }
         .buttonStyle(.borderless)

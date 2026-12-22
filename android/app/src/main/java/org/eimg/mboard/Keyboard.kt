@@ -823,6 +823,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         session.finish()
         clearInteractions()
         BurmeseVoice.releaseWarmVoice()
+        savedAudio.reader?.releaseReaderResources()
         if (!prefs.keyboardDictation || !canRecord()) {
             return showVoiceNotice(getString(R.string.mic_setup), setup = true)
         }

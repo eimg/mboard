@@ -3,7 +3,6 @@ package org.eimg.mboard.speech
 import android.content.Context
 import android.media.MediaMetadataRetriever
 import org.eimg.mboard.translation.Passage
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.UUID
@@ -44,7 +43,7 @@ internal data class SavedReading(
 
     // The serial Nara worker owns this staging file. It is outside the directory
     // exposed to FileProvider and can be overwritten safely after process death.
-    fun encode(app: Context, voice: Nara, phrases: JSONArray, cancelled: AtomicBoolean): Long {
+    fun encode(app: Context, cancelled: AtomicBoolean, render: ((ShortArray) -> Unit) -> Unit): Long {
         val temp = File(app.noBackupFilesDir, "preparing.m4a")
         val output = audio(app)
         val folder = output.parentFile!!
@@ -52,7 +51,8 @@ internal data class SavedReading(
         try {
             val rate = ReadingRate(speed)
             AacWriter(temp, 24000, capacity = 2).use { writer ->
-                voice.render(phrases, cancelled) { pcm, _, _ ->
+                render { pcm ->
+                    check(!cancelled.get())
                     writer.write(rate.convert(pcm), cancelled)
                 }
                 check(!cancelled.get() && writer.finish())

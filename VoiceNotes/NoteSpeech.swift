@@ -92,6 +92,11 @@ final class NoteSpeech: ObservableObject {
         source = nil
     }
 
+    func stopReader(discardReplay: Bool = false) {
+        if source == .reader { voice.stop(discardReplay: discardReplay) }
+        else { close() }
+    }
+
     func stopNote(_ id: UUID) {
         if source == .note(id) || source == .editor(id) { close() }
         else { stopTranslation(id) }
@@ -496,8 +501,8 @@ struct TextReader: View {
                     .frame(minHeight: vertical == .compact ? 76 : 120, maxHeight: .infinity)
                     .overlay {
                         TextEditor(text: Binding(get: { draft.text }, set: { value in
-                            guard value != draft.text else { return }
-                            speech.close()
+                            guard !value.utf8.elementsEqual(draft.text.utf8) else { return }
+                            speech.stopReader(discardReplay: true)
                             draft = ReaderDraft(text: value)
                         }))
                         .font(.body).lineSpacing(7)
@@ -523,7 +528,7 @@ struct TextReader: View {
                     }
                     Spacer()
                     Button(draft.undo == nil ? "Clear" : "Undo") {
-                        speech.close()
+                        speech.stopReader(discardReplay: true)
                         if let undo = draft.undo { draft = ReaderDraft(text: undo) }
                         else { draft.clear() }
                     }
@@ -598,7 +603,7 @@ struct TextReader: View {
             .disabled(!needsVoice && (count == nil || draft.text.allSatisfy(\.isWhitespace) || draft.text.utf8.contains(0)))
             .accessibilityIdentifier("readerPlay")
             if voice.active {
-                Button { speech.close() } label: {
+                Button { voice.stop() } label: {
                     Label("Stop", systemImage: "stop.fill")
                 }.buttonStyle(SpeechIconStyle()).accessibilityIdentifier("readerStop")
             }

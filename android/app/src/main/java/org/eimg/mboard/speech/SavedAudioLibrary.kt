@@ -20,6 +20,7 @@ internal class SavedAudioLibrary(private val app: Context) {
     private val foreground = mutableSetOf<Any>()
     private val busy = mutableSetOf<Any>()
     private var renderer: BurmeseVoice? = null
+    var reader: BurmeseVoice? = null
     private var rendering: UUID? = null
     private var priority: UUID? = null
     @Volatile private var revision = 0
@@ -198,6 +199,8 @@ internal class SavedAudioLibrary(private val app: Context) {
         rendering = id
         update(id, AudioState.PREPARING)
         BurmeseVoice.releaseWarmVoice()
-        voice.save(item)
+        val cached = reader?.cachedAudio(item)
+        if (cached == null) reader?.releaseReaderResources()
+        voice.save(item, cached)
     }
 }

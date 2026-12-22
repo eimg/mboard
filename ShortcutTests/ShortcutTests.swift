@@ -90,17 +90,68 @@ final class SpeechPreviewTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), ["reading.json"])
     }
 
+    @MainActor func testReplayResumesStoppedStreamAndRejectsStaleOrPartialAudio() async throws {
+        let folder = try installTestVoice()
+        let reader = NativeSpeechRenderer(folder: folder)
+        defer { reader.close() }
+        let text = "မင်္ဂလာပါ။ Hello world. This is a second sentence."
+        let original = try await reader.next(text, wide: false)
+        let first = try XCTUnwrap(original)
+        reader.stopStream(discardReplay: false)
+        let partial = await reader.cachedAudio(for: text, voice: folder)
+        XCTAssertNil(partial)
+        let again = try await reader.next(text, wide: false)
+        XCTAssertEqual(again?.pcm, first.pcm)
+        XCTAssertEqual(again?.renderSeconds, 0)
+        var samples = [first.pcm]
+        while let next = try await reader.next(nil, wide: false) { samples.append(next.pcm) }
+        XCTAssertGreaterThan(samples.count, 1)
+        reader.stopStream(discardReplay: false)
+        let cached = await reader.cachedAudio(for: text, voice: folder)
+        XCTAssertEqual(cached, samples)
+        let wrongVoice = await reader.cachedAudio(for: text, voice: folder.deletingLastPathComponent())
+        XCTAssertNil(wrongVoice)
+        let edit = await reader.cachedAudio(for: text + "!", voice: folder)
+        XCTAssertNil(edit)
+        for (index, pcm) in samples.enumerated() {
+            let replay = try await reader.next(index == 0 ? text : nil, wide: true)
+            XCTAssertEqual(replay?.pcm, pcm)
+            XCTAssertEqual(replay?.renderSeconds, 0)
+        }
+        let end = try await reader.next(nil, wide: true)
+        XCTAssertNil(end)
+        reader.stopStream(discardReplay: true)
+        let cleared = await reader.cachedAudio(for: text, voice: folder)
+        XCTAssertNil(cleared)
+        let changed = try await reader.next("Goodbye.", wide: false)
+        XCTAssertGreaterThan(changed?.renderSeconds ?? 0, 0)
+
+        var limited = SpeechReplay(limit: first.pcm.count)
+        limited.begin(text)
+        limited.append(first)
+        limited.append(first)
+        limited.append(nil)
+        XCTAssertNil(limited.audio(for: text))
+    }
+
     @MainActor func testSavedAudioIsPlayableAtTheChosenSpeed() async throws {
         let installed = try installTestVoice()
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let store = SavedAudioStore(root: root)
+        let reader = NativeSpeechRenderer(folder: installed)
+        defer { reader.close() }
+        let text = "မင်္ဂလာပါ။ Hello world."
+        var input: String? = text
+        while try await reader.next(input, wide: false) != nil { input = nil }
+        let cached = await reader.cachedAudio(for: text, voice: installed)
+        XCTAssertNotNil(cached)
         var durations = [TimeInterval]()
         for speed: Float in [0.8, 1.2] {
-            let item = SavedAudio(text: "မင်္ဂလာပါ။ Hello world.", voice: .htetMyat, speed: speed)
+            let item = SavedAudio(text: text, voice: .htetMyat, speed: speed)
             try store.save(item)
             let folder = try store.folder(item.id)
-            let file = try await SavedAudioRender.generate(item, folder: folder, voice: installed)
+            let file = try await SavedAudioRender.generate(item, folder: folder, voice: installed, cached: cached)
             let player = try AVAudioPlayer(contentsOf: file.url)
             XCTAssertGreaterThan(player.duration, 0.5)
             durations.append(player.duration)
@@ -192,8 +243,8 @@ final class SpeechPreviewTests: XCTestCase {
     }
 
     @MainActor func testMultipleParagraphsDrainAfterPauseAndResume() async throws {
-        _ = try installTestVoice()
-        let voice = ReadAloud()
+        let folder = try installTestVoice()
+        let voice = ReadAloud(idleTimeout: .seconds(1))
         defer { voice.close() }
         let text = "Hello world.\n\nမင်္ဂလာပါ။\n\nမနက်စောစော လမ်းလျှောက်ထွက်တော့ မိုးဖွဲဖွဲလေး ရွာနေတယ်။\n\nGoodbye."
         voice.start(text, current: { true }, prepare: {})
@@ -208,6 +259,18 @@ final class SpeechPreviewTests: XCTestCase {
         }
         XCTAssertFalse(voice.active)
         XCTAssertEqual(voice.status, "")
+        let renderer = try XCTUnwrap(SavedAudioLibrary.shared.reader)
+        let audio = await renderer.cachedAudio(for: text, voice: folder)
+        XCTAssertNotNil(audio)
+        voice.rate = 0.8
+        voice.start(text, current: { true }, prepare: {})
+        try await waitForPlayback(voice)
+        voice.stop(discardReplay: true)
+        XCTAssertFalse(renderer.failed)
+        let cleared = await renderer.cachedAudio(for: text, voice: folder)
+        XCTAssertNil(cleared)
+        for _ in 0..<50 where !renderer.failed { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertTrue(renderer.failed, "Idle reader should release the model")
     }
 
     @MainActor func testPlayRebuildsTerminatedPreview() async throws {

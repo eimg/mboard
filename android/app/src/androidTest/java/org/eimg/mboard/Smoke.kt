@@ -589,10 +589,26 @@ class Smoke : Instrumentation() {
                 return
             }
             click("Resume")
+            waitFor("Read text aloud")
+            val reader = checkNotNull(targetContext.savedAudio.reader)
+            val item = SavedReading(sample, org.eimg.mboard.speech.ReadingVoice.HTET_MYAT, 1f)
+            runOnMainSync {
+                check(reader.cachedAudio(item) != null) { "Completed draft lost on player release" }
+                check(reader.cachedAudio(item.copy(text = sample + "!")) == null)
+            }
+            click("1×")
+            runOnMainSync {
+                check(visible("Read text aloud")?.performClick() == true)
+                check(visible("အသံထွက်ဖတ်နေသည်") != null) { "Replay waited for generation" }
+            }
             click("Stop")
             click("Clear")
+            runOnMainSync {
+                check(targetContext.savedAudio.reader === reader && reader.cachedAudio(item) == null)
+            }
             click("Undo")
             click("Back")
+            runOnMainSync { check(targetContext.savedAudio.reader == null) }
             click("အသံထွက်ဖတ်ရန်")
             waitFor(sample)
             runOnMainSync { check(visible("Stop") == null) }

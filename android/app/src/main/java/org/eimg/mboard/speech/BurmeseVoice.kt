@@ -26,7 +26,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /** One panel owns the local pronunciation page and both native inference sessions. */
 internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoom(context),
-                            private val report: (String, Boolean) -> Unit) {
+                            private val reader: Boolean = false, private val report: (String, Boolean) -> Unit) {
     private val app = context.applicationContext
     private val voices = ReadingVoices(app)
     private var selected = voices.selected
@@ -45,7 +45,8 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
     }
     private var request: SpeechQueue? = null
     private var cachedText: String? = null
-    private var replay: List<Sentence>? = null
+    private var replay: SpeechQueue.Replay? = null
+    val idleMillis get() = if (fast) 120_000L else 30_000L
     private var player: AudioTrack? = null
     private var system: SystemReading? = null
     private var routeReceiver: BroadcastReceiver? = null
@@ -156,10 +157,22 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
     }
 
     // Dedicated low-memory instance. No preview, player, audio focus or replay cache.
-    fun save(item: SavedReading) {
+    fun save(item: SavedReading, cached: List<Sentence>? = null) {
         check(!fast && frontend == null && request == null)
         export = item
-        request = SpeechQueue(item.text, false)
+        val job = SpeechQueue(item.text, false)
+        request = job
+        if (cached != null) {
+            worker.execute {
+                try {
+                    exportDuration = item.encode(app, job.cancelled) { write ->
+                        cached.forEach { sentence -> sentence.forEach(write) }
+                    }
+                    main.post { if (request === job) stop() }
+                } catch (_: Exception) { failed(job) }
+            }
+            return
+        }
         pending = item.text
         main.postDelayed(pronunciationTimeout, 15000)
         prepare()
@@ -219,9 +232,11 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
             replay = null
             cachedText = null
         }
-        val job = request ?: SpeechQueue(text, fast, replay, following).also {
+        val job = request ?: SpeechQueue(text, fast, replay, following, reader).also {
             request = it
-            if (replay == null) {
+            replay = null
+            cachedText = null
+            if (!it.finished) {
                 pending = text
                 main.postDelayed(pronunciationTimeout, 15000)
             }
@@ -256,12 +271,14 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
                     val voice = session()
                     val item = export
                     if (item != null) {
-                        exportDuration = item.encode(app, voice, JSONArray(result), job.cancelled)
+                        exportDuration = item.encode(app, job.cancelled) { write ->
+                            voice.render(JSONArray(result), job.cancelled) { pcm, _, _ -> write(pcm) }
+                        }
                         main.post { if (request === job) stop() }
                         return@execute
                     }
                     val start = SystemClock.elapsedRealtime()
-                    voice.render(JSONArray(result), job.cancelled) { pcm, phraseEnd, sentenceEnd ->
+                    voice.render(JSONArray(result), job.cancelled, job.resumeAt) { pcm, phraseEnd, sentenceEnd ->
                         job.append(pcm, phraseEnd, sentenceEnd, SystemClock.elapsedRealtime() - start)
                     }
                     // The audio track keeps consuming the same queue across note
@@ -375,15 +392,40 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
         player = null
     }
 
-    fun stop(message: String = "") {
+    fun cachedAudio(item: SavedReading): List<Sentence>? =
+        replay?.takeIf { it.complete && selected == item.voice && cachedText == item.text }?.sentences
+
+    // Keep the reader usable after another operation needs the model's memory.
+    fun releaseReaderResources() {
+        if (request != null) stop()
+        discardReplay()
+        frontend?.destroy()
+        frontend = null
+        ready = false
+        worker.execute {
+            model?.close()
+            model = null
+        }
+    }
+
+    fun discardReplay() {
+        cachedText = null
+        replay = null
+    }
+
+    fun stopForReplay() {
         val job = request
-        if (message.isEmpty() && job != null) {
+        if (job != null) {
             job.recorded()?.let {
                 replay = it
                 cachedText = job.text
             }
         }
         stopPlayback()
+    }
+
+    fun stop(message: String = "") {
+        if (message.isEmpty()) stopForReplay() else stopPlayback()
         report(message, false)
     }
 
@@ -397,7 +439,7 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
         worker.execute {
             val voice = model ?: return@execute
             model = null
-            if (!fast) voice.close() else {
+            if (reader || !fast) voice.close() else {
                 idle?.close()
                 idle = voice
                 val token = ++generation
