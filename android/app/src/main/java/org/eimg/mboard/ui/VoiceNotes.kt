@@ -227,7 +227,7 @@ class VoiceNotes : MBoardActivity() {
 
     private fun switchReader(open: Boolean) {
         if (!canModify || !tab || open == (reader != null)) return
-        playback.closeReader()
+        playback.draftChanged()
         collapse()
         if (open) {
             reader = TextReader(this, playback, readerDraft).also {
@@ -332,7 +332,7 @@ class VoiceNotes : MBoardActivity() {
 
     // The first voice can finish downloading after the user returns to the draft.
     private val voiceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == ReadingVoices.KEY && reader != null) {
+        if (key == ReadingVoices.KEY) {
             playback.closeReader()
             reader?.refreshVoice()
         }
@@ -368,7 +368,7 @@ class VoiceNotes : MBoardActivity() {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (reader != null && level >= TRIM_MEMORY_RUNNING_LOW) playback.closeReader()
+        if (level >= TRIM_MEMORY_RUNNING_LOW && level != TRIM_MEMORY_UI_HIDDEN) playback.closeReader()
     }
 
     override fun onPause() {
@@ -1149,6 +1149,7 @@ class VoiceNotes : MBoardActivity() {
     }
 
     private fun deleteNotes(record: Note?) {
+        playback.draftChanged()
         collapse()
         Notebook.run(this, { if (record == null) clear() else check(delete(record)) }) {
             if (!isDestroyed && !isFinishing) {

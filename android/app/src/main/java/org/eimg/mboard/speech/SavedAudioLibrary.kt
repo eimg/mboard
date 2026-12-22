@@ -198,9 +198,8 @@ internal class SavedAudioLibrary(private val app: Context) {
         renderer = voice
         rendering = id
         update(id, AudioState.PREPARING)
-        BurmeseVoice.releaseWarmVoice()
         val cached = reader?.cachedAudio(item)
-        if (cached == null) reader?.releaseReaderResources()
+        if (cached == null) reader?.releaseReaderResources() ?: BurmeseVoice.releaseWarmVoice()
         voice.save(item, cached)
     }
 }

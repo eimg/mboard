@@ -12,5 +12,11 @@ class MBoardApplication : Application(), Configuration.Provider {
         org.eimg.mboard.speech.ReadingVoices.recordUpgrade(this)
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_RUNNING_LOW && level != TRIM_MEMORY_UI_HIDDEN)
+            org.eimg.mboard.speech.BurmeseVoice.releaseWarmVoice()
+    }
+
     override fun getWorkManagerConfiguration(): Configuration = Configuration.Builder().build()
 }

@@ -38,6 +38,7 @@ internal class NoteRecording(context: Context, val continuous: Boolean, val reco
         lastResult = null
         current = this
         app.savedAudio.busy(this, true)
+        BurmeseVoice.releaseWarmVoice()
         if (continuous && !recovering) {
             try { app.startForegroundService(service) } catch (_: Exception) { serviceFailed() }
         } else begin()

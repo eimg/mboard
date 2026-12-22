@@ -161,7 +161,6 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         clearHidden()
         active = false
         clearInteractions()
-        BurmeseVoice.releaseWarmVoice()
         writing = null
         surface?.toolbar(emptyList())
         session.finish()
@@ -300,7 +299,6 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         }
         active = false
         clearInteractions()
-        BurmeseVoice.releaseWarmVoice()
         writing = null
         session.finish()
         editor.disconnect()
@@ -822,8 +820,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         if (!active || !rules.canDictate) return
         session.finish()
         clearInteractions()
-        BurmeseVoice.releaseWarmVoice()
-        savedAudio.reader?.releaseReaderResources()
+        savedAudio.reader?.releaseReaderResources() ?: BurmeseVoice.releaseWarmVoice()
         if (!prefs.keyboardDictation || !canRecord()) {
             return showVoiceNotice(getString(R.string.mic_setup), setup = true)
         }

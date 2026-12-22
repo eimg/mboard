@@ -242,6 +242,28 @@ final class SpeechPreviewTests: XCTestCase {
         XCTAssertTrue(host.subviews.isEmpty)
     }
 
+    @MainActor func testReaderAndTextOnlyNotesShareModelButDiscardPriorPassage() async throws {
+        let folder = try installTestVoice()
+        let speech = NoteSpeech()
+        defer { speech.close() }
+        let draft = "မင်္ဂလာပါ။ Hello world."
+        speech.play(draft, from: .reader)
+        try await waitForPlayback(speech.voice)
+        let renderer = try XCTUnwrap(SavedAudioLibrary.shared.reader)
+        speech.leaveSource()
+        XCTAssertNil(speech.source)
+        let previous = await renderer.cachedAudio(for: draft, voice: folder)
+        XCTAssertNil(previous)
+        let id = UUID()
+        speech.play("နေကောင်းလား။", from: .note(id))
+        try await waitForPlayback(speech.voice)
+        XCTAssertTrue(SavedAudioLibrary.shared.reader === renderer)
+        speech.stopNote(id)
+        XCTAssertFalse(renderer.failed)
+        speech.close()
+        XCTAssertTrue(renderer.failed, "A memory warning between sources must unload the renderer")
+    }
+
     @MainActor func testMultipleParagraphsDrainAfterPauseAndResume() async throws {
         let folder = try installTestVoice()
         let voice = ReadAloud(idleTimeout: .seconds(1))

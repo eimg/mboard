@@ -46,7 +46,9 @@ internal class ReadingVoices(context: Context) {
     val showUpgradeNotice get() = prefs.getBoolean(NOTICE, false) && selected == null
 
     fun select(voice: ReadingVoice) {
-        if (pack(voice).ready()) prefs.edit().putString(KEY, voice.id).putBoolean(NOTICE, false).apply()
+        if (!pack(voice).ready()) return
+        if (voice != selected) BurmeseVoice.releaseWarmVoice()
+        prefs.edit().putString(KEY, voice.id).putBoolean(NOTICE, false).apply()
     }
 
     // An older install may have packs but no explicit choice, or point at the

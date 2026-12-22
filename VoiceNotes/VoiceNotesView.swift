@@ -165,7 +165,7 @@ struct VoiceNotesView: View {
             speech.close()
             selectedNoteID = nil
         }
-        .onChange(of: readingText) { _ in speech.close() }
+        .onChange(of: readingText) { _ in speech.leaveSource() }
         .onChange(of: session.phase) { phase in if phase != .ready { speech.close() } }
         .onDisappear { speech.close() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
@@ -643,7 +643,7 @@ struct VoiceNotesView: View {
             let active = entry.id == selected
             Button {
                 guard !active else { return }
-                speech.close()
+                speech.leaveSource()
                 selectedNoteID = entry.id
             } label: {
                 VStack(alignment: .leading, spacing: 6) {
@@ -1136,7 +1136,7 @@ private struct TranscriptBody: View {
             if saved && entry.isLongNote && session.openNote == nil { NotePlayback(source: .note(entry.id)) }
             if truncated || entry.isLongNote {
                 Button {
-                    if entry.isLongNote && saved { speech.close(); session.openNote = entry }
+                    if entry.isLongNote && saved { speech.leaveSource(); session.openNote = entry }
                     else { reading = true }
                 } label: {
                     if entry.isLongNote {

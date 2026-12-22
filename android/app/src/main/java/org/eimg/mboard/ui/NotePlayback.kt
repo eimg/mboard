@@ -197,7 +197,7 @@ internal class NotePlayback(private val host: MBoardActivity) {
             return
         }
         lateinit var voice: BurmeseVoice
-        voice = if (!savedNote && language == null) readerVoice() else BurmeseVoice(host) { status, active ->
+        voice = if (host is VoiceNotes && language == null) readerVoice() else BurmeseVoice(host) { status, active ->
             if (engine === voice) {
                 if (language != null && !active && status.isEmpty() && index < sections.lastIndex) {
                     voice.play(sections[++index], language, translation = savedNote && language != null)

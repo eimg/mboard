@@ -21,10 +21,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.eimg.mboard.translation.Passage
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** One panel owns the local pronunciation page and both native inference sessions. */
+/** Each panel owns its pronunciation page, draft, player and replay audio. */
 internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoom(context),
                             private val reader: Boolean = false, private val report: (String, Boolean) -> Unit) {
     private val app = context.applicationContext
@@ -51,24 +52,21 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
     private var system: SystemReading? = null
     private var routeReceiver: BroadcastReceiver? = null
     private val closed = AtomicBoolean()
-    // Only the serial worker creates, accesses and releases the model.
-    private var model: Nara? = null
+    // An opaque token lets a late Stop release only its own session, without
+    // retaining a panel, keyboard field, activity or text on the shared worker.
+    private val client = Any()
 
     private fun session(): Nara {
         val choice = export?.voice ?: voices.selected
         val folder = voices.pack(requireNotNull(choice)).folder
-        model?.let {
-            if (it.folder == folder) return it
-            it.close()
-            model = null
+        val current = model
+        val voice = if (current != null && current.folder == folder && current.fast == fast) current else {
+            releaseIdle()
+            Nara(fast, folder).also { model = it }
         }
-        val warm = idle
-        idle = null
-        val voice = if (fast && warm != null && warm.folder == folder) warm else {
-            warm?.close()
-            Nara(fast, folder)
-        }
-        model = voice
+        owner = client
+        // Also bound silent previews and an empty keyboard waiting for Paste.
+        expireAfter(idleMillis)
         return voice
     }
 
@@ -128,7 +126,7 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
             }
             page.loadUrl(PAGE)
             worker.execute {
-                if (!closed.get() && model == null) {
+                if (!closed.get()) {
                     try { session() }
                     catch (_: Exception) { /* Retry on Play. */ }
                     catch (_: LinkageError) { /* Report on Play. */ }
@@ -186,10 +184,7 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
         replay = null
         cachedText = null
         report("", false)
-        worker.execute {
-            model?.close()
-            model = null
-        }
+        releaseWarmVoice()
     }
 
     fun play(text: String, language: String? = null, translation: Boolean = false, following: List<String> = emptyList()) {
@@ -296,6 +291,11 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
                     }
                 } catch (_: Exception) { failed(job) }
                 catch (_: LinkageError) { failed(job) }
+                finally {
+                    // A long section can occupy the serial worker beyond the
+                    // original deadline. Rendering time is never idle time.
+                    if (owner === client) expireAfter(idleMillis)
+                }
             }
         }
     }
@@ -374,6 +374,9 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
     }
 
     private fun stopPlayback() {
+        if (request != null && system == null && export == null) {
+            worker.execute { if (owner === client) expireAfter(idleMillis) }
+        }
         system?.close()
         system = null
         main.removeCallbacks(pronunciationTimeout)
@@ -402,10 +405,7 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
         frontend?.destroy()
         frontend = null
         ready = false
-        worker.execute {
-            model?.close()
-            model = null
-        }
+        releaseWarmVoice()
     }
 
     fun discardReplay() {
@@ -436,15 +436,8 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
         frontend = null
         replay = null
         cachedText = null
-        worker.execute {
-            val voice = model ?: return@execute
-            model = null
-            if (reader || !fast) voice.close() else {
-                idle?.close()
-                idle = voice
-                val token = ++generation
-                worker.schedule({ if (generation == token) releaseIdle() }, 12, TimeUnit.SECONDS)
-            }
+        if (!fast || export != null) {
+            worker.execute { if (owner === client) releaseIdle() }
         }
     }
 
@@ -456,13 +449,23 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
         private const val PAGE = "file:///android_asset/nara/android.html"
         private val pool = lazy { Executors.newSingleThreadScheduledExecutor() }
         private val worker by pool
-        // Worker-confined. Only the native sessions can outlive a panel.
-        private var idle: Nara? = null
-        private var generation = 0L
+        // All clients already render serially. Keep a single pair of ONNX
+        // sessions across the app and IME. Nara holds no per-passage state.
+        private var model: Nara? = null
+        private var owner: Any? = null
+        private var expiry: ScheduledFuture<*>? = null
+
+        private fun expireAfter(milliseconds: Long) {
+            expiry?.cancel(false)
+            expiry = worker.schedule({ releaseIdle() }, milliseconds, TimeUnit.MILLISECONDS)
+        }
 
         private fun releaseIdle() {
-            idle?.close()
-            idle = null
+            expiry?.cancel(false)
+            expiry = null
+            owner = null
+            model?.close()
+            model = null
         }
 
         fun releaseWarmVoice() {

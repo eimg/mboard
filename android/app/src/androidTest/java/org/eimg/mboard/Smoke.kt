@@ -607,8 +607,14 @@ class Smoke : Instrumentation() {
                 check(targetContext.savedAudio.reader === reader && reader.cachedAudio(item) == null)
             }
             click("Undo")
+            click("Read text aloud")
+            waitFor("Read text aloud")
             click("Back")
-            runOnMainSync { check(targetContext.savedAudio.reader == null) }
+            runOnMainSync {
+                check(targetContext.savedAudio.reader === reader && reader.cachedAudio(item) == null) {
+                    "Back should discard the passage and retain the warm voice"
+                }
+            }
             click("အသံထွက်ဖတ်ရန်")
             waitFor(sample)
             runOnMainSync { check(visible("Stop") == null) }

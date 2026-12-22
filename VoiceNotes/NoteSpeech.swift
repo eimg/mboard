@@ -75,35 +75,47 @@ final class NoteSpeech: ObservableObject {
             voice.togglePause()
             return
         }
-        if self.source != source || original != nil || playbackError != nil { close() }
+        if self.source != source || original != nil || playbackError != nil { leaveSource() }
         self.source = source
         voice.start(text, savedNote: source != .reader, target: target ?? (source == .reader ? nil : "my"), current: { [weak self] in
             self?.source == source && Self.canPlay
         }, prepare: {})
     }
 
-    func close() {
+    // A navigation change must stop playback and forget the previous text.
+    // The same app renderer can still serve the next source until idle expiry.
+    func leaveSource() {
         guard source != nil else { return }
+        voice.stop(discardReplay: true)
+        resetSource()
+    }
+
+    func close() {
+        // There can still be a warm renderer between sources.
+        voice.close()
+        resetSource()
+    }
+
+    private func resetSource() {
         original?.stop()
         original = nil
         paragraph = nil
         playbackError = nil
-        voice.close()
         source = nil
     }
 
     func stopReader(discardReplay: Bool = false) {
         if source == .reader { voice.stop(discardReplay: discardReplay) }
-        else { close() }
+        else { leaveSource() }
     }
 
     func stopNote(_ id: UUID) {
-        if source == .note(id) || source == .editor(id) { close() }
+        if source == .note(id) || source == .editor(id) { leaveSource() }
         else { stopTranslation(id) }
     }
 
     func stopTranslation(_ id: UUID) {
-        if case let .translation(note, _) = source, note == id { close() }
+        if case let .translation(note, _) = source, note == id { leaveSource() }
     }
 }
 

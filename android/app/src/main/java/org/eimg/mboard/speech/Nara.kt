@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 
 /** Nara Mini Mixed INT4/INT8 Windowed. Only used on the serial playback worker. */
-internal class Nara(private val fast: Boolean, val folder: File) : AutoCloseable {
+internal class Nara(val fast: Boolean, val folder: File) : AutoCloseable {
     private val env = OrtEnvironment.getEnvironment(OrtLoggingLevel.ORT_LOGGING_LEVEL_FATAL, "MBoard")
     private val voice = File(folder, "voice.json").inputStream()
         .bufferedReader().use { JSONObject(it.readText()) }
