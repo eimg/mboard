@@ -195,7 +195,7 @@ class Smoke : Instrumentation() {
         }?.root?.findAccessibilityNodeInfosByText(name)?.any { it.contentDescription == name } == true
         val hideAvailable = onToolbar("Hide keyboard")
         if (targetContext.resources.configuration.smallestScreenWidthDp < 600) {
-            check(onToolbar("Saved Text"))
+            check(!onToolbar("Saved Text"))
             if (hideAvailable) tap("Hide keyboard")
             else check(uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK))
             awaitResult("Hide during Quick Paste") {
@@ -205,9 +205,18 @@ class Smoke : Instrumentation() {
         }
         tap("Quick Paste")
         checkText("prose", "မင်္ဂလာပါ 👋")
-        awaitResult("Bookmark during Undo") { onToolbar("Saved Text") && onToolbar("Hide keyboard") == hideAvailable }
+        awaitResult("First slot during Undo") { !onToolbar("Saved Text") && onToolbar("Hide keyboard") == hideAvailable }
         tap("Undo paste")
         awaitResult("Paste cleared") { editor("prose")?.isShowingHintText == true }
+        tap("Translate Draft", longPress = true)
+        tap("Remove button")
+        tap("Close panel")
+        awaitResult("Translate removed") { onToolbar("Saved Text") && !onToolbar("Translate Draft") }
+        tap("Keyboard tools")
+        tap("Customize Toolbar")
+        tap("Reset to Default")
+        tap("Close panel")
+        awaitResult("Translate restored") { onToolbar("Translate Draft") }
         val store = SavedText(targetContext)
         val sample = listOf(Snippet("ကခ", "Test reply"))
         check(store.save(emptyList(), sample))
@@ -234,6 +243,7 @@ class Smoke : Instrumentation() {
         }
         clipboard.setPrimaryClip(ClipData.newHtmlText("Test", "Recent ကခ", "<b>Recent</b> ကခ"))
         field("prose", "Quick Paste")
+        tap("Keyboard tools")
         tap("Saved Text")
         tap("Recent ကခ")
         checkText("prose", "Recent ကခ")

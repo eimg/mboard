@@ -137,6 +137,29 @@ class KeyboardToolPanel: UIView {
         ])
     }
 
+    func scrollingColumn(below control: UIView) -> UIStackView {
+        let scroll = UIScrollView()
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(scroll)
+        let grid = UIStackView()
+        grid.axis = .vertical
+        grid.spacing = 6
+        grid.translatesAutoresizingMaskIntoConstraints = false
+        scroll.addSubview(grid)
+        NSLayoutConstraint.activate([
+            scroll.topAnchor.constraint(equalTo: control.bottomAnchor, constant: 6),
+            scroll.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
+            scroll.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
+            scroll.bottomAnchor.constraint(equalTo: bottomAnchor),
+            grid.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor),
+            grid.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor),
+            grid.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor),
+            grid.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor),
+            grid.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -6)
+        ])
+        return grid
+    }
+
     required init?(coder: NSCoder) { fatalError("Programmatic view") }
 }
 
@@ -562,4 +585,184 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
             showLibrary()
         } catch { message("Couldn’t save. Reopen Saved Text and try again.") }
     }
+}
+
+enum ToolbarAction: String, CaseIterable {
+    case saved, hide, aloud, translate, handwriting, reader, emoji, themes, resize, labels
+
+    var details: (title: String, symbol: String, id: String) {
+        switch self {
+        case .saved: ("Saved Text", "bookmark", "toolbarSavedText")
+        case .hide: ("Hide Keyboard", "keyboard.chevron.compact.down", "hideKeyboard")
+        case .aloud: ("Read Aloud", "speaker.wave.2", "toolbarReadAloud")
+        case .translate: ("Translate Draft", "translate", "toolbarTranslate")
+        case .handwriting: (InkModel.title, "pencil.tip", "toolbarHandwriting")
+        case .reader: ("Read in Burmese", "doc.on.doc", "toolbarReader")
+        case .emoji: ("Emoji", "face.smiling", "toolbarEmoji")
+        case .themes: ("Themes", "paintpalette", "toolbarThemes")
+        case .resize: ("Resize Keyboard", "arrow.up.and.down", "toolbarResize")
+        case .labels: ("Key Label Size", "textformat.size", "toolbarLabels")
+        }
+    }
+
+    var image: UIImage? { UIImage(systemName: details.symbol) ?? UIImage(systemName: "character.bubble") }
+
+    static func defaults(wide: Bool) -> [Self] {
+        wide ? [.saved, .handwriting, .hide, .aloud, .translate] : [.saved, .hide, .aloud, .translate]
+    }
+
+    private static func key(wide: Bool) -> String { wide ? "wideToolbarActions" : "toolbarActions" }
+
+    static func load(wide: Bool) -> [Self] {
+        let fallback = defaults(wide: wide)
+        guard let ids = UserDefaults.standard.stringArray(forKey: key(wide: wide)),
+              ids.count <= fallback.count else { return fallback }
+        let actions = ids.compactMap(Self.init(rawValue:))
+        return Set(actions).count == ids.count ? actions : fallback
+    }
+
+    static func save(_ actions: [Self], wide: Bool) {
+        UserDefaults.standard.set(actions.map(\.rawValue), forKey: key(wide: wide))
+    }
+}
+
+final class ToolbarEditor: KeyboardToolPanel {
+    private let defaults: [ToolbarAction]
+    private var slots: [ToolbarAction?]
+    private var selected: Int
+    private let changed: ([ToolbarAction]) -> Void
+    private let remove = UIButton(type: .system)
+    private var positions = [UIButton]()
+    private var choices = [ToolbarAction: UIButton]()
+
+    init(wide: Bool, actions: [ToolbarAction], initial: ToolbarAction?, changed: @escaping ([ToolbarAction]) -> Void,
+         close: @escaping () -> Void) {
+        defaults = ToolbarAction.defaults(wide: wide)
+        slots = defaults.indices.map { actions.indices.contains($0) ? actions[$0] : nil }
+        selected = slots.firstIndex(of: initial) ?? 0
+        self.changed = changed
+        super.init(title: "Customize Toolbar", closeLabel: "Close toolbar editor", close: close)
+        TranslationButton.installHeaderButton(remove, image: "trash", in: self, leading: false)
+        remove.accessibilityLabel = "Remove button"
+        remove.addAction(UIAction { [weak self] _ in self?.assign(nil) }, for: .touchUpInside)
+
+        let strip = UIStackView()
+        strip.spacing = 4
+        strip.distribution = .fillEqually
+        strip.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(strip)
+        let mark = UIImageView(image: UIImage(named: "MBoardMark"))
+        let logo = UIView()
+        logo.addSubview(mark)
+        mark.translatesAutoresizingMaskIntoConstraints = false
+        mark.contentMode = .scaleAspectFit
+        mark.layer.cornerRadius = 6
+        mark.clipsToBounds = true
+        NSLayoutConstraint.activate([mark.widthAnchor.constraint(equalToConstant: 25), mark.heightAnchor.constraint(equalToConstant: 25),
+                                     mark.centerXAnchor.constraint(equalTo: logo.centerXAnchor), mark.centerYAnchor.constraint(equalTo: logo.centerYAnchor)])
+        strip.addArrangedSubview(logo)
+        for index in slots.indices {
+            let button = UIButton(type: .system)
+            button.accessibilityIdentifier = "toolbarSlot.\(index)"
+            button.addAction(UIAction { [weak self] _ in
+                self?.selected = index
+                self?.refresh()
+            }, for: .touchUpInside)
+            positions.append(button)
+            strip.addArrangedSubview(button)
+        }
+        let mic = UIImageView(image: UIImage(systemName: "mic"))
+        mic.tintColor = .secondaryLabel
+        mic.contentMode = .center
+        strip.addArrangedSubview(mic)
+
+        let grid = scrollingColumn(below: strip)
+        let hint = UILabel()
+        hint.font = .preferredFont(forTextStyle: .footnote)
+        hint.text = "Paste and Undo temporarily replace the first button."
+        hint.textAlignment = .center
+        hint.textColor = .secondaryLabel
+        hint.numberOfLines = 0
+        grid.addArrangedSubview(hint)
+        var row = UIStackView()
+        for action in ToolbarAction.allCases {
+            if row.arrangedSubviews.isEmpty || row.arrangedSubviews.count == 3 {
+                row = UIStackView()
+                row.distribution = .fillEqually
+                row.spacing = 6
+                grid.addArrangedSubview(row)
+            }
+            let button = UIButton(type: .system)
+            button.accessibilityIdentifier = "toolbarChoice.\(action.rawValue)"
+            button.accessibilityLabel = action.details.title
+            button.addAction(UIAction { [weak self] _ in self?.assign(action) }, for: .touchUpInside)
+            button.heightAnchor.constraint(greaterThanOrEqualToConstant: 62).isActive = true
+            choices[action] = button
+            row.addArrangedSubview(button)
+        }
+        let reset = UIButton(type: .system)
+        reset.setTitle("Reset to Default", for: .normal)
+        reset.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        reset.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            slots = defaults.map { $0 }
+            selected = 0
+            save()
+        }, for: .touchUpInside)
+        grid.addArrangedSubview(reset)
+        NSLayoutConstraint.activate([
+            strip.topAnchor.constraint(equalTo: leading.bottomAnchor, constant: 3),
+            strip.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
+            strip.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
+            strip.heightAnchor.constraint(equalToConstant: 44)
+        ])
+        refresh()
+    }
+
+    private func assign(_ action: ToolbarAction?) {
+        guard slots[selected] != action else { return }
+        if let action, let other = slots.firstIndex(of: action) { slots[other] = slots[selected] }
+        slots[selected] = action
+        save()
+    }
+
+    private func save() {
+        changed(slots.compactMap { $0 })
+        refresh()
+    }
+
+    private func refresh() {
+        remove.isEnabled = slots[selected] != nil
+        for (index, button) in positions.enumerated() {
+            let action = slots[index]
+            var config = index == selected ? UIButton.Configuration.filled() : .gray()
+            config.image = action?.image ?? UIImage(systemName: "plus")
+            config.contentInsets = .zero
+            config.cornerStyle = .medium
+            button.configuration = config
+            button.accessibilityLabel = "Slot \(index + 1), \(action?.details.title ?? "Add button")"
+            button.accessibilityTraits = index == selected ? [.button, .selected] : .button
+        }
+        for (action, button) in choices {
+            let current = slots[selected] == action
+            var config = UIButton.Configuration.tinted()
+            config.baseForegroundColor = current ? .systemBlue : .label
+            config.background.backgroundColor = current ? UIColor.systemBlue.withAlphaComponent(0.15) : .tertiarySystemFill
+            config.image = action.image
+            config.imagePlacement = .top
+            config.imagePadding = 5
+            config.titleAlignment = .center
+            config.contentInsets = .init(top: 6, leading: 3, bottom: 6, trailing: 3)
+            config.title = action.details.title
+            config.titleTextAttributesTransformer = .init { attributes in
+                var result = attributes
+                result.font = .preferredFont(forTextStyle: .footnote)
+                return result
+            }
+            button.configuration = config
+            button.accessibilityTraits = current ? [.button, .selected] : .button
+        }
+    }
+
+    required init?(coder: NSCoder) { fatalError("Programmatic view") }
 }

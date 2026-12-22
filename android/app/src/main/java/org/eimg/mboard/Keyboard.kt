@@ -523,6 +523,54 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         }
     }
 
+    private val toolbarLayouts = mutableMapOf<Boolean, List<ToolbarAction>>()
+
+    private fun layout(wide: Boolean) = toolbarLayouts.getOrPut(wide) { ToolbarAction.load(prefs, wide) }
+
+    private fun customize(initial: ToolbarAction? = null) {
+        if (!active || listening != null || pendingPhrase != null || voiceNotice != null) return
+        val wide = surface?.wideToolbar ?: return
+        val actions = layout(wide)
+        if (initial != null && initial !in actions) return
+        showPanel(ToolbarEditor(this, wide, actions, initial, { updated ->
+            ToolbarAction.save(prefs, wide, updated)
+            toolbarLayouts[wide] = updated
+            toolbar()
+        }, ::dismiss))
+    }
+
+    private fun resizeHeight() {
+        val floating = surface?.floating
+        if (floating == null) resize(Adjustment.HEIGHT) else {
+            dismiss()
+            floating.handles(true)
+        }
+    }
+
+    private fun allowed(action: ToolbarAction) = when (action) {
+        ToolbarAction.SAVED -> rules.canInsertText
+        ToolbarAction.ALOUD, ToolbarAction.TRANSLATE, ToolbarAction.INK, ToolbarAction.READER -> rules.assist
+        ToolbarAction.EMOJI -> !rules.sensitive && rules.canInsertText
+        else -> true
+    }
+
+    private fun shortcut(action: ToolbarAction) = Tool("", action.title, icon = action.icon,
+        hold = Tool.Hold("Customize Toolbar") { customize(action) }) {
+        if (active && allowed(action)) when (action) {
+            ToolbarAction.SAVED -> savedText()
+            ToolbarAction.HIDE -> requestHideSelf(0)
+            ToolbarAction.ALOUD -> speechPanel()
+            ToolbarAction.TRANSLATE -> translateDraft()
+            ToolbarAction.INK -> handwriting()
+            ToolbarAction.READER -> readInBurmese()
+            ToolbarAction.EMOJI -> openEmoji()
+            ToolbarAction.EDIT -> editing()
+            ToolbarAction.THEMES -> themes()
+            ToolbarAction.RESIZE -> resizeHeight()
+            ToolbarAction.LABELS -> resize(Adjustment.labels(my))
+        }
+    }
+
     private fun tools() {
         if (!active) return
         with(panel("MBoard")) {
@@ -538,12 +586,10 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             if (rules.canInsertText) option(R.drawable.ic_saved_text, "Saved Text", "သိမ်းထားသောစာများ") { savedText() }
             if (rules.assist) option(R.drawable.ic_handwriting, getString(R.string.handwriting_title), action = ::handwriting)
             val floating = surface?.floating
-            option(R.drawable.ic_keyboard, "Resize keyboard", if (floating == null) "Keyboard height" else "Drag a corner") {
-                if (floating == null) resize(Adjustment.HEIGHT) else {
-                    dismiss()
-                    floating.handles(true)
-                }
-            }
+            if (allowed(ToolbarAction.EMOJI)) option(R.drawable.ic_smile, "Emoji", action = ::openEmoji)
+            option(R.drawable.ic_edit, "Customize Toolbar") { customize() }
+            option(R.drawable.ic_keyboard, "Resize keyboard",
+                if (floating == null) "Keyboard height" else "Drag a corner", ::resizeHeight)
             option(R.drawable.ic_floating, if (floating == null) "Floating keyboard" else "Dock keyboard") {
                 setFloating(floating == null)
             }
@@ -582,6 +628,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
                 option(R.drawable.ic_trash, "Clear learned words") { confirmClearWords() }
             }
             option(R.drawable.ic_gear, "Keyboard preferences") { openScreen(Preferences::class.java) }
+            option(R.drawable.ic_hide_keyboard, "Hide keyboard") { requestHideSelf(0) }
         }
     }
 
@@ -923,13 +970,15 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         val wideSuggestions = compact && suggesting && wide
         val showUndo = compact && edits.canUndo && !speech
         val action = paste != null || (showUndo && !suggesting)
-        val showPen = !speech && (!compact || action) && rules.assist && wide
-        val width = if (compact && !wideSuggestions && !action) 0f else 1f
+        val customizable = !speech && pasteHint == null && (!compact || action || wideSuggestions)
+        val shortcuts = if (customizable) layout(wide).filter(::allowed) else emptyList()
+        val minimal = customizable && !wideSuggestions && shortcuts.isEmpty()
+        val width = if (minimal || (compact && !wideSuggestions && !action)) 0f else 1f
         val tools = mutableListOf<Tool>()
         tools += Tool("", "Keyboard tools", width, icon = R.drawable.mboard_mask) { tools() }
         if (paste != null) {
             val epoch = editor.epoch
-            tools += Tool("", "Quick Paste", width, icon = R.drawable.ic_clipboard, accent = true, copyTime = paste) {
+            tools += Tool("", "Quick Paste", 1f, icon = R.drawable.ic_clipboard, accent = true, copyTime = paste) {
                 pasteCopiedText(paste, epoch)
             }
         } else if (showUndo) {
@@ -939,12 +988,18 @@ internal class Keyboard : InputMethodService(), TouchTarget {
                 edits.explicitTextUndo -> "Undo paste"
                 else -> "Undo edit"
             }
-            tools += Tool("", label, width, icon = R.drawable.ic_undo, accent = true) {
+            tools += Tool("", label, if (minimal) 1f else width, icon = R.drawable.ic_undo, accent = true) {
                 if (dictation) feedback(false)
                 undo()
             }
         }
-        val showSaved = rules.canInsertText && (!compact || action || wideSuggestions)
+        // Standalone Paste and Undo temporarily occupy the first visible slot.
+        // Suggestions keep their own Undo and replace the wide pen shortcut.
+        val besideSuggestions = if (wideSuggestions) shortcuts.filterNot { it == ToolbarAction.INK }.take(3)
+            else emptyList()
+        besideSuggestions.firstOrNull()?.let { tools += shortcut(it) }
+        if (minimal && !action) tools += Tool("", content = View(this))
+        val showSaved = rules.canInsertText && speech && !compact
         if (showSaved)
             tools += Tool("", "Saved Text", width, icon = R.drawable.ic_saved_text, enabled = voice == null) { savedText() }
         if (compact && voice != null) {
@@ -987,10 +1042,11 @@ internal class Keyboard : InputMethodService(), TouchTarget {
                 }
                 toolbar()
             }
+        } else if (customizable) {
+            val remaining = if (wideSuggestions) besideSuggestions.drop(1)
+                else if (action) shortcuts.drop(1) else shortcuts
+            remaining.mapTo(tools, ::shortcut)
         } else {
-            if (showPen) {
-                tools += Tool("", getString(R.string.handwriting_title), icon = R.drawable.ic_handwriting, tap = ::handwriting)
-            }
             // Recording leaves out Read Aloud, so Hide can still fit in six slots.
             // When seven would be needed, keep the bookmark and rely on Android Back.
             val showReadAloud = rules.assist && voice == null
@@ -1004,7 +1060,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
                 tools += Tool("", "Read Aloud", width, icon = R.drawable.ic_read_aloud) { speechPanel() }
             }
             if (rules.assist) tools += Tool("", getString(R.string.translate_title), width, icon = R.drawable.ic_translate,
-                enabled = voice == null, hold = Tool.Hold("Read in Burmese", ::readInBurmese), tap = ::translateDraft)
+                enabled = voice == null, tap = ::translateDraft)
             if (speech) tools += Tool("", "Show dictation", width, icon = R.drawable.ic_chevron) {
                 feedback(false)
                 speechToolsExpanded = false

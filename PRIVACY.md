@@ -66,7 +66,7 @@ Starting in 0.6.0, choosing **Download Model** for Burmese–English translation
 
 If you still run an older action supplied by MSpeech, the keyboard can send a verified draft to that app for on-device translation. This legacy handoff uses protected temporary files, cleared on completion or the next invocation after an interruption.
 
-With Allow Full Access, choosing **Read in Burmese** or holding **Translate Draft** asks the keyboard to read the current clipboard text. iOS may ask for permission to paste. While the read is pending or Paste is visible, MBoard checks whether the clipboard changed and whether text is available. If it changes during the read, MBoard discards the pending result. Reading the new text requires another tap.
+With Allow Full Access, choosing **Read in Burmese** from the menu or toolbar asks the keyboard to read the current clipboard text. iOS may ask for permission to paste. While the read is pending or Paste is visible, MBoard checks whether the clipboard changed and whether text is available. If it changes during the read, MBoard discards the pending result. Reading the new text requires another tap.
 
 MBoard detects the language and translates on the device. The copied text, intermediate English and result stay in memory for the reader session. Save Audio keeps only the text selected for playback with the reading settings. MBoard does not automatically add the text to history or use it for keyboard learning. Tapping Copy in a translation preview places the complete translation on the system clipboard.
 

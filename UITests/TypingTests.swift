@@ -1315,6 +1315,62 @@ final class TypingTests: XCTestCase {
         XCTAssertEqual(field.value as? String, text)
     }
 
+    func testCustomizeToolbar() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-lastMBoardTab", "keyboard"]
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("Burmese", in: app)
+        let close = app.buttons["Close toolbar editor"]
+        let translate = app.buttons["toolbarTranslate"]
+        let draft = field.value as? String
+        let wide = UIDevice.current.userInterfaceIdiom == .pad && app.frame.width >= 680
+        let count = wide ? 5 : 4
+        func resetToolbar() {
+            let reset = app.buttons["Reset to Default"]
+            for _ in 0..<3 where !reset.isHittable {
+                app.scrollViews.containing(.button, identifier: "toolbarChoice.saved").firstMatch.swipeUp()
+            }
+            reset.tap()
+            close.tap()
+        }
+        if !translate.exists {
+            menuChoice("Customize Toolbar", in: app).tap()
+            resetToolbar()
+        }
+        translate.press(forDuration: 0.8)
+        XCTAssertTrue(close.waitForExistence(timeout: 4), app.debugDescription)
+        XCTAssertTrue(app.buttons["toolbarSlot.\(count - 1)"].isSelected)
+        app.buttons["toolbarChoice.saved"].tap()
+        close.tap()
+        XCTAssertLessThan(translate.frame.midX, app.buttons["toolbarSavedText"].frame.midX)
+        translate.press(forDuration: 0.8)
+        for index in 0..<count {
+            app.buttons["toolbarSlot.\(index)"].tap()
+            app.buttons["Remove button"].tap()
+        }
+        close.tap()
+        XCTAssertFalse(translate.exists)
+        XCTAssertFalse(app.buttons["toolbarSavedText"].exists)
+        XCTAssertTrue(app.buttons["speechMic"].isHittable)
+        menuChoice("Customize Toolbar", in: app).tap()
+        app.buttons["toolbarSlot.0"].tap()
+        let themes = app.buttons["toolbarChoice.themes"]
+        if !themes.isHittable { app.scrollViews.containing(.button, identifier: "toolbarChoice.saved").firstMatch.swipeUp() }
+        themes.tap()
+        close.tap()
+        app.buttons["toolbarThemes"].tap()
+        XCTAssertTrue(app.buttons["System"].waitForExistence(timeout: 3))
+        app.buttons["Close themes"].tap()
+        app.buttons["toolbarThemes"].press(forDuration: 0.8)
+        XCTAssertTrue(close.waitForExistence(timeout: 3))
+        resetToolbar()
+        XCTAssertTrue(translate.waitForExistence(timeout: 3))
+        XCTAssertEqual(field.value as? String, draft)
+    }
+
     func testQuickPasteToolbarAndUndo() throws {
         #if targetEnvironment(simulator)
         continueAfterFailure = false

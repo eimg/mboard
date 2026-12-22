@@ -125,14 +125,16 @@ final class KeyboardViewController: UIInputViewController {
     private let rows = UIStackView()
     private let bottom = UIStackView()
     private var bottomHeight: NSLayoutConstraint?
-    private let savedTextButton = UIButton(type: .system)
-    private let handwritingButton = UIButton(type: .system)
+    private var toolbarActions = ToolbarAction.load(wide: false)
+    private var actionButtons = [ToolbarAction: UIButton]()
+    private var actionWidths = [ToolbarAction: NSLayoutConstraint]()
+    private var visibleActions = [ToolbarAction]()
+    private lazy var minimalMenuWidth = menuButton.widthAnchor.constraint(equalToConstant: 52)
     private static var copyWindow = QuickPasteWindow()
     private var quickPaste: QuickPasteTarget?
     private var pasteExpiry: Timer?
     private var pasteCount: Int?
     private var savedTextUndo = KeyboardEditUndo()
-    private let aloudButton = UIButton(type: .system)
     private let expandToolbarButton = UIButton(type: .system)
     private var expandedToolbar = false
     // Dictation can refresh many times without an edit. Keep its disclosure
@@ -144,10 +146,8 @@ final class KeyboardViewController: UIInputViewController {
             expandToolbarButton.accessibilityLabel = speechToolsExpanded ? "Show dictation" : "Show toolbar"
         }
     }
-    private let translateButton = UIButton(type: .system)
     private var clipboardRead: ClipboardRead?
     private var readAloud: ReadAloud?
-    private let hideButton = UIButton(type: .system)
     private let suggestionSlot = UIView()
     private var wideToolbar = false
     // Six persistent tools and three slots shared by shortcuts and suggestions.
@@ -564,25 +564,6 @@ final class KeyboardViewController: UIInputViewController {
         menuChevron.translatesAutoresizingMaskIntoConstraints = false
         menuButton.addSubview(menuChevron)
         toolbar.addArrangedSubview(menuButton)
-        savedTextButton.setImage(UIImage(systemName: "bookmark"), for: .normal)
-        savedTextButton.setPreferredSymbolConfiguration(.init(pointSize: 17, weight: .regular), forImageIn: .normal)
-        savedTextButton.accessibilityIdentifier = "toolbarSavedText"
-        savedTextButton.accessibilityLabel = "Saved Text"
-        savedTextButton.addAction(UIAction { [weak self] _ in self?.openSavedText() }, for: .touchUpInside)
-        hideButton.setImage(UIImage(systemName: "keyboard.chevron.compact.down"), for: .normal)
-        hideButton.setPreferredSymbolConfiguration(.init(pointSize: 15, weight: .regular), forImageIn: .normal)
-        hideButton.accessibilityIdentifier = "hideKeyboard"
-        hideButton.accessibilityLabel = "Hide Keyboard"
-        hideButton.addAction(UIAction { [weak self] _ in self?.hideKeyboard() }, for: .touchUpInside)
-        toolbar.addArrangedSubview(savedTextButton)
-        handwritingButton.isHidden = true
-        handwritingButton.setImage(UIImage(systemName: "pencil.tip"), for: .normal)
-        handwritingButton.accessibilityIdentifier = "toolbarHandwriting"
-        handwritingButton.accessibilityLabel = InkModel.title
-        handwritingButton.addAction(UIAction { [weak self] _ in
-            guard let self, tabletShortcutAvailable else { return }
-            openHandwriting()
-        }, for: .touchUpInside)
         suggestionSlot.isHidden = true
         speechPreview.translatesAutoresizingMaskIntoConstraints = false
         speechPreview.setPreferredSymbolConfiguration(.init(pointSize: 15, weight: .regular), forImageIn: .normal)
@@ -613,13 +594,24 @@ final class KeyboardViewController: UIInputViewController {
         speechPreview.accessibilityIdentifier = "speechPreview"
         speechButton.addAction(UIAction { [weak self] _ in self?.tapDictation() }, for: .touchUpInside)
         toolbar.addArrangedSubview(suggestionSlot)
-        toolbar.addArrangedSubview(handwritingButton)
-        toolbar.addArrangedSubview(hideButton)
-        aloudButton.setImage(UIImage(systemName: "speaker.wave.2", withConfiguration: UIImage.SymbolConfiguration(pointSize: 17)), for: .normal)
-        aloudButton.accessibilityLabel = "Read Aloud"
-        aloudButton.accessibilityIdentifier = "toolbarReadAloud"
-        aloudButton.addAction(UIAction { [weak self] _ in self?.openReadAloud() }, for: .touchUpInside)
-        toolbar.addArrangedSubview(aloudButton)
+        for action in ToolbarAction.allCases {
+            let button = UIButton(type: .system)
+            button.setImage(action.image, for: .normal)
+            button.accessibilityLabel = action.details.title
+            button.accessibilityIdentifier = action.details.id
+            button.accessibilityHint = "Hold to customize the toolbar."
+            button.accessibilityCustomActions = [UIAccessibilityCustomAction(name: "Customize Toolbar") { [weak self] _ in
+                self?.customizeToolbar(action)
+                return true
+            }]
+            button.addAction(UIAction { [weak self] _ in self?.performToolbarAction(action) }, for: .touchUpInside)
+            button.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(holdTool(_:))))
+            button.isHidden = true
+            actionButtons[action] = button
+            actionWidths[action] = button.widthAnchor.constraint(equalTo: menuButton.widthAnchor)
+            toolbar.addArrangedSubview(button)
+        }
+        sizeToolbarIcons()
         expandToolbarButton.setImage(UIImage(systemName: "chevron.left"), for: .normal)
         expandToolbarButton.setPreferredSymbolConfiguration(.init(pointSize: 16, weight: .semibold), forImageIn: .normal)
         expandToolbarButton.accessibilityLabel = "Show toolbar"
@@ -640,28 +632,10 @@ final class KeyboardViewController: UIInputViewController {
             expandedToolbar = true
             updateToolbarLayout()
         }, for: .touchUpInside)
-        translateButton.setPreferredSymbolConfiguration(.init(pointSize: 18), forImageIn: .normal)
-        translateButton.accessibilityIdentifier = "toolbarTranslate"
-        translateButton.setImage(UIImage(systemName: "translate") ?? UIImage(systemName: "character.bubble"), for: .normal)
-        translateButton.accessibilityLabel = "Translate Draft"
-        translateButton.accessibilityHint = "Hold to translate copied text into Burmese."
-        translateButton.accessibilityCustomActions = [
-            UIAccessibilityCustomAction(name: "Read in Burmese") { [weak self] _ in
-                self?.beginDirectTranslation(readClipboard: true)
-                return true
-            }
-        ]
-        translateButton.addAction(UIAction { [weak self] _ in
-            self?.beginDirectTranslation(readClipboard: false)
-        }, for: .touchUpInside)
-        translateButton.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(readCopiedText(_:))))
-        toolbar.addArrangedSubview(translateButton)
         toolbar.addArrangedSubview(expandToolbarButton)
-        for button in [savedTextButton, handwritingButton, hideButton, aloudButton, translateButton, expandToolbarButton] {
-            let width = button.widthAnchor.constraint(equalTo: menuButton.widthAnchor)
-            width.priority = UILayoutPriority(999) // Let hidden stack items collapse.
-            width.isActive = true
-        }
+        let disclosureWidth = expandToolbarButton.widthAnchor.constraint(equalTo: menuButton.widthAnchor)
+        disclosureWidth.priority = UILayoutPriority(999)
+        disclosureWidth.isActive = true
         toolbar.addArrangedSubview(speechButton)
         // Suggestion targets also cover the gaps above and below the toolbar.
         candidates.translatesAutoresizingMaskIntoConstraints = false
@@ -703,6 +677,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        toolbarActions = ToolbarAction.load(wide: wideToolbar)
         hasDictationKey = true
         let file = KeyboardPreferences.sharedFile
         let savedTheme = KeyboardTheme.current
@@ -830,12 +805,9 @@ final class KeyboardViewController: UIInputViewController {
             markWidth.constant = wide ? 30 : 25
             menuMark.layer.cornerRadius = wide ? 7 : 6
             chevronEdge.constant = wide ? 21 : 18
-            for (button, size) in [(savedTextButton, 17), (speechPreview, 15), (handwritingButton, 17), (hideButton, 15), (aloudButton, 17),
-                                   (translateButton, 18), (speechButton, 18)] {
-                button.setPreferredSymbolConfiguration(.init(pointSize: CGFloat(size + (wide ? 2 : 0)),
-                                                              weight: .regular), forImageIn: .normal)
-            }
-            quickPaste?.setPreferredSymbolConfiguration(savedTextButton.preferredSymbolConfigurationForImage(in: .normal), forImageIn: .normal)
+            if toolPanel is ToolbarEditor { closeTool() }
+            toolbarActions = ToolbarAction.load(wide: wide)
+            sizeToolbarIcons()
             updateToolbarLayout(widthChanged: true)
         }
         if let panel = toolPanel as? SizePanel { layoutSizePreview(panel) }
@@ -1040,7 +1012,7 @@ final class KeyboardViewController: UIInputViewController {
         let hide = UIAction(title: "Hide Keyboard", image: UIImage(systemName: "keyboard.chevron.compact.down")) { [weak self] _ in
             self?.hideKeyboard()
         }
-        let translate = UIAction(title: "Translate Draft", image: translateButton.image(for: .normal)) { [weak self] _ in
+        let translate = UIAction(title: "Translate Draft", image: ToolbarAction.translate.image) { [weak self] _ in
             self?.beginDirectTranslation(readClipboard: false)
         }
         translate.subtitle = "ရေးထားသောစာ → အခြားဘာသာစကား"
@@ -1050,22 +1022,25 @@ final class KeyboardViewController: UIInputViewController {
         read.subtitle = "ကူးထားသောစာ → မြန်မာဘာသာ"
         var items: [UIMenuElement] = [translate, read]
         if menuAllowsProse {
-            let aloud = UIAction(title: "Read Aloud", image: aloudButton.image(for: .normal)) { [weak self] _ in
+            let aloud = UIAction(title: "Read Aloud", image: ToolbarAction.aloud.image) { [weak self] _ in
                 self?.openReadAloud()
             }
             aloud.subtitle = "ရေးထားသောစာကို ဖတ်ပြရန်"
             items.append(aloud)
         }
         menuButton.accessibilityHint = "Keyboard tools and settings."
-        let savedText = UIAction(title: "Saved Text", image: savedTextButton.image(for: .normal)) { [weak self] _ in
+        let savedText = UIAction(title: "Saved Text", image: ToolbarAction.saved.image) { [weak self] _ in
             self?.openSavedText()
         }
         let allowsSavedText = textDocumentProxy.permitsDictationInput
         var sections: [UIMenuElement] = [UIMenu(options: .displayInline, children: items)]
         if allowsSavedText {
-            var tools = [savedText]
+            let emoji = UIAction(title: "Emoji", image: ToolbarAction.emoji.image) { [weak self] _ in
+                self?.openEmoji()
+            }
+            var tools = [savedText, emoji]
             if menuAllowsProse {
-                tools.append(UIAction(title: InkModel.title, image: handwritingButton.image(for: .normal)) { [weak self] _ in
+                tools.append(UIAction(title: InkModel.title, image: ToolbarAction.handwriting.image) { [weak self] _ in
                     self?.openHandwriting()
                 })
             }
@@ -1082,9 +1057,12 @@ final class KeyboardViewController: UIInputViewController {
             UIMenu(options: .displayInline, children: [english, paste, suggestions, replacements]),
             learned
         ])
+        let customize = UIAction(title: "Customize Toolbar", image: UIImage(systemName: "rectangle.and.pencil.and.ellipsis")) { [weak self] _ in
+            self?.customizeToolbar(nil)
+        }
         menuButton.menu = UIMenu(children: sections + [
+            UIMenu(options: .displayInline, children: [customize, options]),
             UIMenu(options: .displayInline, children: [resize, labels, themes]),
-            options,
             UIMenu(options: .displayInline, children: [hide])
         ])
     }
@@ -1278,12 +1256,34 @@ final class KeyboardViewController: UIInputViewController {
         if !deferDuringCaretAdjustment({ [weak self] in self?.dismissKeyboard() }) { dismissKeyboard() }
     }
 
-    private func makeThemeActions() -> [UIAction] {
+    // A primary UIMenu consumes the hold before the toolbar editor can open.
+    // Reuse the same swatches and actions in a scrollable panel on a short tap.
+    private func openToolbarThemes() {
+        guard let document = availableToolDocument else { return }
+        let panel = KeyboardToolPanel(title: "Themes", closeLabel: "Close themes") { [weak self] in self?.closeTool() }
+        let column = panel.scrollingColumn(below: panel.leading)
+        for action in makeThemeActions(closeAfterSelection: true) {
+            let selected = action.state == .on
+            var config = selected ? UIButton.Configuration.tinted() : .gray()
+            config.imagePadding = 12
+            config.baseForegroundColor = selected ? .systemBlue : .label
+            let button = UIButton(configuration: config, primaryAction: action)
+            button.contentHorizontalAlignment = .leading
+            button.accessibilityTraits = selected ? [.button, .selected] : .button
+            button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+            column.addArrangedSubview(button)
+        }
+        presentTool(panel, document: document)
+    }
+
+    private func makeThemeActions(closeAfterSelection: Bool = false) -> [UIAction] {
         let customThemes = (try? CustomColorTheme.load()) ?? []
         return (customThemes.map(KeyboardTheme.custom) + KeyboardTheme.builtIns).map { choice in
             UIAction(title: choice.title, image: choice.swatch(in: traitCollection),
                      state: theme == choice ? .on : .off) { [weak self] _ in
-                guard let self, choice != theme else { return }
+                guard let self else { return }
+                if closeAfterSelection { closeTool() }
+                guard choice != theme else { return }
                 guard choice.save() else {
                     let alert = UIAlertController(title: "Couldn’t save theme", message: nil, preferredStyle: .alert)
                     alert.addAction(UIAlertAction(title: "OK", style: .default))
@@ -1948,12 +1948,8 @@ final class KeyboardViewController: UIInputViewController {
         let ink = toolbarTheme.toolbarInk
         speechButton.tintColor = toolbarTheme.microphoneTint
         quickPaste?.tintColor = speechButton.tintColor
-        savedTextButton.tintColor = ink
-        handwritingButton.tintColor = ink
-        hideButton.tintColor = ink
-        aloudButton.tintColor = ink
+        for button in actionButtons.values { button.tintColor = ink }
         expandToolbarButton.tintColor = ink
-        translateButton.tintColor = ink
         speechProgress.color = ink
         speechPreview.tintColor = speechButton.tintColor
         speechPreview.setTitleColor(ink, for: .normal)
@@ -2811,7 +2807,7 @@ final class KeyboardViewController: UIInputViewController {
             self?.beginQuickPaste(count: count, document: document)
         }
         button.tintColor = speechButton.tintColor
-        button.setPreferredSymbolConfiguration(savedTextButton.preferredSymbolConfigurationForImage(in: .normal), forImageIn: .normal)
+        button.setPreferredSymbolConfiguration(actionButtons[.saved]?.preferredSymbolConfigurationForImage(in: .normal), forImageIn: .normal)
         button.frame = suggestionSlot.bounds
         button.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         suggestionSlot.addSubview(button)
@@ -2872,9 +2868,73 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
 
-    private var tabletShortcutAvailable: Bool {
-        wideToolbar && !handwritingButton.isHidden && permitsLocalTextActions && hostIsActive
-            && toolPanel == nil && translationPanel == nil && !isMovingCursor
+    private func sizeToolbarIcons() {
+        for (action, button) in actionButtons {
+            let size: CGFloat = action == .hide ? 15 : action == .translate ? 18 : 17
+            button.setPreferredSymbolConfiguration(.init(pointSize: size + (wideToolbar ? 2 : 0), weight: .regular), forImageIn: .normal)
+        }
+        speechPreview.setPreferredSymbolConfiguration(.init(pointSize: wideToolbar ? 17 : 15, weight: .regular), forImageIn: .normal)
+        speechButton.setPreferredSymbolConfiguration(.init(pointSize: wideToolbar ? 20 : 18, weight: .regular), forImageIn: .normal)
+        quickPaste?.setPreferredSymbolConfiguration(actionButtons[.saved]?.preferredSymbolConfigurationForImage(in: .normal), forImageIn: .normal)
+    }
+
+    private func performToolbarAction(_ action: ToolbarAction) {
+        guard actionButtons[action]?.isHidden == false, actionButtons[action]?.isEnabled == true else { return }
+        switch action {
+        case .saved: openSavedText()
+        case .hide: hideKeyboard()
+        case .aloud: openReadAloud()
+        case .translate: beginDirectTranslation(readClipboard: false)
+        case .handwriting: openHandwriting()
+        case .reader: beginDirectTranslation(readClipboard: true)
+        case .emoji: openEmoji()
+        case .themes: openToolbarThemes()
+        case .resize: resizeKeyboard(.height)
+        case .labels: resizeKeyboard(.labels(for: language))
+        }
+    }
+
+    @objc private func holdTool(_ gesture: UILongPressGestureRecognizer) {
+        guard gesture.state == .began, let button = gesture.view as? UIButton, button.isEnabled, !button.isHidden,
+              let action = actionButtons.first(where: { $0.value === button })?.key else { return }
+        customizeToolbar(action)
+    }
+
+    private func customizeToolbar(_ initial: ToolbarAction?) {
+        guard let document = availableToolDocument, !showsSpeechStrip, !companionUsingMicrophone,
+              initial.map(toolbarActions.contains) ?? true else { return }
+        playKeyFeedback()
+        let wide = wideToolbar
+        let panel = ToolbarEditor(wide: wide, actions: toolbarActions, initial: initial, changed: { [weak self] actions in
+            guard let self, toolDocument == document, toolPanel is ToolbarEditor, wideToolbar == wide else { return }
+            toolbarActions = actions
+            ToolbarAction.save(actions, wide: wide)
+            updateToolbarLayout(widthChanged: true)
+        }, close: { [weak self] in self?.closeTool() })
+        presentTool(panel, document: document)
+    }
+
+    // Keep the same controls mounted during lookups and speech updates.
+    private func showActions(_ actions: [ToolbarAction], besideSuggestions: Bool) {
+        if visibleActions != actions {
+            for action in visibleActions where !actions.contains(action) {
+                guard let button = actionButtons[action] else { continue }
+                if button.isTracking { button.cancelTracking(with: nil) }
+                actionWidths[action]?.isActive = false
+                button.isHidden = true
+            }
+            for (index, action) in actions.enumerated() {
+                guard let button = actionButtons[action] else { continue }
+                toolbar.insertArrangedSubview(button, at: index + 1)
+                button.isHidden = false
+                actionWidths[action]?.isActive = true
+            }
+            visibleActions = actions
+        }
+        let index = besideSuggestions && !actions.isEmpty ? 2 : 1
+        if toolbar.arrangedSubviews[index] !== suggestionSlot {
+            toolbar.insertArrangedSubview(suggestionSlot, at: index)
+        }
     }
 
     private var showsSpeechStrip: Bool {
@@ -2894,35 +2954,35 @@ final class KeyboardViewController: UIInputViewController {
         let action = showingPaste || (!speechPreview.isHidden && displayedUndoID != nil)
         let suggesting = !candidates.isHidden
         let wideSuggestions = suggesting && wideToolbar
-        let showPen = (empty || action) && wideToolbar && textDocumentProxy.permitsPersonalSuggestions
-        let showsHideButton = empty || action || wideSuggestions || speechToolsExpanded
-        toolbar.spacing = showsHideButton ? 0 : 3
-        if !showsHideButton && hideButton.isTracking { hideButton.cancelTracking(with: nil) }
-        hideButton.isHidden = !showsHideButton
+        let full = empty || action || wideSuggestions || speechToolsExpanded
         let collapsed = (suggesting && !wideSuggestions) || (speech && !speechToolsExpanded)
         expandToolbarButton.isHidden = !collapsed && !speechToolsExpanded
-        aloudButton.isHidden = collapsed
-        translateButton.isHidden = collapsed
-        let showSaved = empty || wideSuggestions || speechToolsExpanded
-        savedTextButton.isEnabled = textDocumentProxy.permitsDictationInput && (!speechToolsExpanded || localVoice.phase == .idle)
-        if !showSaved && savedTextButton.isTracking { savedTextButton.cancelTracking(with: nil) }
-        savedTextButton.isHidden = !showSaved
-        if !showPen && handwritingButton.isTracking { handwritingButton.cancelTracking(with: nil) }
-        handwritingButton.isHidden = !showPen
-        if !action { actionWidth.isActive = false }
-        if !wideSuggestions { tabletMenuWidth.isActive = false }
-        compactMenuWidth.isActive = !showsHideButton
-        tabletMenuWidth.isActive = wideSuggestions
-        toolbar.directionalLayoutMargins = showsHideButton ? .zero : .init(top: 0, leading: 7, bottom: 0, trailing: 7)
-        let wasVisible = !suggestionSlot.isHidden
-        suggestionSlot.isHidden = empty || speechToolsExpanded
-        if action { actionWidth.isActive = true }
-        if empty && wasVisible && !UIAccessibility.isReduceMotionEnabled {
-            savedTextButton.alpha = 0
-            UIView.animate(withDuration: 0.12, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState]) {
-                self.savedTextButton.alpha = 1
-            }
+        actionButtons[.saved]?.isEnabled = textDocumentProxy.permitsDictationInput && (!speechToolsExpanded || localVoice.phase == .idle)
+        let prose = textDocumentProxy.permitsPersonalSuggestions
+        var actions = toolbarActions.filter { $0 != .handwriting || prose }
+        let minimal = (empty || action) && actions.isEmpty
+        if collapsed {
+            actions = []
+        } else if speechToolsExpanded {
+            actions = ToolbarAction.defaults(wide: false)
+        } else if wideSuggestions {
+            actions = Array(actions.filter { $0 != .handwriting }.prefix(4))
+        } else if action && !minimal {
+            actions.removeFirst()
+        } else if !full {
+            actions = [.aloud, .translate]
         }
+        if !action || minimal { actionWidth.isActive = false }
+        if !wideSuggestions { tabletMenuWidth.isActive = false }
+        if !minimal { minimalMenuWidth.isActive = false }
+        compactMenuWidth.isActive = !full
+        minimalMenuWidth.isActive = minimal
+        tabletMenuWidth.isActive = wideSuggestions
+        toolbar.spacing = full ? 0 : 3
+        toolbar.directionalLayoutMargins = full ? .zero : .init(top: 0, leading: 7, bottom: 0, trailing: 7)
+        showActions(actions, besideSuggestions: wideSuggestions)
+        suggestionSlot.isHidden = (empty && !minimal) || speechToolsExpanded
+        actionWidth.isActive = action && !minimal
     }
 
     private func clearSuggestions() {
@@ -3191,11 +3251,6 @@ private extension KeyboardViewController {
 
     var fieldIsEmpty: Bool {
         !editor.isMarked && !textDocumentProxy.hasText && textDocumentProxy.selectedText?.isEmpty != false
-    }
-
-    @objc func readCopiedText(_ gesture: UILongPressGestureRecognizer) {
-        guard gesture.state == .began, translateButton.isEnabled else { return }
-        beginDirectTranslation(readClipboard: true)
     }
 
     private func openReadAloud() {
@@ -3638,7 +3693,7 @@ private extension KeyboardViewController {
             if toolPanel is HandwritingPanel { closeTool() }
             configureSettingsMenu()
         }
-        if wideToolbar && proseChanged {
+        if proseChanged {
             updateToolbarLayout(widthChanged: true)
         }
         trackSpeechContext(context)
@@ -3828,10 +3883,13 @@ private extension KeyboardViewController {
         // A cursor drag or undo probe can finish without another speech update.
         // Recheck those transient conditions on tap instead of latching them here.
         defer {
-            translateButton.isEnabled = permitsLocalTextActions && hostIsActive && localVoice.phase == .idle
+            let enabled = permitsLocalTextActions && hostIsActive && localVoice.phase == .idle
                 && pendingSpeechStart == nil && translationRequest == nil && reservation == nil
                 && (state == nil || state?.microphoneReleased == true)
-            aloudButton.isEnabled = translateButton.isEnabled
+            for action in [ToolbarAction.translate, .reader, .aloud, .handwriting] {
+                actionButtons[action]?.isEnabled = enabled
+            }
+            actionButtons[.emoji]?.isEnabled = textDocumentProxy.permitsDictationInput
         }
         if reservation != pendingShortcutReservation { pendingShortcutReservation = nil }
         if let state, state.microphoneReleased != true {

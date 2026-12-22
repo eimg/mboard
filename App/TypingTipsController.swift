@@ -60,7 +60,7 @@ final class TypingTipsController: UIViewController, UITableViewDataSource {
             examples: [],
             identifier: "typingTips.translation"),
         Tip(title: "Read in Burmese",
-            detail: "ကူးထားသောစာကို မြန်မာလို ဘာသာပြန်ရန် Allow Full Access ကို ဖွင့်ပါ။ MBoard လိုဂိုကို နှိပ်ပြီး Read in Burmese ကို ရွေးပါ။ Translate Draft ကို ဖိထား၍လည်း ရပါသည်။ ဘာသာပြန်ချက်ကို နားထောင်ရန် “အသံထွက်ဖတ်ပြပါ” ကို နှိပ်ပါ။",
+            detail: "ကူးထားသောစာကို မြန်မာလို ဘာသာပြန်ရန် Allow Full Access ကို ဖွင့်ပါ။ MBoard လိုဂိုကို နှိပ်ပြီး Read in Burmese ကို ရွေးပါ။ ဘာသာပြန်ချက်ကို နားထောင်ရန် “အသံထွက်ဖတ်ပြပါ” ကို နှိပ်ပါ။",
             examples: [],
             identifier: "typingTips.readInBurmese"),
         Tip(title: "Read Aloud",

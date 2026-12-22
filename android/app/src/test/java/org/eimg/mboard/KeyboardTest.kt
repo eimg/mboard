@@ -1811,7 +1811,7 @@ class KeyboardTest {
         field.setSelection(1, 2)
         copyText("  ကခ  ")
         assertTrue(view.descendants().any { it.contentDescription == "Quick Paste" })
-        tap("Saved Text", "ကခ")
+        tap("Keyboard tools", "Saved Text", "ကခ")
         assertEquals("a  ကခ  c", field.text.toString())
         tap("Undo saved text")
         assertEquals("abc", field.text.toString())
@@ -1842,13 +1842,51 @@ class KeyboardTest {
         assertTrue(SavedText(activity).load()!!.isEmpty())
     }
 
+    @Test fun customToolbarSwapsRemovesAndRestoresTheFirstActionAfterUndo() {
+        val clipboard = historyClipboard()
+        prefs.set("suggest", false)
+        val field = start(text = "draft")
+        fun item(name: String) = view.descendants().single { it.contentDescription == name }
+        assertTrue(item("Translate Draft").performLongClick())
+        tap("Saved Text") // Swap, then reduce to Translate Draft and Read Aloud.
+        tap("Remove button")
+        tap("Slot 2, Hide keyboard")
+        tap("Remove button")
+        tap("Close panel")
+        layoutKeyboard()
+        val neighbor = item("Read Aloud").left
+        val first = item("Translate Draft").left
+        assertTrue(first < neighbor)
+        clipboard.setPrimaryClip(ClipData.newPlainText("test", "hi"))
+        for (action in listOf("Quick Paste", "Undo paste")) {
+            layoutKeyboard()
+            assertEquals(first, item(action).left)
+            assertEquals(neighbor, item("Read Aloud").left)
+            assertFalse(item(action).isLongClickable)
+            tap(action)
+        }
+        assertEquals("draft", field.text.toString())
+        assertTrue(item("Translate Draft").performLongClick())
+        tap("Remove button")
+        tap("Slot 2, Read Aloud")
+        tap("Remove button")
+        tap("Close panel")
+        copyText("paste")
+        start()
+        tap("Quick Paste", "Undo paste", "Keyboard tools", "Customize Toolbar", "Slot 1, Add button", "လက်ရေး", "Close panel")
+        assertTrue(item("လက်ရေး").performLongClick())
+        tap("Reset to Default")
+        tap("Close panel")
+        assertTrue(item("Saved Text").isEnabled)
+    }
+
     @Test fun quickPasteIsExplicitVerbatimAndUndoableEvenWithoutSuggestions() {
         prefs.set(Prefs.HISTORY, false)
         prefs.set("suggest", false)
         copyText("မင်္ဂလာပါ\nHello")
         val field = start(text = "ab")
         assertEquals("ab", field.text.toString())
-        assertTrue(view.descendants().any { it.contentDescription == "Saved Text" })
+        assertFalse(view.descendants().any { it.contentDescription == "Saved Text" })
         assertFalse(view.descendants().any { it is TextView && it.text.contains("Hello") })
         field.setSelection(1, 2)
         tap("Quick Paste")

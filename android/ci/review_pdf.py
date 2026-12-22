@@ -155,7 +155,7 @@ phone("Preferences", "Colors and photos", "Themes",
 phone("Speech", "MSpeech Lite", "SpeechTab",
       "Tap the speaker to listen, the microphone for a quick note or the infinity button to keep recording through pauses. Tap Stop to save the note in history.")
 keys("Review before editing", "DraftReview",
-     "Tap Translate at the end of your draft. Hold Translate to read copied text in Burmese without editing the draft.",
+     "Tap Translate at the end of your draft. Choose Read in Burmese from the menu to translate copied text without editing the draft.",
      "Tap Copy beside Close, then close the review.",
      "The original draft stays in place. The translation is on the clipboard.")
 phone("Translation", "Download the model", "Models",

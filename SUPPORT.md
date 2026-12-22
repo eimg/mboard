@@ -23,7 +23,7 @@ To [translate a saved note](README.md#translate-a-saved-note), tap Translate bes
 
 For [Translate Draft on the toolbar](README.md#translate-from-the-toolbar), open **MBoard → Translation** and check for **Ready offline**. MBoard and MSpeech share the installed model. The 266 MB download needs about 690 MB of free space during installation. The installed model uses 424 MB. Use **Resume Download** after an interruption. **Cancel Download** clears saved progress. The toolbar works without Full Access or a running MSpeech app. On iOS 18 or later, tap the language above the preview and confirm any missing Apple language download. The next preview uses the last successful toolbar language.
 
-For copied text, choose **Read in Burmese** or hold **Translate Draft**. Tap **အသံထွက်ဖတ်ပြပါ** to hear the Burmese result. To hear a draft or pasted text in its original language, use **Read Aloud**. It works without the translation model.
+For copied text, choose **Read in Burmese** from the logo menu or add it through **Customize Toolbar**. Tap **အသံထွက်ဖတ်ပြပါ** to hear the Burmese result. To hear a draft or pasted text in its original language, use **Read Aloud**. It works without the translation model.
 
 For a single longer note, tap **∞** in MSpeech Lite. The timer counts only active recording time. Tap the down arrow to catch up after scrolling back. Tap the red Stop button and allow time for recognition to finish. Use **Details** to search the note and hold a paragraph to correct it. The regular microphone finishes a quick note when you pause speaking or leave MSpeech.
 

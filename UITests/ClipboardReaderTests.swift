@@ -266,7 +266,7 @@ extension TypingTests {
         app.buttons["cancelTranslation"].tap()
 
         UIPasteboard.general.string = source
-        button.press(forDuration: 0.7)
+        menuChoice("Read in Burmese", in: app).tap()
         if paste.waitForExistence(timeout: 2) {
             XCTAssertTrue(paste.isEnabled)
             UIPasteboard.general.items = []
@@ -334,7 +334,7 @@ extension TypingTests {
         XCTAssertEqual(button.label, "Translate Draft")
         let draft = field.value as? String
         UIPasteboard.general.string = "မင်္ဂလာပါ"
-        button.press(forDuration: 0.7)
+        menuChoice("Read in Burmese", in: app).tap()
         finishPaste()
         XCTAssertTrue(preview.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertEqual(preview.label, "မင်္ဂလာပါ")

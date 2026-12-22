@@ -35,7 +35,7 @@ On a disposable simulator without an installed model, run `TypingTests/testTrans
 
 ### Prepare Read Aloud
 
-Check that English translations use system speech and ordinary English reader text still uses Nara. In `testKeyboardTranslationAfterUpgrade`, verify an empty draft leaves keys available for immediate typing. `testReadCopiedTextWithEmptyFieldAndDraft` covers explicit clipboard access from the menu and long press.
+Check that English translations use system speech and ordinary English reader text still uses Nara. In `testKeyboardTranslationAfterUpgrade`, verify an empty draft leaves keys available for immediate typing. `testReadCopiedTextWithEmptyFieldAndDraft` covers explicit clipboard access from the menu.
 
 For system voices, use a simulator with Thai speech installed. Run `ShortcutTests/SpeechPreviewTests/testSystemPlaybackSkipsNaraAndStopsCleanly` and, with MBoard enabled, `MBoardUITests/TypingTests/testSystemVoiceReadsThaiDraftWithoutExporting`. Check missing voices and headphone disconnection on hardware before release.
 
@@ -76,6 +76,8 @@ xcodebuild test -scheme MBoard -destination "id=$device" -parallel-testing-enabl
 ```
 
 ### Editing and layout
+
+- On a disposable simulator with the default toolbar, run `TypingTests/testCustomizeToolbar` for swaps, removal, recovery from an empty row and reset. Run `TypingTests/testQuickPasteToolbarAndUndo` to verify that the other tools stay in place.
 
 - `TypingTests/testMicrophoneAvailabilityAcrossTextFields` also accepts an English completion in a web-search field. Run it with `testBurmeseAndEnglishInTextView` to compare ordinary and search typing.
 
