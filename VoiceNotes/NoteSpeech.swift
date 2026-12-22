@@ -498,25 +498,30 @@ struct TextReader: View {
     private func content(count: Int?, warning: String) -> some View {
         VStack(spacing: 12) {
             VStack(spacing: 0) {
-                TextEditor(text: Binding(get: { draft.text }, set: { value in
-                    guard value != draft.text else { return }
-                    speech.close()
-                    draft = ReaderDraft(text: value)
-                }))
-                .font(.body).lineSpacing(7)
-                .scrollContentBackground(.hidden)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .focused($editing)
-                .accessibilityLabel("Text to read aloud").accessibilityIdentifier("readerText")
-                .overlay(alignment: .topLeading) {
-                    if draft.text.isEmpty {
-                        Text("ဖတ်ပြစေလိုသော စာကို ရိုက်ထည့်ပါ သို့မဟုတ် ကူးထည့်ပါ။")
-                            .font(.body).foregroundStyle(.secondary).lineSpacing(7)
-                            .padding(.horizontal, 5).padding(.top, 8).allowsHitTesting(false)
+                // Keep the draft's full text height out of ViewThatFits. The
+                // editor scrolls within the space left by the reader controls.
+                Color.clear
+                    .frame(minHeight: vertical == .compact ? 76 : 120, maxHeight: .infinity)
+                    .overlay {
+                        TextEditor(text: Binding(get: { draft.text }, set: { value in
+                            guard value != draft.text else { return }
+                            speech.close()
+                            draft = ReaderDraft(text: value)
+                        }))
+                        .font(.body).lineSpacing(7)
+                        .scrollContentBackground(.hidden)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .focused($editing)
+                        .accessibilityLabel("Text to read aloud").accessibilityIdentifier("readerText")
+                        .overlay(alignment: .topLeading) {
+                            if draft.text.isEmpty {
+                                Text("ဖတ်ပြစေလိုသော စာကို ရိုက်ထည့်ပါ သို့မဟုတ် ကူးထည့်ပါ။")
+                                    .font(.body).foregroundStyle(.secondary).lineSpacing(7)
+                                    .padding(.horizontal, 5).padding(.top, 8).allowsHitTesting(false)
+                            }
+                        }
                     }
-                }
-                .frame(minHeight: vertical == .compact ? 76 : 120, maxHeight: .infinity)
                 Divider()
                 HStack {
                     if let count {

@@ -288,6 +288,31 @@ final class VoiceNotesTests: XCTestCase {
         XCTAssertTrue(continuous.isHittable)
     }
 
+    func testReaderScrollsAndEditsLongDraft() throws {
+        let source = (1...65).map { "Line \($0) မင်္ဂလာပါ။" }.joined(separator: "\n")
+        let app = try noteApp(["id": UUID().uuidString, "created": 1, "text": source])
+        app.buttons["စာကို ကူးယူရန်"].tap()
+        app.buttons["openReadAloud"].tap()
+        app.buttons["readerPaste"].tap()
+        let field = app.textViews["readerText"]
+        wait(for: [expectation(for: NSPredicate(format: "value == %@", source), evaluatedWith: field)], timeout: 5)
+        let play = app.buttons["readerPlay"]
+        XCTAssertTrue(play.isHittable)
+        for _ in 0..<3 { field.swipeUp() }
+        XCTAssertTrue(play.isHittable)
+        XCTAssertEqual(field.value as? String, source)
+        // A tap after scrolling should edit a later line, with no cursor drag.
+        field.tap()
+        field.typeText("Z")
+        let edited = try XCTUnwrap(field.value as? String)
+        let marker = try XCTUnwrap(edited.firstIndex(of: "Z"))
+        XCTAssertGreaterThan(edited.distance(from: edited.startIndex, to: marker), source.count / 2)
+        XCTAssertEqual(edited.replacingOccurrences(of: "Z", with: ""), source)
+        field.swipeDown()
+        XCTAssertTrue(play.isHittable)
+        XCTAssertEqual(field.value as? String, edited)
+    }
+
     func testReaderPastePauseUndoAndModeSwitch() throws {
         let source = "မင်္ဂလာပါ။ Hello world. Please read this message aloud."
         let app = try noteApp(["id": UUID().uuidString, "created": 1, "text": source])

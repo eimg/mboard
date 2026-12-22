@@ -10,6 +10,7 @@ import android.media.AudioManager
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
@@ -490,6 +491,18 @@ internal class TextReader(private val host: VoiceNotes, private val playback: No
         // the progress label and playback controls on compact phones.
         minLines = 3
         maxLines = 12
+        isVerticalScrollBarEnabled = true
+        // The tab's ScrollView otherwise intercepts the drag before EditText
+        // gets a chance to scroll. Keep native taps and selection handles.
+        setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> if (view.canScrollVertically(-1) || view.canScrollVertically(1))
+                    view.parent.requestDisallowInterceptTouchEvent(true)
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                    view.parent.requestDisallowInterceptTouchEvent(false)
+            }
+            false
+        }
         setLineSpacing(host.dp(7).toFloat(), 1f)
         setText(draft.text)
         setSelection(text.length)

@@ -14,6 +14,7 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
@@ -464,6 +465,40 @@ class Smoke : Instrumentation() {
                 return
             }
             click("အသံထွက်ဖတ်ရန်")
+            if (suite == "reader") {
+                val longDraft = (1..65).joinToString("\n") { "Line $it မင်္ဂလာပါ။" }
+                runOnMainSync {
+                    activity.getSystemService(ClipboardManager::class.java)
+                        .setPrimaryClip(ClipData.newPlainText("long", longDraft))
+                }
+                click("Paste")
+                waitFor(longDraft)
+                runOnMainSync {
+                    val field = visible(longDraft) as android.widget.EditText
+                    val cursor = field.selectionStart
+                    val rect = android.graphics.Rect()
+                    check(field.getGlobalVisibleRect(rect))
+                    // Dispatch through the tab so its ScrollView can intercept a drag.
+                    val first = if (field.canScrollVertically(1)) 1 else -1
+                    for (direction in listOf(first, -first)) {
+                        val initial = field.scrollY
+                        val down = SystemClock.uptimeMillis()
+                        for (i in 0..10) {
+                            val action = when (i) {
+                                0 -> MotionEvent.ACTION_DOWN
+                                10 -> MotionEvent.ACTION_UP
+                                else -> MotionEvent.ACTION_MOVE
+                            }
+                            val y = rect.exactCenterY() + direction * rect.height() * (5 - i) / 16f
+                            val event = MotionEvent.obtain(down, down + i * 16L, action, rect.exactCenterX(), y, 0)
+                            activity.window.decorView.dispatchTouchEvent(event)
+                            event.recycle()
+                        }
+                        check((field.scrollY - initial) * direction > 0) { "Swipe did not scroll the draft" }
+                    }
+                    check(field.selectionStart == cursor && field.text.toString() == longDraft)
+                }
+            }
             val sample = "မင်္ဂလာပါ။ Hello world. Please read this message aloud."
             runOnMainSync {
                 activity.getSystemService(ClipboardManager::class.java)
