@@ -33,12 +33,16 @@ internal class Nara(val fast: Boolean, val folder: File) : AutoCloseable {
     }
 
     private class Phrase(val style: FloatArray, val frames: IntArray, val tokens: Int,
-                         val prosody: FloatArray, val text: FloatArray)
+                         val prosody: FloatArray, val text: FloatArray) {
+        var position = 0
+        var overlap: FloatArray? = null
+        var gain = 0f
+    }
 
     private fun style(value: FloatArray) =
         OnnxTensor.createTensor(env, FloatBuffer.wrap(value), longArrayOf(1, value.size.toLong()))
 
-    private fun encode(encoder: OrtSession, symbols: List<String>): Phrase {
+    private fun encode(symbols: List<String>): Phrase {
         val ids = symbols.joinToString(" ").mapNotNull { vocab.optLong(it.toString(), -1).takeIf { id -> id >= 0 } }
         require(ids.size in 1..508)
         val index = (0 until centers.length()).minBy { abs(centers.getInt(it) - ids.size) }
@@ -81,75 +85,93 @@ internal class Nara(val fast: Boolean, val folder: File) : AutoCloseable {
         encoder.close()
     }
 
-    private fun decode(phrase: Phrase, cancelled: AtomicBoolean, sink: (ShortArray, Boolean) -> Unit) {
+    private fun decode(phrase: Phrase, cancelled: AtomicBoolean): ShortArray {
         val frames = phrase.frames.size
         val step = if (fast) 144 else 88
         val hop = 600
         val fade = 240
-        var overlap: FloatArray? = null
-        var gain = 0f
-        style(phrase.style).use { vector ->
-            var pos = 0
-            while (pos < frames) {
-                check(!cancelled.get())
-                val end = minOf(pos + step, frames)
-                val left = maxOf(0, pos-10)
-                val right = minOf(frames, end+10)
-                fun expand(features: FloatArray): OnnxTensor {
-                    val channels = features.size / phrase.tokens
-                    val width = right - left
-                    val data = FloatArray(channels * width)
-                    for (c in 0 until channels) for (i in 0 until width) {
-                        data[c*width+i] = features[c*phrase.tokens + phrase.frames[left+i]]
-                    }
-                    return OnnxTensor.createTensor(env, FloatBuffer.wrap(data),
-                        longArrayOf(1, channels.toLong(), width.toLong()))
-                }
-                val pcm = expand(phrase.prosody).use { prosody ->
-                    expand(phrase.text).use { text ->
-                        decoder.run(mapOf("style" to vector, "prosody" to prosody, "text" to text)).use { result ->
-                            val audio = (result[0] as OnnxTensor).floatBuffer
-                            check(audio.remaining() == (right-left)*hop)
-                            val from = (pos-left)*hop - if (pos > 0) fade else 0
-                            val to = (end-left)*hop - if (end < frames) fade else 0
-                            val samples = FloatArray(to-from)
-                            audio.position(from)
-                            audio.get(samples)
-                            overlap?.let { tail ->
-                                for (i in tail.indices) {
-                                    val t = i.toFloat() / (tail.size-1)
-                                    samples[i] = tail[i]*(1-t) + samples[i]*t
-                                }
-                            }
-                            if (end < frames) overlap = FloatArray(2*fade).also { audio.get(it) }
-                            samples
-                        }
-                    }
-                }
-                if (gain == 0f) {
-                    val peak = pcm.maxOf { abs(it) }
-                    check(peak.isFinite() && peak > 0.0001f)
-                    gain = 28000f / peak
-                }
-                check(!cancelled.get())
-                val samples = ShortArray(pcm.size) { (pcm[it]*gain).toInt().coerceIn(-32768, 32767).toShort() }
-                sink(samples, end == frames)
-                pos = end
+        val pos = phrase.position
+        check(!cancelled.get())
+        val end = minOf(pos + step, frames)
+        val left = maxOf(0, pos-10)
+        val right = minOf(frames, end+10)
+        fun expand(features: FloatArray): OnnxTensor {
+            val channels = features.size / phrase.tokens
+            val width = right - left
+            val data = FloatArray(channels * width)
+            for (c in 0 until channels) for (i in 0 until width) {
+                data[c*width+i] = features[c*phrase.tokens + phrase.frames[left+i]]
             }
+            return OnnxTensor.createTensor(env, FloatBuffer.wrap(data),
+                longArrayOf(1, channels.toLong(), width.toLong()))
+        }
+        val pcm = style(phrase.style).use { vector ->
+            expand(phrase.prosody).use { prosody ->
+                expand(phrase.text).use { text ->
+                    decoder.run(mapOf("style" to vector, "prosody" to prosody, "text" to text)).use { result ->
+                        val audio = (result[0] as OnnxTensor).floatBuffer
+                        check(audio.remaining() == (right-left)*hop)
+                        val from = (pos-left)*hop - if (pos > 0) fade else 0
+                        val to = (end-left)*hop - if (end < frames) fade else 0
+                        val samples = FloatArray(to-from)
+                        audio.position(from)
+                        audio.get(samples)
+                        phrase.overlap?.let { tail ->
+                            for (i in tail.indices) {
+                                val t = i.toFloat() / (tail.size-1)
+                                samples[i] = tail[i]*(1-t) + samples[i]*t
+                            }
+                        }
+                        if (end < frames) phrase.overlap = FloatArray(2*fade).also { audio.get(it) }
+                        samples
+                    }
+                }
+            }
+        }
+        if (phrase.gain == 0f) {
+            val peak = pcm.maxOf { abs(it) }
+            check(peak.isFinite() && peak > 0.0001f)
+            phrase.gain = 28000f / peak
+        }
+        check(!cancelled.get())
+        val samples = ShortArray(pcm.size) { (pcm[it]*phrase.gain).toInt().coerceIn(-32768, 32767).toShort() }
+        phrase.position = end
+        return samples
+    }
+
+    class Window(val samples: ShortArray, val phraseEnd: Boolean, val sentenceEnd: Boolean)
+
+    // Only plain arrays and offsets survive a wait. A different client may
+    // use or unload the ONNX sessions between two windows of this stream.
+    class Stream(private val phrases: JSONArray, private var index: Int = 0) {
+        private var phrase: Phrase? = null
+
+        init { require(phrases.length() > 0 && index in 0..phrases.length()) }
+
+        val finished get() = index == phrases.length()
+
+        fun next(model: Nara, cancelled: AtomicBoolean): Window {
+            check(!cancelled.get())
+            val item = phrases.getJSONObject(index)
+            val current = phrase ?: run {
+                val symbols = item.getJSONArray("symbols")
+                model.encode(List(symbols.length()) { symbols.getString(it) }).also { phrase = it }
+            }
+            val samples = model.decode(current, cancelled)
+            val end = current.position == current.frames.size
+            if (end) {
+                index++
+                phrase = null
+            }
+            return Window(samples, end, end && item.getBoolean("sentenceEnd"))
         }
     }
 
-    fun render(phrases: JSONArray, cancelled: AtomicBoolean, startPhrase: Int = 0, sink: (ShortArray, Boolean, Boolean) -> Unit) {
-        require(phrases.length() > 0)
-        for (i in startPhrase until phrases.length()) {
-            check(!cancelled.get())
-            val item = phrases.getJSONObject(i)
-            val phrase = item.getJSONArray("symbols")
-            val sentenceEnd = item.getBoolean("sentenceEnd")
-            val encoded = encode(encoder, List(phrase.length()) { phrase.getString(it) })
-            decode(encoded, cancelled) { samples, phraseEnd ->
-                sink(samples, phraseEnd, phraseEnd && sentenceEnd)
-            }
+    fun render(phrases: JSONArray, cancelled: AtomicBoolean, sink: (ShortArray, Boolean, Boolean) -> Unit) {
+        val stream = Stream(phrases)
+        while (!stream.finished) {
+            val window = stream.next(this, cancelled)
+            sink(window.samples, window.phraseEnd, window.sentenceEnd)
         }
     }
 }

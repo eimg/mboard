@@ -17,11 +17,15 @@ import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import org.eimg.mboard.translation.Passage
-import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -56,9 +60,8 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
     // retaining a panel, keyboard field, activity or text on the shared worker.
     private val client = Any()
 
-    private fun session(): Nara {
-        val choice = export?.voice ?: voices.selected
-        val folder = voices.pack(requireNotNull(choice)).folder
+    private fun session(choice: ReadingVoice): Nara {
+        val folder = voices.pack(choice).folder
         val current = model
         val voice = if (current != null && current.folder == folder && current.fast == fast) current else {
             releaseIdle()
@@ -97,7 +100,8 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
     // interface is exposed and web requests and general file access are blocked.
     @SuppressLint("SetJavaScriptEnabled")
     fun prepare() {
-        if (closed.get() || frontend != null || (export == null && voices.selected == null)) return
+        if (closed.get() || frontend != null) return
+        val choice = export?.voice ?: selected ?: return
         try {
             val page = WebView(app)
             frontend = page
@@ -119,7 +123,8 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
                         ready = false
                         frontend = null
                         view.destroy()
-                        stop("Couldn’t prepare voice.")
+                        // A retained, idle page or a complete replay no longer needs JS.
+                        if (request?.finished == false && system == null) stop("Couldn’t prepare voice.")
                     }
                     return true
                 }
@@ -127,7 +132,7 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
             page.loadUrl(PAGE)
             worker.execute {
                 if (!closed.get()) {
-                    try { session() }
+                    try { session(choice) }
                     catch (_: Exception) { /* Retry on Play. */ }
                     catch (_: LinkageError) { /* Report on Play. */ }
                 }
@@ -143,10 +148,10 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
     // invalidates both the previous worker and its in-memory replay.
     fun preview(text: String) {
         stopPlayback()
-        cachedText = null
-        replay = null
+        discardReplay()
+        selected = voices.selected
         prepare()
-        if (!fast || closed.get() || voices.selected == null) return
+        if (!fast || closed.get() || selected == null) return
         try { Passage.validate(text) } catch (_: Passage.Problem) { return }
         request = SpeechQueue(text, fast)
         pending = text
@@ -188,8 +193,15 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
     }
 
     fun play(text: String, language: String? = null, translation: Boolean = false, following: List<String> = emptyList()) {
-        if (selected != voices.selected) changeVoice(voices.selected)
         if (closed.get() || request?.started == true) return
+        // A pack can change between preview and Play. Invalidate silently:
+        // reporting a spurious completion would release the new player's focus.
+        val choice = voices.selected
+        if (selected != choice) {
+            stopPlayback()
+            discardReplay()
+            selected = choice
+        }
         try { Passage.validate(text) } catch (e: Passage.Problem) {
             stop(if (e.oversized) LIMIT_MESSAGE else e.explanation)
             return
@@ -218,7 +230,7 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
             } catch (_: RuntimeException) { finish(SystemReading.UNAVAILABLE) }
             return
         }
-        if (voices.selected == null) {
+        if (choice == null) {
             stop(VOICE_SETUP)
             return
         }
@@ -255,26 +267,31 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
         if (!ready) return
         pending = null
         val more = job.remaining.hasNext()
+        val choice = export?.voice ?: selected ?: return stop(VOICE_SETUP)
         val page = frontend ?: return
         page.evaluateJavascript("readingPhrases(" + JSONObject.quote(text) + ", phonemize)") { result ->
             if (request !== job) return@evaluateJavascript
             main.removeCallbacks(pronunciationTimeout)
             if (result == "[]") return@evaluateJavascript stop("Enter Burmese or English text.")
-            worker.execute {
-                if (job.cancelled.get()) return@execute
+            renders.launch {
+                if (job.cancelled.get()) return@launch
                 try {
-                    val voice = session()
                     val item = export
                     if (item != null) {
+                        val voice = session(choice)
                         exportDuration = item.encode(app, job.cancelled) { write ->
                             voice.render(JSONArray(result), job.cancelled) { pcm, _, _ -> write(pcm) }
                         }
                         main.post { if (request === job) stop() }
-                        return@execute
+                        return@launch
                     }
+                    val stream = Nara.Stream(JSONArray(result), job.resumeAt)
                     val start = SystemClock.elapsedRealtime()
-                    voice.render(JSONArray(result), job.cancelled, job.resumeAt) { pcm, phraseEnd, sentenceEnd ->
-                        job.append(pcm, phraseEnd, sentenceEnd, SystemClock.elapsedRealtime() - start)
+                    while (!stream.finished) {
+                        // append may suspend for Play or space. Reacquire this
+                        // passage's voice on the serial worker after either wait.
+                        val window = stream.next(session(choice), job.cancelled)
+                        job.append(window.samples, window.phraseEnd, window.sentenceEnd, SystemClock.elapsedRealtime() - start)
                     }
                     // The audio track keeps consuming the same queue across note
                     // sections. Hold at most one section's pronunciation at a time.
@@ -301,6 +318,7 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
     }
 
     private fun failed(job: SpeechQueue) {
+        if (job.cancelled.get()) return
         main.post { if (request === job) stop("Couldn’t generate speech. Try again.") }
     }
 
@@ -447,8 +465,12 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
         private const val READING = "အသံထွက်ဖတ်နေသည်"
         const val PREPARING = "ခဏစောင့်ပါ..."
         private const val PAGE = "file:///android_asset/nara/android.html"
-        private val pool = lazy { Executors.newSingleThreadScheduledExecutor() }
+        private val pool = lazy {
+            // Windows renew the idle deadline. Drop cancelled timers immediately.
+            ScheduledThreadPoolExecutor(1).apply { removeOnCancelPolicy = true }
+        }
         private val worker by pool
+        private val renders by lazy { CoroutineScope(SupervisorJob() + worker.asCoroutineDispatcher()) }
         // All clients already render serially. Keep a single pair of ONNX
         // sessions across the app and IME. Nara holds no per-passage state.
         private var model: Nara? = null

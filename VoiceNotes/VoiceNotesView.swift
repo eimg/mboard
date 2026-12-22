@@ -137,7 +137,7 @@ struct VoiceNotesView: View {
             guard speech.original != nil else { return }
             switch speech.source {
             case let .note(id), let .editor(id):
-                if !notes.contains(where: { $0.id == id && $0.recording != nil }) { speech.close() }
+                if !notes.contains(where: { $0.id == id && $0.recording != nil }) { speech.leaveSource() }
             default: break
             }
         }

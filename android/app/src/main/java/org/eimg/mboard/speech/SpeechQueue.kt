@@ -1,9 +1,8 @@
 package org.eimg.mboard.speech
 
-import java.util.concurrent.CountDownLatch
+import kotlinx.coroutines.channels.Channel
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.Semaphore
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 internal typealias Sentence = List<ShortArray>
@@ -17,8 +16,11 @@ internal class SpeechQueue(val text: String, private val fast: Boolean, replay: 
     // Only the main thread advances the text. A replay key covers one passage only.
     val remaining = following.iterator()
     val cancelled = AtomicBoolean()
-    private val play = CountDownLatch(1)
-    val started get() = play.count == 0L
+    // Wait for Play or room in the queue without parking the shared model
+    // thread. A single wakeup suffices because the producer rechecks state.
+    private val wake = Channel<Unit>(Channel.CONFLATED)
+    @Volatile var started = false
+        private set
     private val sentences = LinkedBlockingQueue<Sentence>()
     // Count audio time instead of sentences. Several short sentences should
     // not stall the worker. A single long sentence can use the entire budget.
@@ -55,11 +57,14 @@ internal class SpeechQueue(val text: String, private val fast: Boolean, replay: 
         }
     }
 
-    fun start() = play.countDown()
+    fun start() {
+        started = true
+        wake.trySend(Unit)
+    }
 
     fun cancel() {
         cancelled.set(true)
-        play.countDown()
+        wake.close()
     }
 
     fun peek(): Sentence? = sentences.peek()
@@ -69,6 +74,7 @@ internal class SpeechQueue(val text: String, private val fast: Boolean, replay: 
         // Cached sentences never acquired permits for the new producer.
         if (replayRemaining > 0) { replayRemaining--; return }
         space.release(minOf(budget, sentence.sumOf { it.size }))
+        wake.trySend(Unit)
     }
 
     fun ready(speed: Float): Boolean {
@@ -81,7 +87,7 @@ internal class SpeechQueue(val text: String, private val fast: Boolean, replay: 
     }
 
     // Only the worker appends. Preview stops at the first safe boundary.
-    fun append(samples: ShortArray, phraseEnd: Boolean, sentenceEnd: Boolean, elapsedMillis: Long) {
+    suspend fun append(samples: ShortArray, phraseEnd: Boolean, sentenceEnd: Boolean, elapsedMillis: Long) {
         check(!cancelled.get())
         if (phraseEnd) phrases++
         pending.add(samples)
@@ -101,11 +107,12 @@ internal class SpeechQueue(val text: String, private val fast: Boolean, replay: 
                 }
             }
         }
-        while (!space.tryAcquire(minOf(budget, pendingSamples), 50, TimeUnit.MILLISECONDS)) check(!cancelled.get())
-        while (!sentences.offer(pending, 50, TimeUnit.MILLISECONDS)) check(!cancelled.get())
+        while (!space.tryAcquire(minOf(budget, pendingSamples))) wake.receive()
+        check(!cancelled.get())
+        sentences.add(pending)
         pending = mutableListOf()
         pendingSamples = 0
-        play.await()
+        while (!started) wake.receive()
         check(!cancelled.get())
     }
 

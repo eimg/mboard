@@ -33,7 +33,7 @@ final class NoteSpeech: ObservableObject {
 
     func playFile(_ url: URL, source target: Source, paragraphs: [TimeInterval] = [], at time: TimeInterval? = nil) {
         guard Self.canPlay else { return }
-        close()
+        leaveSource()
         source = target
         do {
             let playback = try OriginalPlayback(url: url, paragraphs: paragraphs, owner: self)
@@ -86,7 +86,9 @@ final class NoteSpeech: ObservableObject {
     // The same app renderer can still serve the next source until idle expiry.
     func leaveSource() {
         guard source != nil else { return }
-        voice.stop(discardReplay: true)
+        // File playback never uses the model. Its completion must neither
+        // unload it nor extend the idle timer from the last synthesized read.
+        if original == nil && playbackError == nil { voice.stop(discardReplay: true) }
         resetSource()
     }
 
@@ -232,7 +234,7 @@ final class OriginalPlayback: NSObject, ObservableObject, AVAudioPlayerDelegate 
 
     nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
         Task { @MainActor in
-            if flag { owner?.close() } else { owner?.playbackFailed() }
+            if flag { owner?.leaveSource() } else { owner?.playbackFailed() }
         }
     }
 
@@ -295,7 +297,7 @@ struct OriginalPlaybackControls: View {
                     Label(playback.paused ? "Resume" : "Pause", systemImage: playback.paused ? "play.fill" : "pause.fill")
                         .labelStyle(.iconOnly).frame(width: 44, height: 44)
                 }.accessibilityIdentifier("pauseOriginal")
-                Button { speech.close() } label: {
+                Button { speech.leaveSource() } label: {
                     Label("Stop", systemImage: "stop.fill").labelStyle(.iconOnly).frame(width: 44, height: 44)
                 }.accessibilityIdentifier("stopOriginal")
             }.buttonStyle(.borderless)

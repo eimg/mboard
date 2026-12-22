@@ -3,53 +3,46 @@ package org.eimg.mboard
 import org.eimg.mboard.speech.SpeechQueue
 import org.junit.Assert.*
 import org.junit.Test
-import java.util.concurrent.FutureTask
-import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 
 class SpeechQueueTest {
-    @Test fun previewWaitsForPlayAndRetainsWholeSentencesForReplay() {
+    @Test fun previewYieldsWorkerUntilPlayAndRetainsWholeSentencesForReplay() = runBlocking {
         val job = SpeechQueue("draft", true)
         val first = ShortArray(30000)
         job.append(first, true, false, 300)
         assertNull(job.peek())
-        val finish = FutureTask {
+        val finish = async(start = CoroutineStart.UNDISPATCHED) {
             job.append(ShortArray(30000), true, true, 600)
             job.finish()
         }
-        val worker = Thread(finish).apply { isDaemon = true; start() }
-        try {
-            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
-            while (job.peek() == null && System.nanoTime() < deadline) Thread.sleep(1)
-            assertSame(first, job.peek()?.first())
-            assertFalse(job.ready(1f))
-            assertFalse(finish.isDone)
-            job.start()
-            finish.get(3, TimeUnit.SECONDS)
-            assertTrue(job.ready(1f))
-            job.consumed()
-            val replay = SpeechQueue("draft", true, job.recorded())
-            replay.start()
-            assertTrue(replay.ready(1f))
-            assertSame(first, replay.peek()?.first())
-            assertEquals(2, replay.peek()?.size)
-        } finally {
-            job.cancel()
-            worker.join(3000)
-        }
+        assertSame(first, job.peek()?.first())
+        assertFalse(job.ready(1f))
+        assertFalse(finish.isCompleted)
+        job.start()
+        withTimeout(3000) { finish.await() }
+        assertTrue(job.ready(1f))
+        job.consumed()
+        val replay = SpeechQueue("draft", true, job.recorded())
+        replay.start()
+        assertTrue(replay.ready(1f))
+        assertSame(first, replay.peek()?.first())
+        assertEquals(2, replay.peek()?.size)
     }
 
-    @Test fun cancelReleasesPreviewAndDoesNotPublishIncompleteReplay() {
+    @Test fun cancelReleasesPreviewAndDoesNotPublishIncompleteReplay() = runBlocking {
         val job = SpeechQueue("draft", true)
-        val work = FutureTask {
+        val work = async(start = CoroutineStart.UNDISPATCHED) {
             runCatching { job.append(ShortArray(100), true, true, 10) }.isFailure
         }
-        Thread(work).apply { isDaemon = true; start() }
         job.cancel()
-        assertTrue(work.get(3, TimeUnit.SECONDS))
+        assertTrue(withTimeout(3000) { work.await() })
         assertNull(job.recorded())
     }
 
-    @Test fun readerResumesOnlyAtACompletePhraseAndCanReplayAtANewSpeed() {
+    @Test fun readerResumesOnlyAtACompletePhraseAndCanReplayAtANewSpeed() = runBlocking {
         val job = SpeechQueue("draft", false, reader = true)
         job.start()
         val first = ShortArray(24000)
@@ -78,8 +71,8 @@ class SpeechQueueTest {
         assertTrue(SpeechQueue("draft", false, cached, reader = true).finished)
     }
 
-    @Test fun startupRespondsToRenderSpeedAndMemoryProfile() {
-        fun queue(fast: Boolean, milliseconds: Long) = SpeechQueue("sample", fast).apply {
+    @Test fun startupRespondsToRenderSpeedAndMemoryProfile() = runBlocking {
+        suspend fun queue(fast: Boolean, milliseconds: Long) = SpeechQueue("sample", fast).apply {
             start()
             append(ShortArray(60000), true, true, milliseconds)
         }
@@ -93,30 +86,24 @@ class SpeechQueueTest {
         assertNull(low.recorded())
     }
 
-    @Test fun lowMemoryLookAheadCountsAudioTimeAndStillAdmitsLongSentences() {
+    @Test fun lowMemoryLookAheadCountsAudioTimeAndStillAdmitsLongSentences() = runBlocking {
         val job = SpeechQueue("short sentences", false)
         job.start()
-        val shortReady = java.util.concurrent.CountDownLatch(1)
-        val work = FutureTask {
+        val work = async(start = CoroutineStart.UNDISPATCHED) {
             repeat(6) { job.append(ShortArray(24_000), true, true, 500) }
-            shortReady.countDown()
             repeat(10) { job.append(ShortArray(48_000), false, false, 500) }
             job.finish()
         }
-        Thread(work).apply { isDaemon = true; start() }
-        try {
-            assertTrue(shortReady.await(3, TimeUnit.SECONDS))
-            assertTrue(job.ready(1f))
-            assertFalse(job.finished)
-            repeat(5) { job.consumed() }
-            assertFalse(job.finished)
-            job.consumed()
-            work.get(3, TimeUnit.SECONDS)
-            assertEquals(10, job.peek()?.size)
-        } finally { job.cancel() }
+        assertTrue(job.ready(1f))
+        assertFalse(job.finished)
+        repeat(5) { job.consumed() }
+        assertFalse(job.finished)
+        job.consumed()
+        withTimeout(3000) { work.await() }
+        assertEquals(10, job.peek()?.size)
     }
 
-    @Test fun sectionsShareTheStartupBufferWithoutCachingUnderTheFirstSection() {
+    @Test fun sectionsShareTheStartupBufferWithoutCachingUnderTheFirstSection() = runBlocking {
         val job = SpeechQueue("first", true, following = listOf("second"))
         job.start()
         val first = ShortArray(24_000)
@@ -133,7 +120,7 @@ class SpeechQueueTest {
         assertNull(job.recorded())
     }
 
-    @Test fun largePassagesDiscardReplayAndKeepProducing() {
+    @Test fun largePassagesDiscardReplayAndKeepProducing() = runBlocking {
         val job = SpeechQueue("long", true)
         job.start()
         repeat(13) {
