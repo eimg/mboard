@@ -4,6 +4,10 @@
 
 - On iOS and Android, hold a shortcut or choose **MBoard → Customize Toolbar** to add, remove or swap buttons. Quick Paste and Undo temporarily replace the first shortcut. Holding Translate Draft now opens customization. Choose **Read in Burmese** from the logo menu or add it to the toolbar.
 
+- Scroll long drafts in MSpeech Lite while keeping playback controls in reach. Read Aloud prepares upcoming paragraphs during playback and can reuse audio for replay and saving. On supported iPhones and iPads, MBoard prepares the selected keyboard voice in a temporary cache of about 167 MB. The keyboard can still read aloud without this cache.
+- Use Return in handwriting after clearing or inserting your strokes. On wide tablets, the controls sit beside the pad.
+- In Eastern Pwo and Shan, a medial typed between a pretyped vowel and its consonant now stays with that consonant. For example, **ော** + **ၠ** + **က** gives **ကၠော**.
+
 - On Android, Quick Paste and Clipboard history now accept web links and captions copied with a link or image. Quick Paste handles longer posts, up to 16,384 UTF-16 units. History and Saved Text keep their 4,096-unit limit.
 
 - In Keyboard Preferences on iOS and Android, find Pali & Sanskrit above **တိုင်းရင်းသားဘာသာစကားများ** and Pa’O at the end of that group. Pa’O still adds ꩻ and ႏ to the Burmese keyboard. Existing choices carry over.

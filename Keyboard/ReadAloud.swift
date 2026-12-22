@@ -304,6 +304,7 @@ struct SpeechReplay {
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { reject(webView) }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { reject(webView) }
 
+    private var streamID = UUID()
     private var replay = SpeechReplay(limit: 2 << 20)
     func canReplay(_ text: String) -> Bool { replay.canReplay(text) }
 
@@ -313,15 +314,34 @@ struct SpeechReplay {
         }
         try Task.checkCancellation()
         guard ready, !failed, let page else { throw Failure.generation }
-        if let text { replay.begin(text) }
+        if let text {
+            streamID = UUID()
+            replay.begin(text)
+        }
         if let window = replay.take() { return window }
         if replay.complete { return nil }
         var arguments: [String: Any] = ["wide": wide]
         if let text { arguments["text"] = text }
-        let result = try await page.callAsyncJavaScript("return await nextSpeech(typeof text === 'string' ? text : null, wide)",
-                                                        arguments: arguments, in: nil, contentWorld: .page)
+        let request = streamID
+        let result: Any?
+        do {
+            result = try await page.callAsyncJavaScript("return await nextSpeech(typeof text === 'string' ? text : null, wide)",
+                                                         arguments: arguments, in: nil, contentWorld: .page)
+        } catch {
+            // WebContent can terminate during the first Wasm inference even
+            // after both sessions loaded. The delegate may already have torn
+            // down the page. Only the first call carries the passage text.
+            try Task.checkCancellation()
+            guard let text, threads > 1, streamID == request else { throw error }
+            unload()
+            replay.clear()
+            failed = false
+            threads = 1
+            load()
+            return try await next(text, wide: false)
+        }
         try Task.checkCancellation()
-        guard self.page === page else { throw Failure.generation }
+        guard self.page === page, streamID == request else { throw Failure.generation }
         if result is NSNull { replay.append(nil); return nil }
         guard let packet = result as? [String: Any], let encoded = packet["pcm"] as? String,
               let phraseEnd = packet["phraseEnd"] as? Bool,
@@ -339,6 +359,7 @@ struct SpeechReplay {
     }
 
     func stopStream(discardReplay: Bool) {
+        streamID = UUID()
         // WebKit can discard or finish a pending request after cancellation.
         if discardReplay || !replay.complete { replay.clear() }
         guard ready else { close(); return }
@@ -346,6 +367,7 @@ struct SpeechReplay {
     }
 
     func close() {
+        streamID = UUID()
         failed = true
         unload()
         replay.clear()

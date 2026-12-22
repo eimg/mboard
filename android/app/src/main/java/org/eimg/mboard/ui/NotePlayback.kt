@@ -552,6 +552,9 @@ internal class TextReader(private val host: VoiceNotes, private val playback: No
         }
     }
 
+    // The listener only coordinates parent scrolling and always returns false.
+    // EditText handles taps and accessibility clicks itself.
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
     private val field = host.reviewField("ဖတ်ပြစေလိုသော စာကို ရိုက်ထည့်ပါ သို့မဟုတ် ကူးထည့်ပါ။",
         Passage.MAX_BYTES, ::allowPaste, followCaretWhenUnfocused = false).apply {
         // Reject oversized playback as a whole. Never silently shorten typed input.

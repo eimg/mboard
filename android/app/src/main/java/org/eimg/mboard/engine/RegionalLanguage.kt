@@ -192,17 +192,20 @@ internal enum class RegionalLanguage(val code: String, val title: String, val la
         var result = text
         for (c in key) {
             val vowel = vowelLength(result)
-            if (this == MON) {
-                // Keep ေ visible to waitsForBase even when a medial comes
-                // first. Replay those marks on the incoming consonant.
-                if (result.startsWith('ေ') && c in "ျြွှၞၟၠ") {
+            val medial = c in "ျြွှၞၟၠႂ"
+            // Keep the pretyped vowel visible until its base arrives, then
+            // apply the same ordering as consonant-first input.
+            if (prebase(result.firstOrNull())) {
+                if (medial) {
                     result += c
                     continue
                 }
-                if (base(c) && result.startsWith('ေ') && waitsForBase(result)) {
+                if (base(c) && waitsForBase(result)) {
                     result = append(c.toString(), result)
                     continue
                 }
+            }
+            if (this == MON) {
                 val ordered = monOrdered(c, result, vowel)
                 if (ordered != null) {
                     result = ordered
@@ -212,7 +215,7 @@ internal enum class RegionalLanguage(val code: String, val title: String, val la
             val start = result.length - vowel
             result = when {
                 base(c) && waitsForBase(result) -> c + result
-                vowel > 0 && (c in "ျြွှၞၟၠႂ္" || base(c) && result.getOrNull(start - 1) == '္') ->
+                vowel > 0 && (medial || c == '္' || base(c) && result.getOrNull(start - 1) == '္') ->
                     result.substring(0, start) + c + result.substring(start)
                 else -> result + c
             }

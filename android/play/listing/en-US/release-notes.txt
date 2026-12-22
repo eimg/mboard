@@ -1,7 +1,7 @@
-Add Shan, Mon and S’gaw Karen keyboards with offline suggestions. Hold the globe to choose a layout or swipe left and right on Space.
+Hold a toolbar shortcut to add, swap or remove buttons.
 
-Try Pa’O, Pali and Sanskrit holds, more English accents and adjustable tap sounds.
+Type in Eastern and Western Pwo Karen. Try the new Mon layout, more Shan letters, English key holds for Rawang and Parauk Wa, and improved offline suggestions.
 
-Preview four voices offline and download one for Read Aloud. If you used Htet Myat, download it once after updating. Saved audio stays available.
+Scroll long drafts in MSpeech Lite and replay readings at another speed. Use Return on the handwriting pad.
 
-Clipboard history starts on unless you turned it off. Disable it in Keyboard Preferences to clear recent copies.
+Quick Paste now accepts longer posts, web links and captions.

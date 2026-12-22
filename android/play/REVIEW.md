@@ -1,6 +1,8 @@
-# MBoard 0.7.0 (17) · draft review notes
+# MBoard 0.7.1 (19) · draft review notes
 
-In Keyboard Preferences, enable Shan, Mon or S’gaw Karen. In the practice field, hold the globe beside Space to choose the layout. With suggestions on, try မ in Shan, တ in Mon or တ in S’gaw Karen. Swipe left on Space for the next layout and right for the previous one.
+In the practice field, hold Translate Draft and choose Read in Burmese. Close the editor and check the new shortcut. Hold it and choose Reset to Default to restore the toolbar.
+
+In Keyboard Preferences, enable Eastern or Western Pwo Karen for typing, or Shan, Mon or S’gaw Karen for typing with suggestions. In the practice field, hold the globe beside Space to choose the layout. With suggestions on, try မ in Shan, တ in Mon or တ in S’gaw Karen. Swipe left on Space for the next layout and right for the previous one.
 
 For handwriting, download the Burmese model under လက်ရေး in the app. Open Keyboard tools → လက်ရေး, draw a letter and select a candidate. Hold Backspace to remove strokes and then text.
 

@@ -79,6 +79,8 @@ class SessionTest {
             Triple(RegionalLanguage.SHAN, "ႄ မ ႇ ⌫", "မႄ"),
             Triple(RegionalLanguage.MON, "ော ၚ်္ ခ", "ၚ်္ခော"),
             Triple(RegionalLanguage.MON, "က ေါ ၠ", "ကၠေါ"),
+            Triple(RegionalLanguage.SHAN, "ႄ ွ ၵ", "ၵွႄ"),
+            Triple(RegionalLanguage.EASTERN_PWO, "ော ၠ က", "ကၠော"),
             Triple(RegionalLanguage.EASTERN_PWO, "ော က ြ ⌫ ာ", "ကြော"),
             Triple(RegionalLanguage.EASTERN_PWO, "က ေဲ ္တ", "က္တေဲ"),
             Triple(RegionalLanguage.EASTERN_PWO, "ေါ က ္ က", "က္ကေါ"),

@@ -7,7 +7,7 @@
 | Bundle ID | com.eimg.mboard |
 | Subtitle | Voice Typing & Translation |
 | Last verified store version | [0.6.0](https://apps.apple.com/us/app/id6839504034), verified December 21, 2026 |
-| Source candidate | 0.7.0 (33), app, keyboard and Live Activity extensions · unreleased |
+| Source candidate | 0.7.1 (34), app, keyboard and Live Activity extensions · unreleased |
 | Support | https://github.com/eimg/mboard/blob/main/SUPPORT.md |
 | Privacy policy | https://github.com/eimg/mboard/blob/main/PRIVACY.md |
 | Privacy answers for the previous build | Data Not Collected, no tracking |
@@ -16,7 +16,11 @@
 
 Recheck the archive’s combined privacy report, update App Store Connect disclosures for Google ML Kit and publish the matching policy before submission. The SDK declares unlinked device ID, product interaction, performance, other diagnostic data, other user content and other data types. Complete the [physical-device checks](CONTRIBUTING.md#check-burmese-handwriting) first.
 
-## Source candidate · December 21, 2026
+## Source candidate · 0.7.1 (34)
+
+Before submission, check the selected voice on hardware after upgrading from build 33. Verify native playback, cache replacement and playback with the cache missing. Follow the [Read Aloud checks](CONTRIBUTING.md#prepare-read-aloud). Confirm microphone capture, handwriting and the privacy report for this build.
+
+## Previous candidate · December 21, 2026
 
 Build 33 follows the public 0.6.0 version. The [gallery](#070-store-gallery) is prepared locally. Complete the device and privacy checks before creating a distribution archive. The signed export and submission records below belong to previous builds.
 
@@ -46,7 +50,7 @@ Type in Burmese and English or add Shan, Mon and S’gaw Karen. Dictate in Burme
 
 ## Description
 
-Write a Burmese greeting and an English reply in the same message. Enable Shan, Mon or S’gaw Karen in Keyboard Preferences for offline word suggestions. Hold the globe to choose a layout or swipe left or right on Space to switch. MBoard works on iPhone and iPad.
+Write a Burmese greeting and an English reply in the same message. Enable Shan, Mon or S’gaw Karen in Keyboard Preferences for offline word suggestions. You can also add Eastern and Western Pwo Karen for typing. Hold the globe to choose a layout or swipe left or right on Space to switch. MBoard works on iPhone and iPad.
 
 Speak in Burmese
 Tap the keyboard microphone, speak and pause to insert a phrase. To use voice typing, enable it in MBoard and allow Microphone and Full Access. Speech recognition runs offline with a built-in model.
@@ -69,6 +73,14 @@ Make the keyboard yours
 Type the Burmese e vowel before or after the consonant. Hold keys for stacked consonants or English accents. Adjust keyboard height and letter sizes, save reusable replies in Saved Text, search emoji in either language, turn on the number row or choose a color or photo theme. Typing, suggestions, emoji and draft translation work with Full Access off.
 
 Try Burmese handwriting after downloading the model in MBoard. Open လက်ရေး in the keyboard menu, write with a finger or stylus and tap a suggestion. Hold the symbols key for a calculator-style number pad with Myanmar and English digits.
+
+## What’s New in 0.7.1
+
+- Hold a keyboard shortcut to customize your toolbar. Add, swap or remove buttons.
+- Add Eastern or Western Pwo Karen. Try the new Mon layout, more Shan letters and English key holds for Rawang and Parauk Wa.
+- Find common words sooner with updated offline suggestions in Burmese, Shan, Mon and S’gaw Karen.
+- Scroll longer drafts in MSpeech Lite, listen across paragraphs and replay a reading at a different speed.
+- Use Return directly from the handwriting pad.
 
 ## What’s New in 0.7.0
 
@@ -97,9 +109,11 @@ Copy a message, open the MBoard logo menu and tap Read in Burmese. Check the det
 
 Shift and Delete are wider. Key vibrations now default to Gentle. Choose Normal in Keyboard Preferences under Haptic Strength for the previous feel.
 
-## App Review notes for 0.7.0
+## App Review notes for 0.7.1
 
-In Keyboard Preferences, enable Shan, Mon or S’gaw Karen. In the practice field, hold the globe beside Space to choose the layout. With suggestions on, try မ in Shan, တ in Mon or တ in S’gaw Karen. Swipe left on Space for the next layout and right for the previous one.
+In the practice field, hold Translate Draft and choose Read in Burmese. Close the editor and check the new shortcut. Hold it and choose Reset to Default to restore the toolbar.
+
+In Keyboard Preferences, enable Eastern or Western Pwo Karen for typing, or Shan, Mon or S’gaw Karen for typing with suggestions. In the practice field, hold the globe beside Space to choose the layout. With suggestions on, try မ in Shan, တ in Mon or တ in S’gaw Karen. Swipe left on Space for the next layout and right for the previous one.
 
 For handwriting, download the optional Burmese model under လက်ရေး in the app. In the practice field open the MBoard logo menu → လက်ရေး, draw a letter and tap a result to insert it. Recognition works offline after setup.
 

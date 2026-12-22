@@ -1,5 +1,9 @@
 # MBoard for Android · Google Play
 
+### Android 0.7.1 · Unreleased
+
+Build 19 targets upgrades from Google Play build 17 and the standalone build 18. Test both signed upgrade paths before rollout. Check notes, saved audio, voice selection, clipboard preferences, regional layouts and learned words. Verify that the toolbar starts with its default shortcuts and retains customizations after restarting.
+
 ### Android 0.7.0 · December 21, 2026
 
 [Google Play](https://play.google.com/store/apps/details?id=org.eimg.mboard) rolled out build 17 to 100%. The [standalone APK](DIRECT-APK.md) uses build 18. Both contain the same code, resources and models. Reserve version code 19 or higher for the next Play update so it can update both installations.
@@ -10,7 +14,7 @@ The local 0.7.0 [preview](preview.html) contains a new feature graphic and four 
 
 Local checks for build 17 passed on December 21, 2026. They covered 270 host tests, lint, APK packaging, an unsigned app bundle, 12 instrumented runs on an Android 15 emulator and the listing files. Check keyboard switching and navigation bar height on Android 13 and 14 using the [device checklist](../DEVICE_CHECKLIST.md).
 
-Test signed upgrades from Google Play 0.5.1 (15) and the public [0.6.0 APK](DIRECT-APK.md) (16). Check saved notes, original recordings, clipboard preferences, learned words, voice selection and saved audio. With only the former bundled Htet Myat, check the download prompt and offline samples. Repeat with a previously downloaded voice and verify playback offline.
+Test signed upgrades from Google Play 0.5.1 (15) and the public 0.6.0 APK (16). Check saved notes, original recordings, clipboard preferences, learned words, voice selection and saved audio. With only the former bundled Htet Myat, check the download prompt and offline samples. Repeat with a previously downloaded voice and verify playback offline.
 
 Recheck the [microphone foreground service declaration](DATA-SAFETY.md#foreground-service-declaration), [privacy page](web/privacy.html) and [reviewer steps](REVIEW.md) before a Play submission.
 

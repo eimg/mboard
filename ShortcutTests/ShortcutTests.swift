@@ -422,6 +422,16 @@ final class SpeechPreviewTests: XCTestCase {
         XCTAssertTrue(host.subviews.first === page)
         let threads = try await page.evaluateJavaScript("ort.env.wasm.numThreads")
         XCTAssertEqual(threads as? Int, 2)
+
+        // Simulate a failure after session setup but before the next passage
+        // returns its first packet. Recovery must retire the threaded page.
+        _ = try await page.evaluateJavaScript("nextSpeech = async () => { throw Error('first window') }; true")
+        let recovered = try await renderer.next("Hello again.")
+        XCTAssertNotNil(recovered)
+        XCTAssertNil(page.superview)
+        let replacement = try XCTUnwrap(host.subviews.first as? WKWebView)
+        let fallbackThreads = try await replacement.evaluateJavaScript("ort.env.wasm.numThreads")
+        XCTAssertEqual(fallbackThreads as? Int, 1)
     }
 
     @MainActor func testFreshSingleThreadPageRendersAndReplaysAfterSetupFailure() async throws {
