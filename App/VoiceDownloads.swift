@@ -1,4 +1,5 @@
 import Foundation
+import notify
 
 /// URLSession owns the transfers across app launches. Only the app may
 /// authenticate and publish a voice to the keyboard's shared container.
@@ -14,6 +15,12 @@ import Foundation
     private static let noticeKey = "readingVoiceUpgradeNotice"
     @Published private(set) var showUpgradeNotice: Bool
     private var tasks: [ReadingVoice: URLSessionDownloadTask] = [:]
+    @Published private(set) var preparingKeyboard: ReadingVoice?
+    @Published private(set) var keyboardFallback: ReadingVoice?
+    private var selectionObserver: Int32 = 0
+    private var conversion: Task<Bool, Never>?
+    private var verifiedKeyboardFiles: [KeyboardVoiceCache.FileStamp]?
+    private var revision = 0
     private var finishedEvents: (() -> Void)?
     private var delivered = false
     private lazy var session: URLSession = {
@@ -36,6 +43,9 @@ import Foundation
         }
         showUpgradeNotice = defaults.bool(forKey: Self.noticeKey)
         super.init()
+        notify_register_dispatch(ReadingVoice.selectionChanged, &selectionObserver, .main) { [weak self] _ in
+            self?.refreshKeyboardVoice()
+        }
         Task {
             // A migration can require copying weights across containers.
             // Keep the previous location readable until publication succeeds.
@@ -89,6 +99,44 @@ import Foundation
             }
         }
         for voice in Array(tasks.keys) where voice.folder != nil { cancel(voice) }
+        refreshKeyboardVoice()
+    }
+
+    // The extension can be read-only and must never unpack large weights.
+    // Coalesce foreground, download and selection changes into a single writer.
+    func refreshKeyboardVoice() {
+        guard !restoring, let cache = KeyboardVoiceCache.current else { return }
+        let voice = ReadingVoice.selected
+        if conversion != nil && voice == preparingKeyboard { return }
+        if let voice, let verifiedKeyboardFiles,
+           (try? cache.stamp(for: voice)) == verifiedKeyboardFiles { return }
+        verifiedKeyboardFiles = nil
+        let source = voice?.folder
+        let previous = conversion
+        previous?.cancel()
+        revision += 1
+        let request = revision
+        preparingKeyboard = voice
+        keyboardFallback = nil
+        let work = Task.detached(priority: .utility) {
+            _ = await previous?.value
+            do {
+                try Task.checkCancellation()
+                try cache.prepare(voice, from: source)
+                return true
+            } catch { return false }
+        }
+        conversion = work
+        Task {
+            let success = await work.value
+            guard request == revision else { return }
+            conversion = nil
+            preparingKeyboard = nil
+            if success, let voice { verifiedKeyboardFiles = try? cache.stamp(for: voice) }
+            if !success { keyboardFallback = voice }
+            if voice != ReadingVoice.selected { refreshKeyboardVoice() }
+            finishIfReady()
+        }
     }
 
     func start(_ pack: VoicePack) {
@@ -120,7 +168,9 @@ import Foundation
         finishIfReady()
     }
     private func finishIfReady() {
-        guard delivered, !restoring, !states.values.contains(.checking), let completion = finishedEvents else { return }
+        // iOS may suspend us as soon as we return the background session.
+        guard delivered, !restoring, conversion == nil, !states.values.contains(.checking),
+              let completion = finishedEvents else { return }
         finishedEvents = nil
         delivered = false
         completion()

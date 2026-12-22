@@ -29,6 +29,68 @@ final class SpeechPreviewTests: XCTestCase {
         return try XCTUnwrap(ReadingVoice.htetMyat.folder)
     }
 
+    @MainActor func testMappedKeyboardVoicesAndRecovery() async throws {
+        try XCTSkipUnless(KeyboardVoiceCache.supported, "Requires ARM dot product instructions")
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let assets = try XCTUnwrap(Bundle.keyboardResources.url(forResource: "nara", withExtension: nil))
+        let cache = KeyboardVoiceCache(root: root.appendingPathComponent("keyboard"),
+                                       plans: assets.appendingPathComponent("plans"))
+        let all = ProcessInfo.processInfo.environment["MBOARD_TEST_RELEASE_PACKS"] == "1"
+        let host = UIView()
+        XCTAssertEqual(Set(VoicePack.catalog.map(\.id)), Set(ReadingVoice.allCases))
+        for pack in VoicePack.catalog where all || pack.id == .htetMyat {
+            let archive = repo.appendingPathComponent("releases/voices-v1/" + pack.source.lastPathComponent)
+            if !all { try XCTSkipUnless(fm.fileExists(atPath: archive.path), "Stage the Htet Myat release ZIP") }
+            let folder = pack.folder(in: root)
+            try await Task.detached {
+                try pack.install(archive: archive, in: root)
+                try cache.prepare(pack.id, from: folder)
+            }.value
+            let reader = KeyboardSpeechRenderer(host: host, folder: folder, cache: cache)
+            defer { reader.close() }
+            let passage = "မင်္ဂလာပါ။\n\nHello world."
+            var input: String? = passage
+            var samples = Data()
+            while let window = try await reader.next(input, wide: false) {
+                XCTAssertTrue(reader.native, pack.id.name)
+                samples.append(window.pcm)
+                input = nil
+            }
+            XCTAssertGreaterThan(samples.count, 24000)
+            XCTAssertTrue(samples.contains { $0 != 0 })
+            guard pack.id == .htetMyat else { continue }
+            reader.stopStream(discardReplay: false)
+            let replay = try await reader.next(passage, wide: false)
+            XCTAssertEqual(replay?.renderSeconds, 0)
+            XCTAssertTrue(samples.starts(with: try XCTUnwrap(replay).pcm))
+            reader.close()
+            let encoder = try cache.directory(for: pack.id).appendingPathComponent("encoder.ort")
+            try Data("damaged".utf8).write(to: encoder, options: .atomic)
+            let retry = KeyboardSpeechRenderer(host: host, folder: folder, cache: cache)
+            defer { retry.close() }
+            let fallback = try await retry.next("Hello.", wide: false)
+            XCTAssertNotNil(fallback)
+            XCTAssertFalse(retry.native)
+            retry.stopStream(discardReplay: true)
+            // When iOS purges one file, editing text should keep the loaded
+            // fallback alive until the app republishes the complete pair.
+            let page = try XCTUnwrap(host.subviews.first as? WKWebView)
+            try fm.removeItem(at: encoder)
+            let edited = try await retry.next("Hello again.", wide: false)
+            XCTAssertNotNil(edited)
+            XCTAssertTrue(host.subviews.first === page)
+            retry.stopStream(discardReplay: true)
+            try await Task.detached { try cache.prepare(pack.id, from: folder) }.value
+            let recovered = try await retry.next("Goodbye.", wide: false)
+            XCTAssertNotNil(recovered)
+            XCTAssertTrue(retry.native)
+            XCTAssertTrue(host.subviews.isEmpty)
+        }
+    }
+
     @MainActor func testSavedAudioRebuildsDamagedOutputAndDropsMissingFile() async throws {
         _ = try installTestVoice()
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

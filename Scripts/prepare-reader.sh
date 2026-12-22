@@ -1,6 +1,6 @@
 #!/bin/bash
-# The keyboard keeps the reduced dictation-only runtime. The app needs ONNX
-# graph loading and the full operator set for the downloaded Nara packs.
+# Both targets use the full operator set. The app loads downloaded ONNX
+# graphs and the keyboard maps a converted copy of the selected voice.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 version=1.24.2

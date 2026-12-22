@@ -7,6 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		E91A00000000000000000007 /* Nara.mm in Sources */ = {isa = PBXBuildFile; fileRef = E91A00000000000000000002; settings = {COMPILER_FLAGS = "-O3 -DKEYBOARD_NATIVE=1"; }; };
+		E91A00000000000000000008 /* NativeSpeechRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = E91A00000000000000000003; };
+		E91A0000000000000000000A /* KeyboardVoiceCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = E91A00000000000000000009; };
+		E91A0000000000000000000B /* KeyboardVoiceCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = E91A00000000000000000009; };
 		E91A00000000000000000004 /* NativeSpeechRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = E91A00000000000000000003 /* NativeSpeechRenderer.swift */; };
 		1FA000000000000000000010 /* Engine.m in Sources */ = {isa = PBXBuildFile; fileRef = 1FA000000000000000000001; };
 		1FA000000000000000000011 /* MBoardInk.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1FA000000000000000000002; };
@@ -25,7 +29,6 @@
 		D1C700000000000000000004 /* Recognizer.mm in Sources */ = {isa = PBXBuildFile; fileRef = D1C700000000000000000104 /* Recognizer.mm */; };
 		D1C700000000000000000005 /* freococo.ort in Resources */ = {isa = PBXBuildFile; fileRef = D1C700000000000000000106 /* freococo.ort */; };
 		D1C700000000000000000006 /* vocab.json in Resources */ = {isa = PBXBuildFile; fileRef = D1C700000000000000000107 /* vocab.json */; };
-		D1C700000000000000000007 /* onnxruntime.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = D1C700000000000000000108 /* onnxruntime.xcframework */; };
 		D1C700000000000000000008 /* Model-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = D1C700000000000000000109 /* Model-LICENSE.txt */; };
 		D1C700000000000000000009 /* MSpeech-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = D1C70000000000000000010A /* MSpeech-LICENSE.txt */; };
 		D1C70000000000000000000A /* Runtime-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = D1C70000000000000000010B /* Runtime-LICENSE.txt */; };
@@ -144,7 +147,6 @@
 		D1C710000000000000000007 /* Recognizer.mm in Sources */ = {isa = PBXBuildFile; fileRef = D1C700000000000000000104; };
 		D1C710000000000000000008 /* freococo.ort in Sources */ = {isa = PBXBuildFile; fileRef = D1C700000000000000000106; };
 		D1C710000000000000000009 /* vocab.json in Sources */ = {isa = PBXBuildFile; fileRef = D1C700000000000000000107; };
-		D1C71000000000000000000A /* onnxruntime.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = D1C700000000000000000108; };
 		D1C71000000000000000000B /* DirectDictationSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1C710000000000000000103; };
 		D1C71000000000000000000C /* DirectDictationSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1C710000000000000000103; };
 		A5CC0621D6A07C5051FC6C17 /* HistoryDatePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2D51C7585ADD97C7C09F1CF /* HistoryDatePicker.swift */; };
@@ -274,6 +276,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		E91A00000000000000000009 /* KeyboardVoiceCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Core/KeyboardVoiceCache.swift; sourceTree = SOURCE_ROOT; };
 		E91A00000000000000000005 /* AppBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AppBridge.h; sourceTree = "<group>"; };
 		E91A00000000000000000003 /* NativeSpeechRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeSpeechRenderer.swift; sourceTree = "<group>"; };
 		E91A00000000000000000001 /* Nara.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Nara.h; sourceTree = "<group>"; };
@@ -294,7 +297,6 @@
 		D1C700000000000000000105 /* Recognizer.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Recognizer.h"; sourceTree = "<group>"; };
 		D1C700000000000000000106 /* freococo.ort */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Assets/freococo.ort"; sourceTree = "<group>"; };
 		D1C700000000000000000107 /* vocab.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "vocab.json"; sourceTree = "<group>"; };
-		D1C700000000000000000108 /* onnxruntime.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = "Assets/onnxruntime.xcframework"; sourceTree = "<group>"; };
 		D1C700000000000000000109 /* Model-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Model-LICENSE.txt"; sourceTree = "<group>"; };
 		D1C70000000000000000010A /* MSpeech-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "MSpeech-LICENSE.txt"; sourceTree = "<group>"; };
 		D1C70000000000000000010B /* Runtime-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Runtime-LICENSE.txt"; sourceTree = "<group>"; };
@@ -428,7 +430,6 @@
 			files = (
 				D31B00000000000000000005 /* SentencePiece.xcframework in Frameworks */,
 				1FA000000000000000000012 /* MBoardInk.framework in Frameworks */,
-				D1C700000000000000000007 /* onnxruntime.xcframework in Frameworks */,
 				124E41D9ABAC7BBADEDE0A50 /* Foundation.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -439,7 +440,6 @@
 			files = (
 				2CDC9A380B8990E22ED48C6B /* Foundation.framework in Frameworks */,
 				D31C00000000000000000005 /* SentencePiece.xcframework in Frameworks */,
-				D1C71000000000000000000A /* onnxruntime.xcframework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -483,7 +483,6 @@
 				D1C700000000000000000105 /* Recognizer.h */,
 				D1C700000000000000000106 /* freococo.ort */,
 				D1C700000000000000000107 /* vocab.json */,
-				D1C700000000000000000108 /* onnxruntime.xcframework */,
 				D1C700000000000000000109 /* Model-LICENSE.txt */,
 				D1C70000000000000000010A /* MSpeech-LICENSE.txt */,
 				D1C70000000000000000010B /* Runtime-LICENSE.txt */,
@@ -548,6 +547,7 @@
 				AC1900000000000000000030 /* ReadingVoicesView.swift */,
 				AC1900000000000000000020 /* VoiceDownloads.swift */,
 				AC1900000000000000000010 /* VoiceInstallation.swift */,
+				E91A00000000000000000009 /* KeyboardVoiceCache.swift */,
 				AC1900000000000000000000 /* ReadingVoice.swift */,
 				D314000000000000000000AB /* TranslationTransfer.swift */,
 				D314000000000000000000AC /* TranslationPack.swift */,
@@ -949,7 +949,7 @@
 			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
 			files = ();
-			inputPaths = ("$(SRCROOT)/android/app/src/main/assets/nara",);
+			inputPaths = ("$(SRCROOT)/android/app/src/main/assets/nara", "$(SRCROOT)/Scripts/voices/plans",);
 			name = "Copy Read Aloud renderer";
 			outputPaths = ();
 			runOnlyForDeploymentPostprocessing = 0;
@@ -1089,6 +1089,7 @@
 				CF5805DFA2384FE9A674A84C /* Recognizer.mm in Sources */,
 				E91A00000000000000000004 /* NativeSpeechRenderer.swift in Sources */,
 				E91A00000000000000000006 /* Nara.mm in Sources */,
+				E91A0000000000000000000A /* KeyboardVoiceCache.swift in Sources */,
 				81E041E5FFD67A54CBC41F95 /* Transcriber.swift in Sources */,
 				0882EE9AAD1815D53061CCDE /* AppDelegate.swift in Sources */,
 				EAB000000000000000000001 /* TypingTipsController.swift in Sources */,
@@ -1146,6 +1147,9 @@
 				BA5E00000000000000000031 /* HandwritingPanel.swift in Sources */,
 				D31B000000000000000000AF /* KeyboardTools.swift in Sources */,
 				EE8900000000000000000000 /* ReadAloud.swift in Sources */,
+				E91A00000000000000000007 /* Nara.mm in Sources */,
+				E91A00000000000000000008 /* NativeSpeechRenderer.swift in Sources */,
+				E91A0000000000000000000B /* KeyboardVoiceCache.swift in Sources */,
 				D31B000000000000000000F8 /* ClipboardReader.swift in Sources */,
 				C0F498E225F98B4C00CFA851 /* TranslationBridge.swift in Sources */,
 				D1C710000000000000000001 /* DirectDictationResult.swift in Sources */,
@@ -1304,8 +1308,12 @@
 				INFOPLIST_FILE = Keyboard/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks";
 				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
-				SWIFT_OBJC_BRIDGING_HEADER = Translation/Translator.h;
-				OTHER_LDFLAGS = ("$(inherited)", "-lc++", "-framework", Accelerate, "-framework", WebKit);
+				SWIFT_OBJC_BRIDGING_HEADER = Keyboard/Nara/Bridge.h;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) KEYBOARD_NATIVE";
+				"NARA_RUNTIME[sdk=iphoneos*]" = "$(SRCROOT)/Dictation/Assets/Nara/ios-arm64/onnxruntime.framework";
+				"NARA_RUNTIME[sdk=iphonesimulator*]" = "$(SRCROOT)/Dictation/Assets/Nara/ios-arm64_x86_64-simulator/onnxruntime.framework";
+				FRAMEWORK_SEARCH_PATHS = ("$(inherited)", "$(NARA_RUNTIME)/..");
+				OTHER_LDFLAGS = ("$(inherited)", "-lc++", "-framework", Accelerate, "-framework", WebKit, "$(NARA_RUNTIME)/onnxruntime", "-framework", CoreML, "-framework", JavaScriptCore);
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				MARKETING_VERSION = 0.7.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.eimg.mboard.keyboard;
@@ -1360,7 +1368,10 @@
 				TEST_TARGET_NAME = MBoard;
 				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
 				SWIFT_OBJC_BRIDGING_HEADER = Translation/Translator.h;
-				OTHER_LDFLAGS = ("$(inherited)", "-lc++", "-framework", Accelerate, "-framework", WebKit);
+				"NARA_RUNTIME[sdk=iphoneos*]" = "$(SRCROOT)/Dictation/Assets/Nara/ios-arm64/onnxruntime.framework";
+				"NARA_RUNTIME[sdk=iphonesimulator*]" = "$(SRCROOT)/Dictation/Assets/Nara/ios-arm64_x86_64-simulator/onnxruntime.framework";
+				FRAMEWORK_SEARCH_PATHS = ("$(inherited)", "$(NARA_RUNTIME)/..");
+				OTHER_LDFLAGS = ("$(inherited)", "-lc++", "-framework", Accelerate, "-framework", WebKit, "$(NARA_RUNTIME)/onnxruntime", "-framework", CoreML);
 				VALIDATE_PRODUCT = YES;
 			};
 			name = Release;
@@ -1463,7 +1474,10 @@
 				TEST_TARGET_NAME = MBoard;
 				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
 				SWIFT_OBJC_BRIDGING_HEADER = Translation/Translator.h;
-				OTHER_LDFLAGS = ("$(inherited)", "-lc++", "-framework", Accelerate, "-framework", WebKit);
+				"NARA_RUNTIME[sdk=iphoneos*]" = "$(SRCROOT)/Dictation/Assets/Nara/ios-arm64/onnxruntime.framework";
+				"NARA_RUNTIME[sdk=iphonesimulator*]" = "$(SRCROOT)/Dictation/Assets/Nara/ios-arm64_x86_64-simulator/onnxruntime.framework";
+				FRAMEWORK_SEARCH_PATHS = ("$(inherited)", "$(NARA_RUNTIME)/..");
+				OTHER_LDFLAGS = ("$(inherited)", "-lc++", "-framework", Accelerate, "-framework", WebKit, "$(NARA_RUNTIME)/onnxruntime", "-framework", CoreML);
 			};
 			name = Debug;
 		};
@@ -1479,8 +1493,12 @@
 				INFOPLIST_FILE = Keyboard/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks";
 				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
-				SWIFT_OBJC_BRIDGING_HEADER = Translation/Translator.h;
-				OTHER_LDFLAGS = ("$(inherited)", "-lc++", "-framework", Accelerate, "-framework", WebKit);
+				SWIFT_OBJC_BRIDGING_HEADER = Keyboard/Nara/Bridge.h;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) KEYBOARD_NATIVE";
+				"NARA_RUNTIME[sdk=iphoneos*]" = "$(SRCROOT)/Dictation/Assets/Nara/ios-arm64/onnxruntime.framework";
+				"NARA_RUNTIME[sdk=iphonesimulator*]" = "$(SRCROOT)/Dictation/Assets/Nara/ios-arm64_x86_64-simulator/onnxruntime.framework";
+				FRAMEWORK_SEARCH_PATHS = ("$(inherited)", "$(NARA_RUNTIME)/..");
+				OTHER_LDFLAGS = ("$(inherited)", "-lc++", "-framework", Accelerate, "-framework", WebKit, "$(NARA_RUNTIME)/onnxruntime", "-framework", CoreML, "-framework", JavaScriptCore);
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				MARKETING_VERSION = 0.7.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.eimg.mboard.keyboard;

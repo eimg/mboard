@@ -1,4 +1,7 @@
 import Foundation
+#if MSPEECH_LITE || KEYBOARD_NATIVE
+import notify
+#endif
 
 enum ReadingVoice: String, Codable, CaseIterable, Identifiable {
     case htetMyat = "htet-myat", shoon, thazin, koBanyar = "ko-banyar"
@@ -29,9 +32,13 @@ enum ReadingVoice: String, Codable, CaseIterable, Identifiable {
         return allCases.first { $0.folder != nil }
     }
 
+    static let selectionChanged = "com.eimg.mboard.reading-voice.changed"
     @discardableResult func select() -> Bool {
-        guard folder != nil else { return false }
-        return KeyboardPreferences.saveReadingVoice(rawValue)
+        guard folder != nil, KeyboardPreferences.saveReadingVoice(rawValue) else { return false }
+        #if MSPEECH_LITE || KEYBOARD_NATIVE
+        notify_post(Self.selectionChanged)
+        #endif
+        return true
     }
 }
 

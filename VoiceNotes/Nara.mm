@@ -5,6 +5,10 @@
 #include <cmath>
 #include <memory>
 #include <vector>
+#if defined(__arm64__) && (defined(KEYBOARD_NATIVE) || TARGET_OS_SIMULATOR)
+#define NARA_MAPPED 1
+#include "../Keyboard/Nara/Runtime.hpp"
+#endif
 
 namespace {
 void require(bool valid) {
@@ -27,6 +31,7 @@ struct Phrase {
     std::vector<int> frames;
     std::vector<Ort::Value> features;
     int position = 0;
+    int64_t styleID = -1;
     float gain = 0;
     bool sentenceEnd;
 
@@ -52,7 +57,7 @@ struct Phrase {
         }
     }
 
-    NSData *next(Ort::Session &decoder, const Ort::MemoryInfo &memory, int stride) {
+    void render(Ort::Session &decoder, const Ort::MemoryInfo &memory, int stride, std::vector<float> &output) {
         constexpr int hop = 600, fade = 240, context = 10;
         int length = (int)frames.size();
         int end = std::min(position + stride, length);
@@ -71,8 +76,11 @@ struct Phrase {
             return Ort::Value::CreateTensor<float>(memory, data.data(), data.size(), shape.data(), 3);
         };
         std::vector<float> prosody, text;
-        Ort::Value inputs[] = {vectorTensor(memory, style), expand(1, prosody), expand(2, text)};
-        const char *names[] = {"style", "prosody", "text"}, *outputs[] = {"audio"};
+        int64_t dims[] = {1};
+        auto conditioning = styleID < 0 ? vectorTensor(memory, style)
+            : Ort::Value::CreateTensor<int64_t>(memory, &styleID, 1, dims, 1);
+        Ort::Value inputs[] = {std::move(conditioning), expand(1, prosody), expand(2, text)};
+        const char *names[] = {styleID < 0 ? "style" : "style_id", "prosody", "text"}, *outputs[] = {"audio"};
         auto result = decoder.Run(Ort::RunOptions{nullptr}, names, inputs, 3, outputs, 1);
         require(result[0].GetTensorTypeAndShapeInfo().GetElementCount() == width * hop);
         auto audio = result[0].GetTensorMutableData<float>();
@@ -83,20 +91,34 @@ struct Phrase {
             audio[from + i] = overlap[i] * (1 - t) + audio[from + i] * t;
         }
         if (end < length) overlap.assign(audio + to, audio + to + 2 * fade);
+        output.insert(output.end(), audio + from, audio + to);
+        position = end;
+    }
+
+    NSData *next(Ort::Session &decoder, const Ort::MemoryInfo &memory, int stride) {
+        std::vector<float> audio;
+        if (styleID >= 0) {
+            // Up to 32 frames including context. Estimate gain across 34
+            // frames so quiet opening syllables do not amplify later speech.
+            render(decoder, memory, position ? 12 : 22, audio);
+            if (!gain && position < frames.size()) render(decoder, memory, 12, audio);
+        } else {
+            render(decoder, memory, stride, audio);
+        }
         if (!gain) {
             float peak = 0;
-            for (int i = from; i < to; ++i) peak = std::max(peak, std::abs(audio[i]));
+            for (float sample : audio) peak = std::max(peak, std::abs(sample));
             require(std::isfinite(peak) && peak > 0.0001f);
             gain = 28000 / peak;
+            if (styleID >= 0) gain = std::min(gain, 58000.f);
         }
-        NSMutableData *pcm = [NSMutableData dataWithLength:(to - from) * sizeof(int16_t)];
+        NSMutableData *pcm = [NSMutableData dataWithLength:audio.size() * sizeof(int16_t)];
         auto samples = static_cast<int16_t *>(pcm.mutableBytes);
-        for (int i = from; i < to; ++i) {
+        for (size_t i = 0; i < audio.size(); ++i) {
             float value = audio[i] * gain;
             require(std::isfinite(value));
-            samples[i - from] = (int16_t)std::clamp(value, -32768.f, 32767.f);
+            samples[i] = (int16_t)std::clamp(value, -32768.f, 32767.f);
         }
-        position = end;
         return pcm;
     }
 };
@@ -104,6 +126,9 @@ struct Phrase {
 
 @implementation Nara {
     std::unique_ptr<Ort::Env> _env;
+#if NARA_MAPPED
+    std::unique_ptr<nara::Runtime> _runtime;
+#endif
     std::unique_ptr<Ort::Session> _encoder, _decoder;
     std::unique_ptr<Phrase> _phrase;
     JSValue *_prepare;
@@ -112,7 +137,8 @@ struct Phrase {
     NSUInteger _index;
 }
 
-- (instancetype)initWithVoice:(NSURL *)folder resources:(NSURL *)resources error:(NSError **)error {
+- (instancetype)initWithVoice:(NSURL *)folder resources:(NSURL *)resources
+               keyboardCache:(NSURL *)cache hashes:(NSArray<NSString *> *)hashes error:(NSError **)error {
     if ((self = [super init])) {
         try {
             auto read = [](NSURL *url) {
@@ -122,10 +148,15 @@ struct Phrase {
             };
             // Only bundled code executes. Voice metadata and user text enter as values.
             JSContext *context = [JSContext new];
-            for (NSString *file in @[@"pack/english.js", @"frontend.js"]) {
+            for (NSString *file in (cache ? @[@"frontend.js"] : @[@"pack/english.js", @"frontend.js"])) {
                 [context evaluateScript:read([resources URLByAppendingPathComponent:file])];
                 require(!context.exception);
             }
+#if NARA_MAPPED
+            if (cache) nara::installDictionary(context, resources);
+#else
+            require(!cache);
+#endif
             JSValue *factory = [context evaluateScript:@
                 "(function(rules, metadata) {"
                 " const phonemize = burmeseFrontend(JSON.parse(rules));"
@@ -151,6 +182,21 @@ struct Phrase {
             options.SetInterOpNumThreads(1);
             options.DisableMemPattern();
             options.AddConfigEntry("session.intra_op.allow_spinning", "0");
+#if NARA_MAPPED
+            if (cache) {
+                _runtime = std::make_unique<nara::Runtime>(*_env, cache, hashes);
+                _runtime->configure(options);
+                auto loadMapped = [&](NSData *data) {
+                    return std::make_unique<Ort::Session>(*_env, data.bytes, data.length, options);
+                };
+                _encoder = loadMapped(_runtime->encoderMap);
+                _decoder = loadMapped(_runtime->decoderMap);
+#if !TARGET_OS_SIMULATOR
+                require(os_proc_available_memory() >= (32ULL << 20));
+#endif
+                return self;
+            }
+#endif
             auto load = [&](NSString *name) {
                 NSURL *path = [folder URLByAppendingPathComponent:name];
                 return std::make_unique<Ort::Session>(*_env, path.fileSystemRepresentation, options);
@@ -189,6 +235,9 @@ struct Phrase {
             require(style < _styles.count);
             _phrase = std::make_unique<Phrase>(*_encoder, memory, part[@"ids"], _styles[style],
                                                [part[@"sentenceEnd"] boolValue]);
+#if NARA_MAPPED
+            if (_runtime) _phrase->styleID = style;
+#endif
         }
         NSData *audio = _phrase->next(*_decoder, memory, wide ? 144 : 88);
         _phraseEnd = _phrase->position == _phrase->frames.size();

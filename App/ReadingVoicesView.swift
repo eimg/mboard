@@ -47,6 +47,9 @@ struct ReadingVoicesView: View {
                 Link("Voice downloads · GitHub ↗", destination: Self.release)
                 NavigationLink("Credits and Licenses") { CreditsView() }
             } footer: {
+                if KeyboardVoiceCache.supported {
+                    Text("The keyboard uses about 167 MB of extra storage for the selected voice. Changing voices replaces this cache.")
+                }
                 Text("Optional voices download from GitHub. For other languages, tap the voice name in Read Aloud → System Voices. Install voices in Settings → Accessibility. System voices are for playback only.")
             }
         }
@@ -80,6 +83,7 @@ struct ReadingVoicesView: View {
             if KeyboardPreferences.readingVoiceID == voice.rawValue {
                 _ = KeyboardPreferences.saveReadingVoice(selected?.id ?? "")
             }
+            downloads.refreshKeyboardVoice()
             NotificationCenter.default.post(name: VoiceDownloads.libraryChanged, object: nil)
             error = nil
             removing = nil
@@ -102,6 +106,13 @@ struct ReadingVoicesView: View {
                     details(voice, ready, playing)
                     action(voice, pack, ready, state)
                 }
+            }
+            if ready && downloads.preparingKeyboard == voice {
+                ProgressView("Preparing keyboard voice…")
+            } else if ready && downloads.keyboardFallback == voice {
+                Text("The keyboard can still read aloud. Check that you have about 167 MB free and retry setup for faster playback.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                Button("Retry keyboard setup") { downloads.refreshKeyboardVoice() }
             }
             if !ready, let pack, let state {
                 switch state {
@@ -141,7 +152,7 @@ struct ReadingVoicesView: View {
             }.frame(minHeight: 44, alignment: .leading).contentShape(Rectangle())
             if ready {
                 Button {
-                    if voice.select() { selected = voice; error = nil }
+                    if voice.select() { selected = voice; downloads.refreshKeyboardVoice(); error = nil }
                     else { error = "Couldn’t select this voice. Try again." }
                 } label: { label }
                 .buttonStyle(.plain)

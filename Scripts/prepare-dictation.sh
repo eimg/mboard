@@ -1,5 +1,5 @@
 #!/bin/sh
-# Restore the pinned quantized Burmese speech model and minimal static ONNX Runtime.
+# Restore the pinned quantized Burmese speech model and translation tokenizer.
 # The optional argument is an MSpeech checkout containing Resources/freococo.onnx.
 set -eu
 cd "$(dirname "$0")/.."
@@ -119,11 +119,9 @@ mv "$scratch/freococo.ort" "$assets/freococo.ort"
 # Keep deterministic header lines in required_operators.config
 grep -v '^# - ' "$scratch/required_operators.config" > Dictation/required_operators.config
 
-runtime_stamp="$assets/.ort-runtime.sha256"
-if [ ! -f "$assets/onnxruntime.xcframework/Info.plist" ] ||
-   [ ! -f "$runtime_stamp" ] ||
-   ! shasum -a 256 -c --status "$runtime_stamp" ||
-   [ "${REBUILD_ORT:-0}" = "1" ]; then
+# The app, keyboard and dictation tests link the full runtime staged by
+# prepare-reader.sh. Keep the reduced build available for size experiments.
+if [ "${REBUILD_ORT:-0}" = "1" ]; then
     Scripts/build-ort-runtime.sh
 fi
 

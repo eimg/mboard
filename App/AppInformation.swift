@@ -362,7 +362,7 @@ struct CreditsView: View {
                 license("MSpeech · MIT License", "MSpeech-LICENSE")
             }
             Section("Burmese Speech Recognition") {
-                Text("The keyboard and MSpeech Lite share one offline Freococo model. MBoard converted it to use 4-bit matrix weights and FP16 convolution weights using ONNX Runtime. The keyboard uses a minimal build.")
+                Text("The keyboard and MSpeech Lite share one offline Freococo model. MBoard converted it to use 4-bit matrix weights and FP16 convolution weights using ONNX Runtime.")
                     .accessibilityIdentifier("modelConversion")
                 Link("freococo · Myanmar ASR", destination: URL(string: "https://huggingface.co/freococo/myanmar_asr")!)
                 Link("thura2 · ONNX Model and Vocabulary", destination: URL(string: "https://huggingface.co/thura2/freococo-myanmar-asr-onnx")!)

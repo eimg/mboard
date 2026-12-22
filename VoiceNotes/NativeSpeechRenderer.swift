@@ -1,4 +1,9 @@
 import Foundation
+import os
+#if KEYBOARD_NATIVE
+import UIKit
+extension Bundle { static let keyboardResources = Bundle.main }
+#endif
 
 /// Serialize model construction, window requests and teardown off the UI thread.
 /// A cancelled save yields to interactive playback after at most one window.
@@ -13,12 +18,14 @@ import Foundation
             if replayLimit > 0 { replay = SpeechReplay(limit: replayLimit) }
         }
     }
-    private static let queue = DispatchQueue(label: "MBoard.Nara", qos: .userInitiated)
+    private static let queue = DispatchQueue(label: "MBoard.Nara", qos: .userInitiated, autoreleaseFrequency: .workItem)
     private let worker: Worker
     private let folder: URL
+    private let cache: KeyboardVoiceCache?
     private(set) var failed = false
 
-    init(folder: URL, replayLimit: Int = 32 << 20) {
+    init(folder: URL, replayLimit: Int = 32 << 20, cache: KeyboardVoiceCache? = nil) {
+        self.cache = cache
         worker = Worker(replayLimit: replayLimit)
         self.folder = folder
     }
@@ -28,7 +35,7 @@ import Foundation
         guard !failed, let resources = Bundle.keyboardResources.url(forResource: "nara", withExtension: nil)
         else { throw SpeechRenderer.Failure.generation }
         return try await withCheckedThrowingContinuation { continuation in
-            Self.queue.async { [worker, folder] in
+            Self.queue.async { [worker, folder, cache] in
                 do {
                     if let text { worker.replay?.begin(text) }
                     if let window = worker.replay?.take() {
@@ -40,7 +47,26 @@ import Foundation
                         return
                     }
                     if worker.model == nil {
-                        worker.model = try Nara(voice: folder, resources: resources)
+                        var directory: URL?
+                        var hashes: [String]?
+                        if let cache {
+                            // Previous teardown has completed on this queue.
+                            #if !targetEnvironment(simulator)
+                            if os_proc_available_memory() < 40 << 20 { malloc_zone_pressure_relief(nil, 0) }
+                            guard os_proc_available_memory() >= 32 << 20 else { throw SpeechRenderer.Failure.generation }
+                            #endif
+                            guard let voice = ReadingVoice(rawValue: folder.lastPathComponent) else {
+                                throw SpeechRenderer.Failure.generation
+                            }
+                            directory = try cache.directory(for: voice)
+                            guard let directory, FileManager.default.fileExists(atPath: directory.path) else {
+                                throw SpeechRenderer.Failure.generation
+                            }
+                            hashes = try cache.hashes(for: voice)
+                        }
+                        worker.model = try autoreleasepool {
+                            try Nara(voice: folder, resources: resources, keyboardCache: directory, hashes: hashes)
+                        }
                     }
                     guard let model = worker.model else { throw SpeechRenderer.Failure.generation }
                     let start = ProcessInfo.processInfo.systemUptime
@@ -68,8 +94,8 @@ import Foundation
     }
 
     func stopStream(discardReplay: Bool) {
-        Self.queue.async { [worker] in
-            if discardReplay { worker.replay?.clear() }
+        Self.queue.async { [worker, cache] in
+            if discardReplay || (cache != nil && worker.replay?.hasPartialStream == true) { worker.replay?.clear() }
             if worker.replay?.hasPartialStream != true { worker.model?.discardText() }
         }
     }
@@ -80,6 +106,13 @@ import Foundation
         Self.queue.async { [worker] in
             if worker.replay?.hasPartialStream == true { worker.replay?.clear() }
             worker.model = nil
+        }
+    }
+
+    func releaseForFallback() async {
+        close()
+        await withCheckedContinuation { done in
+            Self.queue.async { done.resume() }
         }
     }
 

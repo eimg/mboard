@@ -78,18 +78,45 @@ final class ReadingVoiceTests: XCTestCase {
         for voice in ReadingVoice.allCases {
             XCTAssertTrue(fm.fileExists(atPath: library.appendingPathComponent(voice.rawValue + ".m4a").path))
         }
+        let cache = KeyboardVoiceCache(root: root.appendingPathComponent("keyboard"),
+                                       plans: repo.appendingPathComponent("Scripts/voices/plans"))
         for pack in packs {
+            XCTAssertEqual(try cache.hashes(for: pack.id).count, 2)
+            XCTAssertTrue(fm.fileExists(atPath: cache.plans.appendingPathComponent(pack.id.id + ".plan").path))
             XCTAssertEqual(Set(pack.files.map(\.name)), ["voice.json", "encoder.bin", "encoder.onnx", "decoder.bin", "decoder.onnx"])
             XCTAssertFalse(pack.ready(in: root))
             let archive = repo.appendingPathComponent("releases/voices-v1/" + pack.source.lastPathComponent)
             if ProcessInfo.processInfo.environment["MBOARD_TEST_RELEASE_PACKS"] == "1" {
                 try pack.install(archive: archive, in: root)
                 XCTAssertTrue(pack.ready(in: root))
+                if pack.id == .htetMyat {
+                    // An interrupted conversion and a damaged download must
+                    // never leave a partially published keyboard model.
+                    let staging = cache.root.appendingPathComponent(".preparing")
+                    try fm.createDirectory(at: staging, withIntermediateDirectories: true)
+                    try Data([1]).write(to: staging.appendingPathComponent("encoder.ort"))
+                    let source = pack.folder(in: root)
+                    let decoder = source.appendingPathComponent("decoder.bin")
+                    let backup = root.appendingPathComponent("decoder-backup")
+                    try fm.moveItem(at: decoder, to: backup)
+                    XCTAssertThrowsError(try cache.prepare(pack.id, from: source))
+                    XCTAssertTrue(try fm.contentsOfDirectory(atPath: cache.root.path).isEmpty)
+                    try fm.moveItem(at: backup, to: decoder)
+                }
+                try cache.prepare(pack.id, from: pack.folder(in: root))
+                XCTAssertTrue(cache.hasFiles(for: pack.folder(in: root)))
+                let expanded = try cache.directory(for: pack.id)
+                XCTAssertEqual(try fm.contentsOfDirectory(atPath: cache.root.path), [expanded.lastPathComponent])
+                XCTAssertEqual(try fm.contentsOfDirectory(atPath: expanded.path).sorted(), ["decoder.ort", "encoder.ort"])
                 let metadata = pack.folder(in: root).appendingPathComponent("voice.json")
                 XCTAssertNoThrow(try JSONSerialization.jsonObject(with: Data(contentsOf: metadata)))
                 try fm.removeItem(at: metadata)
                 XCTAssertFalse(pack.ready(in: root))
             }
+        }
+        if fm.fileExists(atPath: cache.root.path) {
+            try cache.prepare(nil, from: nil)
+            XCTAssertTrue(try fm.contentsOfDirectory(atPath: cache.root.path).isEmpty)
         }
     }
 }

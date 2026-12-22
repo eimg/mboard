@@ -70,8 +70,10 @@ struct SpeechReplay {
 
     private func matches(_ input: String) -> Bool { text?.utf8.elementsEqual(input.utf8) == true }
 
+    func canReplay(_ input: String) -> Bool { complete && matches(input) }
+
     func audio(for input: String) -> [Data]? {
-        complete && matches(input) ? windows.map { $0.pcm } : nil
+        canReplay(input) ? windows.map { $0.pcm } : nil
     }
 
     mutating func begin(_ input: String) {
@@ -233,6 +235,11 @@ struct SpeechReplay {
 
     private func load() {
         guard let host else { failed = true; return }
+        #if !targetEnvironment(simulator)
+        // Native setup may have consumed memory since the panel's initial check.
+        guard SpeechMemory.decision(available: Int(os_proc_available_memory()), needed: SpeechMemory.renderer,
+                                    queued: 0) == .proceed else { failed = true; return }
+        #endif
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         let assets = VoiceAssets(folder: folder, isolated: threads > 1)
@@ -290,10 +297,6 @@ struct SpeechReplay {
         unload()
         guard retry else { failed = true; return }
         threads = 1
-        #if !targetEnvironment(simulator)
-        guard SpeechMemory.decision(available: Int(os_proc_available_memory()), needed: SpeechMemory.renderer,
-                                    queued: 0) == .proceed else { failed = true; return }
-        #endif
         load()
     }
 
@@ -302,6 +305,7 @@ struct SpeechReplay {
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { reject(webView) }
 
     private var replay = SpeechReplay(limit: 2 << 20)
+    func canReplay(_ text: String) -> Bool { replay.canReplay(text) }
 
     func next(_ text: String?, wide: Bool = false) async throws -> Window? {
         while !ready && !failed {
@@ -362,6 +366,57 @@ struct SpeechReplay {
     }
 }
 
+#endif
+
+#if KEYBOARD_NATIVE || (MSPEECH_LITE && targetEnvironment(simulator))
+/// Choose once per uncached passage. A failed setup can safely retry before
+/// any PCM is delivered. Switching renderers mid-stream would repeat text.
+@MainActor final class KeyboardSpeechRenderer: SpeechRendering {
+    private weak var host: UIView?
+    private let folder: URL
+    private let cache: KeyboardVoiceCache
+    private var engine: SpeechRendering
+    private var closed = false
+    var failed: Bool { closed || engine.failed }
+    var native: Bool { engine is NativeSpeechRenderer }
+
+    init(host: UIView, folder: URL, cache: KeyboardVoiceCache) {
+        self.host = host
+        self.folder = folder
+        self.cache = cache
+        if cache.hasFiles(for: folder) {
+            engine = NativeSpeechRenderer(folder: folder, replayLimit: 2 << 20, cache: cache)
+        } else {
+            engine = WebSpeechRenderer(in: host, folder: folder)
+        }
+    }
+
+    func next(_ text: String?, wide: Bool) async throws -> SpeechRenderer.Window? {
+        try Task.checkCancellation()
+        guard !closed else { throw CancellationError() }
+        if let text, let web = engine as? WebSpeechRenderer, !web.canReplay(text), cache.hasFiles(for: folder) {
+            web.close()
+            engine = NativeSpeechRenderer(folder: folder, replayLimit: 2 << 20, cache: cache)
+        }
+        do {
+            return try await engine.next(text, wide: wide && !native)
+        } catch {
+            try Task.checkCancellation()
+            guard !closed, let text, let host, let active = engine as? NativeSpeechRenderer else { throw error }
+            await active.releaseForFallback()
+            try Task.checkCancellation()
+            guard !closed else { throw error }
+            engine = WebSpeechRenderer(in: host, folder: folder)
+            return try await engine.next(text, wide: false)
+        }
+    }
+
+    func stopStream(discardReplay: Bool) { engine.stopStream(discardReplay: discardReplay) }
+    func close() {
+        closed = true
+        engine.close()
+    }
+}
 #endif
 
 /// Output only. Schedule contiguous 24 kHz mono buffers on one playback timeline.
@@ -595,7 +650,15 @@ enum SystemReading {
 
     #if !MSPEECH_LITE || targetEnvironment(simulator)
     init(host: UIView, idleTimeout: Duration = .seconds(45)) {
-        makeRenderer = { [weak host] folder in host.map { WebSpeechRenderer(in: $0, folder: folder) } }
+        makeRenderer = { [weak host] folder in
+            guard let host else { return nil }
+            #if KEYBOARD_NATIVE
+            if let cache = KeyboardVoiceCache.current {
+                return KeyboardSpeechRenderer(host: host, folder: folder, cache: cache)
+            }
+            #endif
+            return WebSpeechRenderer(in: host, folder: folder)
+        }
         self.idleTimeout = idleTimeout
     }
     #endif
@@ -743,7 +806,12 @@ enum SystemReading {
                                 await withCheckedContinuation { self.spaceGate = $0 }
                                 try Task.checkCancellation()
                             }
-                            let wide = (self.output?.queued ?? 0) > 0 && SpeechRenderer.wideWindows &&
+                            #if KEYBOARD_NATIVE
+                            let supportsWide = (renderer as? KeyboardSpeechRenderer)?.native != true
+                            #else
+                            let supportsWide = true
+                            #endif
+                            let wide = supportsWide && (self.output?.queued ?? 0) > 0 && SpeechRenderer.wideWindows &&
                                 SpeechMemory.decision(available: self.available, needed: 2 * SpeechMemory.window,
                                                       queued: 0) == .proceed
                             guard try await self.makeRoom(for: SpeechMemory.window * (wide ? 2 : 1)) else { return }
@@ -912,7 +980,7 @@ enum SystemReading {
         renderer?.stopStream(discardReplay: discardReplay)
         #if !MSPEECH_LITE || targetEnvironment(simulator)
         // Stop during setup also cancels the watchdog and any pending retry.
-        if renderer == nil || (renderer as? WebSpeechRenderer)?.failed == true {
+        if renderer == nil || renderer?.failed == true {
             setup?.cancel()
             renderer = nil
             setup = nil
