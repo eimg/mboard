@@ -22,6 +22,8 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import android.view.inputmethod.InputMethodManager
 import android.view.inspector.WindowInspector
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import org.eimg.mboard.handwriting.BurmeseInk
 import org.eimg.mboard.handwriting.InkModel
 import org.eimg.mboard.handwriting.InkState
@@ -475,33 +477,60 @@ class Smoke : Instrumentation() {
                 waitFor(longDraft)
                 lateinit var field: android.widget.EditText
                 lateinit var page: android.widget.ScrollView
+                fun swipe(direction: Int) {
+                    val rect = android.graphics.Rect()
+                    check(field.getGlobalVisibleRect(rect)) { "Draft not visible" }
+                    val down = SystemClock.uptimeMillis()
+                    for (i in 0..10) {
+                        val action = when (i) {
+                            0 -> MotionEvent.ACTION_DOWN
+                            10 -> MotionEvent.ACTION_UP
+                            else -> MotionEvent.ACTION_MOVE
+                        }
+                        val y = rect.exactCenterY() + direction * rect.height() * (5 - i) / 16f
+                        val event = MotionEvent.obtain(down, down + i * 16L, action, rect.exactCenterX(), y, 0)
+                        activity.dispatchTouchEvent(event)
+                        event.recycle()
+                    }
+                }
                 runOnMainSync {
                     field = visible(longDraft) as android.widget.EditText
                     page = generateSequence(field.parent) { it.parent }.filterIsInstance<android.widget.ScrollView>().first()
+                    field.requestFocus()
+                    activity.getSystemService(InputMethodManager::class.java).showSoftInput(field, 0)
+                }
+                fun awaitKeyboard(visible: Boolean) {
+                    awaitResult("Expected reader keyboard visibility $visible") {
+                        var shown: Boolean? = null
+                        runOnMainSync {
+                            shown = ViewCompat.getRootWindowInsets(field)?.isVisible(WindowInsetsCompat.Type.ime())
+                        }
+                        shown == visible
+                    }
+                    // Insets change before the page finishes resizing and scrolling to the focused field.
+                    uiAutomation.waitForIdle(350, 5000)
+                }
+                awaitKeyboard(true)
+                var caret = 0
+                var initialScroll = 0
+                runOnMainSync {
+                    caret = field.selectionStart
+                    initialScroll = field.scrollY
+                    swipe(if (field.canScrollVertically(1)) 1 else -1)
+                }
+                awaitKeyboard(false)
+                var scrolledWithKeyboard = false
+                runOnMainSync {
+                    scrolledWithKeyboard = field.scrollY != initialScroll
                     // Exercise the same overflow as a short screen even on a tall emulator.
                     field.maxLines = maxOf(field.maxLines, page.height / field.lineHeight)
                 }
+                check(scrolledWithKeyboard) { "Draft jumped back when the keyboard closed" }
                 waitForIdleSync()
                 var result: Result<Unit>? = null
                 runOnMainSync {
                     result = runCatching {
-                        val cursor = field.selectionStart
-                        fun swipe(direction: Int) {
-                            val rect = android.graphics.Rect()
-                            check(field.getGlobalVisibleRect(rect))
-                            val down = SystemClock.uptimeMillis()
-                            for (i in 0..10) {
-                                val action = when (i) {
-                                    0 -> MotionEvent.ACTION_DOWN
-                                    10 -> MotionEvent.ACTION_UP
-                                    else -> MotionEvent.ACTION_MOVE
-                                }
-                                val y = rect.exactCenterY() + direction * rect.height() * (5 - i) / 16f
-                                val event = MotionEvent.obtain(down, down + i * 16L, action, rect.exactCenterX(), y, 0)
-                                activity.window.decorView.dispatchTouchEvent(event)
-                                event.recycle()
-                            }
-                        }
+                        check(field.selectionStart == caret) { "Dismissing the keyboard moved the caret" }
                         val bottom = field.layout.height - field.height + field.totalPaddingTop + field.totalPaddingBottom
                         page.scrollTo(0, 0)
                         check(page.canScrollVertically(1)) { "Reader page should overflow" }
@@ -520,7 +549,7 @@ class Smoke : Instrumentation() {
                         field.scrollTo(0, 0)
                         swipe(-1)
                         check(page.scrollY < scrolled && field.scrollY == 0) { "Swipe stuck at top of draft" }
-                        check(field.selectionStart == cursor && field.text.toString() == longDraft)
+                        check(field.selectionStart == caret && field.text.toString() == longDraft)
                         field.maxLines = 12
                         page.scrollTo(0, 0)
                     }

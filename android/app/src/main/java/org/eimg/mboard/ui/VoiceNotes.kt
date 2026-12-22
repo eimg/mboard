@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.*
@@ -216,6 +217,12 @@ class VoiceNotes : MBoardActivity() {
         playback.stop()
         reader?.hideKeyboard()
         startActivity(Intent(this, ReadingVoicesActivity::class.java))
+    }
+
+    // Observe before dispatch so the same gesture works in the draft and on the page.
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        reader?.dismissKeyboardOnScroll(event)
+        return super.dispatchTouchEvent(event)
     }
 
     private fun switchReader(open: Boolean) {

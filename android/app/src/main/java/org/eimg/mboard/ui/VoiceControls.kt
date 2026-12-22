@@ -65,7 +65,17 @@ internal fun Context.privateLabel(value: String, size: Float) = object : TextVie
     setLineSpacing(dp(3).toFloat(), 1f)
 }
 
-internal fun Context.privateInput(limit: Int, allowPaste: ((String) -> Boolean)? = null): EditText = object : EditText(this) {
+internal fun Context.privateInput(limit: Int, allowPaste: ((String) -> Boolean)? = null,
+    followCaretWhenUnfocused: Boolean = true): EditText = object : EditText(this) {
+    // Resizing for the keyboard otherwise scrolls the reader back to the old caret.
+    override fun bringPointIntoView(offset: Int): Boolean {
+        if (followCaretWhenUnfocused || isFocused) return super.bringPointIntoView(offset)
+        val bottom = maxOf(0, (layout?.height ?: 0) + totalPaddingTop + totalPaddingBottom - height)
+        if (scrollY <= bottom) return false
+        scrollTo(0, bottom)
+        return true
+    }
+
     override fun onTextContextMenuItem(id: Int): Boolean {
         val start = minOf(selectionStart, selectionEnd)
         val end = maxOf(selectionStart, selectionEnd)
@@ -91,8 +101,9 @@ internal fun Context.privateInput(limit: Int, allowPaste: ((String) -> Boolean)?
     }
 }
 
-internal fun Context.reviewField(prompt: String, limit: Int, allowPaste: ((String) -> Boolean)? = null) =
-    privateInput(limit, allowPaste).apply {
+internal fun Context.reviewField(prompt: String, limit: Int, allowPaste: ((String) -> Boolean)? = null,
+    followCaretWhenUnfocused: Boolean = true) =
+    privateInput(limit, allowPaste, followCaretWhenUnfocused).apply {
     hint = prompt
     contentDescription = prompt
     setTextColor(colors.ink)

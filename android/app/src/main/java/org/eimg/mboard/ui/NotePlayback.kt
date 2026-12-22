@@ -16,6 +16,8 @@ import android.view.ViewConfiguration
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.*
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.doAfterTextChanged
 import org.eimg.mboard.R
 import org.eimg.mboard.speech.Note
@@ -483,8 +485,36 @@ internal class TextReader(private val host: VoiceNotes, private val playback: No
             false
         }
     }
+
+    private val slop = ViewConfiguration.get(host).scaledTouchSlop
+    private var downX = 0f
+    private var downY = 0f
+    private var watchingDrag = false
+
+    fun dismissKeyboardOnScroll(event: MotionEvent) {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                watchingDrag = field.hasFocus() &&
+                    ViewCompat.getRootWindowInsets(field)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+                downX = event.x
+                downY = event.y
+            }
+            MotionEvent.ACTION_MOVE -> if (watchingDrag) {
+                val dx = kotlin.math.abs(event.x - downX)
+                val dy = kotlin.math.abs(event.y - downY)
+                if (maxOf(dx, dy) <= slop) return
+                watchingDrag = false
+                // Leave long-press selection and horizontal cursor gestures alone.
+                if (dy > dx && event.eventTime - event.downTime < ViewConfiguration.getLongPressTimeout()) {
+                    hideKeyboard()
+                }
+            }
+            else -> watchingDrag = false
+        }
+    }
+
     private val field = host.reviewField("ဖတ်ပြစေလိုသော စာကို ရိုက်ထည့်ပါ သို့မဟုတ် ကူးထည့်ပါ။",
-        Passage.MAX_BYTES, ::allowPaste).apply {
+        Passage.MAX_BYTES, ::allowPaste, followCaretWhenUnfocused = false).apply {
         // Reject oversized playback as a whole. Never silently shorten typed input.
         filters = emptyArray()
         imeOptions = imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
@@ -495,7 +525,6 @@ internal class TextReader(private val host: VoiceNotes, private val playback: No
         isVerticalScrollBarEnabled = true
         // Let EditText start a drag, then let the tab take over when the
         // finger keeps moving past either end. Leave taps and selection native.
-        val slop = ViewConfiguration.get(host).scaledTouchSlop
         var previousY = 0f
         setOnTouchListener { view, event ->
             when (event.actionMasked) {
@@ -677,6 +706,7 @@ internal class TextReader(private val host: VoiceNotes, private val playback: No
         refresh()
         refreshVoice()
         field.doAfterTextChanged {
+            if (!field.hasFocus()) field.scrollTo(0, 0)
             playback.stop(field)
             playback.stop(savedSlot)
             undo = null
