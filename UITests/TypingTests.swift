@@ -569,7 +569,7 @@ final class TypingTests: XCTestCase {
 
     private func visibleMenuItem(_ title: String, in app: XCUIApplication) -> XCUIElement {
         // UIKit includes the subtitle in the accessibility label of a menu action.
-        let item = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND identifier != 'hideKeyboard' AND identifier != 'toolbarSavedText' AND identifier != 'toolbarTranslate' AND identifier != 'toolbarReadAloud' AND identifier != 'toolbarHandwriting'", title)).firstMatch
+        let item = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND identifier != 'hideKeyboard' AND NOT (identifier BEGINSWITH 'toolbar')", title)).firstMatch
         // Native menus may scroll on compact keyboard heights.
         for _ in 0..<4 {
             if item.exists && item.isHittable { return item }
@@ -1345,6 +1345,10 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue(app.buttons["toolbarSlot.\(count - 1)"].isSelected)
         app.buttons["toolbarChoice.saved"].tap()
         close.tap()
+        menuChoice("Hide Keyboard", in: app).tap()
+        XCTAssertTrue(app.buttons["MBoard Menu"].waitForNonExistence(timeout: 3))
+        field.tap()
+        XCTAssertTrue(translate.waitForExistence(timeout: 4))
         XCTAssertLessThan(translate.frame.midX, app.buttons["toolbarSavedText"].frame.midX)
         translate.press(forDuration: 0.8)
         for index in 0..<count {
@@ -1442,6 +1446,12 @@ final class TypingTests: XCTestCase {
             XCTAssertTrue(app.buttons[id].isHittable, id)
             XCTAssertEqual(app.buttons[id].frame, frame, id)
         }
+        app.buttons["toolbarReadAloud"].press(forDuration: 0.8)
+        let closeEditor = app.buttons["Close toolbar editor"]
+        XCTAssertTrue(closeEditor.waitForExistence(timeout: 3))
+        closeEditor.tap()
+        XCTAssertTrue(undo.waitForExistence(timeout: 3))
+        XCTAssertEqual(undo.label, "Undo paste")
         undo.tap()
         XCTAssertTrue(saved.waitForExistence(timeout: 4))
         XCTAssertFalse(paste.exists)

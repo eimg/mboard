@@ -677,7 +677,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        toolbarActions = ToolbarAction.load(wide: wideToolbar)
+        reloadToolbarActions()
         hasDictationKey = true
         let file = KeyboardPreferences.sharedFile
         let savedTheme = KeyboardTheme.current
@@ -900,9 +900,18 @@ final class KeyboardViewController: UIInputViewController {
         speechAnchor = nil
     }
 
+    private func reloadToolbarActions() {
+        let saved = ToolbarAction.load(wide: wideToolbar)
+        guard saved != toolbarActions else { return }
+        if toolPanel is ToolbarEditor { closeTool() }
+        toolbarActions = saved
+        updateToolbarLayout(widthChanged: true)
+    }
+
     @objc private func hostBecameActive(_ notification: Notification) {
         guard isCurrentHost(notification) else { return }
         hostIsActive = true
+        reloadToolbarActions()
         configureSettingsMenu()
         refreshQuickPaste()
         quickPaste?.suspended = false
@@ -1084,7 +1093,7 @@ final class KeyboardViewController: UIInputViewController {
         finishComposition()
         finishTypingHistory()
         clearRecentTap()
-        editUndo.clear()
+        if !(panel is ToolbarEditor) { editUndo.clear() }
         toolDocument = document
         toolPanel = panel
         clearSuggestions()
@@ -3196,7 +3205,11 @@ final class KeyboardViewController: UIInputViewController {
 
 private extension KeyboardViewController {
     var translationEligible: Bool {
-        guard toolPanel == nil, permitsLocalTextActions,
+        toolPanel == nil && translationContextEligible
+    }
+
+    var translationContextEligible: Bool {
+        guard permitsLocalTextActions,
               hostIsActive, localVoice.phase == .idle, !isMovingCursor,
               automaticUndoTask == nil, pendingSpeechStart == nil
         else { return false }
@@ -3846,7 +3859,7 @@ private extension KeyboardViewController {
                 speechPreview.isHidden = false
             }
             var undoID: UUID?
-            if speechPreview.isHidden, inlineNotice == nil,
+            if toolPanel == nil, speechPreview.isHidden, inlineNotice == nil,
                let id = editUndo.available(at: HostContext(textDocumentProxy), eligible: canUndoEdit) {
                 undoID = id
                 clearSuggestions()
@@ -4109,15 +4122,20 @@ private extension KeyboardViewController {
     }
 
     var canUndoEdit: Bool {
-        if editUndo.isPaste { return canInsertDictation }
+        // Customization leaves the draft alone. Continue checking the original caret.
+        guard toolPanel == nil || toolPanel is ToolbarEditor else { return false }
         if editUndo.isTranslation {
-            return translationEligible && translationCaretTask == nil && textDocumentProxy.selectedText?.isEmpty != false
+            return translationContextEligible && translationCaretTask == nil && textDocumentProxy.selectedText?.isEmpty != false
         }
-        return canInsertDictation
+        return dictationContextEligible
     }
 
     var canInsertDictation: Bool {
-        toolPanel == nil && permitsDictation && hostIsActive && automaticUndoTask == nil && translationCaretTask == nil && !isMovingCursor
+        toolPanel == nil && dictationContextEligible
+    }
+
+    var dictationContextEligible: Bool {
+        permitsDictation && hostIsActive && automaticUndoTask == nil && translationCaretTask == nil && !isMovingCursor
             && textDocumentProxy.selectedText?.isEmpty != false
     }
 
@@ -4154,6 +4172,7 @@ private extension KeyboardViewController {
     }
 
     func undoKeyboardEdit(_ id: UUID) {
+        guard toolPanel == nil else { return }
         let removed = editUndo.undo(id, in: editHost, eligible: canUndoEdit)
         if removed {
             cancelAutomaticUndo()

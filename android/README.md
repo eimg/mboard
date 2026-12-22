@@ -173,7 +173,7 @@ bash ci/smoke.sh editing
 bash ci/upgrade.sh /absolute/path/to/previous-debug-build
 ```
 
-For toolbar changes, run `KeyboardTest.customToolbarSwapsRemovesAndRestoresTheFirstActionAfterUndo` and `bash ci/editors.sh` for the long press, removal, reset and clipboard flow.
+For toolbar changes, run `KeyboardTest` and `BoundaryTest.toolbar*` to check saved layouts, switching tablet widths, stable editor controls and Undo after customization or caret movement. Run `bash ci/editors.sh` on a disposable emulator for the long press, removal, reset and clipboard flow.
 
 For clipboard changes, run `KeyboardTest` and `EditsTest` for mixed captions, standalone web links, unsupported clips, length limits, privacy and Undo. Run `bash ci/editors.sh` to paste a caption paired with a web URI into another app and undo it.
 

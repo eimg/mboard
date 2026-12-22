@@ -34,6 +34,8 @@ import org.eimg.mboard.ui.Keys
 import org.eimg.mboard.ui.OpeningBarSpace
 import org.eimg.mboard.ui.SavedText
 import org.eimg.mboard.ui.Snippet
+import org.eimg.mboard.ui.ToolbarAction
+import org.eimg.mboard.ui.ToolbarEditor
 import org.eimg.mboard.ui.dp
 import org.eimg.mboard.speech.Recording
 import org.eimg.mboard.speech.VoiceUpdate
@@ -1848,11 +1850,20 @@ class KeyboardTest {
         val field = start(text = "draft")
         fun item(name: String) = view.descendants().single { it.contentDescription == name }
         assertTrue(item("Translate Draft").performLongClick())
+        val second = item("Slot 2, Hide keyboard")
+        val panel = view.descendants().filterIsInstance<ToolbarEditor>().single()
+        fun savedChoice() = panel.descendants().single { it.contentDescription == "Saved Text" }
+        val saved = savedChoice()
         tap("Saved Text") // Swap, then reduce to Translate Draft and Read Aloud.
+        assertSame(saved, savedChoice())
+        assertSame(second, item("Slot 2, Hide keyboard"))
+        assertTrue(saved.isSelected)
         tap("Remove button")
         tap("Slot 2, Hide keyboard")
         tap("Remove button")
         tap("Close panel")
+        assertEquals(listOf(ToolbarAction.TRANSLATE, ToolbarAction.ALOUD), ToolbarAction.load(prefs, false))
+        assertEquals(ToolbarAction.defaults(true), ToolbarAction.load(prefs, true))
         layoutKeyboard()
         val neighbor = item("Read Aloud").left
         val first = item("Translate Draft").left
@@ -1864,6 +1875,10 @@ class KeyboardTest {
             assertEquals(neighbor, item("Read Aloud").left)
             assertFalse(item(action).isLongClickable)
             tap(action)
+            if (action == "Quick Paste") {
+                assertTrue(item("Read Aloud").performLongClick())
+                tap("Close panel")
+            }
         }
         assertEquals("draft", field.text.toString())
         assertTrue(item("Translate Draft").performLongClick())
@@ -1871,13 +1886,31 @@ class KeyboardTest {
         tap("Slot 2, Read Aloud")
         tap("Remove button")
         tap("Close panel")
+        assertTrue(ToolbarAction.load(prefs, false).isEmpty())
+        val logo = item("Keyboard tools")
+        service.onUpdateSelection(5, 5, 5, 5, -1, -1)
+        assertSame(logo, item("Keyboard tools"))
         copyText("paste")
         start()
-        tap("Quick Paste", "Undo paste", "Keyboard tools", "Customize Toolbar", "Slot 1, Add button", "လက်ရေး", "Close panel")
+        tap("Quick Paste", "Keyboard tools", "Customize Toolbar", "Close panel", "Undo paste")
+        tap("Keyboard tools", "Customize Toolbar", "Slot 1, Add button", "လက်ရေး", "Close panel")
         assertTrue(item("လက်ရေး").performLongClick())
         tap("Reset to Default")
         tap("Close panel")
         assertTrue(item("Saved Text").isEnabled)
+    }
+
+    @Test fun movingCaretDuringToolbarCustomizationInvalidatesUndoEvenIfItMovesBack() {
+        copyText("paste")
+        val field = start()
+        tap("Quick Paste", "Keyboard tools", "Customize Toolbar")
+        field.setSelection(0)
+        service.onUpdateSelection(5, 5, 0, 0, -1, -1)
+        field.setSelection(5)
+        service.onUpdateSelection(0, 0, 5, 5, -1, -1)
+        tap("Close panel")
+        assertFalse(view.descendants().any { it.contentDescription == "Undo paste" })
+        assertEquals("paste", field.text.toString())
     }
 
     @Test fun quickPasteIsExplicitVerbatimAndUndoableEvenWithoutSuggestions() {
@@ -1961,6 +1994,14 @@ class KeyboardTest {
         }
         assertTrue(has("Show numpad"))
         assertEquals("", field.text.toString())
+        assertTrue(view.descendants().single { it.contentDescription == "လက်ရေး" }.performLongClick())
+        tap("Read in Burmese", "Close panel")
+        for (width in listOf(680, 679, 680)) {
+            layoutKeyboard(width, 800)
+            assertEquals(width >= 680, has("Read in Burmese"))
+            assertEquals(width < 680, has("Hide keyboard"))
+            assertFalse(has("လက်ရေး"))
+        }
     }
 
     @Test

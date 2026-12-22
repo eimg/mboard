@@ -274,13 +274,13 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         }
     }
 
-    private fun clearInteractions(keepSpeech: Boolean = false) {
+    private fun clearInteractions(keepSpeech: Boolean = false, keepUndo: Boolean = false) {
         expandedToolbar = false
         if (!keepSpeech) closePanel()
         surface?.cancelTouch()
         writing?.clear()
         spaces.clear()
-        edits.forget()
+        if (!keepUndo) edits.forget()
         previousTap = null
         lastShift = -1000L
         manualLower = false
@@ -376,7 +376,11 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             }
         }
         (tray as? SavedTextTray)?.selectionChanged(newSelStart, newSelEnd)
-        if (tray != null || resizing != null) return
+        val undoMoved = edits.canUndo && (newSelStart != newSelEnd || newSelEnd != edits.undoPosition)
+        if (tray != null || resizing != null) {
+            if (undoMoved) edits.forget()
+            return
+        }
         val changed = oldSelStart != newSelStart || oldSelEnd != newSelEnd
         if (changed) {
             voiceNotice = null
@@ -407,11 +411,8 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             if (lowerIAt != newSelEnd || hasSelection) lowerIAt = null
         }
         writing?.request(my, shift, layer == Layer.LETTERS)
+        if (undoMoved) edits.forget()
         toolbar()
-        if (edits.canUndo && (newSelStart != newSelEnd || newSelEnd != edits.undoPosition)) {
-            edits.forget()
-            toolbar()
-        }
         if (newSelStart != newSelEnd) {
             previousTap = null
             spaces.clear()
@@ -514,9 +515,9 @@ internal class Keyboard : InputMethodService(), TouchTarget {
 
     private fun panel(title: String) = showPanel(Tray(this, title, ::dismiss))
 
-    private fun <T : Tray> showPanel(view: T): T {
+    private fun <T : Tray> showPanel(view: T, keepUndo: Boolean = false): T {
         session.finish()
-        clearInteractions()
+        clearInteractions(keepUndo = keepUndo)
         return view.also {
             tray = it
             surface?.panel(it)
@@ -524,19 +525,19 @@ internal class Keyboard : InputMethodService(), TouchTarget {
     }
 
     private val toolbarLayouts = mutableMapOf<Boolean, List<ToolbarAction>>()
+    private val emptyToolbarSpace by lazy { android.widget.Space(this) }
 
-    private fun layout(wide: Boolean) = toolbarLayouts.getOrPut(wide) { ToolbarAction.load(prefs, wide) }
+    private fun toolbarLayout(wide: Boolean) = toolbarLayouts.getOrPut(wide) { ToolbarAction.load(prefs, wide) }
 
     private fun customize(initial: ToolbarAction? = null) {
         if (!active || listening != null || pendingPhrase != null || voiceNotice != null) return
         val wide = surface?.wideToolbar ?: return
-        val actions = layout(wide)
+        val actions = toolbarLayout(wide)
         if (initial != null && initial !in actions) return
         showPanel(ToolbarEditor(this, wide, actions, initial, { updated ->
             ToolbarAction.save(prefs, wide, updated)
             toolbarLayouts[wide] = updated
-            toolbar()
-        }, ::dismiss))
+        }, ::dismiss), keepUndo = true)
     }
 
     private fun resizeHeight() {
@@ -573,7 +574,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
 
     private fun tools() {
         if (!active) return
-        with(panel("MBoard")) {
+        with(showPanel(Tray(this, "MBoard", ::dismiss), keepUndo = true)) {
             if (rules.assist) {
                 option(R.drawable.ic_translate, getString(R.string.translate_title), "ရေးထားသောစာ → အခြားဘာသာစကား", ::translateDraft)
                 option(R.drawable.ic_clipboard, "Read in Burmese", "ကူးထားသောစာ → မြန်မာဘာသာ", ::readInBurmese)
@@ -971,7 +972,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         val showUndo = compact && edits.canUndo && !speech
         val action = paste != null || (showUndo && !suggesting)
         val customizable = !speech && pasteHint == null && (!compact || action || wideSuggestions)
-        val shortcuts = if (customizable) layout(wide).filter(::allowed) else emptyList()
+        val shortcuts = if (customizable) toolbarLayout(wide).filter(::allowed) else emptyList()
         val minimal = customizable && !wideSuggestions && shortcuts.isEmpty()
         val width = if (minimal || (compact && !wideSuggestions && !action)) 0f else 1f
         val tools = mutableListOf<Tool>()
@@ -998,7 +999,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         val besideSuggestions = if (wideSuggestions) shortcuts.filterNot { it == ToolbarAction.INK }.take(3)
             else emptyList()
         besideSuggestions.firstOrNull()?.let { tools += shortcut(it) }
-        if (minimal && !action) tools += Tool("", content = View(this))
+        if (minimal && !action) tools += Tool("", content = emptyToolbarSpace)
         val showSaved = rules.canInsertText && speech && !compact
         if (showSaved)
             tools += Tool("", "Saved Text", width, icon = R.drawable.ic_saved_text, enabled = voice == null) { savedText() }

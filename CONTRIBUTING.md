@@ -77,7 +77,7 @@ xcodebuild test -scheme MBoard -destination "id=$device" -parallel-testing-enabl
 
 ### Editing and layout
 
-- On a disposable simulator with the default toolbar, run `TypingTests/testCustomizeToolbar` for swaps, removal, recovery from an empty row and reset. Run `TypingTests/testQuickPasteToolbarAndUndo` to verify that the other tools stay in place.
+- On a disposable simulator with the default toolbar, run `TypingTests/testCustomizeToolbar` for swaps, persistence after reopening the keyboard, removal, recovery from an empty row and reset. Run `TypingTests/testQuickPasteToolbarAndUndo` to verify that the other tools stay in place and Undo survives opening the editor.
 
 - `TypingTests/testMicrophoneAvailabilityAcrossTextFields` also accepts an English completion in a web-search field. Run it with `testBurmeseAndEnglishInTextView` to compare ordinary and search typing.
 

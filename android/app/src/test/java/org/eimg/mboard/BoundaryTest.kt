@@ -320,6 +320,17 @@ class BoundaryTest {
         }
     }
 
+    @Test fun toolbarRejectsMalformedAndOversizedLayouts() {
+        val prefs = Prefs(activity)
+        val defaults = ToolbarAction.defaults(false)
+        prefs.data.edit().putInt("toolbar", 1).apply()
+        assertEquals(defaults, ToolbarAction.load(prefs, false))
+        for (value in listOf("SAVED,UNKNOWN", "SAVED,SAVED", "SAVED,HIDE,ALOUD,TRANSLATE,INK")) {
+            prefs.data.edit().putString("toolbar", value).apply()
+            assertEquals(value, defaults, ToolbarAction.load(prefs, false))
+        }
+    }
+
     @Test fun toolbarReusesControlsWithoutHoldingStaleActions() {
         val service = Robolectric.buildService(Keyboard::class.java).create()
         val keys = service.get().onCreateInputView() as Keys
