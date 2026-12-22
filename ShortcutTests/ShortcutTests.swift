@@ -327,6 +327,21 @@ final class SpeechPreviewTests: XCTestCase {
         XCTAssertTrue(host.subviews.isEmpty)
     }
 
+    @MainActor func testThreadedPageRendersWithoutFallingBack() async throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["MBOARD_TEST_SPEECH_THREADS"] == "1",
+                          "Requires a simulator with isolated WebKit workers")
+        let host = UIView()
+        let renderer = WebSpeechRenderer(in: host, folder: try installTestVoice(), threads: 2)
+        defer { renderer.close() }
+        let page = try XCTUnwrap(host.subviews.first as? WKWebView)
+        let window = try await renderer.next("မင်္ဂလာပါ။ Hello world.")
+        XCTAssertFalse(try XCTUnwrap(window).pcm.isEmpty)
+        // Successful audio alone would also pass after a silent downgrade.
+        XCTAssertTrue(host.subviews.first === page)
+        let threads = try await page.evaluateJavaScript("ort.env.wasm.numThreads")
+        XCTAssertEqual(threads as? Int, 2)
+    }
+
     @MainActor func testFreshSingleThreadPageRendersAndReplaysAfterSetupFailure() async throws {
         let host = UIView()
         let renderer = WebSpeechRenderer(in: host, folder: try installTestVoice(), threads: 2)

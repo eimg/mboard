@@ -12,8 +12,10 @@ async function checkSpeechThreads() {
     if (globalThis.crossOriginIsolated !== true) throw Error('Speech page not isolated');
     const memory = new WebAssembly.Memory({initial:1, maximum:1, shared:true});
     const view = new Int32Array(memory.buffer);
+    // WebKit's blob worker can report a different isolation flag from its
+    // isolated parent. Test the actual shared write across the two contexts.
     const source = `self.onmessage = ({data}) => {
-        if (self.crossOriginIsolated === true) Atomics.store(new Int32Array(data.buffer), 0, 1);
+        Atomics.store(new Int32Array(data.buffer), 0, 1);
         self.postMessage(null);
     };`;
     const url = URL.createObjectURL(new Blob([source], {type:'text/javascript'}));
