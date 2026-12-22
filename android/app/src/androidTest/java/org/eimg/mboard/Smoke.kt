@@ -896,6 +896,8 @@ class Smoke : Instrumentation() {
                         "မနက်စောစော လမ်းလျှောက်ထွက်တော့ မိုးဖွဲဖွဲလေး ရွာနေတယ်။\nလမ်းထောင့်က လက်ဖက်ရည်ဆိုင်မှာ ခဏဝင်ထိုင်ရင်း သူငယ်ချင်းဟောင်းတစ်ယောက်နဲ့ ပြန်ဆုံခဲ့တယ်။\nအရင်က အကြောင်းတွေ ပြန်ပြောရင်း အချိန်ကုန်လို့ ကုန်မှန်းတောင် မသိလိုက်ဘူး။")) {
                         var immediate = false
                         runOnMainSync {
+                            // Reuse unscaled audio and drain the track at a slower speed.
+                            voice.speed = if (sample == preview && replay) 0.8f else 1f
                             voice.play(sample)
                             immediate = result.contains("အသံထွက်ဖတ်နေသည်")
                         }

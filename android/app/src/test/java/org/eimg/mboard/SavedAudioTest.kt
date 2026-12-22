@@ -15,12 +15,28 @@ class SavedAudioTest {
     private val app get() = RuntimeEnvironment.getApplication()
 
     @Test fun rateIsContinuousAcrossModelWindows() {
-        val source = ShortArray(24000) { (it % 4096).toShort() }
+        // A 200 Hz tone should change duration without shifting to 160 or 240 Hz.
+        val source = ShortArray(24000) { (12000 * kotlin.math.sin(2 * Math.PI * it / 120)).toInt().toShort() }
         for (speed in listOf(0.8f, 1f, 1.2f)) {
-            val rate = ReadingRate(speed)
-            val pieces = source.toList().chunked(137).flatMap { rate.convert(it.toShortArray()).toList() }
-            assertEquals(24000.0 / speed, pieces.size.toDouble(), 2.0)
-            assertArrayEquals(ReadingRate(speed).convert(source), pieces.toShortArray())
+            fun stretch(size: Int): ShortArray {
+                val rate = ReadingRate(speed)
+                val output = mutableListOf<Short>()
+                for (start in source.indices step size) {
+                    val window = source.copyOfRange(start, minOf(start + size, source.size))
+                    rate.convert(window)?.let {
+                        assertNotSame(window, it)
+                        output.addAll(it.asList())
+                    }
+                }
+                rate.finish()?.let { output.addAll(it.asList()) }
+                return output.toShortArray()
+            }
+            val pcm = stretch(137)
+            assertEquals(24000.0 / speed, pcm.size.toDouble(), 240.0)
+            assertArrayEquals(stretch(source.size), pcm)
+            if (speed == 1f) assertArrayEquals(source, pcm)
+            val crossings = (1 until pcm.size).count { pcm[it - 1] <= 0 && pcm[it] > 0 }
+            assertEquals(200.0, crossings * 24000.0 / pcm.size, 2.0)
         }
     }
 

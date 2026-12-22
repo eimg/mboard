@@ -10,7 +10,8 @@ Material Symbols Rounded, Google. Adapted from SVG to Android VectorDrawable.
 https://github.com/google/material-design-icons
 AndroidX Compose Material 3, UI, Foundation, Runtime, Graphics, Animation,
 Activity, Core, Startup, ProfileInstaller, Lifecycle, SavedState, Emoji2,
-ExifInterface and associated AndroidX libraries, Android Open Source Project
+ExifInterface, Media3 Common (Sonic audio processing) and associated
+AndroidX libraries, Android Open Source Project
 https://developer.android.com/jetpack/androidx
 JSpecify 1.0.0, The JSpecify Authors
 https://jspecify.dev/

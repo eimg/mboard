@@ -10,6 +10,7 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
+import android.media.PlaybackParams
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -91,9 +92,14 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
         private set
     var speed = 1f
         set(value) {
+            if (field == value) return
             field = value
             system?.update(paused, value)
-            player?.playbackRate = (24000 * value).toInt()
+            try {
+                player?.applySpeed()
+            } catch (_: RuntimeException) {
+                stop("Couldn’t change playback speed. Try again.")
+            }
         }
 
     // The page contains only packaged scripts. No text is in a URL, no JS
@@ -322,6 +328,11 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
         main.post { if (request === job) stop("Couldn’t generate speech. Try again.") }
     }
 
+    private fun AudioTrack.applySpeed() {
+        playbackParams = PlaybackParams().setSpeed(speed).setPitch(1f)
+            .setAudioFallbackMode(PlaybackParams.AUDIO_FALLBACK_MODE_FAIL)
+    }
+
     private fun startTrack(): AudioTrack {
         val track = AudioTrack.Builder()
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
@@ -329,10 +340,10 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
             .setAudioFormat(AudioFormat.Builder().setSampleRate(24000)
                 .setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
             .setTransferMode(AudioTrack.MODE_STREAM)
-            .setBufferSizeInBytes(maxOf(12000, AudioTrack.getMinBufferSize(24000,
+            .setBufferSizeInBytes(maxOf(12000, 2 * AudioTrack.getMinBufferSize(24000,
                 AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT))).build()
         player = track
-        track.playbackRate = (24000 * speed).toInt()
+        if (speed != 1f) track.applySpeed()
         return track
     }
 

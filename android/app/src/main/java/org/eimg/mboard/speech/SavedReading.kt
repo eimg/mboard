@@ -2,9 +2,14 @@ package org.eimg.mboard.speech
 
 import android.content.Context
 import android.media.MediaMetadataRetriever
+import androidx.media3.common.C
+import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.audio.SonicAudioProcessor
 import org.eimg.mboard.translation.Passage
 import org.json.JSONObject
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -53,8 +58,9 @@ internal data class SavedReading(
             AacWriter(temp, 24000, capacity = 2).use { writer ->
                 render { pcm ->
                     check(!cancelled.get())
-                    writer.write(rate.convert(pcm), cancelled)
+                    rate.convert(pcm)?.let { writer.write(it, cancelled) }
                 }
+                rate.finish()?.let { writer.write(it, cancelled) }
                 check(!cancelled.get() && writer.finish())
             }
             val length = duration(temp)
@@ -103,25 +109,39 @@ internal data class SavedReading(
     }
 }
 
-/** Match the reader's AudioTrack playbackRate at a standard AAC sample rate.
- * Carry the fractional source position across model windows. */
+/** Keep one time stretcher across phrase boundaries and drain its tail once per file. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal class ReadingRate(speed: Float) {
-    private val step = (speed * 10).toInt()
-    private var position = 0
-    private var previous: Short = 0
-    fun convert(samples: ShortArray): ShortArray {
-        if (step == 10 || samples.isEmpty()) return samples
-        val end = (samples.size - 1) * 10
-        val result = ShortArray((end - position + step).coerceAtLeast(0) / step) {
-            val i = Math.floorDiv(position, 10)
-            val fraction = position - i * 10
-            val a = if (i < 0) previous else samples[i]
-            val b = if (fraction == 0) a else samples[i + 1]
-            position += step
-            ((a * (10 - fraction) + b * fraction) / 10).toShort()
-        }
-        position -= samples.size * 10
-        previous = samples.last()
-        return result
+    private val sonic = if (speed == 1f) null else SonicAudioProcessor().apply {
+        setSpeed(speed)
+        setPitch(1f)
+        configure(AudioProcessor.AudioFormat(24000, 1, C.ENCODING_PCM_16BIT))
+        flush()
+    }
+    private var input = ByteBuffer.allocateDirect(0)
+
+    fun convert(samples: ShortArray): ShortArray? {
+        if (samples.isEmpty()) return null
+        // AacWriter clears each consumed block. Never hand it the replay cache.
+        val processor = sonic ?: return samples.copyOf()
+        val bytes = samples.size * 2
+        if (input.capacity() < bytes) input = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder())
+        input.clear()
+        input.limit(bytes)
+        input.asShortBuffer().put(samples)
+        processor.queueInput(input)
+        return drain(processor)
+    }
+
+    fun finish(): ShortArray? {
+        val processor = sonic ?: return null
+        processor.queueEndOfStream()
+        return drain(processor).also { check(processor.isEnded) }
+    }
+
+    private fun drain(processor: SonicAudioProcessor): ShortArray? {
+        val pcm = processor.output.asShortBuffer()
+        if (!pcm.hasRemaining()) return null
+        return ShortArray(pcm.remaining()).also { pcm.get(it) }
     }
 }
