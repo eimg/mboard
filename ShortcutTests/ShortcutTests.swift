@@ -327,6 +327,21 @@ final class SpeechPreviewTests: XCTestCase {
         XCTAssertTrue(host.subviews.isEmpty)
     }
 
+    func testKeyboardSpeechPerformanceLimits() {
+        func allowed(_ thermal: ProcessInfo.ThermalState, lowPower: Bool = false,
+                     gib: UInt64 = 4, cores: Int = 4) -> Bool {
+            SpeechRenderer.keyboardPerformance(memory: gib << 30, processors: cores,
+                                               lowPower: lowPower, thermal: thermal)
+        }
+        XCTAssertTrue(allowed(.nominal))
+        XCTAssertTrue(allowed(.fair))
+        XCTAssertFalse(allowed(.serious))
+        XCTAssertFalse(allowed(.critical))
+        XCTAssertFalse(allowed(.fair, lowPower: true))
+        XCTAssertFalse(allowed(.nominal, gib: 3))
+        XCTAssertFalse(allowed(.nominal, cores: 3))
+    }
+
     @MainActor func testThreadedPageRendersWithoutFallingBack() async throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["MBOARD_TEST_SPEECH_THREADS"] == "1",
                           "Requires a simulator with isolated WebKit workers")
@@ -334,8 +349,13 @@ final class SpeechPreviewTests: XCTestCase {
         let renderer = WebSpeechRenderer(in: host, folder: try installTestVoice(), threads: 2)
         defer { renderer.close() }
         let page = try XCTUnwrap(host.subviews.first as? WKWebView)
-        let window = try await renderer.next("မင်္ဂလာပါ။ Hello world.")
+        let window = try await renderer.next("မင်္ဂလာပါ။ လမ်းထောင့်က လက်ဖက်ရည်ဆိုင်မှာ ခဏဝင်ထိုင်ရင်း သူငယ်ချင်းဟောင်းတစ်ယောက်နဲ့ ပြန်ဆုံခဲ့တယ်။")
         XCTAssertFalse(try XCTUnwrap(window).pcm.isEmpty)
+        var largest = 0
+        while let next = try await renderer.next(nil, wide: true) {
+            largest = max(largest, next.pcm.count)
+        }
+        XCTAssertGreaterThan(largest, 110_000, "Exercise a packet larger than the narrow window limit")
         // Successful audio alone would also pass after a silent downgrade.
         XCTAssertTrue(host.subviews.first === page)
         let threads = try await page.evaluateJavaScript("ort.env.wasm.numThreads")

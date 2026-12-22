@@ -26,17 +26,30 @@ enum SpeechRenderer {
         let renderSeconds: Double
     }
 
-    // The app can amortize the overlapping context over a larger window.
-    // Keep the smaller working set in the extension and during thermal pressure.
+    // Larger windows amortize overlapping context once the player has audio.
     static var wideWindows: Bool {
         #if MSPEECH_LITE
-        let temperature = ProcessInfo.processInfo.thermalState
-        return (temperature == .nominal || temperature == .fair) &&
-            ProcessInfo.processInfo.physicalMemory >= 4 * 1024 * 1024 * 1024
+        let info = ProcessInfo.processInfo
+        let temperature = info.thermalState
+        return (temperature == .nominal || temperature == .fair) && info.physicalMemory >= 4 * 1024 * 1024 * 1024
         #else
-        return false
+        return keyboardPerformanceAllowed
         #endif
     }
+
+    #if !MSPEECH_LITE || targetEnvironment(simulator)
+    static var keyboardPerformanceAllowed: Bool {
+        let info = ProcessInfo.processInfo
+        return keyboardPerformance(memory: info.physicalMemory, processors: info.activeProcessorCount,
+                                   lowPower: info.isLowPowerModeEnabled, thermal: info.thermalState)
+    }
+
+    static func keyboardPerformance(memory: UInt64, processors: Int, lowPower: Bool,
+                                    thermal: ProcessInfo.ThermalState) -> Bool {
+        memory >= 4 * 1024 * 1024 * 1024 && processors >= 4 && !lowPower &&
+            (thermal == .nominal || thermal == .fair)
+    }
+    #endif
 }
 
 /// A single voice owns this cache. Rate is applied downstream of these samples.
@@ -153,8 +166,17 @@ struct SpeechReplay {
                     headers["Cross-Origin-Embedder-Policy"] = "require-corp"
                 }
                 task.didReceive(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: headers)!)
+                // Larger transfers reduce paced IPC round trips. Fall back to
+                // smaller blocks if in-flight copies eat into our headroom.
+                let fast = SpeechRenderer.keyboardPerformanceAllowed
                 while !Task.isCancelled {
-                    guard let chunk = try file.read(upToCount: 128 * 1024) else {
+                    var block = fast ? 512 * 1024 : 128 * 1024
+                    #if !targetEnvironment(simulator)
+                    if fast && os_proc_available_memory() < SpeechMemory.reserve + 2 * SpeechMemory.renderer {
+                        block = 128 * 1024
+                    }
+                    #endif
+                    guard let chunk = try file.read(upToCount: block) else {
                         task.didFinish()
                         return
                     }
@@ -187,10 +209,7 @@ struct SpeechReplay {
     private(set) var failed = false
 
     private static var preferredThreads: Int {
-        let info = ProcessInfo.processInfo
-        guard info.physicalMemory >= 4 * 1024 * 1024 * 1024,
-              info.activeProcessorCount >= 4, !info.isLowPowerModeEnabled,
-              info.thermalState == .nominal else { return 1 }
+        guard SpeechRenderer.keyboardPerformanceAllowed else { return 1 }
         #if DEBUG && SPEECH_SINGLE
         return 1
         #elseif DEBUG && SPEECH_THREE
