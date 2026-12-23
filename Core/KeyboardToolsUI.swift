@@ -31,7 +31,7 @@ struct GlyphMetrics {
 @MainActor
 enum KeyLabelFit {
     private static let repertoire = (KeyboardLayout.base.flatMap { $0 }
-        + KeyboardLayout.shifted.flatMap { $0 } + KeyboardLayout.topShift
+        + KeyboardLayout.shifted.flatMap { $0 } + KeyboardLayout.topShift + ["ႎ"]
         + KeyboardLayout.paOTones.values.map { LetterKey.label(for: $0) }).joined(separator: " ")
     private static var references: [CGFloat: GlyphMetrics] = [:]
 
@@ -106,12 +106,8 @@ enum KeyLabelFit {
 }
 
 /// Shared by the inline Settings row and the keyboard's live preview.
-final class KeyboardSizeControl: UIStackView {
-    private let slider = UISlider()
-    private let valueLabel = UILabel()
-    var changed: ((Int) -> Void)?
+final class KeyboardSizeControl: PercentControl {
     let setting: KeyboardAdjustment
-    private var preferred: Int
     private var lastKey = CGSize.zero
     private var lastScale: CGFloat = 0
     private var lastHints = false
@@ -131,14 +127,44 @@ final class KeyboardSizeControl: UIStackView {
 
     init(_ setting: KeyboardAdjustment, percent: Int) {
         self.setting = setting
+        super.init(identifier: setting.identifier, title: setting.title, percent: percent,
+                   range: 75...150, resetValue: 100)
+    }
+
+    required init(coder: NSCoder) { fatalError("Programmatic view") }
+}
+
+class PercentControl: UIStackView {
+    // UISlider's default VoiceOver increment depends on its range and can skip steps.
+    private final class StepSlider: UISlider {
+        override func accessibilityIncrement() { adjust(by: 5) }
+        override func accessibilityDecrement() { adjust(by: -5) }
+
+        private func adjust(by step: Float) {
+            guard isEnabled else { return }
+            let next = min(maximumValue, max(minimumValue, value + step))
+            guard next != value else { return }
+            value = next
+            sendActions(for: .valueChanged)
+        }
+    }
+
+    fileprivate let slider: UISlider = StepSlider()
+    private let valueLabel = UILabel()
+    var changed: ((Int) -> Void)?
+    private var preferred: Int
+
+    init(identifier: String, title: String, percent: Int, range: ClosedRange<Int>,
+         resetValue: Int, enabled: Bool = true) {
         preferred = percent
         super.init(frame: .zero)
         alignment = .center
         spacing = 10
-        slider.minimumValue = 75
-        slider.maximumValue = 150
-        slider.accessibilityIdentifier = setting.identifier
-        slider.accessibilityLabel = setting.title
+        slider.isEnabled = enabled
+        slider.minimumValue = Float(range.lowerBound)
+        slider.maximumValue = Float(range.upperBound)
+        slider.accessibilityIdentifier = identifier
+        slider.accessibilityLabel = title
         slider.addTarget(self, action: #selector(slide), for: [.valueChanged, .touchUpInside, .touchUpOutside, .touchCancel])
         slider.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapTrack)))
         valueLabel.font = .monospacedDigitSystemFont(ofSize: 15, weight: .medium)
@@ -146,8 +172,9 @@ final class KeyboardSizeControl: UIStackView {
         valueLabel.isAccessibilityElement = false
         valueLabel.widthAnchor.constraint(equalToConstant: 48).isActive = true
         let reset = UIButton(type: .system)
+        reset.isEnabled = enabled
         reset.setTitle("Reset", for: .normal)
-        reset.addAction(UIAction { [weak self] _ in self?.update(100) }, for: .touchUpInside)
+        reset.addAction(UIAction { [weak self] _ in self?.update(resetValue) }, for: .touchUpInside)
         reset.widthAnchor.constraint(greaterThanOrEqualToConstant: 48).isActive = true
         reset.heightAnchor.constraint(equalToConstant: 44).isActive = true
         addArrangedSubview(slider)
@@ -187,7 +214,7 @@ final class KeyboardSizeControl: UIStackView {
     }
 
     // Layout changes constrain the thumb without overwriting a larger preference.
-    private func display() {
+    fileprivate func display() {
         let percent = min(preferred, Int(slider.maximumValue))
         // Changing the thumb under the finger can move the tracking origin.
         // Preview the rounded value continuously, then snap the thumb on release.

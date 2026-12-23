@@ -432,7 +432,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
     private fun currentLayout(): Layout {
         val decimal = DecimalFormatSymbols.getInstance(Locale.getDefault()).decimalSeparator.toString()
         return Layout(my, layer, shift, rules, prefs.numbers, returnLabel, decimal, languageSwitch,
-            prefs.myanmarDigits, prefs.paliSanskrit, prefs.paO, regional,
+            prefs.myanmarDigits, prefs.paliSanskrit, prefs.paO, prefs.taAng, regional,
             adjacentLanguage().label)
     }
 
@@ -1295,7 +1295,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
     }
 
     override fun feedback(alternate: Boolean) {
-        prefs.hapticEffect(alternate)?.let { surface?.performHapticFeedback(it) }
+        surface?.let { prefs.haptics.play(it, alternate) }
         if (alternate) return
         when (prefs.tapSound) {
             TapSound.OFF -> Unit

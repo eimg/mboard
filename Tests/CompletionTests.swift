@@ -461,6 +461,8 @@ final class CompletionTests: XCTestCase {
         let phrases = Completions.matches(before: "အဆင်ပြေ", language: .burmese)
         XCTAssertTrue(phrases.contains(Completion(title: "အဆင်ပြေလား", suffix: "လား")))
         XCTAssertTrue(phrases.contains(Completion(title: "အဆင်ပြေပါတယ်", suffix: "ပါတယ်")))
+        let taAng = Completions.matches(before: "ႎေ", language: .burmese, learned: ["ႎေႏ"])
+        XCTAssertEqual(taAng.first, Completion(title: "ႎေႏ", suffix: "ႏ", learned: true))
         let learned = Completions.matches(before: "သူကျော", language: .burmese, learned: ["ကျောင်းသား"])
         XCTAssertEqual(learned.first, Completion(title: "ကျောင်းသား", suffix: "င်းသား", learned: true))
         XCTAssertEqual("သူကျော" + (learned.first?.suffix ?? ""), "သူကျောင်းသား")

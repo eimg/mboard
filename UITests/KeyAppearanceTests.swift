@@ -65,6 +65,20 @@ final class KeyAppearanceTests: XCTestCase {
         }
     }
 
+    func testHapticSliderAccessibilityStepsAndReset() throws {
+        let control = PercentControl(identifier: "strength", title: "Strength", percent: 65,
+                                     range: 10...100, resetValue: 65)
+        let slider = try XCTUnwrap(control.arrangedSubviews.first as? UISlider)
+        let reset = try XCTUnwrap(control.arrangedSubviews.last as? UIButton)
+        var values: [Int] = []
+        control.changed = { values.append($0) }
+        slider.accessibilityIncrement()
+        slider.accessibilityIncrement()
+        slider.accessibilityDecrement()
+        reset.sendActions(for: .touchUpInside)
+        XCTAssertEqual(values, [70, 75, 70, 65])
+    }
+
     func testLabelRangeTracksKeySpaceAndRetainsThePreferredSize() throws {
         let compact = CGSize(width: 30, height: 26)
         let phone = CGSize(width: 35, height: 42)

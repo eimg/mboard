@@ -66,7 +66,7 @@ internal class Lexicon(read: (String) -> List<String>) {
         if (run.isEmpty() || at.right.firstOrNull()?.isMyanmarWord() == true) return emptyList()
         val found = linkedMapOf<String, Candidate>()
         for (i in run.indices) {
-            if (run[i] !in 'က'..'ဪ' && run[i] !in '၌'..'၏') continue
+            if (run[i] !in 'က'..'ဪ' && run[i] !in '၌'..'၏' && run[i] != 'ႎ') continue
             if (i > 0 && run[i - 1] == '္') continue
             val prefix = run.substring(i)
             fun offer(word: String) {

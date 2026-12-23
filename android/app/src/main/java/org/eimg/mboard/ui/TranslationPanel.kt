@@ -89,7 +89,7 @@ internal class TranslationPanel(context: Context, title: String, close: () -> Un
     }
 
     override fun tapFeedback() {
-        prefs.hapticEffect(false)?.let { performHapticFeedback(it) }
+        prefs.haptics.play(this)
     }
 
     private fun clearConfirmation() {

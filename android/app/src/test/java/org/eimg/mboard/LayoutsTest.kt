@@ -122,6 +122,18 @@ class LayoutsTest {
             val index = if (numbers) 1 else 0
             val original = base.rows()
             val rows = paO.rows()
+            for (layout in listOf(base, paO)) {
+                val enabled = layout.copy(taAng = true)
+                val keys = enabled.rows().drop(index)
+                assertEquals(1, keys[0].count { it.label == "ႏ" })
+                assertEquals("ဋ", keys[0][2].choices.first())
+                assertEquals(if (layout.paO) "ꩻ" else "၏", keys[0][9].label)
+                assertEquals("ႎ", keys[1][8].label)
+                assertEquals(original[index + 1][8].choices, keys[1][8].choices)
+                assertEquals("သ", enabled.copy(shift = Shift.ONCE).rows()[index + 1][8].label)
+                assertEquals(original[index + 2][5].choices + "ႇ", keys[2][5].choices)
+                assertEquals(original[index + 2][9].choices + "ႈ", keys[2][9].choices)
+            }
             val top = rows[index]
             assertEquals("ဈ ဝ ႏ ုံ ော ဪ ရ ဂ ဟ ꩻ".split(" "), top.map { it.label })
             assertEquals(original.drop(index + 1), rows.drop(index + 1))

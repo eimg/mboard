@@ -2,12 +2,12 @@ package org.eimg.mboard.ui
 
 import android.content.Context
 import android.os.Build
-import android.view.HapticFeedbackConstants
 import org.eimg.mboard.engine.Caps
 
 internal class Prefs(context: Context) {
     companion object { const val HISTORY = "clipboardHistory" }
-    val data = context.applicationContext.getSharedPreferences("keyboard", Context.MODE_PRIVATE)
+    private val app = context.applicationContext
+    val data = app.getSharedPreferences("keyboard", Context.MODE_PRIVATE)
     fun flag(key: String, fallback: Boolean = false) = data.getBoolean(key, fallback)
     fun choice(key: String, fallback: Int, count: Int) =
         data.getInt(key, fallback).coerceIn(0, count - 1)
@@ -41,6 +41,7 @@ internal class Prefs(context: Context) {
     val doubleSpace get() = flag("doubleSpace", true)
     val alternates get() = choice("alternates", 0, 3)
     val paliSanskrit get() = flag("paliSanskrit")
+    val taAng get() = flag("taAng")
     val paO get() = flag("paO")
     val numbers get() = flag("numbers")
     val hints get() = flag("hints")
@@ -58,11 +59,14 @@ internal class Prefs(context: Context) {
     val holdIndex get() = choice("hold", 0, 3)
     val hold get() = listOf(210L, 335L, 500L)[holdIndex]
     val hapticMode get() = choice("haptic", 2, 3)
-    fun hapticEffect(alternate: Boolean): Int? = when (hapticMode) {
-        0 -> null
-        1 -> if (alternate) HapticFeedbackConstants.KEYBOARD_TAP else null
-        else -> HapticFeedbackConstants.KEYBOARD_TAP
-    }
+    // The obsolete hapticStrength key selected system effects, not amplitudes.
+    var hapticPercent: Int?
+        get() = data.getInt("hapticPercent", 0).takeIf { it in 10..100 && it % 5 == 0 }
+        set(value) {
+            if (value == null) data.edit().remove("hapticPercent").apply()
+            else set("hapticPercent", value)
+        }
+    val haptics by lazy { KeyboardHaptics(app, this) }
     var keyboardDictation: Boolean
         get() = flag("voice", true)
         set(value) = set("voice", value)

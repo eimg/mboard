@@ -505,7 +505,7 @@ enum Completions {
     }
 
     private static func isBurmeseTokenScalar(_ scalar: Unicode.Scalar) -> Bool {
-        (0x1000...0x103F).contains(scalar.value) || BurmeseComposition.isPaOTone(scalar)
+        (0x1000...0x103F).contains(scalar.value) || scalar == "ႎ" || BurmeseComposition.isExtensionTone(scalar)
     }
 
     static func selectedBurmese(_ selected: String, learned: [String]) -> [Completion] {
@@ -559,15 +559,16 @@ enum Completions {
     private static func burmesePrefixes(in text: String) -> [String] {
         let run = Array(text.unicodeScalars.suffix(48).reversed().prefix(while: isBurmeseTokenScalar).reversed())
         return run.indices.compactMap { i in
-            guard (0x1000...0x102A).contains(run[i].value), i == 0 || run[i-1].value != 0x1039 else { return nil }
+            guard (0x1000...0x102A).contains(run[i].value) || run[i] == "ႎ",
+                  i == 0 || run[i-1].value != 0x1039 else { return nil }
             return String(String.UnicodeScalarView(run[i...]))
         }
     }
 
     private static func insideBurmeseWord(_ prefixes: [String], after right: String?, learned: [String]) -> Bool {
         guard let right, let first = right.unicodeScalars.first else { return false }
-        if (0x102B...0x103E).contains(first.value) || BurmeseComposition.isPaOTone(first) { return true }
-        guard (0x1000...0x102A).contains(first.value) || first.value == 0x103F else { return false }
+        if (0x102B...0x103E).contains(first.value) || BurmeseComposition.isExtensionTone(first) { return true }
+        guard (0x1000...0x102A).contains(first.value) || first.value == 0x103F || first == "ႎ" else { return false }
         let continuation = right.unicodeScalars.prefix(48).prefix(while: isBurmeseTokenScalar)
         let endings = String(continuation)
         let savedWords = Set(learned)

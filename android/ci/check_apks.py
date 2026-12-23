@@ -130,6 +130,7 @@ def main():
                     "uses-permission: name='android.permission.FOREGROUND_SERVICE_MICROPHONE'",
                     "uses-permission: name='android.permission.ACCESS_NETWORK_STATE'",
                     "uses-permission: name='android.permission.INTERNET'",
+                    "uses-permission: name='android.permission.VIBRATE'",
                     "permission: org.eimg.mboard.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
                     "uses-permission: name='org.eimg.mboard.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'"] if product else []
         require(permissions == expected, f"Unexpected permissions for {path} {permissions}")

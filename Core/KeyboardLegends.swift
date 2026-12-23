@@ -176,22 +176,26 @@ enum KeyboardLayout {
     }
 
     static func letters(_ language: Language, shift: Bool, numberRow: Bool = false,
-                        paliSanskrit: Bool = false, paO: Bool = false) -> [[LetterKey]] {
+                        paliSanskrit: Bool = false, paO: Bool = false, taAng: Bool = false) -> [[LetterKey]] {
         if language == .english { return shift ? englishUppercase : englishLowercase }
         let holds = paliSanskrit ? additionalBurmeseHolds : everydayBurmeseHolds
         return base.enumerated().map { row, letters in
             letters.enumerated().map { col, letter in
+                let taAngLetter = taAng && letter == "သ"
                 if shift {
+                    if taAngLetter { return LetterKey(letter) }
                     if row == 0 && numberRow { return LetterKey(topShift[col]) }
                     return LetterKey(shifted[row][col])
                 }
                 let existing = row == 0 ? topHolds[col] : [shifted[row][col]]
                 var choices = existing + (holds[letter] ?? [])
-                let tone = paO ? paOTones[letter] : nil
+                let tone = paO || (taAng && letter == "ဋ") ? paOTones[letter] : nil
                 if tone != nil { choices.insert(letter, at: 0) }
                 if paO, let shortcut = paOShortcuts[letter] { choices.append(shortcut) }
+                if taAng && letter == "့" { choices.append("ႇ") }
+                if taAng && letter == "း" { choices.append("ႈ") }
                 if row == 0 && !numberRow { choices.append(shifted[0][col]) }
-                var key = LetterKey(tone ?? letter, alternatives: choices)
+                var key = LetterKey(taAngLetter ? "ႎ" : tone ?? letter, alternatives: choices)
                 key.singleRowHold = row == 0
                 // A fourth column shifts the original stacks left at the right edge.
                 // Keep their horizontal gestures and put the extra choice above.

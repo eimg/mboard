@@ -922,7 +922,7 @@ class Smoke : Instrumentation() {
             }
             if (suite == "smoke") {
                 val prefs = Prefs(targetContext)
-                for (code in listOf("mnw", "kjp", "pwo")) prefs.set(code, true)
+                for (code in listOf("mnw", "kjp", "pwo", "taAng")) prefs.set(code, true)
             }
             // Selecting before am instrument can leave Android waiting for the killed IME.
             if (selectIme) {
@@ -1165,6 +1165,14 @@ class Smoke : Instrumentation() {
                 tap("Switch to Burmese")
                 tap("ခ")
                 expect("B ခ A")
+                if (suite == "smoke") {
+                    tap("ေ")
+                    tap("ႎ")
+                    tap("ႏ")
+                    expect("B ခႎေႏ A")
+                    tap("Delete")
+                    expect("B ခႎေ A")
+                }
             } finally {
                 runOnMainSync { activity.finish() }
             }

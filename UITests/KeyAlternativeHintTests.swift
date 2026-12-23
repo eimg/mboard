@@ -70,10 +70,10 @@ final class KeyAlternativeHintTests: XCTestCase {
     func testBurmeseSlideTargetsReachAddedChoicesAndOriginalStacks() throws {
         let board = UIView(frame: CGRect(x: 0, y: 0, width: 402, height: 300))
         let popup = KeyPopup()
-        let rows = KeyboardLayout.letters(.burmese, shift: false, paliSanskrit: true, paO: true)
+        let rows = KeyboardLayout.letters(.burmese, shift: false, paliSanskrit: true, paO: true, taAng: true)
         for (row, col, expected) in [(0, 1, "၂"), (0, 7, "၈"), (1, 3, "မ္ဖ"), (1, 6, "က္လ"),
                                      (1, 1, "တွ"), (1, 2, "န္ထ"), (0, 6, "့ႏ"), (0, 7, "ုဲ"), (0, 9, "၀"), (0, 2, "ဋ"),
-                                     (0, 6, "ရ်္"), (3, 3, "ၙ"), (2, 2, "ိုက်")] {
+                                     (0, 6, "ရ်္"), (3, 3, "ၙ"), (2, 2, "ိုက်"), (2, 5, "ႇ"), (2, 9, "ႈ")] {
             let letter = rows[row][col]
             let key = KeyButton(title: letter.text)
             key.frame = CGRect(x: 40 * col + 2, y: 42 + 46 * row, width: 36, height: 42)
@@ -243,7 +243,7 @@ final class KeyAlternativeHintTests: XCTestCase {
             + KeyboardLayout.letters(.english, shift: false).flatMap { $0 }
             + KeyboardLayout.letters(.english, shift: true).flatMap { $0 }
             + KeyboardLayout.numberKeys(.burmese, punctuation: false)
-            + KeyboardLayout.letters(.burmese, shift: false, paO: true)[0].filter { $0.text == "ႏ" || $0.text == "ꩻ" }
+            + KeyboardLayout.letters(.burmese, shift: false, paO: true, taAng: true).flatMap { $0 }.filter { ["ႏ", "ꩻ", "ႎ"].contains($0.text) }
             + [KeyboardLayout.period, KeyboardLayout.burmesePeriod(), KeyboardLayout.burmesePeriod(regional: .shan)]
         for (width, height, scale, percent) in [(CGFloat(25), CGFloat(41), CGFloat(1), 100),
                                                  (39, 43, 1, 100), (70, 24, 1, 100), (95, 60, 1.3, 100),

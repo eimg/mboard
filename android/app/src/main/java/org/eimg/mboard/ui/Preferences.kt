@@ -13,6 +13,7 @@ import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.SeekBar
 import androidx.core.view.children
 import org.eimg.mboard.R
 
@@ -65,6 +66,7 @@ class Preferences : MBoardActivity() {
             preferenceGroup("တိုင်းရင်းသားဘာသာစကားများ") {
                 for (language in RegionalLanguage.entries) toggle(language.code, language.preference)
                 toggle("paO", settingText("ပအိုဝ်ႏ", "မြန်မာကီးဘုတ်တွင် ꩻ နှင့် ႏ ထည့်ရန်"))
+                toggle("taAng", settingText("တအာင်း", "မြန်မာကီးဘုတ်တွင် ႎ၊ ◌ႇ၊ ◌ႈ နှင့် ◌ႏ ထည့်ရန်"))
             }
             preferenceGroup("ကီးဘုတ်ပုံစံ") {
                 toggle("numbers", "၁၂၃ ဂဏန်းတန်း")
@@ -97,8 +99,12 @@ class Preferences : MBoardActivity() {
                     }
                 }
                 item(soundSettings, 0)
-                choose("haptic", "ခလုတ်နှိပ်ချိန်တုန်ခါမှု (Haptic Feedback)", prefs.hapticMode,
-                    "ပိတ်ထားမည်", "ဖိ၍ရွေးချိန်တွင်သာ", "နှိပ်လိုက်တိုင်း")
+                choice("ခလုတ်နှိပ်ချိန်တုန်ခါမှု (Haptic Feedback)",
+                    listOf("ပိတ်ထားမည်", "ဖိ၍ရွေးချိန်တွင်သာ", "နှိပ်လိုက်တိုင်း"), prefs.hapticMode) {
+                    prefs.set("haptic", it)
+                    strengthControls?.invoke()
+                }
+                if (prefs.haptics.available) strengthSlider()
                 choose("hold", "ဖိထားရန်လိုအပ်ချိန် (Long-press Delay)", prefs.holdIndex, "တို", "ပုံမှန်", "ရှည်")
             }
             preferenceGroup("စာရိုက်အကူအညီ") {
@@ -120,6 +126,64 @@ class Preferences : MBoardActivity() {
                 }, 0)
             }
         }
+    }
+
+    private var strengthControls: (() -> Unit)? = null
+
+    private fun LinearLayout.strengthSlider() {
+        val title = "တုန်ခါမှုအား (Haptic Strength)"
+        val slider = SeekBar(context).apply {
+            max = 18
+            isHapticFeedbackEnabled = false
+        }
+        val value = label("", 15f, colors.ink, true)
+        val custom = settingSwitch(title, prefs.hapticPercent != null) { enabled ->
+            prefs.hapticPercent = if (enabled) 50 else null
+            strengthControls?.invoke()
+            prefs.haptics.preview(this)
+        }
+        item(custom, 0)
+        val controls = row().apply {
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            weighted(slider, height = dp(48))
+            addView(value, dp(54), -2)
+            addView(action("Reset") { custom.isChecked = false })
+        }
+        item(controls, 0)
+        fun showPercent(percent: Int) {
+            value.text = getString(R.string.size_percent, percent)
+            slider.contentDescription = "Haptic Strength " + value.text
+        }
+        fun refresh() {
+            val percent = prefs.hapticPercent
+            val enabled = prefs.hapticMode != 0
+            custom.isEnabled = enabled
+            custom.alpha = if (enabled) 1f else 0.5f
+            custom.text = settingText(title, when {
+                percent == null -> "စနစ်အတိုင်း (System)"
+                prefs.haptics.amplitudeControl -> "စိတ်ကြိုက် (Custom)"
+                else -> "တုန်ခါချိန် (Pulse duration)"
+            })
+            controls.visibility = if (percent == null) View.GONE else View.VISIBLE
+            controls.children.forEach { it.isEnabled = enabled }
+            if (percent != null) {
+                slider.progress = (percent - 10) / 5
+                showPercent(percent)
+            }
+        }
+        strengthControls = ::refresh
+        refresh()
+        slider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onStartTrackingTouch(bar: SeekBar) = Unit
+            override fun onStopTrackingTouch(bar: SeekBar) = Unit
+            override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
+                if (!fromUser || !bar.isEnabled) return
+                val percent = 10 + progress * 5
+                prefs.hapticPercent = percent
+                showPercent(percent)
+                prefs.haptics.preview(bar)
+            }
+        })
     }
 
     override fun onResume() {

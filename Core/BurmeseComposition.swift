@@ -39,13 +39,14 @@ struct BurmeseComposition {
         text.unicodeScalars.count == 1 && text.unicodeScalars.first.map(Self.isBase) == true
     }
 
-    static func isPaOTone(_ scalar: Unicode.Scalar) -> Bool {
-        scalar == "ꩻ" || scalar == "ႏ"
+    static func isExtensionTone(_ scalar: Unicode.Scalar) -> Bool {
+        scalar == "ꩻ" || scalar == "ႏ" || scalar == "ႇ" || scalar == "ႈ"
     }
 
     static func canCompose(_ key: String) -> Bool {
         guard let first = key.unicodeScalars.first else { return false }
-        return (0x1000...0x103F).contains(first.value) || (0x1050...0x1059).contains(first.value) || isPaOTone(first)
+        return (0x1000...0x103F).contains(first.value) || (0x1050...0x1059).contains(first.value)
+            || first == "ႎ" || isExtensionTone(first)
     }
 
     static func isDigit(_ key: String) -> Bool {
@@ -58,7 +59,7 @@ struct BurmeseComposition {
     private static func allowsDigitSpelling(after left: String) -> Bool {
         guard let last = left.unicodeScalars.last else { return true }
         return last.properties.isWhitespace || (0x1000...0x103F).contains(last.value)
-            || isPaOTone(last) || "၊။(“‘".unicodeScalars.contains(last)
+            || last == "ႎ" || isExtensionTone(last) || "၊။(“‘".unicodeScalars.contains(last)
     }
 
     private var numericWa: Bool {
@@ -106,7 +107,7 @@ struct BurmeseComposition {
     }
 
     fileprivate static func isBase(_ scalar: Unicode.Scalar) -> Bool {
-        return (0x1000...0x102A).contains(scalar.value) || scalar.value == 0x103F
+        return (0x1000...0x102A).contains(scalar.value) || scalar.value == 0x103F || scalar == "ႎ"
             || (0x1050...0x1055).contains(scalar.value)
     }
 

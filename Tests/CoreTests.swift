@@ -350,13 +350,21 @@ final class CoreTests: XCTestCase {
         for mode in HapticMode.allCases {
             var preferences = KeyboardPreferences(haptics: mode)
             XCTAssertEqual(preferences.activeChoices(legacy: nil).hapticStrength, .gentle)
-            for strength in HapticStrength.allCases {
+            for strength in LegacyHapticStrength.allCases {
                 preferences.hapticFeedbackStrength = strength
                 let data = try JSONEncoder().encode(preferences)
                 let saved = try JSONDecoder().decode(KeyboardPreferences.self, from: data)
                 let choices = saved.activeChoices(legacy: nil)
                 XCTAssertEqual(choices.haptics, mode)
-                XCTAssertEqual(choices.hapticStrength, strength)
+                XCTAssertEqual(choices.hapticStrength, strength == .normal ? .normal : .gentle)
+                var custom = saved
+                for (input, expected) in [(0, 10), (44, 45), (101, 100), (65, 65)] {
+                    custom.hapticPercent = input
+                    let roundTrip = try JSONDecoder().decode(KeyboardPreferences.self, from: JSONEncoder().encode(custom))
+                    let result = roundTrip.activeChoices(legacy: nil)
+                    XCTAssertEqual(result.haptics, mode)
+                    XCTAssertEqual(result.hapticStrength.percent, expected)
+                }
             }
         }
     }
@@ -478,6 +486,7 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(fresh.longPressDelay, .short)
         XCTAssertFalse(fresh.paliSanskrit)
         XCTAssertFalse(fresh.paO)
+        XCTAssertFalse(fresh.taAng)
         XCTAssertFalse(fresh.numberRow)
         XCTAssertEqual(fresh.keyboardHeight, .default)
         XCTAssertEqual(fresh.keycapFontSize, .default)
@@ -504,6 +513,7 @@ final class CoreTests: XCTestCase {
         XCTAssertFalse(choices.correctsAA)
         preferences.paliSanskrit = true
         preferences.paO = true
+        preferences.taAng = true
         preferences.correctsAA = true
         preferences.alternateGesture = .doubleTap
         preferences.haptics = .alternatesOnly
@@ -525,6 +535,7 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(choices.keycapFontSize, .smaller)
         XCTAssertTrue(choices.paliSanskrit)
         XCTAssertTrue(choices.paO)
+        XCTAssertTrue(choices.taAng)
         XCTAssertTrue(choices.correctsAA)
         XCTAssertEqual(choices.alternateGesture, .doubleTap)
         XCTAssertEqual(choices.longPressDelay, .long)
@@ -601,6 +612,27 @@ final class CoreTests: XCTestCase {
                              (["ေ","က","ြွ","း"], "ကြွေး"), (["က","ို","င်း"], "ကိုင်း"),
                              (["ဘ","ူး"], "ဘူး"), (["သ","ူ့"], "သူ့"), (["သ","ုံး"], "သုံး")] {
             XCTAssertEqual(run(keys), word.unicodeScalars.map(\.value))
+        }
+    }
+
+    func testTaAngExtension() {
+        for paO in [false, true] {
+            for pali in [false, true] {
+                let standard = KeyboardLayout.letters(.burmese, shift: false, paliSanskrit: pali, paO: paO)
+                let rows = KeyboardLayout.letters(.burmese, shift: false, paliSanskrit: pali, paO: paO, taAng: true)
+                XCTAssertEqual(rows[0].filter { $0.text == "ႏ" }.count, 1)
+                XCTAssertEqual(rows[0][2].alternatives.first, "ဋ")
+                XCTAssertEqual(rows[0][9].text, paO ? "ꩻ" : "၏")
+                XCTAssertEqual(rows[1][8].text, "ႎ")
+                XCTAssertEqual(rows[1][8].alternatives, standard[1][8].alternatives)
+                XCTAssertEqual(rows[2][5].alternatives, standard[2][5].alternatives + ["ႇ"])
+                XCTAssertEqual(rows[2][9].alternatives, standard[2][9].alternatives + ["ႈ"])
+            }
+        }
+        XCTAssertEqual(KeyboardLayout.letters(.burmese, shift: true, taAng: true)[1][8].text, "သ")
+        for tone in ["ႇ", "ႈ", "ႏ"] {
+            XCTAssertTrue(BurmeseComposition.canCompose(tone))
+            XCTAssertEqual(run(["ေ", "ႎ", tone]), ("ႎေ" + tone).unicodeScalars.map(\.value))
         }
     }
 

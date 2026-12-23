@@ -53,10 +53,10 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
 
     private enum LanguageOption {
         case keyboard(RegionalLanguage)
-        case paO
+        case paO, taAng
     }
 
-    private static let languageOptions = RegionalLanguage.allCases.map(LanguageOption.keyboard) + [.paO]
+    private static let languageOptions = RegionalLanguage.allCases.map(LanguageOption.keyboard) + [.paO, .taAng]
 
     private static let allSections: [Section] = [
         .tools, .capitalization, .paliSanskrit, .languages, .keyAlternatives, .alternateGesture, .numberRow,
@@ -121,7 +121,7 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
         case .tapSound: return TapSound.allCases.count + 1
         case .tapSoundVolume: return TapSoundVolume.allCases.count
         case .haptics: return HapticMode.allCases.count + 1
-        case .hapticStrength: return HapticStrength.allCases.count
+        case .hapticStrength: return 1
         case .longPressDelay: return LongPressDelay.allCases.count
         case .keyboardHeight, .keycapFontSize, .englishLabelSize: return 1
         }
@@ -163,6 +163,9 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
             case .paO:
                 return (Choice(id: "paO", title: "ပအိုဝ်ႏ", example: "မြန်မာကီးဘုတ်တွင် ꩻ နှင့် ႏ ထည့်ရန်"),
                         activeChoices.paO)
+            case .taAng:
+                return (Choice(id: "taAng", title: "တအာင်း", example: "မြန်မာကီးဘုတ်တွင် ႎ၊ ◌ႇ၊ ◌ႈ နှင့် ◌ႏ ထည့်ရန်"),
+                        activeChoices.taAng)
             }
         case .aaCorrection:
             let enabled = enabledStates[indexPath.row]
@@ -197,10 +200,7 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
         case .englishLabelSize:
             return (Choice(id: "englishLabels", title: "English Key Label Size", example: nil), false)
         case .hapticStrength:
-            let strength = HapticStrength.allCases[indexPath.row]
-            let title = strength == .gentle ? "ညင်သာမည် (Gentle)" : "ပုံမှန် (Normal)"
-            return (Choice(id: "hapticStrength." + strength.rawValue, title: title, example: nil),
-                    strength == activeChoices.hapticStrength)
+            return (Choice(id: "hapticStrength", title: "Haptic Strength", example: nil), false)
         case .haptics:
             if isNavigationRow(indexPath) {
                 return (Choice(id: "haptics.openFullAccess", title: "Full Access Setting ဖွင့်ရန်", example: nil), false)
@@ -294,6 +294,7 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let (choice, selected) = choice(at: indexPath)
         let cell = UITableViewCell()
+        let adjustment: PercentControl?
         if let setting = sections[indexPath.section].adjustment {
             cell.accessibilityIdentifier = choice.id
             cell.selectionStyle = .none
@@ -311,6 +312,18 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
                     showSaveError()
                 }
             }
+            adjustment = control
+        } else if sections[indexPath.section] == .hapticStrength {
+            cell.selectionStyle = .none
+            let control = PercentControl(identifier: choice.id, title: choice.title,
+                                         percent: activeChoices.hapticStrength.percent, range: 10...100,
+                                         resetValue: HapticStrength.gentle.percent, enabled: activeChoices.haptics != .off)
+            control.changed = { [weak self] percent in self?.setStrength(percent) }
+            adjustment = control
+        } else {
+            adjustment = nil
+        }
+        if let control = adjustment {
             control.translatesAutoresizingMaskIntoConstraints = false
             cell.contentView.addSubview(control)
             let margins = cell.contentView.layoutMarginsGuide
@@ -411,9 +424,7 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
         case .numberRow: updated.numberRow = enabledStates[indexPath.row]
         case .haptics: updated.haptics = HapticMode.allCases[indexPath.row]
         case .hapticStrength:
-            let strength = HapticStrength.allCases[indexPath.row]
-            if activeChoices.haptics != .off { hapticPreview.play(strength) }
-            updated.hapticFeedbackStrength = strength
+            return
         case .longPressDelay: updated.longPressDelay = LongPressDelay.allCases[indexPath.row]
         case .tapSound:
             updated.tapSoundMode = TapSound.allCases[indexPath.row]
@@ -437,6 +448,8 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
             switch Self.languageOptions[indexPath.row] {
             case .paO:
                 updated.paO = enabled
+            case .taAng:
+                updated.taAng = enabled
             case .keyboard(let language):
                 var languages = activeChoices.languages
                 if enabled { languages.insert(language.rawValue) } else { languages.remove(language.rawValue) }
@@ -445,6 +458,21 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
         default: return
         }
         save(updated)
+    }
+
+    private func setStrength(_ percent: Int) {
+        guard activeChoices.haptics != .off else { return }
+        hapticPreview.play(HapticStrength(percent))
+        guard preferences.hapticPercent != percent else { return }
+        do {
+            // Keep the tracking slider alive throughout the drag.
+            preferences.hapticPercent = percent
+            try preferences.save(to: file)
+            activeChoices.hapticStrength = HapticStrength(percent)
+        } catch {
+            reloadChoices()
+            showSaveError()
+        }
     }
 
     private func save(_ updated: KeyboardPreferences) {

@@ -2,7 +2,7 @@ import Foundation
 
 extension Language {
     static func isBurmeseWordScalar(_ scalar: Unicode.Scalar) -> Bool {
-        RegionalLanguage.isLetterOrMark(scalar) || BurmeseComposition.isPaOTone(scalar) ||
+        RegionalLanguage.isLetterOrMark(scalar) || BurmeseComposition.isExtensionTone(scalar) ||
             (0x104C...0x104F).contains(scalar.value) || ((0x1000...0x109F).contains(scalar.value) &&
             (CharacterSet.letters.contains(scalar) || CharacterSet.nonBaseCharacters.contains(scalar)))
     }

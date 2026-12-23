@@ -99,7 +99,7 @@ internal class Session(private val editor: Editor) {
         } else if (!Burmese.accepts(key)) return commitLiteral(key)
         if (text.length >= 64) finish()
         if (Burmese.boundary(text, key, preceding)) {
-            if (mayReviseWa && key == "ဝ" && waPrefix.isEmpty() && text.first() in 'က'..'ဪ') {
+            if (mayReviseWa && key == "ဝ" && waPrefix.isEmpty() && (text.first() in 'က'..'ဪ' || text.first() == 'ႎ')) {
                 waPrefix = text
             } else finish()
         }

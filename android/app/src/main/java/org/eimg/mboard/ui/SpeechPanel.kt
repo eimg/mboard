@@ -111,7 +111,7 @@ internal class SpeechPanel(context: Context, close: () -> Unit) : Tray(context, 
     }
 
     override fun tapFeedback() {
-        prefs.hapticEffect(false)?.let { performHapticFeedback(it) }
+        prefs.haptics.play(this)
     }
 
     fun bind(onPaste: () -> Unit, onPlayPause: () -> Unit, onStop: () -> Unit, onSpeed: (Float) -> Unit) {

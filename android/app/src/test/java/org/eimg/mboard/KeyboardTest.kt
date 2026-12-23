@@ -1376,6 +1376,26 @@ class KeyboardTest {
         }
     }
 
+    @Test fun taAngCompositionAndToneDeletion() {
+        assertFalse(prefs.taAng)
+        Robolectric.buildActivity(org.eimg.mboard.ui.Preferences::class.java).setup().use { controller ->
+            controller.get().window.decorView.descendants().filterIsInstance<android.widget.Switch>()
+                .single { it.text.contains("တအာင်း") }.performClick()
+            val field = start()
+            tap("ေ", "ႎ", "ႏ")
+            assertEquals("ႎေႏ", field.text.toString())
+            tap("Delete")
+            for ((key, tone) in listOf("့" to "ႇ", "း" to "ႈ")) {
+                val cap = view.descendants().single { it.contentDescription == key }
+                val action = cap.createAccessibilityNodeInfo().actionList.single { it.label == tone }
+                assertTrue(cap.performAccessibilityAction(action.id, null))
+                assertEquals("ႎေ" + tone, field.text.toString())
+                tap("Delete")
+                assertEquals("ႎေ", field.text.toString())
+            }
+        }
+    }
+
     @Test fun paOTonesAndPunctuationFollowThePreference() {
         assertFalse(prefs.paO)
         Robolectric.buildActivity(org.eimg.mboard.ui.Preferences::class.java).setup().use { controller ->

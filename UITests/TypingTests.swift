@@ -2886,6 +2886,25 @@ final class TypingTests: XCTestCase {
         XCTAssertEqual(field.value as? String, text + "က")
     }
 
+    func testTaAngExtension() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("Burmese", in: app)
+        let previous = setBurmeseOption("taAng", enabled: true, in: app)
+        defer { setBurmeseOption("taAng", enabled: previous, in: app) }
+        for text in ["ေ", "ႎ", "ႏ"] { app.buttons["key." + text].tap() }
+        XCTAssertEqual(field.value as? String, "ႎေႏ")
+        app.buttons["Delete"].firstMatch.tap()
+        XCTAssertEqual(field.value as? String, "ႎေ")
+        app.buttons["Shift"].tap()
+        app.buttons["key.သ"].tap()
+        app.buttons["key.ႎ"].press(forDuration: 1.1)
+        XCTAssertEqual(field.value as? String, "ႎေသဿ")
+    }
+
     func testPaOTonesPunctuationAndEmoji() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -2949,7 +2968,7 @@ final class TypingTests: XCTestCase {
         gaKey.press(forDuration: 0.55)
         XCTAssertEqual(field.value as? String, "ဥ တက္ကန္နၔ")
         let hasNumberRow = app.buttons["numberRow.၁"].exists
-        let paOChoice = app.buttons["key.ႏ"].exists ? 1 : 0
+        let paOChoice = app.buttons["key.ꩻ"].exists ? 1 : 0
         func slideTopRow(_ key: XCUIElement, index: Int, choices: Int) {
             let columns = CGFloat(choices + (hasNumberRow ? 0 : 1))
             let width = min(60, max(51, key.frame.width + 14), (app.frame.width - 4) / columns)

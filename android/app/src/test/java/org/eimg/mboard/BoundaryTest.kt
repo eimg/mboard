@@ -215,6 +215,60 @@ class BoundaryTest {
         }
     }
 
+    @Suppress("DEPRECATION")
+    @Test fun customHapticsRespectModeAndResetToSystem() {
+        val prefs = Prefs(activity)
+        prefs.set("hapticStrength", 1)
+        prefs.set("haptic", 1)
+        assertNull(prefs.hapticPercent)
+        val motor = activity.getSystemService(android.os.Vibrator::class.java)!!
+        val vibrator = shadowOf(motor)
+        vibrator.setHasVibrator(true)
+        vibrator.setHasAmplitudeControl(false)
+        Robolectric.buildActivity(Preferences::class.java).setup().use { controller ->
+            val views = controller.get().window.decorView.descendants()
+            val custom = views.filterIsInstance<Switch>().single { it.text.contains("Haptic Strength") }
+            custom.performClick()
+            val slider = views.filterIsInstance<SeekBar>().single()
+            assertEquals(50, prefs.hapticPercent)
+            assertTrue(vibrator.isVibrating)
+            val right = android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+            slider.onKeyDown(right, android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, right))
+            assertEquals(55, Prefs(activity).hapticPercent)
+            motor.cancel()
+            prefs.haptics.play(slider)
+            assertFalse(vibrator.isVibrating)
+            prefs.haptics.play(slider, alternate = true)
+            assertTrue(vibrator.isVibrating)
+            val mode = views.filterIsInstance<Button>().single { it.text.contains("Haptic Feedback") }
+            fun select(index: Int) {
+                mode.performClick()
+                ShadowAlertDialog.getLatestAlertDialog().listView.performItemClick(null, index, index.toLong())
+            }
+            select(0)
+            assertFalse(slider.isEnabled)
+            assertEquals(55, Prefs(activity).hapticPercent)
+            motor.cancel()
+            prefs.haptics.preview(slider)
+            assertFalse(vibrator.isVibrating)
+            select(2)
+            vibrator.setHasAmplitudeControl(true)
+            val supported = Prefs(activity).haptics
+            assertTrue(supported.amplitudeControl)
+            supported.play(slider)
+            assertTrue(vibrator.isVibrating)
+            motor.cancel()
+            android.provider.Settings.System.putInt(activity.contentResolver,
+                android.provider.Settings.System.HAPTIC_FEEDBACK_ENABLED, 0)
+            prefs.haptics.play(slider)
+            assertFalse(vibrator.isVibrating)
+            assertTrue(slider.isEnabled)
+            views.filterIsInstance<Button>().single { it.text == "Reset" }.performClick()
+            assertNull(Prefs(activity).hapticPercent)
+            assertEquals(2, prefs.hapticMode)
+        }
+    }
+
     @Test fun sizingMigratesOldFlagsAndCommitsOnlyOnDone() {
         val prefs = Prefs(activity)
         prefs.set("taller", true)

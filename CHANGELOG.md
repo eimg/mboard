@@ -2,6 +2,7 @@
 
 ## 0.7.1 · Unreleased
 
+- Adjust **Haptic Strength** in Keyboard Preferences on iPhone and Android. Drag the slider to preview each change. Existing feedback settings carry over. Android uses the system tap until you enable custom strength.
 - On iOS and Android, hold a shortcut or choose **MBoard → Customize Toolbar** to add, remove or swap buttons. Quick Paste and Undo temporarily replace the first shortcut. Holding Translate Draft now opens customization. Choose **Read in Burmese** from the logo menu or add it to the toolbar.
 
 - Scroll long drafts in MSpeech Lite while keeping playback controls in reach. Read Aloud prepares upcoming paragraphs during playback and can reuse audio for replay and saving. On supported iPhones and iPads, MBoard prepares the selected keyboard voice in a temporary cache of about 167 MB. The keyboard can still read aloud without this cache.
@@ -10,7 +11,8 @@
 
 - On Android, Quick Paste and Clipboard history now accept web links and captions copied with a link or image. Quick Paste handles longer posts, up to 16,384 UTF-16 units. History and Saved Text keep their 4,096-unit limit.
 
-- In Keyboard Preferences on iOS and Android, find Pali & Sanskrit above **တိုင်းရင်းသားဘာသာစကားများ** and Pa’O at the end of that group. Pa’O still adds ꩻ and ႏ to the Burmese keyboard. Existing choices carry over.
+- In Keyboard Preferences on iOS and Android, find Pali & Sanskrit above **တိုင်းရင်းသားဘာသာစကားများ** and Pa’O followed by Ta’ang at the end of that group. Pa’O still adds ꩻ and ႏ to the Burmese keyboard. Existing choices carry over.
+- Enable **တအာင်း** on iOS or Android to type ႎ and ႏ on the Burmese keyboard. Hold ◌့ or ◌း and slide to ◌ႇ or ◌ႈ. Shift on ႎ gives သ and holding it gives ဿ.
 - Enable Eastern Pwo Karen and Western Pwo Karen independently in Keyboard Preferences on iOS and Android. Hold the globe to switch between enabled layouts. Both start off and support typing without dictionary suggestions.
 - On Eastern Pwo and Mon, adding a medial or stacked consonant now keeps both vowel signs together. For example, typing **က** + **ော** + **ြ** gives **ကြော**.
 

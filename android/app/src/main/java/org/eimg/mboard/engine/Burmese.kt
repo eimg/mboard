@@ -4,11 +4,12 @@ package org.eimg.mboard.engine
 internal object Burmese {
     private const val E = "\u200Cေ"
     private const val MARKS = "ျြွှိီုူဲံ့ေ်"
-    private fun Char.base() = this in 'က'..'ဪ' || this == 'ဿ' || this in 'ၐ'..'ၕ'
+    private fun Char.base() = this in 'က'..'ဪ' || this in "ဿႎ" || this in 'ၐ'..'ၕ'
     // A pretyped ေ follows the next consonant after either kinzi or Sanskrit repha.
     private fun String.hasPrebaseVowelAfterPrefix() = endsWith("င်္ေ") || endsWith("ရ်္ေ")
 
-    fun accepts(key: String) = key.first() in 'က'..'ဿ' || key.first() in 'ၐ'..'ၙ' || key.first().isPaOTone()
+    fun accepts(key: String) = key.first() in 'က'..'ဿ' || key.first() in 'ၐ'..'ၙ' ||
+        key.first() == 'ႎ' || key.first().isExtensionTone()
 
     private val uFollowers = setOf("ပ", "တ", "က", "စ", "က္က", "စ္စ", "ဿ")
     private val waFollowers = setOf("င", "မ", "န", "တ", "က", "ယ", "င်", "မ်", "န်", "တ်", "က်", "ယ်", "င်း", "မ်း", "န်း")
@@ -28,7 +29,7 @@ internal object Burmese {
         if (numericWa(text, preceding) || (key == "၀" && text == E)) return true
         if (key != "၀" && key != "၄") return false
         val last = left.lastOrNull() ?: return true
-        return last.isWhitespace() || last in 'က'..'ဿ' || last.isPaOTone() || last in "၊။(“‘"
+        return last.isWhitespace() || last in 'က'..'ဿ' || last == 'ႎ' || last.isExtensionTone() || last in "၊။(“‘"
     }
 
     fun boundary(text: String, key: String, preceding: String): Boolean {

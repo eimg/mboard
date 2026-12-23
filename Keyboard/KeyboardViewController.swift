@@ -387,6 +387,7 @@ final class KeyboardViewController: UIInputViewController {
     private var numberRow = false
     private var paliSanskrit = false
     private var paO = false
+    private var taAng = false
     private var keyboardScale = KeyboardScale()
     private var sizeDraft: KeyboardScale?
     private var toolPanel: KeyboardToolPanel?
@@ -668,6 +669,7 @@ final class KeyboardViewController: UIInputViewController {
         numberRow = choices.numberRow
         paliSanskrit = choices.paliSanskrit
         paO = choices.paO
+        taAng = choices.taAng
         reloadLanguages(choices.languages)
         keyboardScale = .current(choices)
         themeBehindToolbar = choices.themeBehindToolbar
@@ -719,7 +721,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         let rebuildKeys = oldLanguages != enabledLanguages || oldRegional != regionalChoice ||
             longPressDelay != savedDelay || numberRow != savedNumberRow
-            || paliSanskrit != choices.paliSanskrit || paO != choices.paO
+            || paliSanskrit != choices.paliSanskrit || paO != choices.paO || taAng != choices.taAng
             || (symbolPage == .numpad && myanmarDigits != savedDigits)
             || previousSwitchRequirement != needsInputModeSwitchKey
         myanmarDigits = savedDigits
@@ -730,6 +732,7 @@ final class KeyboardViewController: UIInputViewController {
         numberRow = savedNumberRow
         paliSanskrit = choices.paliSanskrit
         paO = choices.paO
+        taAng = choices.taAng
         let savedSuggestions = UserDefaults.standard.object(forKey: "wordSuggestions") as? Bool ?? true
         if savedSuggestions != wordSuggestions {
             wordSuggestions = savedSuggestions
@@ -1725,7 +1728,7 @@ final class KeyboardViewController: UIInputViewController {
         case nil:
             letterRows = regional?.rows(shift: shift, numberRow: numberRow) ??
                 KeyboardLayout.letters(language, shift: shift, numberRow: numberRow,
-                                       paliSanskrit: paliSanskrit, paO: paO)
+                                       paliSanskrit: paliSanskrit, paO: paO, taAng: taAng)
         }
         if numberRow && symbolPage == nil {
             let buttons = KeyboardLayout.numberKeys(language, punctuation: numberRowShowsPunctuation, regional: regional).map { digit in

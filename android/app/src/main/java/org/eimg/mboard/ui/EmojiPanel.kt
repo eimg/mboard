@@ -310,7 +310,7 @@ internal class EmojiPanel(
         val token = ++generation
         val numbers = searchNumbers(context, prefs, searchHeight)
         keys?.render(Layout(my, layer, shift, FieldRules(), numbers, "Done", myanmarDigits = prefs.myanmarDigits,
-            paliSanskrit = prefs.paliSanskrit, paO = prefs.paO),
+            paliSanskrit = prefs.paliSanskrit, paO = prefs.paO, taAng = prefs.taAng),
             heightLimit = searchHeight - resultsHeight)
         keys?.toolbar(listOf(
             Tool("", "Back to emoji", icon = R.drawable.ic_back) { back() },

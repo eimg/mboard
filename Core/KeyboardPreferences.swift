@@ -195,15 +195,22 @@ enum LongPressDelay: String, CaseIterable, Codable {
     }
 }
 
-enum HapticStrength: String, CaseIterable, Codable {
+enum LegacyHapticStrength: String, CaseIterable, Codable {
     case gentle, normal
+}
 
-    /// Normal keeps UIKit's default light impact.
+struct HapticStrength: Equatable {
+    let percent: Int
+    static let gentle = Self(65)
+    static let normal = Self(100)
+
+    init(_ value: Int) {
+        percent = (min(100, max(10, value)) + 2) / 5 * 5
+    }
+
+    // Preserve the original UIKit light impact at the top of the range.
     var lightImpactIntensity: CGFloat? {
-        switch self {
-        case .gentle: return 0.65
-        case .normal: return nil
-        }
+        percent == 100 ? nil : CGFloat(percent) / 100
     }
 }
 
@@ -237,6 +244,7 @@ struct KeyboardPreferences: Codable, Equatable {
         var numberRow = false
         var paliSanskrit = false
         var paO = false
+        var taAng = false
         var languages = Set<String>()
         var keyboardHeight = KeyboardHeight.default
         var keycapFontSize = KeycapFontSize.default
@@ -265,11 +273,13 @@ struct KeyboardPreferences: Codable, Equatable {
     var numberRow: Bool?
     var paliSanskrit: Bool?
     var paO: Bool?
+    var taAng: Bool?
     var languages: Set<String>?
     var keyboardHeight: KeyboardHeight?
     var keycapFontSize: KeycapFontSize?
     var haptics: HapticMode?
-    var hapticFeedbackStrength: HapticStrength?
+    var hapticFeedbackStrength: LegacyHapticStrength?
+    var hapticPercent: Int?
     var tapSound: Bool? // Original Off/On choice.
     var tapSoundMode: TapSound?
     var tapSoundVolume: TapSoundVolume?
@@ -295,11 +305,13 @@ struct KeyboardPreferences: Codable, Equatable {
                 numberRow: numberRow ?? legacy?.numberRow ?? false,
                 paliSanskrit: paliSanskrit ?? false,
                 paO: paO ?? false,
+                taAng: taAng ?? false,
                 languages: languages ?? [],
                 keyboardHeight: keyboardHeight ?? legacy?.keyboardHeight ?? .default,
                 keycapFontSize: keycapFontSize ?? .default,
                 haptics: haptics ?? legacy?.haptics ?? .everyKeypress,
-                hapticStrength: hapticFeedbackStrength ?? .gentle,
+                hapticStrength: hapticPercent.map(HapticStrength.init)
+                    ?? (hapticFeedbackStrength == .normal ? .normal : .gentle),
                 tapSound: tapSoundMode ?? (tapSound == true ? .system : .off),
                 tapSoundVolume: tapSoundVolume ?? .normal,
                 longPressDelay: longPressDelay ?? legacy?.longPressDelay ?? .short,

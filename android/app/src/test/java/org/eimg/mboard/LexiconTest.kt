@@ -112,6 +112,8 @@ class LexiconTest {
         assertTrue("မြန်မာစာ" in query("မြန်မာ", true))
         assertTrue("ကျေးဇူး" in query("သူကျေး", true))
         assertTrue(query("မြန်", true, "မာစာ").isEmpty())
+        history.learn("ႎေႏ", null, 30, explicit = true)
+        assertEquals("ႎေႏ", query("ႎေ", true).firstOrNull())
         val marked = Window(1L, 1, "မ", "", "က")
         assertTrue(dictionary.lookup(marked, true, Shift.OFF, history, 0).isEmpty())
     }
