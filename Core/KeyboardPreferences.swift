@@ -371,7 +371,7 @@ struct KeyboardPreferences: Codable, Equatable {
 // Last appearance for this installation, not a live iOS permission check.
 // Older builds only recorded that the keyboard had appeared.
 enum KeyboardActivation: UInt8 {
-    case appeared = 1, standard, fullAccess
+    case appeared = 1, standard, fullAccess, standardDismissed
 
     private static let service = "com.eimg.mboard.keyboard-appeared"
 
@@ -392,9 +392,13 @@ enum KeyboardActivation: UInt8 {
         return Self(rawValue: byte)
     }
 
+    // Keep the response with the last observed permission. An intervening
+    // grant ends the dismissal even if the containing app never ran.
     func record() -> Bool {
-        Self.recorded() == self || KeyboardPreferences.store(Data([rawValue]), service: Self.service,
-                                                             file: KeyboardPreferences.sharedFile)
+        let previous = Self.recorded()
+        if previous == self || (self == .standard && previous == .standardDismissed) { return true }
+        if self == .standardDismissed && previous != .standard { return false }
+        return KeyboardPreferences.store(Data([rawValue]), service: Self.service, file: KeyboardPreferences.sharedFile)
     }
 }
 

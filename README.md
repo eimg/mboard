@@ -100,13 +100,13 @@ Use [Dictate with MBoard](#dictate-with-mboard) to dictate several phrases in a 
 ## Enable MBoard
 
 1. Tap **Enable MBoard**. In Settings, open **Keyboards** and turn on **MBoard**. Turn on **Allow Full Access** for keyboard dictation, Quick Paste and copied-text translation.
-2. Return to the app and tap **Try MBoard**. If another keyboard appears, hold the system globe 🌐 and choose **MBoard**.
+2. Return to the app and tap **Try MBoard**. If another keyboard appears, hold the system globe 🌐 and choose **MBoard**. Look below the keyboard on iPhones with a home indicator. If two globes share a row, hold the leftmost one.
 
-If MBoard is missing, expand **MBoard ကို မတွေ့ရင်** for **Keyboard Settings** and the manual steps. If iOS opens the main Settings page, go to **General → Keyboard → Keyboards → Add New Keyboard** and choose **MBoard**.
+If MBoard is missing, tap **MBoard ကို မတွေ့ရင်** to open the guide with **Keyboard Settings** and the manual steps. Tap Back to return to **Try MBoard**. If iOS opens the main Settings page, go to **General → Keyboard → Keyboards → Add New Keyboard** and choose **MBoard**.
 
-The card collapses after MBoard appears. If Full Access was off, the app offers **Open Settings** or **Not Now** when you finish typing. Basic typing works either way. **Manage** reopens the instructions at any time.
+Type in the practice field to finish the introduction. If MBoard has already reported that it opened, the app skips these steps. Any keyboard can complete practice. When you hide the keyboard, you may see a Full Access tip with **Open Settings** and **Not Now**. The tip can also appear when the app has no permission report. Check the switch in iOS Settings to verify its current value. Basic typing works either way. Open **ကီးဘုတ် ထည့်သွင်းနည်း** above **Help & Info** to review the instructions or return to **Keyboard Settings**.
 
-Tap outside the practice field or drag the list to hide the keyboard. Open **Help & Info** below Themes on the MBoard tab or from the MSpeech Lite ellipsis menu for the version, Typing Tips, support, privacy policy and credits. On iPhones running iOS 18 or later, **Help & Info** has separate Back Tap guides for dictation and translation. The MBoard gear opens preferences. The MSpeech Lite ellipsis opens the actions menu.
+Tap outside the practice field or drag the list to hide the keyboard. Open **Help & Info** below **ကီးဘုတ် ထည့်သွင်းနည်း** on the MBoard tab or from the MSpeech Lite ellipsis menu for the version, Typing Tips, support, privacy policy and credits. On iPhones running iOS 18 or later, **Help & Info** has separate Back Tap guides for dictation and translation. The MBoard gear opens preferences. The MSpeech Lite ellipsis opens the actions menu.
 
 ## Dictate directly in the keyboard
 

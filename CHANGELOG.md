@@ -4,7 +4,7 @@
 
 - On iOS and Android, paste up to 5,000 written units into keyboard Read Aloud. MSpeech Lite Read Aloud and Saved Audio support up to 10,000. Automatic keyboard draft capture and translation still accept up to 2,000.
 
-- On iPhone and iPad, use **Enable MBoard** and **Try MBoard** above the practice field. Setup explains which features need Full Access and offers a dismissible reminder if you try the keyboard with it off. Tap **Manage** to revisit setup.
+- On iPhone and iPad, use **Enable MBoard** and **Try MBoard** above the practice field. Typing in the practice field finishes setup even when the keyboard cannot report its status. A Full Access tip can appear after you hide the keyboard. Find **ကီးဘုတ် ထည့်သွင်းနည်း** above **Help & Info**.
 
 - Adjust **Haptic Strength** in Keyboard Preferences on iPhone and Android. Drag the slider to preview each change. Existing feedback settings carry over. Android uses the system tap until you enable custom strength.
 - On iOS and Android, hold a shortcut or choose **MBoard → Customize Toolbar** to add, remove or swap buttons. Quick Paste and Undo temporarily replace the first shortcut. Holding Translate Draft now opens customization. Choose **Read in Burmese** from the logo menu or add it to the toolbar.

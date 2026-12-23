@@ -4,7 +4,7 @@ For Android, see [MBoard for Android support](https://eimg.github.io/mboard/andr
 
 ## iPhone and iPad
 
-Open **Help & Info** below Themes on the MBoard tab or in the MSpeech Lite **…** menu. It includes email support, GitHub Issues, the privacy policy and **Credits and Licenses**.
+Open **Help & Info** below **ကီးဘုတ် ထည့်သွင်းနည်း** on the MBoard tab or in the MSpeech Lite **…** menu. It includes email support, GitHub Issues, the privacy policy and **Credits and Licenses**.
 
 - For private support, email [eimg@fairwayweb.com](mailto:eimg@fairwayweb.com). In Help & Info, tap the address to compose an email or the copy icon beside it to copy the address.
 - For public bug reports and feature requests, use [GitHub Issues](https://github.com/eimg/mboard/issues).

@@ -1,189 +1,145 @@
 import SwiftUI
 
-struct KeyboardSetupCard: View {
-    let tryKeyboard: () -> Void
+enum KeyboardSetup {
+    static let visited = "keyboardSetupVisitedSettings"
+    static let practiced = "keyboardSetupPracticed"
+    static let answered = "keyboardSetupAnsweredAccess"
 
-    @AppStorage("keyboardSetupVisitedSettings") private var visitedSettings = false
-    @AppStorage("keyboardSetupAnsweredAccess") private var answeredAccess = false
-    @State private var activation: KeyboardActivation?
-    @State private var keyboardVisible = false
-    @State private var managing = false
-    @State private var help = false
-    @State private var check = 0
-
-    // Leave room for stacked Burmese marks as the system text size grows.
-    @ScaledMetric(relativeTo: .subheadline) private var guideSpacing: CGFloat = 9
-    @ScaledMetric(relativeTo: .caption) private var stepSize: CGFloat = 22
-
-    private var completed: Bool { activation != nil }
-    private var choosing: Bool { visitedSettings || completed }
-    private var showingStatus: Bool { completed && !managing }
-    private var showAccessPrompt: Bool { activation == .standard && !answeredAccess && !keyboardVisible }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if showingStatus {
-                HStack(spacing: 10) {
-                    Image(systemName: "checkmark.circle")
-                        .font(.body)
-                        .foregroundStyle(.green)
-                        .accessibilityHidden(true)
-                    Text("MBoard setup complete")
-                        .foregroundStyle(.primary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
-                    Button { managing = true } label: {
-                        Text("Manage")
-                            .foregroundStyle(Color.accentColor)
-                            .frame(minWidth: 44, minHeight: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("manageKeyboardSetup")
-                }
-                .font(.subheadline)
-                if showAccessPrompt { accessPrompt }
-            } else {
-                if managing { manageHeader }
-                setupStep
-                if choosing && !managing { troubleshooting }
-                if help || managing {
-                    if choosing { settingsLink }
-                    #if DEBUG
-                    if managing { resetButton }
-                    #endif
-                    instructions
-                    #if DEBUG
-                    if choosing && !managing { resetButton }
-                    #endif
-                }
-            }
+    // No report is a valid outcome on a device with Full Access off. Keep
+    // practice and any response local until the keyboard can report again.
+    static func lastAppearance() -> KeyboardActivation? {
+        #if DEBUG && targetEnvironment(simulator)
+        if ProcessInfo.processInfo.environment["MBOARD_TEST_NO_KEYBOARD_REPORT"] == "1" { return nil }
+        #endif
+        guard let latest = KeyboardActivation.recorded() else { return nil }
+        guard UserDefaults.standard.bool(forKey: answered) else { return latest }
+        if latest == .standard {
+            guard KeyboardActivation.standardDismissed.record() else { return .standardDismissed }
         }
-        .labelStyle(.titleAndIcon)
-        .padding(.horizontal, 18)
-        .padding(.top, showingStatus ? 6 : 18)
-        .padding(.bottom, showingStatus || choosing ? 6 : 18)
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
-            check += 1
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
-            keyboardVisible = true
-            check += 1
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
-            keyboardVisible = false
-            check += 1
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UITextInputMode.currentInputModeDidChangeNotification)) { _ in
-            check += 1
-        }
-        .task(id: check) {
-            guard !completed || !answeredAccess else { return }
-            // A keyboard switch can reach the app before the extension's first
-            // viewDidAppear finishes. Retry briefly without polling while idle.
-            for delay in [0, 350, 1200] {
-                if delay > 0 {
-                    do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
-                }
-                let latest = await Task.detached { KeyboardActivation.recorded() }.value
-                guard !Task.isCancelled else { return }
-                if let latest {
-                    if !completed { help = false }
-                    activation = latest
-                    if latest == .fullAccess || !keyboardVisible { return }
-                }
-            }
-        }
+        UserDefaults.standard.removeObject(forKey: answered)
+        return latest == .standard ? .standardDismissed : latest
     }
 
-    private var setupStep: some View {
+    @MainActor static func openSettings(completion: @escaping (Bool) -> Void) {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else {
+            completion(false)
+            return
+        }
+        UIApplication.shared.open(url) { opened in
+            if opened { UserDefaults.standard.set(true, forKey: visited) }
+            completion(opened)
+        }
+    }
+}
+
+struct KeyboardSetupCard: View {
+    let systemGlobe: String
+    let choosing: Bool
+    let action: () -> Void
+    @ScaledMetric(relativeTo: .subheadline) private var guideSpacing: CGFloat = 9
+
+    var body: some View {
         VStack(spacing: 14) {
-            Button {
-                if choosing {
-                    managing = false
-                    help = false
-                    tryKeyboard()
-                } else {
-                    openSettings()
-                }
-            } label: {
+            Button(action: action) {
                 Label(choosing ? "Try MBoard" : "Enable MBoard",
                       systemImage: choosing ? "keyboard" : "arrow.up.right")
                     .frame(maxWidth: .infinity, minHeight: 30)
             }
             .buttonStyle(.borderedProminent)
             .accessibilityIdentifier(choosing ? "tryMBoard" : "openSettings")
-            .accessibilityHint(managing ? "" : (choosing ? "Step 2 of 2" : "Step 1 of 2"))
+            .accessibilityHint(choosing ? "Step 2 of 2" : "Step 1 of 2")
 
-            Text(choosing ? "စာရိုက်စမ်းရန်၊ 🌐 ကို ဖိထားပြီး\nMBoard ကို ရွေးပါ။"
+            Text(choosing ? "စာရိုက်စမ်းရန်၊ \(systemGlobe) ကို\nဖိထားပြီး MBoard ကို ရွေးပါ။"
                           : "Keyboards ထဲမှာ MBoard နဲ့\nAllow\u{a0}Full\u{a0}Access ကို ဖွင့်ပါ။")
                 .font(.subheadline)
+                .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .lineSpacing(guideSpacing)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .labelStyle(.titleAndIcon)
+        .padding(18)
     }
+}
 
-    private var troubleshooting: some View {
-        VStack(spacing: 4) {
-            Divider()
-            Button { help.toggle() } label: {
-                HStack {
-                    Text("MBoard ကို မတွေ့ရင်")
-                    Spacer()
-                    Image(systemName: help ? "chevron.up" : "chevron.down")
-                        .font(.caption).accessibilityHidden(true)
+struct KeyboardSetupGuide: View {
+    static let title = "ကီးဘုတ် ထည့်သွင်းနည်း"
+    let systemGlobe: String
+    let didReset: () -> Void
+    @State private var settingsFailed = false
+
+    var body: some View {
+        List {
+            Section {
+                Button {
+                    KeyboardSetup.openSettings { opened in settingsFailed = !opened }
+                } label: {
+                    HStack {
+                        Label("Keyboard Settings", systemImage: "gearshape")
+                        Spacer()
+                        Image(systemName: "arrow.up.right")
+                            .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                    }
+                    .frame(minHeight: 44)
                 }
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
+                .accessibilityIdentifier("openSettings")
+                if settingsFailed {
+                    Text("Open Settings manually and follow the steps below.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
             }
-            .buttonStyle(.plain)
-            .accessibilityValue(help ? "Expanded" : "Collapsed")
-            .accessibilityIdentifier("keyboardSetupHelp")
-        }
-    }
-
-    private var settingsLink: some View {
-        Button(action: openSettings) {
-            Label("Keyboard Settings", systemImage: "arrow.up.right")
-                .frame(maxWidth: .infinity, minHeight: 44)
-        }
-        .buttonStyle(.borderless)
-        .accessibilityIdentifier("openSettings")
-    }
-
-    private var manageHeader: some View {
-        HStack {
-            Text("Keyboard ရွေးရန်")
-                .font(.headline).lineSpacing(guideSpacing)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 0)
-            Button { managing = false } label: {
-                Image(systemName: "xmark.circle.fill").font(.title2)
-                    .symbolRenderingMode(.hierarchical).foregroundStyle(.secondary)
-                    .frame(width: 44, height: 44)
+            Section {
+                KeyboardInstructions(systemGlobe: systemGlobe)
+                    .padding(.vertical, 8)
             }
-            .buttonStyle(.borderless)
-            .accessibilityLabel("Close setup")
-            .accessibilityIdentifier("closeKeyboardSetup")
+            #if DEBUG
+            Section {
+                ResetSetupButton(didReset: didReset)
+            }
+            #endif
         }
+        .listStyle(.insetGrouped)
+        .setupColumn()
+        .navigationTitle(Self.title)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct KeyboardInstructions: View {
+    let systemGlobe: String
+
+    // Leave room for stacked Burmese marks as the system text size grows.
+    @ScaledMetric(relativeTo: .subheadline) private var guideSpacing: CGFloat = 9
+    @ScaledMetric(relativeTo: .caption) private var stepSize: CGFloat = 22
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: guideSpacing) {
+                heading("Keyboard ထည့်ရန်")
+                addKeyboardSteps
+            }
+            Divider()
+            FullAccessNote()
+            Divider()
+            VStack(alignment: .leading, spacing: guideSpacing) {
+                heading("Keyboard ရွေးရန်")
+                Text("\(systemGlobe) ကို ဖိထားပြီး\nMBoard ကို ရွေးပါ။")
+            }
+            Divider()
+            VStack(alignment: .leading, spacing: guideSpacing) {
+                heading("ဘာသာစကားပြောင်းရန်")
+                Text("Space ရဲ့ ဘယ်ဘက်က 🌐 ကို နှိပ်ပါ။")
+            }
+        }
+        .font(.subheadline)
+        .lineSpacing(guideSpacing)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
-    #if DEBUG
-    private var resetButton: some View {
-        ResetSetupButton {
-            visitedSettings = false
-            answeredAccess = false
-            activation = nil
-            managing = false
-            help = false
-            check += 1
-        }
+    private func heading(_ title: String) -> some View {
+        Text(title).fontWeight(.semibold).accessibilityAddTraits(.isHeader)
     }
-    #endif
 
     private var addKeyboardSteps: some View {
         VStack(alignment: .leading, spacing: guideSpacing) {
@@ -211,17 +167,14 @@ struct KeyboardSetupCard: View {
         }
         .accessibilityElement(children: .combine)
     }
+}
 
-    private func helpSection<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+private struct FullAccessNote: View {
+    @ScaledMetric(relativeTo: .subheadline) private var guideSpacing: CGFloat = 9
+
+    var body: some View {
         VStack(alignment: .leading, spacing: guideSpacing) {
-            Divider().padding(.bottom, 4)
-            Text(title).fontWeight(.semibold).accessibilityAddTraits(.isHeader)
-            content()
-        }
-    }
-
-    private var accessGuide: some View {
-        helpSection("Allow Full Access") {
+            Text("Allow Full Access").fontWeight(.semibold).accessibilityAddTraits(.isHeader)
             Text("အသံဖြင့် စာရေးဖို့၊ Quick Paste သုံးဖို့နဲ့ ကူးထားတဲ့စာကို ဘာသာပြန်ဖို့ ဖွင့်ပေးပါ။")
             Text("Keyboards → MBoard → Allow\u{a0}Full\u{a0}Access")
                 .fontWeight(.medium)
@@ -233,21 +186,30 @@ struct KeyboardSetupCard: View {
         .lineSpacing(guideSpacing)
         .fixedSize(horizontal: false, vertical: true)
     }
+}
 
-    private var accessPrompt: some View {
+struct FullAccessReminder: View {
+    let didRespond: () -> Void
+    @State private var settingsFailed = false
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            accessGuide
+            FullAccessNote()
             Button {
-                showSettings(forAccess: true)
+                KeyboardSetup.openSettings { opened in
+                    if opened { didRespond() } else { settingsFailed = true }
+                }
             } label: {
                 Label("Open Settings", systemImage: "arrow.up.right")
                     .frame(maxWidth: .infinity, minHeight: 30)
             }
             .buttonStyle(.borderedProminent)
             .accessibilityIdentifier("setupFullAccess")
-            Button {
-                answeredAccess = true
-            } label: {
+            if settingsFailed {
+                Text("Open Settings manually and follow the steps above.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            Button(action: didRespond) {
                 Text("Not Now")
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .contentShape(Rectangle())
@@ -255,35 +217,9 @@ struct KeyboardSetupCard: View {
             .buttonStyle(.borderless)
             .accessibilityIdentifier("skipFullAccess")
         }
-    }
-
-    private var instructions: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            helpSection("Keyboard ထည့်ရန်") { addKeyboardSteps }
-            accessGuide
-            helpSection("ဘာသာစကားပြောင်းရန်") {
-                Text("Space ရဲ့ ဘယ်ဘက်က 🌐 ကို နှိပ်ပါ။")
-            }
-        }
-        .font(.subheadline)
-        .lineSpacing(guideSpacing)
-        .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func openSettings() { showSettings(forAccess: false) }
-
-    private func showSettings(forAccess: Bool) {
-        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
-        UIApplication.shared.open(url) { opened in
-            if opened {
-                visitedSettings = true
-                if forAccess { answeredAccess = true }
-                help = false
-            } else {
-                managing = completed
-                help = !completed
-            }
-        }
+        .padding(.horizontal, 18)
+        .padding(.top, 18)
+        .padding(.bottom, 6)
     }
 }
 
@@ -319,7 +255,8 @@ private struct ResetSetupButton: View {
                     confirming = true
                 } label: {
                     Label("Reset Keyboard Setup", systemImage: "arrow.counterclockwise")
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
                 }
                 .accessibilityIdentifier("resetKeyboardSetup")
             }
@@ -332,7 +269,14 @@ private struct ResetSetupButton: View {
         Task {
             let cleared = await Task.detached { KeyboardActivation.reset() }.value
             resetting = false
-            if cleared { didReset() } else { failed = true }
+            if cleared {
+                UserDefaults.standard.removeObject(forKey: KeyboardSetup.visited)
+                UserDefaults.standard.removeObject(forKey: KeyboardSetup.practiced)
+                UserDefaults.standard.removeObject(forKey: KeyboardSetup.answered)
+                didReset()
+            } else {
+                failed = true
+            }
         }
     }
 }

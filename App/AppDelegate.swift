@@ -144,18 +144,26 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
     private let placeholder = UILabel()
     private lazy var practiceCell = makePracticeCell()
     private enum SetupRow {
-        case setup, practice
+        case setup, tryKeyboard, setupHelp, practice, accessReminder, keyboardGuide
         case onDemandDictation, savedText, paliSanskrit, languages, readingVoices, savedAudio, translation, handwriting, themes, information
     }
 
-    private let sections: [(title: String?, rows: [SetupRow])] = [
-        (nil, [.setup]),
+    private var setupCheck: Task<Void, Never>?
+    private var activation: KeyboardActivation?
+    private var practiced = UserDefaults.standard.bool(forKey: KeyboardSetup.practiced)
+
+    private var shouldOfferFullAccess: Bool {
+        (activation == .standard || (activation == nil && practiced))
+            && !UserDefaults.standard.bool(forKey: KeyboardSetup.answered)
+    }
+    private lazy var sections = homeSections
+    private let homeSections: [(title: String?, rows: [SetupRow])] = [
         ("စာရိုက်စမ်းရန်", [.practice]),
         (nil, [.onDemandDictation]),
         (nil, [.paliSanskrit, .languages]),
         (nil, [.savedText]),
         (nil, [.readingVoices, .savedAudio]),
-        (nil, [.translation, .handwriting, .themes, .information])
+        (nil, [.translation, .handwriting, .themes, .keyboardGuide, .information])
     ]
 
     override func viewDidLoad() {
@@ -230,6 +238,10 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         tableView.keyboardDismissMode = .onDrag
         NotificationCenter.default.addObserver(self, selector: #selector(revealPractice),
                                                name: UIResponder.keyboardDidShowNotification, object: nil)
+        for name in [UIApplication.didBecomeActiveNotification, UIResponder.keyboardDidShowNotification,
+                     UIResponder.keyboardDidHideNotification, UITextInputMode.currentInputModeDidChangeNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(checkKeyboardSetup), name: name, object: nil)
+        }
         let dismissTap = UITapGestureRecognizer(target: self, action: #selector(endTyping))
         dismissTap.cancelsTouchesInView = false
         dismissTap.delegate = self
@@ -239,6 +251,7 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         refreshThemeRow()
+        checkKeyboardSetup()
     }
 
     @objc private func refreshThemeRow() {
@@ -324,19 +337,84 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         editor.isFirstResponder ? editor.resignFirstResponder() : super.accessibilityPerformEscape()
     }
 
-    private func focusPracticeAfterSetup() {
-        // Let the expanded guide collapse before asking an offscreen cell
-        // to take focus. Its text view must still be attached after layout.
-        DispatchQueue.main.async { [weak self] in
-            self?.tableView.performBatchUpdates(nil) { [weak self] _ in
-                guard let self, viewIfLoaded?.window != nil else { return }
-                if editor.window == nil {
-                    tableView.scrollToRow(at: IndexPath(row: 0, section: 1), at: .middle, animated: false)
-                    tableView.layoutIfNeeded()
+    @objc private func checkKeyboardSetup() {
+        setupCheck?.cancel()
+        setupCheck = Task { [weak self] in
+            // A keyboard switch may reach the app before the extension records its appearance.
+            for delay in [0, 350, 1200] {
+                if delay > 0 {
+                    do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
                 }
-                editor.becomeFirstResponder()
+                let latest = await Task.detached { KeyboardSetup.lastAppearance() }.value
+                guard let self, !Task.isCancelled else { return }
+                if let latest { activation = latest }
+                updateSetupSections()
+                if !editor.isFirstResponder && activation != nil { return }
             }
         }
+    }
+
+    private func updateSetupSections() {
+        var next = homeSections
+        if activation == nil && !practiced {
+            if UserDefaults.standard.bool(forKey: KeyboardSetup.visited) {
+                next.insert((nil, [.tryKeyboard]), at: 0)
+                next.insert((nil, [.setupHelp]), at: 1)
+            } else {
+                next.insert((nil, [.setup]), at: 0)
+            }
+        } else if shouldOfferFullAccess && !editor.isFirstResponder {
+            next.insert((nil, [.accessReminder]), at: 1)
+        }
+        let changes = next.map { $0.rows }.difference(from: sections.map { $0.rows })
+        guard !changes.isEmpty else { return }
+        // Keep the practice cell attached and preserve the selection as setup disappears.
+        UIView.performWithoutAnimation {
+            tableView.performBatchUpdates {
+                sections = next
+                for change in changes {
+                    switch change {
+                    case .remove(let index, _, _):
+                        tableView.deleteSections(IndexSet(integer: index), with: .none)
+                    case .insert(let index, _, _):
+                        tableView.insertSections(IndexSet(integer: index), with: .none)
+                    }
+                }
+            }
+        }
+        revealPractice()
+    }
+
+    private var systemGlobe: String {
+        // iPhones with a home indicator put the system switch below the keys.
+        // On other layouts it can share the row with MBoard's language globe.
+        let belowKeys = traitCollection.userInterfaceIdiom == .phone && (view.window?.safeAreaInsets.bottom ?? 0) > 0
+        return belowKeys ? "ကီးဘုတ်အောက်က 🌐" : "ဘယ်ဘက်အစွန်က 🌐"
+    }
+
+    private func openKeyboardGuide() {
+        endTyping()
+        let guide = KeyboardSetupGuide(systemGlobe: systemGlobe) { [weak self] in
+            guard let self else { return }
+            setupCheck?.cancel()
+            activation = nil
+            practiced = false
+            updateSetupSections()
+            tableView.scrollToRow(at: IndexPath(row: 0, section: 0), at: .top, animated: false)
+            navigationController?.popViewController(animated: true)
+        }
+        let screen = UIHostingController(rootView: guide)
+        screen.title = KeyboardSetupGuide.title
+        screen.hidesBottomBarWhenPushed = true
+        navigationController?.pushViewController(screen, animated: true)
+    }
+
+    private func focusPracticeAfterSetup() {
+        if editor.window == nil, let section = sections.firstIndex(where: { $0.rows == [.practice] }) {
+            tableView.scrollToRow(at: IndexPath(row: 0, section: section), at: .middle, animated: false)
+            tableView.layoutIfNeeded()
+        }
+        editor.becomeFirstResponder()
     }
 
     @objc private func revealPractice() {
@@ -359,8 +437,18 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         #endif
     }
 
+    func textViewDidChange(_ textView: UITextView) {
+        // The edit completes the tutorial, not a check of the input method.
+        // Don't inspect or store the text, or count just focusing the field.
+        guard textView === editor, !practiced, textView.hasText, textView.markedTextRange == nil else { return }
+        practiced = true
+        UserDefaults.standard.set(true, forKey: KeyboardSetup.practiced)
+        updateSetupSections()
+    }
+
     func textViewDidEndEditing(_ textView: UITextView) {
         placeholder.isHidden = !textView.text.isEmpty
+        checkKeyboardSetup()
     }
 
     func numberOfSections(in tableView: UITableView) -> Int { sections.count }
@@ -389,11 +477,30 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         var content = cell.defaultContentConfiguration()
         switch row {
         case .practice: return practiceCell
-        case .setup:
+        case .setup, .tryKeyboard:
+            cell.selectionStyle = .none
+            cell.contentConfiguration = UIHostingConfiguration { [systemGlobe] in
+                KeyboardSetupCard(systemGlobe: systemGlobe, choosing: row == .tryKeyboard) { [weak self] in
+                    if row == .tryKeyboard {
+                        self?.focusPracticeAfterSetup()
+                    } else {
+                        KeyboardSetup.openSettings { opened in
+                            if opened { self?.updateSetupSections() }
+                            else { self?.openKeyboardGuide() }
+                        }
+                    }
+                }
+            }
+            .margins(.all, 0)
+            return cell
+        case .accessReminder:
             cell.selectionStyle = .none
             cell.contentConfiguration = UIHostingConfiguration {
-                KeyboardSetupCard { [weak self] in
-                    self?.focusPracticeAfterSetup()
+                FullAccessReminder { [weak self] in
+                    guard let self, shouldOfferFullAccess else { return }
+                    UserDefaults.standard.set(true, forKey: KeyboardSetup.answered)
+                    updateSetupSections()
+                    checkKeyboardSetup()
                 }
             }
             .margins(.all, 0)
@@ -493,6 +600,14 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         case .themes:
             content = themeRowContent(for: cell)
             cell.accessibilityIdentifier = "openThemes"
+        case .setupHelp, .keyboardGuide:
+            let help = row == .setupHelp
+            content.text = help ? "MBoard ကို မတွေ့ရင်" : KeyboardSetupGuide.title
+            content.textProperties.color = view.tintColor
+            content.image = UIImage(systemName: help ? "questionmark.circle" : "book")
+            content.imageProperties.reservedLayoutSize = CGSize(width: 42, height: 28)
+            cell.accessibilityIdentifier = help ? "keyboardSetupHelp" : "keyboardSetupGuide"
+            cell.accessoryType = .disclosureIndicator
         case .information:
             content.text = AppInformation.title
             content.textProperties.color = view.tintColor
@@ -510,7 +625,9 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         tableView.deselectRow(at: indexPath, animated: true)
         let row = sections[indexPath.section].rows[indexPath.row]
         switch row {
-        case .practice, .setup, .onDemandDictation: break
+        case .practice, .setup, .tryKeyboard, .accessReminder, .onDemandDictation: break
+        case .setupHelp, .keyboardGuide:
+            openKeyboardGuide()
         case .savedText:
             endTyping()
             let screen = UIHostingController(rootView: SavedTextLibrary())
