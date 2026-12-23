@@ -3033,8 +3033,11 @@ final class TypingTests: XCTestCase {
                 XCTAssertTrue(emojiKey.exists)
                 app.buttons["key.ဲ"].tap()
                 app.buttons["Space"].tap()
-                for key in ["ေ", "ဆ", "ေ", "က"] { app.buttons["key." + key].tap() }
+                for key in ["ေ", "ဆ", "ေ"] { app.buttons["key." + key].tap() }
+                XCTAssertEqual(field.value as? String, text + " မန် တ္ၚဲ ဆေ\u{200C}ေ")
+                app.buttons["key.က"].tap()
                 app.buttons["Delete"].firstMatch.tap()
+                XCTAssertEqual(field.value as? String, text + " မန် တ္ၚဲ ဆေ\u{200C}ေ")
                 app.buttons["key.ရ"].tap()
                 let ra = app.buttons["key.ရ"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
                 let comma = app.coordinate(withNormalizedOffset: .zero)

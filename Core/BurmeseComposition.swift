@@ -417,8 +417,17 @@ struct BurmeseHostEditor {
     private var plainText: String { filteredPrebase ? "ေ" : pending.text }
     // A single base is immediately selectable. Its following marks can reorder in WebKit.
     private var committedPrefix = ""
-    private var markedText: String {
+    private var markedSuffix: String {
         String(pending.text.unicodeScalars.dropFirst(committedPrefix.unicodeScalars.count))
+    }
+    // Otherwise a shaper can draw the pending ေ in front of the previous
+    // consonant. Keep the ZWNJ inside the replaceable mark, never in spelling.
+    private var separatesMonVowel: Bool {
+        pending.regional == .mon && committedPrefix.isEmpty &&
+            pending.text.unicodeScalars.first == "ေ" && markBoundary?.unicodeScalars.last == "ေ"
+    }
+    private var markedText: String {
+        separatesMonVowel ? "\u{200C}" + markedSuffix : markedSuffix
     }
     private var owner: HostContext?
     private var intermediateContexts: [HostContext] = []
@@ -432,8 +441,8 @@ struct BurmeseHostEditor {
         guard isMarked else { return }
         let context = host.context
         guard owner?.document == context.document else { return }
-        if owns(context), context.selection?.isEmpty != false, excludesMark(context) {
-            host.insert(markedText)
+        if owns(context), context.selection?.isEmpty != false, excludesMark(context) || separatesMonVowel {
+            host.insert(markedSuffix)
         } else {
             host.unmark()
         }
@@ -977,7 +986,7 @@ struct BurmeseHostEditor {
         // A bounded window can look identical before and after a repeated
         // syllable is confirmed. Replace the previous mark in one host edit
         // while we still know which range is active.
-        if hostOmitsMark, committedPrefix.isEmpty, let anchor = markBoundary,
+        if hostOmitsMark, !separatesMonVowel, committedPrefix.isEmpty, let anchor = markBoundary,
            !anchor.isEmpty, endsWith(anchor + markedText, anchor) {
             host.insert(markedText)
             plainAnchor = anchor
@@ -1008,7 +1017,7 @@ struct BurmeseHostEditor {
         // verify both the syllable and a preceding neighbor. A grapheme
         // delete there can swallow the upper consonant or the neighbor.
         let protectMon = next.regional == .mon &&
-            (next.text.unicodeScalars.first == "္" || boundary?.isEmpty != false || hostOmitsMark)
+            (separatesMonVowel || next.text.unicodeScalars.first == "္" || boundary?.isEmpty != false || hostOmitsMark)
         if next.text == "၄" || next.text == "၀" || protectMon {
             owner = updated
             return
@@ -1047,7 +1056,8 @@ struct BurmeseHostEditor {
             !next.text.unicodeScalars.elementsEqual(pending.text.unicodeScalars.dropLast())
         if monRewrite, owned, !isMarked, plainAnchor != nil,
            raw.selection?.isEmpty != false, endsWith(raw.before, plainText) {
-            writeFromEnd(next, in: host)
+            let restoresVowel = next.text.unicodeScalars.first == "ေ" && plainAnchor?.unicodeScalars.last == "ေ"
+            writeFromEnd(next, keepMarked: restoresVowel, in: host)
             if pending.isEmpty { self = Self() }
             return
         }

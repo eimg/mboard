@@ -62,6 +62,8 @@ class SessionTest {
             Triple(RegionalLanguage.MON, "ေ ဆ ေ ရ", "ဆေရေ"),
             Triple(RegionalLanguage.MON, "ဆ ေ ရ ေ", "ဆေရေ"),
             Triple(RegionalLanguage.MON, "ေ ဆ ေ က ⌫ ရ", "ဆေရေ"),
+            Triple(RegionalLanguage.MON, "ေ ဆ ေ ⌫", "ဆေ"),
+            Triple(RegionalLanguage.MON, "ေ ဆ ော", "ဆေော"),
             Triple(RegionalLanguage.MON, "ေ တ ော ဇ", "တေဇော"),
             Triple(RegionalLanguage.MON, "ေ သ ေ ၠ ပ", "သေပၠေ"),
             Triple(RegionalLanguage.MON, "ပ ဲ ါ", "ပဲါ"),
@@ -105,6 +107,15 @@ class SessionTest {
             }
             assertEquals(input, "A $expected Z", field.value)
         }
+        val field = Field()
+        field.session.regional = RegionalLanguage.MON
+        field.tap("က ေ ေ")
+        assertEquals("A ကေ\u200Cေ Z", field.value)
+        field.session.align(Window(1, field.left, field.value.take(field.left), " Z"))
+        field.tap("ရ ⌫")
+        assertEquals("A ကေ\u200Cေ Z", field.value)
+        field.tap("ရ မ န ်")
+        assertEquals("A ကေရေမန် Z", field.value)
     }
 
     @Test fun recordedUnicode() {

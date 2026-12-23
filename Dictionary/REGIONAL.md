@@ -20,7 +20,7 @@ Hold a key for its shifted character and other choices. When Number Row is off, 
 - Hold **ရ** and release for **။**. Keep holding **ရ** to see the full row **၊ ။ ၎ ၐ ၑ ဎ ဩ**.
 - MBoard uses the standard **၊** key before the globe in place of Anonta’s extra virama key. Tap for a comma or hold to open emoji.
 
-For adjacent Mon syllables, **ေ + ဆ + ေ + ရ** and **ဆ + ေ + ရ + ေ** both give **ဆေရေ**. The second ေ waits for its own consonant. Backspace after vowel-first entry lets you replace ရ without changing ဆေ.
+For adjacent Mon syllables, **ေ + ဆ + ေ + ရ** and **ဆ + ေ + ရ + ေ** both give **ဆေရေ**. The second ေ waits to the right of ဆေ for its own consonant. Continue with ရ without pressing Space. Backspace lets you replace ရ without changing ဆေ. While the second vowel waits, a temporary non-joiner separates it from the first. MBoard removes it when the consonant arrives.
 
 You can enter **ကၠောန်** with **◌ေ** first. Both **◌ေ + ◌ၠ + က** and **◌ေ + က + ◌ၠ** give **ကၠေ**. Then type **◌ာ** and **န်**.
 

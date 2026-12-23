@@ -164,7 +164,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         clearInteractions()
         writing = null
         surface?.toolbar(emptyList())
-        session.finish()
+        session.release()
         rules = fieldRules(info.inputType, info.imeOptions)
         // Chrome sets these display flags on ordinary pages with no focused editor.
         // Keep privacy flags and real TYPE_NULL input connections restricted.

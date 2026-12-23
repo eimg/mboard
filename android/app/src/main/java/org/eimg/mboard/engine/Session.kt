@@ -10,6 +10,10 @@ internal interface Editor {
 /** Own only the active marked syllable. Never replay an uncertain write. */
 internal class Session(private val editor: Editor) {
     private var text = ""
+    // Only the composing span contains the separator. The spelling stays
+    // unchanged when a base arrives or Backspace restores the pending vowel.
+    private var monAfterE = false
+    private val markedText get() = if (monAfterE && text.startsWith('ေ')) "\u200C$text" else text
     var regional: RegionalLanguage? = null
     private var start = -1
     private var literal = true
@@ -32,12 +36,20 @@ internal class Session(private val editor: Editor) {
     private fun reset() {
         pendingEnds.clear()
         text = ""
+        monAfterE = false
         prior = ""
         waPrefix = ""
         preceding = ""
     }
 
     fun finish() {
+        if (markedText != text) editor.mark(text)
+        release()
+    }
+
+    // On an external selection or field change the old span is no longer
+    // ours to replace. Only end composition.
+    fun release() {
         if (composing) {
             if (start >= 0) start += text.length
             reset()
@@ -48,14 +60,14 @@ internal class Session(private val editor: Editor) {
     /** A confirmed live selection wins over any delayed callback. */
     fun align(at: Window?) {
         at ?: return
-        if (composing && (!at.collapsed || !at.left.endsWith(text) ||
-                start >= 0 && at.position != start + text.length)) finish()
-        start = at.position - text.length
+        if (composing && (!at.collapsed || !at.left.endsWith(markedText) ||
+                start >= 0 && at.position != start + markedText.length)) release()
+        start = at.position - markedText.length
     }
 
     fun confirms(left: Int, right: Int, from: Int, to: Int) =
         composing && left == right && right == to && from >= 0 &&
-            (start < 0 || start == from) && to - from == text.length
+            (start < 0 || start == from) && to - from == markedText.length
 
     fun selection(left: Int, right: Int, from: Int, to: Int, live: Window? = null) {
         // A previous segment's callback can arrive after the next segment started.
@@ -66,12 +78,12 @@ internal class Session(private val editor: Editor) {
         }
         if (composing) {
             val sameSpan = left == right && right == to && from >= 0 && (start < 0 || start == from)
-            if (sameSpan && to - from == text.length) {
+            if (sameSpan && to - from == markedText.length) {
                 pendingEnds.clear()
             } else if (sameSpan && pendingEnds.remove(to)) {
                 // Acknowledgement for an earlier edit delivered after the next tap.
                 return
-            } else finish()
+            } else release()
         }
         start = if (composing) from else minOf(left, right)
     }
@@ -88,7 +100,13 @@ internal class Session(private val editor: Editor) {
         if (literal) return commitLiteral(key)
         regional?.let { language ->
             if (!RegionalLanguage.letterOrMark(key.first())) return commitLiteral(key)
-            if (text.length >= 64 || language.boundary(text, key)) finish()
+            if (markedText.length >= 64 || language.boundary(text, key)) {
+                val afterE = text.endsWith('ေ')
+                finish()
+                monAfterE = language == RegionalLanguage.MON && afterE
+            } else if (!composing) {
+                monAfterE = language == RegionalLanguage.MON && context.endsWith('ေ')
+            }
             prior = text
             update(language.append(text, key))
             return
@@ -141,9 +159,9 @@ internal class Session(private val editor: Editor) {
     }
 
     private fun update(next: String) {
-        if (composing && start >= 0) pendingEnds.add(start + text.length)
+        if (composing && start >= 0) pendingEnds.add(start + markedText.length)
         text = next
-        if (!editor.mark(next)) {
+        if (!editor.mark(markedText)) {
             reset()
             start = -1
             editor.finish()
