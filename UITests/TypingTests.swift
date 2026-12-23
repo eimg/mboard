@@ -2893,16 +2893,28 @@ final class TypingTests: XCTestCase {
         let field = app.textViews["practice"]
         field.tap()
         selectKeyboard("Burmese", in: app)
-        let previous = setBurmeseOption("taAng", enabled: true, in: app)
-        defer { setBurmeseOption("taAng", enabled: previous, in: app) }
+        let previous = ["paliSanskrit", "paO", "taAng"].map { ($0, setBurmeseOption($0, enabled: true, in: app)) }
+        defer {
+            for (name, enabled) in previous.reversed() where !enabled {
+                setBurmeseOption(name, enabled: false, in: app)
+            }
+        }
+        let delay = selectLongPressDelay("short", in: app)
+        defer { selectLongPressDelay(delay, in: app) }
         for text in ["ေ", "ႎ", "ႏ"] { app.buttons["key." + text].tap() }
         XCTAssertEqual(field.value as? String, "ႎေႏ")
         app.buttons["Delete"].firstMatch.tap()
         XCTAssertEqual(field.value as? String, "ႎေ")
-        app.buttons["Shift"].tap()
-        app.buttons["key.သ"].tap()
-        app.buttons["key.ႎ"].press(forDuration: 1.1)
-        XCTAssertEqual(field.value as? String, "ႎေသဿ")
+        app.buttons["Space"].tap()
+        for text in ["သ", "ူ", "သ", "ည", "်"] {
+            if text == "သ" { app.buttons["Shift"].tap() }
+            app.buttons["key." + text].tap()
+        }
+        XCTAssertEqual(field.value as? String, "ႎေ သူသည်")
+        app.buttons["key.ႎ"].press(forDuration: 0.3)
+        XCTAssertEqual(field.value as? String, "ႎေ သူသည်သ")
+        for text in ["ႏ", "ꩻ"] { app.buttons["key." + text].press(forDuration: 1.1) }
+        XCTAssertEqual(field.value as? String, "ႎေ သူသည်သဋ၏")
     }
 
     func testPaOTonesPunctuationAndEmoji() {

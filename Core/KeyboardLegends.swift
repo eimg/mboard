@@ -190,7 +190,7 @@ enum KeyboardLayout {
                 let existing = row == 0 ? topHolds[col] : [shifted[row][col]]
                 var choices = existing + (holds[letter] ?? [])
                 let tone = paO || (taAng && letter == "ဋ") ? paOTones[letter] : nil
-                if tone != nil { choices.insert(letter, at: 0) }
+                if tone != nil || taAngLetter { choices.insert(letter, at: 0) }
                 if paO, let shortcut = paOShortcuts[letter] { choices.append(shortcut) }
                 if taAng && letter == "့" { choices.append("ႇ") }
                 if taAng && letter == "း" { choices.append("ႈ") }

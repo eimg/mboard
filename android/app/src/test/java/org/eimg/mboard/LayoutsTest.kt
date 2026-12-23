@@ -115,6 +115,22 @@ class LayoutsTest {
             .rows().last().single { it.label == "။" }.choices)
     }
 
+    @Test fun burmeseOutputsRemainReachableWithExtensions() {
+        fun Layout.outputs() = listOf(Shift.OFF, Shift.ONCE).flatMap { state ->
+            copy(shift = state).rows().flatten().filter { it.command == Command.TYPE }
+                .flatMap { it.choices + it.label }
+        }.toSet()
+        val flags = listOf(false, true)
+        for (numbers in flags) {
+            val base = normal.copy(numberRow = numbers)
+            val standard = base.outputs()
+            for (pali in flags) for (paO in flags) for (taAng in flags) {
+                val layout = base.copy(paliSanskrit = pali, paO = paO, taAng = taAng)
+                assertEquals(layout.toString(), emptySet<String>(), standard - layout.outputs())
+            }
+        }
+    }
+
     @Test fun paOTonesAndShortcutsChangeOnlyTheTopLetterRow() {
         for (pali in listOf(true, false)) for (numbers in listOf(true, false)) {
             val base = normal.copy(paliSanskrit = pali, numberRow = numbers)
@@ -129,7 +145,11 @@ class LayoutsTest {
                 assertEquals("ဋ", keys[0][2].choices.first())
                 assertEquals(if (layout.paO) "ꩻ" else "၏", keys[0][9].label)
                 assertEquals("ႎ", keys[1][8].label)
-                assertEquals(original[index + 1][8].choices, keys[1][8].choices)
+                assertEquals(listOf("သ") + original[index + 1][8].choices, keys[1][8].choices)
+                val shifted = enabled.copy(shift = Shift.ONCE).rows().drop(index)
+                for (row in 1..3) for ((key, upper) in keys[row].zip(shifted[row])) {
+                    if (key.command == Command.TYPE) assertEquals(key.label, upper.label, key.choices.firstOrNull())
+                }
                 assertEquals("သ", enabled.copy(shift = Shift.ONCE).rows()[index + 1][8].label)
                 assertEquals(original[index + 2][5].choices + "ႇ", keys[2][5].choices)
                 assertEquals(original[index + 2][9].choices + "ႈ", keys[2][9].choices)

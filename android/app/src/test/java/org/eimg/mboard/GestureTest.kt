@@ -134,9 +134,16 @@ class GestureTest {
     }
 
     @Test fun expandedBurmeseMenusSelectStacksAndHiddenDigits() {
-        val layout = Layout(true, Layer.LETTERS, Shift.OFF, FieldRules(), false, "Next", paliSanskrit = true, paO = true)
+        val layout = Layout(true, Layer.LETTERS, Shift.OFF, FieldRules(), false, "Next",
+            paliSanskrit = true, paO = true, taAng = true)
+        val taAng = key(layout.rows()[1][8])
+        taAng.touch(ACTION_DOWN)
+        waitFor(210)
+        assertEquals(listOf("သ"), visible)
+        taAng.touch(ACTION_UP)
+        assertEquals("သ", text.last())
         for ((label, expected, x) in listOf(Triple("မ", "မ္ဖ", 125), Triple("ဝ", "၂", 125),
-                Triple("တ", "တွ", 175), Triple("န", "န္ထ", 175))) {
+                Triple("တ", "တွ", 175), Triple("န", "န္ထ", 175), Triple("ႎ", "ဿ", 75))) {
             val letter = layout.rows().flatten().single { it.label == label }
             val cap = key(letter)
             cap.touch(ACTION_DOWN)

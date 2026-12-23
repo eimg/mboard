@@ -12,7 +12,7 @@
 - On Android, Quick Paste and Clipboard history now accept web links and captions copied with a link or image. Quick Paste handles longer posts, up to 16,384 UTF-16 units. History and Saved Text keep their 4,096-unit limit.
 
 - In Keyboard Preferences on iOS and Android, find Pali & Sanskrit above **တိုင်းရင်းသားဘာသာစကားများ** and Pa’O followed by Ta’ang at the end of that group. Pa’O still adds ꩻ and ႏ to the Burmese keyboard. Existing choices carry over.
-- Enable **တအာင်း** on iOS or Android to type ႎ and ႏ on the Burmese keyboard. Hold ◌့ or ◌း and slide to ◌ႇ or ◌ႈ. Shift on ႎ gives သ and holding it gives ဿ.
+- Enable **တအာင်း** on iOS or Android to type ႎ and ႏ on the Burmese keyboard. Hold ◌့ or ◌း and slide to ◌ႇ or ◌ႈ. Shift and a short hold on ႎ both give သ. Hold ႎ and slide to ဿ.
 - Enable Eastern Pwo Karen and Western Pwo Karen independently in Keyboard Preferences on iOS and Android. Hold the globe to switch between enabled layouts. Both start off and support typing without dictionary suggestions.
 - On Eastern Pwo and Mon, adding a medial or stacked consonant now keeps both vowel signs together. For example, typing **က** + **ော** + **ြ** gives **ကြော**.
 

@@ -73,7 +73,8 @@ final class KeyAlternativeHintTests: XCTestCase {
         let rows = KeyboardLayout.letters(.burmese, shift: false, paliSanskrit: true, paO: true, taAng: true)
         for (row, col, expected) in [(0, 1, "၂"), (0, 7, "၈"), (1, 3, "မ္ဖ"), (1, 6, "က္လ"),
                                      (1, 1, "တွ"), (1, 2, "န္ထ"), (0, 6, "့ႏ"), (0, 7, "ုဲ"), (0, 9, "၀"), (0, 2, "ဋ"),
-                                     (0, 6, "ရ်္"), (3, 3, "ၙ"), (2, 2, "ိုက်"), (2, 5, "ႇ"), (2, 9, "ႈ")] {
+                                     (0, 6, "ရ်္"), (3, 3, "ၙ"), (2, 2, "ိုက်"), (2, 5, "ႇ"), (2, 9, "ႈ"),
+                                     (1, 8, "ဿ"), (1, 8, "သ္တ")] {
             let letter = rows[row][col]
             let key = KeyButton(title: letter.text)
             key.frame = CGRect(x: 40 * col + 2, y: 42 + 46 * row, width: 36, height: 42)

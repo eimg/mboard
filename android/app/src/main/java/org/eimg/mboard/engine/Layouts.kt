@@ -170,7 +170,7 @@ internal object Layouts {
             if (shift) return@letter Key(if (taAngLetter) text else shifted)
             val label = if (taAngLetter) "ႎ" else tone ?: text
             Key(label, buildList {
-                if (tone != null) add(text)
+                if (tone != null || taAngLetter) add(text)
                 // Shift preserves ကျပ် and kinzi even when the brief hold differs.
                 when {
                     text == "ဝ" -> { add("ွ"); add("ကျပ်") }

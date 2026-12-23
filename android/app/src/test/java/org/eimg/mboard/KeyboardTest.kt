@@ -1381,6 +1381,9 @@ class KeyboardTest {
         Robolectric.buildActivity(org.eimg.mboard.ui.Preferences::class.java).setup().use { controller ->
             controller.get().window.decorView.descendants().filterIsInstance<android.widget.Switch>()
                 .single { it.text.contains("တအာင်း") }.performClick()
+            prefs.set("paO", true)
+            prefs.set("paliSanskrit", true)
+            prefs.set("alternates", 1)
             val field = start()
             tap("ေ", "ႎ", "ႏ")
             assertEquals("ႎေႏ", field.text.toString())
@@ -1393,6 +1396,18 @@ class KeyboardTest {
                 tap("Delete")
                 assertEquals("ႎေ", field.text.toString())
             }
+            tap("Space", "Shift", "သ", "ူ", "Shift", "သ", "ည", "်")
+            assertEquals("ႎေ သူသည်", field.text.toString())
+            for (key in listOf("ႎ", "ႏ", "ꩻ")) {
+                assertTrue(view.descendants().single { it.contentDescription == key }.performLongClick())
+            }
+            assertEquals("ႎေ သူသည်သဋ၏", field.text.toString())
+            val cap = view.descendants().single { it.contentDescription == "ႎ" }
+            val ssa = cap.createAccessibilityNodeInfo().actionList.single { it.label == "ဿ" }
+            assertTrue(cap.performAccessibilityAction(ssa.id, null))
+            assertEquals("ႎေ သူသည်သဋ၏ဿ", field.text.toString())
+            tap("Space", "ႎ", "ႎ", "ူ")
+            assertEquals("ႎေ သူသည်သဋ၏ဿ သူ", field.text.toString())
         }
     }
 

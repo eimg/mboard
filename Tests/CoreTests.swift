@@ -615,6 +615,32 @@ final class CoreTests: XCTestCase {
         }
     }
 
+    func testBurmeseOutputsRemainReachableWithExtensions() {
+        for numbers in [false, true] {
+            func outputs(pali: Bool, paO: Bool, taAng: Bool) -> Set<String> {
+                var values = Set<String>()
+                for shift in [false, true] {
+                    let rows = KeyboardLayout.letters(.burmese, shift: shift, numberRow: numbers,
+                                                      paliSanskrit: pali, paO: paO, taAng: taAng)
+                    for key in rows.joined() {
+                        values.insert(key.text)
+                        values.formUnion(key.alternatives)
+                    }
+                }
+                return values
+            }
+            let standard = outputs(pali: false, paO: false, taAng: false)
+            for pali in [false, true] {
+                for paO in [false, true] {
+                    for taAng in [false, true] {
+                        let missing = standard.subtracting(outputs(pali: pali, paO: paO, taAng: taAng))
+                        XCTAssertTrue(missing.isEmpty, "Missing \(missing), Pali \(pali), Pa’O \(paO), Ta’ang \(taAng), numbers \(numbers)")
+                    }
+                }
+            }
+        }
+    }
+
     func testTaAngExtension() {
         for paO in [false, true] {
             for pali in [false, true] {
@@ -624,7 +650,11 @@ final class CoreTests: XCTestCase {
                 XCTAssertEqual(rows[0][2].alternatives.first, "ဋ")
                 XCTAssertEqual(rows[0][9].text, paO ? "ꩻ" : "၏")
                 XCTAssertEqual(rows[1][8].text, "ႎ")
-                XCTAssertEqual(rows[1][8].alternatives, standard[1][8].alternatives)
+                XCTAssertEqual(rows[1][8].alternatives, ["သ"] + standard[1][8].alternatives)
+                let shifted = KeyboardLayout.letters(.burmese, shift: true, paliSanskrit: pali, paO: paO, taAng: true)
+                for (key, upper) in zip(rows.dropFirst().joined(), shifted.dropFirst().joined()) {
+                    XCTAssertEqual(key.alternatives[key.defaultIndex], upper.text, key.text)
+                }
                 XCTAssertEqual(rows[2][5].alternatives, standard[2][5].alternatives + ["ႇ"])
                 XCTAssertEqual(rows[2][9].alternatives, standard[2][9].alternatives + ["ႈ"])
             }
