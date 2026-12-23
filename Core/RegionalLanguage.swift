@@ -217,6 +217,8 @@ enum RegionalLanguage: String, CaseIterable, Sendable {
         let scalars = text.unicodeScalars
         guard !scalars.isEmpty else { return false }
         if scalars.count >= 64 { return true }
+        // In ဆေရေ typed ေ ဆ ေ ရ, only the second ေ waits for ရ.
+        if self == .mon, key.unicodeScalars.first == "ေ", scalars.contains("ေ") { return true }
         guard let first = key.unicodeScalars.first, Self.isBase(first) else { return false }
         if scalars.dropLast(vowelLength(scalars)).last == "္" { return false }
         return !waitsForBase(text)

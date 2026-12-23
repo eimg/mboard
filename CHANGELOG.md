@@ -9,6 +9,7 @@
 
 - Scroll long drafts in MSpeech Lite while keeping playback controls in reach. Read Aloud prepares upcoming paragraphs during playback and can reuse audio for replay and saving. On supported iPhones and iPads, MBoard prepares the selected keyboard voice in a temporary cache of about 167 MB. The keyboard can still read aloud without this cache.
 - Use Return in handwriting after clearing or inserting your strokes. On wide tablets, the controls sit beside the pad.
+- On the Mon keyboard, typing **ေ + ဆ + ေ + ရ** now produces **ဆေရေ** on iOS and Android. You can still type the consonants first.
 - In Eastern Pwo and Shan, a medial typed between a pretyped vowel and its consonant now stays with that consonant. For example, **ော** + **ၠ** + **က** gives **ကၠော**.
 
 - On Android, Quick Paste and Clipboard history now accept web links and captions copied with a link or image. Quick Paste handles longer posts, up to 16,384 UTF-16 units. History and Saved Text keep their 4,096-unit limit.

@@ -1147,9 +1147,11 @@ class Smoke : Instrumentation() {
                     tap("်", longPress = true)
                     tap("ၚ")
                     tap("၊")
+                    for (key in "ေဆေက") tap(key.toString())
+                    tap("Delete")
                     tap("ရ")
                     tap("ရ", longPress = true)
-                    expect("B မန်တ္ၚ၊ရ။ A")
+                    expect("B မန်တ္ၚ၊ဆေရေ။ A")
                     runOnMainSync { activity.field.setSelection(2, activity.field.length() - 2) }
                     tap("Switch to Eastern Pwo Karen")
                     for (key in "ၯာင်ႋကောြ") tap(key.toString())

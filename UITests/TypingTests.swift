@@ -2959,7 +2959,7 @@ final class TypingTests: XCTestCase {
                 XCTAssertTrue(emojiKey.exists)
                 app.buttons["key.ဲ"].tap()
                 app.buttons["Space"].tap()
-                for key in ["ေ", "က"] { app.buttons["key." + key].tap() }
+                for key in ["ေ", "ဆ", "ေ", "က"] { app.buttons["key." + key].tap() }
                 app.buttons["Delete"].firstMatch.tap()
                 app.buttons["key.ရ"].tap()
                 let ra = app.buttons["key.ရ"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
@@ -2967,7 +2967,7 @@ final class TypingTests: XCTestCase {
                     .withOffset(CGVector(dx: 12, dy: ra.screenPoint.y))
                 ra.press(forDuration: 1.2, thenDragTo: comma)
                 app.buttons["key.ရ"].press(forDuration: 1.1)
-                text += " မန် တ္ၚဲ ရေ၊။"
+                text += " မန် တ္ၚဲ ဆေရေ၊။"
             }
             XCTAssertEqual(field.value as? String, text)
             app.buttons["Space"].tap()

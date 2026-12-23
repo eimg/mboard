@@ -123,6 +123,11 @@ final class HostEditingTests: XCTestCase {
             (.mon, ["ေ", "စ", "်", "ှ"], "စှ်ေ", "စှ်"),
             (.mon, ["တ", "္", "ၚ"], "တ္ၚ", "တ"),
             (.mon, ["ေ", "က"], "ကေ", "ေ"),
+            (.mon, ["ေ", "ေ"], "ေေ", "ေ"),
+            (.mon, ["ေ", "ဆ", "ေ", "ရ"], "ဆေရေ", "ဆေေ"),
+            (.mon, ["ဆ", "ေ", "ရ", "ေ"], "ဆေရေ", "ဆေေ"),
+            (.mon, ["ေ", "တ", "ော", "ဇ"], "တေဇော", "တေဇေ"),
+            (.mon, ["ေ", "သ", "ေ", "ၠ", "ပ"], "သေပၠေ", "သေပေ"),
             (.mon, ["ပ", "ဲ", "ါ"], "ပဲါ", "ပဲ"),
             (.mon, ["ဥ", "္", "စ"], "ဥ္စ", "ဥ"),
             (.mon, ["က", "ံ", "ာ"], "ကာံ", "ကာ"),
@@ -167,6 +172,10 @@ final class HostEditingTests: XCTestCase {
             editor.backspace(in: host)
             editor.type("ခ", regional: .mon, in: host)
             XCTAssertEqual(host.text, "တ ခေမ")
+            for key in ["ေ", "က"] { editor.type(key, regional: .mon, in: host) }
+            editor.backspace(in: host)
+            editor.type("ရ", regional: .mon, in: host)
+            XCTAssertEqual(host.text, "တ ခေရေမ")
 
             // The first တ was already committed. Deleting a stack must
             // leave it intact even when the proxy hides an empty left edge.

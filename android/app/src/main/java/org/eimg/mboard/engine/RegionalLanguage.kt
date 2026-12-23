@@ -154,6 +154,8 @@ internal enum class RegionalLanguage(val code: String, val title: String, val la
         (prebase(text.firstOrNull()) || text.firstOrNull() == 'ြ') && text.none(::base)
 
     fun boundary(text: String, key: String): Boolean {
+        // In ဆေရေ typed ေ ဆ ေ ရ, only the second ေ waits for ရ.
+        if (this == MON && key.startsWith('ေ') && 'ေ' in text) return true
         if (text.isEmpty() || !base(key.first())) return false
         if (text.getOrNull(text.lastIndex - vowelLength(text)) == '္') return false
         return !waitsForBase(text)
