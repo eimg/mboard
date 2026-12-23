@@ -25,6 +25,7 @@ import org.eimg.mboard.speech.AudioState
 import org.eimg.mboard.speech.NoteAudio
 import org.eimg.mboard.speech.savedAudio
 import org.eimg.mboard.speech.BurmeseVoice
+import org.eimg.mboard.speech.ReadingLimit
 import org.eimg.mboard.speech.ReadingVoices
 import org.eimg.mboard.speech.SystemReading
 import org.eimg.mboard.translation.Languages
@@ -181,9 +182,9 @@ internal class NotePlayback(private val host: MBoardActivity) {
         listener = report
         val sections = try {
             if (savedNote) Passage.sections(text).filter { it.isNotBlank() }
-            else listOf(text.also { Passage.validate(it) })
+            else ReadingLimit.READER.sections(text)
         } catch (e: Passage.Problem) {
-            report(if (e.oversized) BurmeseVoice.LIMIT_MESSAGE else e.explanation, false, false)
+            report(if (e.oversized) ReadingLimit.READER.message else e.explanation, false, false)
             return
         }
         if (sections.isEmpty()) return report("No readable text", false, false)
@@ -517,10 +518,10 @@ internal class TextReader(private val host: VoiceNotes, private val playback: No
     private fun allowPaste(candidate: String): Boolean {
         playback.stop()
         return try {
-            Passage.validate(candidate)
+            ReadingLimit.READER.validate(candidate)
             true
         } catch (e: Passage.Problem) {
-            show(if (e.oversized) BurmeseVoice.LIMIT_MESSAGE else "No readable text to paste", false, false)
+            show(if (e.oversized) ReadingLimit.READER.message else "No readable text to paste", false, false)
             false
         }
     }
@@ -556,7 +557,7 @@ internal class TextReader(private val host: VoiceNotes, private val playback: No
     // EditText handles taps and accessibility clicks itself.
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     private val field = host.reviewField("ဖတ်ပြစေလိုသော စာကို ရိုက်ထည့်ပါ သို့မဟုတ် ကူးထည့်ပါ။",
-        Passage.MAX_BYTES, ::allowPaste, followCaretWhenUnfocused = false).apply {
+        ReadingLimit.READER.bytes, ::allowPaste, followCaretWhenUnfocused = false).apply {
         // Reject oversized playback as a whole. Never silently shorten typed input.
         filters = emptyArray()
         imeOptions = imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
@@ -774,13 +775,13 @@ internal class TextReader(private val host: VoiceNotes, private val playback: No
     private fun refresh() {
         val text = field.text.toString()
         val units = try {
-            if (text.isEmpty()) 0 else Passage.validate(text)
+            if (text.isEmpty()) 0 else ReadingLimit.READER.validate(text)
         } catch (e: Passage.Problem) {
-            show(if (e.oversized) BurmeseVoice.LIMIT_MESSAGE else e.explanation, false, false)
+            show(if (e.oversized) ReadingLimit.READER.message else e.explanation, false, false)
             null
         }
         if (units != null) show("", false, false)
-        count.text = if (units == null) "" else String.format(java.util.Locale.US, "%,d / 2,000", units)
+        count.text = if (units == null) "" else String.format(java.util.Locale.US, "%,d / %,d", units, ReadingLimit.READER.units)
         readable = units != null && units > 0
         refreshVoice()
         clear.text = if (undo != null) "Undo" else "Clear"
@@ -788,10 +789,12 @@ internal class TextReader(private val host: VoiceNotes, private val playback: No
     }
 
     fun paste() {
-        playback.stop()
         var oversized = false
-        val pasted = host.explicitPaste { oversized = true }
-            ?: return show(if (oversized) BurmeseVoice.LIMIT_MESSAGE else "No readable text to paste", false, false)
-        if (field.text.toString() != pasted) field.setText(pasted)
+        val pasted = host.explicitPaste(ReadingLimit.READER.bytes) { oversized = true }
+        if (pasted == null) {
+            playback.stop()
+            return show(if (oversized) ReadingLimit.READER.message else "No readable text to paste", false, false)
+        }
+        if (allowPaste(pasted) && field.text.toString() != pasted) field.setText(pasted)
     }
 }

@@ -317,6 +317,36 @@ final class VoiceNotesTests: XCTestCase {
         XCTAssertEqual(field.value as? String, edited)
     }
 
+    func testReaderPasteLimitKeepsPreviousDraft() throws {
+        // Copy inside the app so the simulator grants the secure Paste button
+        // access to the same large text a user would copy from history.
+        let limit = String(repeating: "မြန်", count: 10_000)
+        let entries: [[String: Any]] = [
+            ["id": UUID().uuidString, "created": 2, "text": limit],
+            ["id": UUID().uuidString, "created": 1, "text": limit + "က"]
+        ]
+        let app = XCUIApplication()
+        app.launchArguments = ["-lastMBoardTab", "notes"]
+        app.launchEnvironment["MSPEECH_UI_TEST_TRANSCRIPTS"] = String(decoding:
+            try JSONSerialization.data(withJSONObject: entries), as: UTF8.self)
+        app.launch()
+        let copies = app.buttons.matching(identifier: "စာကို ကူးယူရန်")
+        let reader = app.buttons["openReadAloud"]
+        let paste = app.buttons["readerPaste"]
+        copies.element(boundBy: 0).tap()
+        reader.tap()
+        paste.tap()
+        let count = app.staticTexts["readerCount"]
+        wait(for: [expectation(for: NSPredicate(format: "label == '10,000 / 10,000'"), evaluatedWith: count)], timeout: 8)
+        XCTAssertTrue(app.buttons["readerPlay"].isEnabled)
+        app.navigationBars.buttons.firstMatch.tap()
+        copies.element(boundBy: 1).tap()
+        reader.tap()
+        paste.tap()
+        XCTAssertTrue(app.staticTexts["readerNotice"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.textViews["readerText"].value as? String, limit)
+    }
+
     func testReaderPastePauseUndoAndModeSwitch() throws {
         let source = "မင်္ဂလာပါ။ Hello world. Please read this message aloud."
         let app = try noteApp(["id": UUID().uuidString, "created": 1, "text": source])

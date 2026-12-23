@@ -22,17 +22,39 @@ final class SavedAudioTests: XCTestCase {
         try store.delete(first.id)
         XCTAssertFalse(FileManager.default.fileExists(atPath: audio.path))
         XCTAssertEqual(try store.load(), [second])
-        let third = SavedAudio(text: "New", voice: .thazin, speed: 1)
+        let third = SavedAudio(text: String(repeating: "ကျောင်း", count: 10_000), voice: .thazin, speed: 1)
         try store.save(third)
         let cached = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
         XCTAssertEqual(try store.load(reusing: cached), try store.load())
+    }
+
+    func testReadingLimitsPreserveStacksAndBoundEachSection() throws {
+        for limit in [ReadingLimit.keyboard, .reader] {
+            let text = String(repeating: "ကျောင်း", count: limit.units)
+            XCTAssertEqual(limit.count(text), limit.units)
+            XCTAssertNil(limit.count(text + "က"))
+            XCTAssertTrue(TranslationDraft.oversized(text))
+            let parts = try ReadingLimit.sections(text)
+            XCTAssertEqual(parts.joined(), text)
+            XCTAssertTrue(parts.allSatisfy { !TranslationDraft.oversized($0) && $0.hasSuffix("ကျောင်း") })
+            let dense = String(repeating: "က" + String(repeating: "\u{1037}", count: 9), count: limit.bytes / 30)
+            let exact = dense + String(repeating: "x", count: limit.bytes % 30)
+            XCTAssertNotNil(limit.count(exact))
+            XCTAssertNil(limit.count(exact + "x"))
+        }
+        let first = String(repeating: "မြန်မာ ", count: 300) + "ပြီးပါပြီ။"
+        let mixed = first + "\n" + String(repeating: "Hello world ", count: 150)
+        let sections = try ReadingLimit.sections(mixed)
+        XCTAssertEqual(sections.first, first)
+        XCTAssertEqual(sections.joined(), mixed)
+        XCTAssertNil(ReadingLimit.reader.count("က" + String(repeating: "\u{1037}", count: 11_000)))
     }
 
     func testRejectInvalidAndIncompleteItems() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let store = SavedAudioStore(root: root)
-        for text in ["  \n", "broken\0text", String(repeating: "x", count: 2001)] {
+        for text in ["  \n", "broken\0text", String(repeating: "x", count: 10_001)] {
             XCTAssertThrowsError(try store.save(SavedAudio(text: text, voice: .shoon, speed: 1)))
         }
         XCTAssertThrowsError(try store.save(SavedAudio(text: "Hello", voice: .shoon, speed: 0)))

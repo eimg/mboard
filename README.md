@@ -83,7 +83,7 @@ MSpeech Lite prepares the next sentences on the device while you listen. You may
 
 For longer passages, tap **Save Audio** beside Play with a downloaded voice selected. Keep MBoard open and wait for **Saved audio ready** in the reader. Tap Play to listen and seek through the finished audio without waiting between paragraphs. Find it again in **… → Saved Audio**.
 
-For a text-only note, tap the speaker on the card or in its expanded reader to read the entire selected transcript, including lines hidden in the preview. English translations have a separate speaker. Opening the expanded note keeps the same playback controls. Changing transcript version or deleting a note stops playback. Keep typed or pasted drafts within 2,000 written units and 32 KiB.
+For a text-only note, tap the speaker on the card or in its expanded reader to read the entire selected transcript, including lines hidden in the preview. English translations have a separate speaker. Opening the expanded note keeps the same playback controls. Changing transcript version or deleting a note stops playback. MSpeech Lite Read Aloud and Saved Audio accept up to 10,000 written units and 256 KiB.
 
 ### Translate a saved note
 
@@ -162,7 +162,7 @@ Open **MBoard → အသံထွက်ဖတ်ပြခြင်း** above Tr
 
 On supported iPhones and iPads, MBoard prepares the selected voice for faster keyboard playback using about 167 MB of extra storage. Changing voices replaces this copy. After an update or a voice change in the keyboard, open MBoard to let it finish setup. You can still listen offline while it prepares.
 
-Tap the speaker icon on the keyboard or choose **MBoard → Read Aloud**. The preview shows your current draft if available. It accepts up to 2,000 written units and 32 KiB. A Burmese stack counts as one unit. Leave the cursor at the end without selecting text for best results. Tap **Paste** to replace the preview with copied text. Your draft stays unchanged. On iOS, Paste requires Allow Full Access. Tap **Read Aloud** to start the selected voice offline. Longer sentences take more time to prepare. You can read English and Burmese together. Unfamiliar English words may be spelled out. Use Pause, Resume, Stop or the speed selector. In **Read in Burmese**, tap **အသံထွက်ဖတ်ပြပါ** to hear the Burmese text.
+Tap the speaker icon on the keyboard or choose **MBoard → Read Aloud**. The preview shows your current draft if available. The automatic draft limit is 2,000 written units and 32 KiB. A Burmese stack counts as one unit. Leave the cursor at the end without selecting text for best results. Tap **Paste** to replace the preview with up to 5,000 written units and 128 KiB of copied text. Your draft stays unchanged. On iOS, Paste requires Allow Full Access. Tap **Read Aloud** to start the selected voice offline. Longer sentences take more time to prepare. You can read English and Burmese together. Unfamiliar English words may be spelled out. Use Pause, Resume, Stop or the speed selector. In **Read in Burmese**, tap **အသံထွက်ဖတ်ပြပါ** to hear the Burmese text.
 
 ## Read copied text in Burmese
 

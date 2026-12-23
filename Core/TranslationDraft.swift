@@ -42,12 +42,15 @@ enum TranslationDraft {
     }
 
     /// Return the same bounded count for preview and validation. Never slice a stack.
-    static func writtenCount(_ text: String) -> Int? {
-        guard text.utf8.count <= TranslationBridge.draftByteLimit else { return nil }
+    static func writtenCount(_ text: String, limit: Int = TranslationBridge.draftLimit,
+                             byteLimit: Int = TranslationBridge.draftByteLimit) -> Int? {
+        guard text.utf8.count <= byteLimit else { return nil }
         var count = 0
-        for _ in Units(text[...]) {
+        for unit in Units(text[...]) {
+            // Even a single pathological combining sequence must fit one section.
+            guard unit.utf8.count <= TranslationBridge.draftByteLimit else { return nil }
             count += 1
-            if count > TranslationBridge.draftLimit { return nil }
+            if count > limit { return nil }
         }
         return count
     }
@@ -175,26 +178,38 @@ enum TranslationDraft {
 
 extension TranslationDraft {
     /// Prefer sentence/word boundaries. Never split a stacked Burmese spelling unit.
-    static func sections(_ text: String, limit: Int) throws -> [String] {
+    static func sections(_ text: String, limit: Int, forSpeech: Bool = false) throws -> [String] {
         var result: [String] = []
-        for line in text.split(whereSeparator: \.isNewline) {
+        // Let the speech frontend distinguish soft wraps from paragraph breaks.
+        for line in forSpeech ? [text[...]] : text.split(whereSeparator: \.isNewline) {
             var rest = line
             while !rest.isEmpty {
                 var end = rest.startIndex
                 var preferred: String.Index?
+                var sentence: String.Index?
                 var bytes = 0
                 for (index, unit) in Units(rest).enumerated() {
                     bytes += unit.utf8.count
-                    if index == limit || bytes > 32 * 1024 { break }
+                    if index == limit || bytes > TranslationBridge.draftByteLimit { break }
                     end = unit.endIndex
-                    if index >= limit / 2, let last = unit.last, last.isWhitespace || "။၊.!?".contains(last) {
-                        preferred = end
+                    if index >= limit / 2 || (forSpeech && bytes >= TranslationBridge.draftByteLimit / 2),
+                       let last = unit.last {
+                        if last.isWhitespace || "။၊.!?".contains(last) { preferred = end }
+                        if forSpeech && ("။!?。！？".contains(last) ||
+                            (last == "." && end < rest.endIndex && rest[end].isWhitespace)) {
+                            sentence = end
+                        }
                     }
                 }
                 guard end > rest.startIndex else { throw CocoaError(.fileReadTooLarge) }
-                if end < rest.endIndex, let preferred { end = preferred }
-                let part = rest[..<end].trimmingCharacters(in: .whitespacesAndNewlines)
-                if !part.isEmpty { result.append(part) }
+                if end < rest.endIndex { end = sentence ?? preferred ?? end }
+                let slice = rest[..<end]
+                if forSpeech {
+                    result.append(String(slice))
+                } else {
+                    let part = slice.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !part.isEmpty { result.append(part) }
+                }
                 rest = rest[end...]
             }
         }

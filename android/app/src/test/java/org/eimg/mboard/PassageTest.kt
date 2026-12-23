@@ -1,12 +1,37 @@
 package org.eimg.mboard
 
 import org.eimg.mboard.translation.*
+import org.eimg.mboard.speech.ReadingLimit
 import org.junit.Assert.*
 import org.junit.Test
 import java.util.concurrent.CancellationException
 import java.util.concurrent.atomic.AtomicBoolean
 
 class PassageTest {
+    @Test fun readingSectionsRespectUnitAndByteLimitsWithoutSplittingStacks() {
+        for (limit in listOf(ReadingLimit.KEYBOARD, ReadingLimit.READER)) {
+            val text = "ကျောင်း".repeat(limit.units)
+            assertEquals(limit.units, limit.validate(text))
+            assertThrows(Passage.Problem::class.java) { limit.validate(text + "က") }
+            assertThrows(Passage.Problem::class.java) { Passage.validate(text) }
+            val parts = limit.sections(text)
+            assertEquals(text, parts.joinToString(""))
+            parts.forEach {
+                assertTrue(it.endsWith("ကျောင်း"))
+                Passage.validate(it)
+            }
+            val exact = ("က" + "့".repeat(9)).repeat(limit.bytes / 30) + "x".repeat(limit.bytes % 30)
+            assertEquals(exact, limit.sections(exact).joinToString(""))
+            assertThrows(Passage.Problem::class.java) { limit.validate(exact + "x") }
+        }
+        val first = "မြန်မာ ".repeat(300) + "ပြီးပါပြီ။"
+        val mixed = first + "\n" + "Hello world ".repeat(150)
+        val sections = ReadingLimit.KEYBOARD.sections(mixed)
+        assertEquals(first, sections.first())
+        assertEquals(mixed, sections.joinToString(""))
+        assertThrows(Passage.Problem::class.java) { ReadingLimit.READER.validate("က" + "့".repeat(11000)) }
+    }
+
     @Test fun failedLanguagePassLeavesTheCompleteEnglishPreviewAvailable() {
         val pass = EnglishPass()
         val source = "မင်္ဂလာပါ"

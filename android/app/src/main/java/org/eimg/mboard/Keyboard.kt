@@ -21,6 +21,7 @@ import org.eimg.mboard.ui.*
 import org.eimg.mboard.handwriting.BurmeseInk
 import org.eimg.mboard.handwriting.InkModel
 import org.eimg.mboard.speech.BurmeseVoice
+import org.eimg.mboard.speech.ReadingLimit
 import org.eimg.mboard.speech.savedAudio
 import org.eimg.mboard.translation.Passage
 import org.eimg.mboard.speech.canRecord
@@ -723,13 +724,15 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         }
         readAloud = voice
 
-        fun display(value: String, autoplay: Boolean = false) {
-            val count = try { Passage.validate(value) } catch (e: Passage.Problem) {
-                voice.stop(if (e.oversized) BurmeseVoice.LIMIT_MESSAGE else e.explanation)
+        var limit = ReadingLimit.DRAFT
+        fun display(value: String, source: ReadingLimit, autoplay: Boolean = false) {
+            val count = try { source.validate(value) } catch (e: Passage.Problem) {
+                voice.stop(if (e.oversized) source.message else e.explanation)
                 return
             }
             text = value
-            view.show(value, count)
+            limit = source
+            view.show(value, count, limit.units)
             if (autoplay) voice.play(value) else if (view.language == null) voice.preview(value)
         }
         view.bindVoices { choice ->
@@ -738,18 +741,18 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         }
         view.bind(onPaste = {
             var oversized = false
-            val pasted = explicitPaste(tooLong = { oversized = true })
+            val pasted = explicitPaste(ReadingLimit.KEYBOARD.bytes) { oversized = true }
             if (pasted == null) {
-                voice.stop(if (oversized) BurmeseVoice.LIMIT_MESSAGE else "No readable text to paste")
+                voice.stop(if (oversized) ReadingLimit.KEYBOARD.message else "No readable text to paste")
             } else {
                 voice.stop()
-                display(pasted)
+                display(pasted, ReadingLimit.KEYBOARD)
             }
         }, onPlayPause = {
-            if (voice.playing) voice.toggle() else if (text.isNotBlank()) voice.play(text, view.language)
+            if (voice.playing) voice.toggle() else if (text.isNotBlank()) voice.play(text, view.language, limit = limit)
         }, onStop = { voice.stop() }, onSpeed = { voice.speed = it })
         val initial = preview ?: draft?.let { it.left + it.right }.orEmpty()
-        if (initial.isNotBlank()) display(initial, autoplay = preview != null) else voice.prepare()
+        if (initial.isNotBlank()) display(initial, ReadingLimit.DRAFT, autoplay = preview != null) else voice.prepare()
     }
 
     private fun readInBurmese() {

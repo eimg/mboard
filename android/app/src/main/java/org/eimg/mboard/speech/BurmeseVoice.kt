@@ -22,6 +22,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.channels.Channel
 import org.json.JSONArray
 import org.json.JSONObject
 import org.eimg.mboard.translation.Passage
@@ -37,6 +38,7 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
     private val voices = ReadingVoices(app)
     private var selected = voices.selected
     private var export: SavedReading? = null
+    private val exportPhrases = Channel<String>(capacity = 1)
     var exportDuration = 0L
         private set
     private val main = Handler(Looper.getMainLooper())
@@ -158,9 +160,9 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
         selected = voices.selected
         prepare()
         if (!fast || closed.get() || selected == null) return
-        try { Passage.validate(text) } catch (_: Passage.Problem) { return }
-        request = SpeechQueue(text, fast)
-        pending = text
+        val parts = try { ReadingLimit.KEYBOARD.sections(text) } catch (_: Passage.Problem) { return }
+        request = SpeechQueue(text, fast, following = parts.drop(1))
+        pending = parts.first()
         main.postDelayed(pronunciationTimeout, 15000)
         pronounce()
     }
@@ -171,20 +173,32 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
         export = item
         val job = SpeechQueue(item.text, false)
         request = job
-        if (cached != null) {
-            worker.execute {
-                try {
-                    exportDuration = item.encode(app, job.cancelled) { write ->
+        if (cached == null) prepare()
+        renders.launch {
+            try {
+                exportDuration = item.encode(app, job.cancelled) { write ->
+                    if (cached != null) {
                         cached.forEach { sentence -> sentence.forEach(write) }
+                    } else {
+                        // Keep one AAC writer and one speed processor. Yield the
+                        // shared worker while the page pronounces each section.
+                        var wroteAudio = false
+                        for (part in ReadingLimit.READER.sections(item.text)) {
+                            main.post { requestSection(job, part) }
+                            val result = exportPhrases.receive()
+                            if (result == "[]") continue
+                            session(item.voice).render(JSONArray(result), job.cancelled) { pcm, _, _ ->
+                                write(pcm)
+                                wroteAudio = true
+                            }
+                        }
+                        check(wroteAudio)
                     }
-                    main.post { if (request === job) stop() }
-                } catch (_: Exception) { failed(job) }
-            }
-            return
+                }
+                main.post { if (request === job) stop() }
+            } catch (_: Exception) { failed(job) }
+            catch (_: LinkageError) { failed(job) }
         }
-        pending = item.text
-        main.postDelayed(pronunciationTimeout, 15000)
-        prepare()
     }
 
     fun changeVoice(choice: ReadingVoice?) {
@@ -198,7 +212,8 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
         releaseWarmVoice()
     }
 
-    fun play(text: String, language: String? = null, translation: Boolean = false, following: List<String> = emptyList()) {
+    fun play(text: String, language: String? = null, translation: Boolean = false,
+             following: List<String> = emptyList(), limit: ReadingLimit = ReadingLimit.DRAFT) {
         if (closed.get() || request?.started == true) return
         // A pack can change between preview and Play. Invalidate silently:
         // reporting a spurious completion would release the new player's focus.
@@ -208,8 +223,8 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
             discardReplay()
             selected = choice
         }
-        try { Passage.validate(text) } catch (e: Passage.Problem) {
-            stop(if (e.oversized) LIMIT_MESSAGE else e.explanation)
+        val parts = try { limit.sections(text) } catch (e: Passage.Problem) {
+            stop(if (e.oversized) limit.message else e.explanation)
             return
         }
         if (language != null) {
@@ -241,16 +256,16 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
             return
         }
         if (request?.text != text || following.isNotEmpty()) stopPlayback()
-        if (cachedText != text || following.isNotEmpty()) {
+        if (cachedText != text || following.isNotEmpty() || parts.size > 1) {
             replay = null
             cachedText = null
         }
-        val job = request ?: SpeechQueue(text, fast, replay, following, reader).also {
+        val job = request ?: SpeechQueue(text, fast, replay, parts.drop(1) + following, reader).also {
             request = it
             replay = null
             cachedText = null
             if (!it.finished) {
-                pending = text
+                pending = parts.first()
                 main.postDelayed(pronunciationTimeout, 15000)
             }
         }
@@ -267,6 +282,16 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
         pump(job)
     }
 
+    private fun requestSection(job: SpeechQueue, text: String) {
+        if (request !== job) return
+        try { Passage.validate(text) } catch (_: Passage.Problem) {
+            return stop(ReadingLimit.DRAFT.message)
+        }
+        pending = text
+        main.postDelayed(pronunciationTimeout, 15000)
+        pronounce()
+    }
+
     private fun pronounce() {
         val job = request ?: return
         val text = pending ?: return
@@ -278,19 +303,20 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
         page.evaluateJavascript("readingPhrases(" + JSONObject.quote(text) + ", phonemize)") { result ->
             if (request !== job) return@evaluateJavascript
             main.removeCallbacks(pronunciationTimeout)
-            if (result == "[]") return@evaluateJavascript stop("Enter Burmese or English text.")
+            if (export != null) {
+                exportPhrases.trySend(result)
+                return@evaluateJavascript
+            }
+            if (result == "[]") {
+                // Punctuation or unsupported script can occupy an entire section.
+                if (more) requestSection(job, job.remaining.next())
+                else if (job.hasAudio) job.finish()
+                else stop("Enter Burmese or English text.")
+                return@evaluateJavascript
+            }
             renders.launch {
                 if (job.cancelled.get()) return@launch
                 try {
-                    val item = export
-                    if (item != null) {
-                        val voice = session(choice)
-                        exportDuration = item.encode(app, job.cancelled) { write ->
-                            voice.render(JSONArray(result), job.cancelled) { pcm, _, _ -> write(pcm) }
-                        }
-                        main.post { if (request === job) stop() }
-                        return@launch
-                    }
                     val stream = Nara.Stream(JSONArray(result), job.resumeAt)
                     val start = SystemClock.elapsedRealtime()
                     while (!stream.finished) {
@@ -304,13 +330,7 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
                     if (!more) job.finish()
                     else main.post {
                         if (request !== job) return@post
-                        val next = job.remaining.next()
-                        try { Passage.validate(next) } catch (_: Passage.Problem) {
-                            return@post stop(LIMIT_MESSAGE)
-                        }
-                        pending = next
-                        main.postDelayed(pronunciationTimeout, 15000)
-                        pronounce()
+                        requestSection(job, job.remaining.next())
                     }
                 } catch (_: Exception) { failed(job) }
                 catch (_: LinkageError) { failed(job) }
@@ -406,6 +426,7 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
         if (request != null && system == null && export == null) {
             worker.execute { if (owner === client) expireAfter(idleMillis) }
         }
+        if (export != null) exportPhrases.cancel()
         system?.close()
         system = null
         main.removeCallbacks(pronunciationTimeout)
@@ -472,7 +493,6 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
 
     companion object {
         const val VOICE_SETUP = "Download a voice in MBoard → အသံထွက်ဖတ်ပြခြင်း."
-        const val LIMIT_MESSAGE = "စာလုံးရေ ၂၀၀၀ သို့မဟုတ် 32 KiB ထက် မကျော်ရပါ။"
         private const val READING = "အသံထွက်ဖတ်နေသည်"
         const val PREPARING = "ခဏစောင့်ပါ..."
         private const val PAGE = "file:///android_asset/nara/android.html"

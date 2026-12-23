@@ -260,13 +260,17 @@ enum SavedAudioRender {
             await writer.finish()
             return
         }
-        var input: String? = text
-        while let window = try await renderer.next(input, wide: SpeechRenderer.wideWindows) {
-            try Task.checkCancellation()
-            input = nil
-            try await writer.append(window.pcm)
+        var wroteAudio = false
+        for part in try ReadingLimit.sections(text) {
+            var input: String? = part
+            while let window = try await renderer.next(input, wide: SpeechRenderer.wideWindows) {
+                try Task.checkCancellation()
+                input = nil
+                try await writer.append(window.pcm)
+                wroteAudio = true
+            }
         }
-        guard input == nil else { throw SpeechRenderer.Failure.generation }
+        guard wroteAudio else { throw SpeechRenderer.Failure.generation }
         await writer.finish()
     }
 

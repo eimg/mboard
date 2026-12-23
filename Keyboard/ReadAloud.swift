@@ -10,6 +10,31 @@ import notify
 import WebKit
 #endif
 
+/// Capture the revision when the system gives us the providers, so a new
+/// copy can be pasted immediately without waiting for a toolbar refresh.
+@MainActor final class PreviewPaste {
+    private var request: UUID?
+
+    func cancel() { request = nil }
+
+    func load(_ providers: [NSItemProvider], deliver: @escaping (String?) -> Void) {
+        cancel()
+        guard providers.count == 1, let provider = providers.first else { deliver(nil); return }
+        let id = UUID()
+        let revision = UIPasteboard.general.changeCount
+        request = id
+        provider.loadObject(ofClass: NSString.self) { [weak self] object, _ in
+            let text = object as? String
+            DispatchQueue.main.async {
+                guard let self, self.request == id else { return }
+                self.cancel()
+                guard revision == UIPasteboard.general.changeCount else { return }
+                deliver(text)
+            }
+        }
+    }
+}
+
 @MainActor protocol SpeechRendering: AnyObject {
     var failed: Bool { get }
     func next(_ text: String?, wide: Bool) async throws -> SpeechRenderer.Window?
@@ -537,6 +562,7 @@ enum SystemReading {
     @Published var language: String?
     private var synth: AVSpeechSynthesizer?
     private var spoken: AVSpeechUtterance?
+    private var remainingSpeech = ArraySlice<String>()
     private var wordStart = 0
     var systemActive: Bool { active && synth != nil }
     func systemCode(_ text: String) -> String? {
@@ -561,7 +587,7 @@ enum SystemReading {
             }
         }
     }
-    private func speak(_ text: String, speaker: AVSpeechSynthesisVoice, englishTranslation: Bool,
+    private func speak(_ text: String, parts: [String], speaker: AVSpeechSynthesisVoice, englishTranslation: Bool,
                        current: @escaping () -> Bool, prepare: @escaping () async -> Void) {
         close()
         active = true
@@ -576,7 +602,8 @@ enum SystemReading {
             }
             guard !Task.isCancelled else { return }
             guard current() else { stop(); return }
-            startSystem(text, speaker)
+            remainingSpeech = parts.dropFirst()
+            startSystem(parts[0], speaker)
             try? await Task.sleep(for: .seconds(15))
             guard !Task.isCancelled, isPreparing else { return }
             stop("System voice unavailable. Check Settings → Accessibility → Voices.")
@@ -591,6 +618,10 @@ enum SystemReading {
         let player = AVSpeechSynthesizer()
         synth = player
         player.delegate = self
+        speakPart(text, speaker, on: player)
+    }
+
+    private func speakPart(_ text: String, _ speaker: AVSpeechSynthesisVoice, on player: AVSpeechSynthesizer) {
         let utterance = AVSpeechUtterance(string: text)
         utterance.voice = speaker
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate * rate
@@ -616,7 +647,9 @@ enum SystemReading {
         if paused { synthesizer.pauseSpeaking(at: .immediate) } else { status = Self.reading }
     }
     func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        if synthesizer === synth { stop() }
+        guard synthesizer === synth, utterance === spoken else { return }
+        guard let next = remainingSpeech.popFirst(), let speaker = utterance.voice else { stop(); return }
+        speakPart(next, speaker, on: synthesizer)
     }
     func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
         if synthesizer === synth { stop() }
@@ -685,7 +718,6 @@ enum SystemReading {
     }
     #endif
 
-    static let limitMessage = "စာလုံးရေ ၂၀၀၀ သို့မဟုတ် 32 KiB ထက် မကျော်ရပါ။"
     static let preparing = "ခဏစောင့်ပါ..."
     static let reading = "အသံထွက်ဖတ်နေသည်"
     var isPreparing: Bool { active && !paused && status == Self.preparing }
@@ -754,29 +786,30 @@ enum SystemReading {
         if previewText?.utf8.elementsEqual(text.utf8) == true { return }
         if previewText != nil { stop(discardReplay: true) }
         prewarm(prepare: prepare)
-        guard text.contains(where: { !$0.isWhitespace }), !TranslationDraft.oversized(text) else { return }
+        guard text.contains(where: { !$0.isWhitespace }), ReadingLimit.keyboard.count(text) != nil,
+              let parts = try? ReadingLimit.sections(text), !parts.isEmpty else { return }
         releaseWhenIdle()
         previewText = text
-        render([text], current: current)
+        render(parts, current: current)
     }
 
-    func start(_ text: String, savedNote: Bool = false, target: String? = nil, current: @escaping () -> Bool, prepare: @escaping () async -> Void) {
+    func start(_ text: String, limit: ReadingLimit = .draft, savedNote: Bool = false, target: String? = nil,
+               current: @escaping () -> Bool, prepare: @escaping () async -> Void) {
         guard current(), !active else { return }
         let choice = ReadingVoice.selected
         // WebKit can be reclaimed while the first sentence is waiting for Play.
         // A partial reserve is only usable with its original live stream.
         if choice != selected || renderer?.failed == true { close(); selected = choice }
         if let previewText, !previewText.utf8.elementsEqual(text.utf8) { stop(discardReplay: true) }
-        let parts: [String]
-        if TranslationDraft.oversized(text) {
-            guard savedNote, let sections = try? TranslationDraft.sections(text, limit: 1500),
-                  !sections.isEmpty else { status = Self.limitMessage; return }
-            parts = sections
-        } else { parts = [text] }
+        guard savedNote || limit.count(text) != nil,
+              let parts = try? ReadingLimit.sections(text), !parts.isEmpty else {
+            status = limit.message
+            return
+        }
         if let code = target ?? systemCode(text), code != "my" {
             let preferred = target == "en" ? SystemReading.voice("en-US") : nil
             if let speaker = preferred ?? SystemReading.voice(code) {
-                speak(text, speaker: speaker, englishTranslation: target == "en", current: current, prepare: prepare)
+                speak(text, parts: parts, speaker: speaker, englishTranslation: target == "en", current: current, prepare: prepare)
                 return
             }
             if target != "en" {
@@ -818,6 +851,7 @@ enum SystemReading {
             var finished = false
             synthesis = Task { @MainActor [self] in
                 do {
+                    var producedAudio = false
                     for (index, part) in parts.enumerated() {
                         var input: String? = part
                         while true {
@@ -845,18 +879,22 @@ enum SystemReading {
                             guard current() else { self.close(); return }
                             if let window {
                                 input = nil
+                                producedAudio = true
                                 reserve.append(window.pcm, phraseEnd: window.phraseEnd,
                                                sentenceEnd: window.sentenceEnd, renderSeconds: window.renderSeconds)
                             } else {
                                 reserve.finish()
-                                if input != nil && parts.count == 1 {
+                                if index == parts.count - 1 && !producedAudio {
                                     self.stop(self.active ? "Enter Burmese or English text." : "")
                                     return
                                 }
                             }
                             if !self.active {
                                 self.releaseWhenIdle()
-                                guard reserve.hasSentence else { continue }
+                                guard reserve.hasSentence else {
+                                    if window == nil { break }
+                                    continue
+                                }
                                 await withCheckedContinuation { self.playGate = $0 }
                                 try Task.checkCancellation()
                                 guard self.active, current() else { self.close(); return }
@@ -992,6 +1030,7 @@ enum SystemReading {
         synth?.stopSpeaking(at: .immediate)
         synth = nil
         spoken = nil
+        remainingSpeech = []
         sectionProgress = nil
         synthesis?.cancel()
         synthesis = nil
@@ -1070,6 +1109,7 @@ struct SaveAudioButton: View {
     let text: String
     let voice: ReadingVoice
     let speed: Float
+    var limit: ReadingLimit = .reader
     var writable = true
     var current: () -> Bool = { true }
     @Binding var error: String?
@@ -1104,7 +1144,7 @@ struct SaveAudioButton: View {
         .buttonStyle(SpeechIconStyle())
         .accessibilityIdentifier("saveAudio")
         .accessibilityHint(done ? "" : "Save the text, voice and speed. MBoard prepares the audio later.")
-        .disabled(text.allSatisfy(\.isWhitespace) || text.utf8.contains(0) || TranslationDraft.oversized(text))
+        .disabled(text.allSatisfy(\.isWhitespace) || text.utf8.contains(0) || limit.count(text) == nil)
         #if MSPEECH_LITE
         .onReceive(NotificationCenter.default.publisher(for: SavedAudioLibrary.deleted)) { event in
             if let saved, let removed = event.object as? Set<UUID>, removed.contains(saved.id) { self.saved = nil }
@@ -1145,6 +1185,7 @@ struct SpeechPanel: View {
     @ScaledMetric(relativeTo: .subheadline) private var compactSize: CGFloat = 14
     @ScaledMetric(relativeTo: .subheadline) private var setupGap: CGFloat = 24
     @State private var pasteRequest = PreviewPaste()
+    @State private var pasted = false
     @State var text: String
     @ObservedObject var voice: ReadAloud
     let fullAccess: Bool
@@ -1162,7 +1203,8 @@ struct SpeechPanel: View {
     }
 
     var body: some View {
-        let count = TranslationDraft.writtenCount(text) ?? 0
+        let limit: ReadingLimit = pasted ? .keyboard : .draft
+        let count = limit.count(text) ?? 0
         let compact = count > 48 || text.split(whereSeparator: \.isNewline).count >= 3
         let systemCode = voice.systemCode(text)
         let needsVoice = voice.selected == nil && systemCode == nil
@@ -1187,7 +1229,7 @@ struct SpeechPanel: View {
                     }.accessibilityLabel("Voice, " + title)
                         .accessibilityValue(voice.status)
                         .accessibilityIdentifier("speechVoice")
-                Text(verbatim: String(count.formatted()) + " / 2,000")
+                Text(verbatim: count.formatted() + " / " + limit.units.formatted())
                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                     .accessibilityIdentifier("speechCount")
             }
@@ -1226,7 +1268,7 @@ struct SpeechPanel: View {
             }
             .padding(.horizontal, 20).padding(.vertical, 10)
             SpeechControls(text: text, voice: voice, current: current, prepare: prepare,
-                           writable: fullAccess, needsVoice: needsVoice)
+                           limit: limit, writable: fullAccess, needsVoice: needsVoice)
         }
         .onAppear { voice.preview(text, current: current, prepare: prepare) }
         .padding(.top, TranslationButton.headerTopInset).padding(.bottom, 10)
@@ -1250,11 +1292,12 @@ struct SpeechPanel: View {
                             voice.stop("No readable text to paste")
                             return
                         }
-                        guard !TranslationDraft.oversized(value) else {
-                            voice.stop(ReadAloud.limitMessage)
+                        guard ReadingLimit.keyboard.count(value) != nil else {
+                            voice.stop(ReadingLimit.keyboard.message)
                             return
                         }
                         voice.stop()
+                        pasted = true
                         text = value
                         voice.preview(value, current: current, prepare: prepare)
                     }
@@ -1278,6 +1321,7 @@ struct SpeechControls: View {
     let current: () -> Bool
     let prepare: () async -> Void
 
+    var limit: ReadingLimit = .draft
     var writable = true
     var needsVoice = false
     @State private var saveError: String?
@@ -1312,13 +1356,13 @@ struct SpeechControls: View {
                         Label("Stop", systemImage: "stop.fill")
                     }.buttonStyle(SpeechIconStyle()).accessibilityIdentifier("speechStop")
                 } else {
-                    Button { voice.start(text, current: current, prepare: prepare) } label: {
+                    Button { voice.start(text, limit: limit, current: current, prepare: prepare) } label: {
                         Label(playTitle, systemImage: "play.fill")
                     }.buttonStyle(SpeechIconStyle(primary: true)).accessibilityIdentifier("speechPlay")
                         .disabled(needsVoice || text.allSatisfy(\.isWhitespace))
                 }
                 if voice.systemCode(text) == nil, let selected = voice.selected {
-                    SaveAudioButton(text: text, voice: selected, speed: voice.rate, writable: writable,
+                    SaveAudioButton(text: text, voice: selected, speed: voice.rate, limit: limit, writable: writable,
                                     current: current, error: $saveError, saved: $saved)
                 }
             }

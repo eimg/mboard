@@ -42,12 +42,12 @@ class SavedAudioTest {
 
     @Test fun storageValidatesRequestsAndOnlyAudioIsShareable() {
         val first = SavedReading("မင်္ဂလာပါ။ Hello!", ReadingVoice.SHOON, 1.2f, created = 1)
-        val next = SavedReading("Second", ReadingVoice.HTET_MYAT, 0.8f, created = 2)
+        val next = SavedReading("ကျောင်း".repeat(10000), ReadingVoice.HTET_MYAT, 0.8f, created = 2)
         first.save(app)
         next.save(app)
         assertThrows(IllegalStateException::class.java) { first.save(app) }
         assertThrows(IllegalArgumentException::class.java) { first.copy(text = " ") }
-        assertThrows(IllegalArgumentException::class.java) { first.copy(text = "x".repeat(2001)) }
+        assertThrows(IllegalArgumentException::class.java) { first.copy(text = "x".repeat(10001)) }
         assertThrows(IllegalArgumentException::class.java) { first.copy(speed = 0f) }
         first.metadata(app).parentFile!!.resolve("partial.tmp").writeText("unfinished")
         assertEquals(listOf(next, first), SavedReading.load(app))

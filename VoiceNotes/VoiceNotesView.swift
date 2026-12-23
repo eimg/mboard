@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 private extension View {
     @ViewBuilder func recorderScrollEdge() -> some View {
@@ -19,6 +20,7 @@ struct VoiceNotesView: View {
     @State private var confirmingDiscard = false
     @State private var readingText = false
     @State private var readerDraft = ReaderDraft()
+    @State private var readerPaste = PreviewPaste()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.timeZone) private var timeZone
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -249,21 +251,25 @@ struct VoiceNotesView: View {
     }
 
     private var readerPasteButton: some View {
-        PasteButton(payloadType: String.self) { values in
+        PasteButton(supportedContentTypes: [.plainText]) { providers in
             guard readingText else { return }
             speech.stopReader()
-            guard values.count == 1, let value = values.first,
-                  !value.utf8.contains(0), !value.allSatisfy(\.isWhitespace) else {
-                readerDraft.notice = "No readable text to paste."
-                return
+            let previous = readerDraft.text
+            readerPaste.load(providers) { value in
+                guard readingText, previous.utf8.elementsEqual(readerDraft.text.utf8) else { return }
+                guard let value, !value.utf8.contains(0), !value.allSatisfy(\.isWhitespace) else {
+                    readerDraft.notice = "No readable text to paste."
+                    return
+                }
+                guard ReadingLimit.reader.count(value) != nil else {
+                    readerDraft.notice = ReadingLimit.reader.message
+                    return
+                }
+                if !previous.utf8.elementsEqual(value.utf8) { speech.stopReader(discardReplay: true) }
+                readerDraft = ReaderDraft(text: value)
             }
-            guard !TranslationDraft.oversized(value) else {
-                readerDraft.notice = ReadAloud.limitMessage
-                return
-            }
-            if !readerDraft.text.utf8.elementsEqual(value.utf8) { speech.stopReader(discardReplay: true) }
-            readerDraft = ReaderDraft(text: value)
         }
+        .onDisappear { readerPaste.cancel() }
         .buttonStyle(.borderless)
         .buttonBorderShape(.capsule)
         .labelStyle(.iconOnly)

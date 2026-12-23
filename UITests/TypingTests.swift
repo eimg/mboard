@@ -1223,10 +1223,15 @@ final class TypingTests: XCTestCase {
         app.buttons["speechPlay"].tap()
         waitForReading(app, timeout: 35)
         XCTAssertTrue(app.buttons["speechPlay"].waitForExistence(timeout: 15))
-        UIPasteboard.general.string = String(repeating: "မြန်", count: 2001)
+        let longPaste = String(repeating: "မြန်", count: 5_000)
+        UIPasteboard.general.string = longPaste
+        app.buttons["speechPaste"].tap()
+        let count = app.staticTexts["speechCount"]
+        wait(for: [expectation(for: NSPredicate(format: "label == '5,000 / 5,000'"), evaluatedWith: count)], timeout: 8)
+        UIPasteboard.general.string = longPaste + "က"
         app.buttons["speechPaste"].tap()
         XCTAssertTrue(app.staticTexts["speechNotice"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts[copied].exists)
+        XCTAssertEqual(count.label, "5,000 / 5,000")
         app.buttons["cancelTranslation"].tap()
         XCTAssertEqual(field.value as? String, draft)
     }

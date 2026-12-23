@@ -3309,7 +3309,7 @@ private extension KeyboardViewController {
 
     private func presentSpeech(_ text: String, request: TranslationBridge.Request, tooLong: Bool = false) {
         let voice = readAloud ?? ReadAloud(host: view)
-        if tooLong { voice.stop(ReadAloud.limitMessage) }
+        if tooLong { voice.stop(ReadingLimit.draft.message) }
         readAloud = voice
         let fullAccess = hasFullAccess
         startReview(request, at: editHost.context, timeout: 900, requiresAccess: fullAccess)

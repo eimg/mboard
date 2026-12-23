@@ -556,7 +556,8 @@ class Smoke : Instrumentation() {
                 }
                 checkNotNull(result).getOrThrow()
             }
-            val sample = "မင်္ဂလာပါ။ Hello world. Please read this message aloud."
+            val phrase = "မင်္ဂလာပါ။ Hello world. Please read this message aloud."
+            val sample = if (suite == "saved") phrase + " ".repeat(9800) + phrase else phrase
             runOnMainSync {
                 activity.getSystemService(ClipboardManager::class.java)
                     .setPrimaryClip(ClipData.newPlainText("sample", sample))
@@ -864,7 +865,7 @@ class Smoke : Instrumentation() {
                 try {
                     runOnMainSync { voice.play("မြန်".repeat(2001)) }
                     check(result.poll(3, java.util.concurrent.TimeUnit.SECONDS) ==
-                        org.eimg.mboard.speech.BurmeseVoice.LIMIT_MESSAGE)
+                        org.eimg.mboard.speech.ReadingLimit.DRAFT.message)
                     // Replace an in-flight preview. Neither text may start audio before Play.
                     runOnMainSync { voice.preview("This text should never play.") }
                     SystemClock.sleep(300)
@@ -890,7 +891,7 @@ class Smoke : Instrumentation() {
                         check(result.isEmpty())
                     } finally { runOnMainSync { note.cancel() } }
                     var replay = false
-                    for (sample in listOf(preview, preview, "မင်္ဂလာပါရှင်။ ဒီနေ့ meeting ရှိတယ်။",
+                    for (sample in listOf(preview, preview, "Hello." + " ".repeat(4900) + "Goodbye.", "မင်္ဂလာပါရှင်။ ဒီနေ့ meeting ရှိတယ်။",
                         "ဒီနေ့   မိုးရွာတယ်။ အပြင်မထွက်ဖြစ်ဘူး။ အိမ်မှာပဲ နေလိုက်တယ်။",
                         "မင်္ဂလာပါ။ ဒီနေ့ နေကောင်းလား။\nမနက်ဖြန် ဘယ်အချိန် တွေ့ကြမလဲ။\nဒီနေ့ meeting ရှိတယ်။ Hello world.",
                         "မနက်စောစော လမ်းလျှောက်ထွက်တော့ မိုးဖွဲဖွဲလေး ရွာနေတယ်။\nလမ်းထောင့်က လက်ဖက်ရည်ဆိုင်မှာ ခဏဝင်ထိုင်ရင်း သူငယ်ချင်းဟောင်းတစ်ယောက်နဲ့ ပြန်ဆုံခဲ့တယ်။\nအရင်က အကြောင်းတွေ ပြန်ပြောရင်း အချိန်ကုန်လို့ ကုန်မှန်းတောင် မသိလိုက်ဘူး။")) {
@@ -898,7 +899,7 @@ class Smoke : Instrumentation() {
                         runOnMainSync {
                             // Reuse unscaled audio and drain the track at a slower speed.
                             voice.speed = if (sample == preview && replay) 0.8f else 1f
-                            voice.play(sample)
+                            voice.play(sample, limit = org.eimg.mboard.speech.ReadingLimit.KEYBOARD)
                             immediate = result.contains("အသံထွက်ဖတ်နေသည်")
                         }
                         if (sample == preview && replay) check(immediate) { "Replay waited for generation" }

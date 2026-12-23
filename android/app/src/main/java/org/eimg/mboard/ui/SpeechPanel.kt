@@ -10,6 +10,7 @@ import android.widget.TextView
 import android.widget.PopupMenu
 import android.widget.ProgressBar
 import org.eimg.mboard.speech.BurmeseVoice
+import org.eimg.mboard.speech.ReadingLimit
 import org.eimg.mboard.speech.ReadingVoice
 import org.eimg.mboard.speech.ReadingVoices
 import org.eimg.mboard.speech.SystemReading
@@ -172,8 +173,8 @@ internal class SpeechPanel(context: Context, close: () -> Unit) : Tray(context, 
         }
     }
 
-    fun show(text: String, units: Int) {
-        count.text = String.format(java.util.Locale.US, "%,d / 2,000", units)
+    fun show(text: String, units: Int, limit: Int = ReadingLimit.DRAFT.units) {
+        count.text = String.format(java.util.Locale.US, "%,d / %,d", units, limit)
         val compact = units > 48 || text.count { it == '\n' } >= 2
         currentText = text
         playback("", false, false)

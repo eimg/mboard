@@ -221,6 +221,15 @@ final class SpeechPreviewTests: XCTestCase {
                            ["reading.json", "Reading.m4a"])
         }
         XCTAssertEqual(durations[0] / durations[1], 1.5, accuracy: 0.08)
+
+        // Separate two audible sections with silent padding. A prefix-only
+        // export would be playable but half as long.
+        let long = text + String(repeating: " ", count: 9_900) + text
+        let item = SavedAudio(text: long, voice: .htetMyat, speed: 1.2)
+        try store.save(item)
+        let file = try await SavedAudioRender.generate(item, folder: store.folder(item.id), voice: installed)
+        let duration = try AVAudioPlayer(contentsOf: file.url).duration
+        XCTAssertEqual(duration / durations[1], 2, accuracy: 0.15)
     }
 
     @MainActor private func waitForPreview(_ voice: ReadAloud) async throws {
@@ -252,6 +261,12 @@ final class SpeechPreviewTests: XCTestCase {
             XCTAssertTrue(voice.systemActive)
             XCTAssertTrue(host.subviews.isEmpty)
             voice.stop()
+            let long = "Hello." + String(repeating: " ", count: 4_900) + "Goodbye."
+            voice.start(long, limit: .keyboard, target: "en", current: { true }, prepare: {})
+            try await waitForPlayback(voice)
+            for _ in 0..<200 where voice.active { try await Task.sleep(for: .milliseconds(50)) }
+            XCTAssertFalse(voice.active)
+            XCTAssertEqual(voice.status, "")
         }
         XCTAssertEqual(voice.systemCode("日本語です"), "ja")
         XCTAssertEqual(voice.systemCode(String(repeating: "日", count: 512) + "です"), "ja")
@@ -284,14 +299,14 @@ final class SpeechPreviewTests: XCTestCase {
         let voice = ReadAloud(host: host)
         defer { voice.close() }
         let original = "Hello world. This is the second sentence."
-        let replacement = "မင်္ဂလာပါရှင်။ နေကောင်းလား။"
+        let replacement = "မင်္ဂလာပါရှင်။" + String(repeating: " ", count: 4_900) + "နေကောင်းလား။"
         voice.preview(original, current: { true }, prepare: {})
         try await waitForPreview(voice)
         voice.preview(replacement, current: { true }, prepare: {})
         XCTAssertFalse(voice.previewReady)
         try await waitForPreview(voice)
         voice.rate = 1.2
-        voice.start(replacement, current: { true }, prepare: {})
+        voice.start(replacement, limit: .keyboard, current: { true }, prepare: {})
         XCTAssertTrue(voice.active)
         XCTAssertFalse(voice.previewReady)
         try await waitForPlayback(voice)

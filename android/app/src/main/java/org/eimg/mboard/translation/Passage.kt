@@ -64,38 +64,61 @@ internal object Passage {
         return indices
     }
 
-    /** Long saved notes only. Keep paragraph breaks and Myanmar stacks at section edges. */
-    fun sections(text: String): List<String> {
+    /** Long notes and readings. Keep paragraph breaks and Myanmar stacks at section edges. */
+    fun sections(text: String, speech: Boolean = false): List<String> {
         val ends = boundaries(text, text.length)
         val sections = mutableListOf<String>()
         var start = 0
         while (start < ends.lastIndex) {
             var end = start
             var preferred = start
+            var sentence = start
             var breaks = 0
-            while (end < ends.lastIndex && end - start < 1000 && breaks < 48 &&
-                ends[end + 1] - ends[start] <= MAX_BYTES / 3) {
+            while (end < ends.lastIndex && end - start < 1000 && (speech || breaks < 48)) {
+                if (ends[end + 1] - ends[start] > MAX_BYTES / 3) {
+                    // A single combining sequence can exceed the conservative
+                    // UTF-16 bound but still fit one UTF-8 synthesis request.
+                    if (speech && end == start &&
+                        text.substring(ends[start], ends[end + 1]).toByteArray().size <= MAX_BYTES) end++
+                    break
+                }
                 end++
                 val c = text[ends[end] - 1]
                 if (c in BREAKS) breaks++
                 if (c in BREAKS || c in END || c.isWhitespace()) preferred = end
+                if (speech && (c in "။!?。！？" || (c == '.' && text.getOrNull(ends[end])?.isWhitespace() == true))) {
+                    sentence = end
+                }
             }
             if (end == start) fail()
-            if (end < ends.lastIndex && preferred > (start + end) / 2) end = preferred
+            if (end < ends.lastIndex) {
+                val middle = (start + end) / 2
+                if (sentence > middle) end = sentence
+                else if (preferred > middle) end = preferred
+            }
             sections.add(text.substring(ends[start], ends[end]))
             start = end
         }
         return sections
     }
 
-    fun validate(text: String): Int {
-        validateBytes(text)
-        return boundaries(text).size - 1
+    fun validate(text: String, units: Int = MAX_UNITS, bytes: Int = MAX_BYTES): Int {
+        validateBytes(text, bytes)
+        val offsets = boundaries(text, units)
+        if (text.length > MAX_BYTES / 3 && bytes > MAX_BYTES) {
+            for (i in 1 until offsets.size) {
+                if (offsets[i] - offsets[i - 1] > MAX_BYTES / 3 &&
+                    text.substring(offsets[i - 1], offsets[i]).toByteArray().size > MAX_BYTES) fail()
+            }
+        }
+        return offsets.size - 1
     }
 
-    fun validateBytes(text: String) {
-        if (text.length > MAX_BYTES || text.toByteArray().size > MAX_BYTES) fail()
-        if (text.isBlank() || '\u0000' in text || !text.toByteArray().decodeToString().equals(text)) {
+    fun validateBytes(text: String, limit: Int = MAX_BYTES) {
+        if (text.length > limit) fail()
+        val encoded = text.toByteArray()
+        if (encoded.size > limit) fail()
+        if (text.isBlank() || '\u0000' in text || encoded.decodeToString() != text) {
             throw Problem("Provide text without invalid or null characters.")
         }
     }

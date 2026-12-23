@@ -1,5 +1,30 @@
 import Foundation
 
+/// Capture and translation keep their own limits. Only explicit reader inputs
+/// can span multiple bounded synthesis requests.
+struct ReadingLimit {
+    let units: Int
+    let bytes: Int
+    let message: String
+
+    static let draft = Self(units: TranslationBridge.draftLimit, bytes: TranslationBridge.draftByteLimit,
+                            message: "စာလုံးရေ ၂၀၀၀ သို့မဟုတ် 32 KiB ထက် မကျော်ရပါ။")
+    static let keyboard = Self(units: 5_000, bytes: 128 << 10,
+                               message: "စာလုံးရေ ၅၀၀၀ သို့မဟုတ် 128 KiB ထက် မကျော်ရပါ။")
+    static let reader = Self(units: 10_000, bytes: 256 << 10,
+                             message: "စာလုံးရေ ၁၀၀၀၀ သို့မဟုတ် 256 KiB ထက် မကျော်ရပါ။")
+
+    func count(_ text: String) -> Int? {
+        TranslationDraft.writtenCount(text, limit: units, byteLimit: bytes)
+    }
+
+    static func sections(_ text: String) throws -> [String] {
+        if !TranslationDraft.oversized(text) { return [text] }
+        return try TranslationDraft.sections(text, limit: 1500, forSpeech: true)
+            .filter { !$0.allSatisfy(\.isWhitespace) }
+    }
+}
+
 /// Immutable input to the app's renderer. The keyboard never has to wait for synthesis.
 struct SavedAudio: Codable, Identifiable, Equatable {
     let id: UUID
@@ -17,7 +42,7 @@ struct SavedAudio: Codable, Identifiable, Equatable {
     }
 
     var valid: Bool {
-        [Float(0.8), 1, 1.2].contains(speed) && !TranslationDraft.oversized(text)
+        [Float(0.8), 1, 1.2].contains(speed) && ReadingLimit.reader.count(text) != nil
             && !text.utf8.contains(0) && !text.allSatisfy(\.isWhitespace)
     }
 }

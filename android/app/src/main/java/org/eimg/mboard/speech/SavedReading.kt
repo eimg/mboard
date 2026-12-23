@@ -5,7 +5,8 @@ import android.media.MediaMetadataRetriever
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.SonicAudioProcessor
-import org.eimg.mboard.translation.Passage
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 import java.io.File
 import java.nio.ByteBuffer
@@ -18,7 +19,7 @@ internal data class SavedReading(
     val id: UUID = UUID.randomUUID(), val created: Long = System.currentTimeMillis()
 ) {
     init {
-        Passage.validate(text)
+        ReadingLimit.READER.validate(text)
         require(speed == 0.8f || speed == 1f || speed == 1.2f)
     }
 
@@ -48,7 +49,8 @@ internal data class SavedReading(
 
     // The serial Nara worker owns this staging file. It is outside the directory
     // exposed to FileProvider and can be overwritten safely after process death.
-    fun encode(app: Context, cancelled: AtomicBoolean, render: ((ShortArray) -> Unit) -> Unit): Long {
+    suspend fun encode(app: Context, cancelled: AtomicBoolean, render: suspend ((ShortArray) -> Unit) -> Unit): Long = encoding.withLock {
+        check(!cancelled.get())
         val temp = File(app.noBackupFilesDir, "preparing.m4a")
         val output = audio(app)
         val folder = output.parentFile!!
@@ -68,11 +70,13 @@ internal data class SavedReading(
             synchronized(publication) {
                 check(!cancelled.get() && metadata(app).isFile && temp.renameTo(output))
             }
-            return length
+            length
         } finally { temp.delete() }
     }
 
     companion object {
+        // Pronouncing the next section yields the worker while the writer is open.
+        private val encoding = Mutex()
         private val publication = Any()
 
         fun load(app: Context, current: () -> Boolean = { true }): List<SavedReading> {

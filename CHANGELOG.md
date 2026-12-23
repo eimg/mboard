@@ -2,6 +2,8 @@
 
 ## 0.7.1 · Unreleased
 
+- On iOS and Android, paste up to 5,000 written units into keyboard Read Aloud. MSpeech Lite Read Aloud and Saved Audio support up to 10,000. Automatic keyboard draft capture and translation still accept up to 2,000.
+
 - On iPhone and iPad, use **Enable MBoard** and **Try MBoard** above the practice field. Setup explains which features need Full Access and offers a dismissible reminder if you try the keyboard with it off. Tap **Manage** to revisit setup.
 
 - Adjust **Haptic Strength** in Keyboard Preferences on iPhone and Android. Drag the slider to preview each change. Existing feedback settings carry over. Android uses the system tap until you enable custom strength.

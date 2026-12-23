@@ -34,6 +34,7 @@ internal class SpeechQueue(val text: String, private val fast: Boolean, replay: 
     @Volatile var finished = false
         private set
     @Volatile private var generated = 0L
+    val hasAudio get() = generated > 0
     @Volatile private var firstCost = 1.0
     private val maxSamples = when {
         reader && fast -> 32 * 1024 * 1024 / 2

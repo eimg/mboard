@@ -85,31 +85,6 @@ final class QuickPasteTarget: UIButton {
     }
 }
 
-/// Capture the revision when the system gives us the providers, so a new
-/// copy can be pasted immediately without waiting for a toolbar refresh.
-@MainActor final class PreviewPaste {
-    private var request: UUID?
-
-    func cancel() { request = nil }
-
-    func load(_ providers: [NSItemProvider], deliver: @escaping (String?) -> Void) {
-        cancel()
-        guard providers.count == 1, let provider = providers.first else { deliver(nil); return }
-        let id = UUID()
-        let revision = UIPasteboard.general.changeCount
-        request = id
-        provider.loadObject(ofClass: NSString.self) { [weak self] object, _ in
-            let text = object as? String
-            DispatchQueue.main.async {
-                guard let self, self.request == id else { return }
-                self.cancel()
-                guard revision == UIPasteboard.general.changeCount else { return }
-                deliver(text)
-            }
-        }
-    }
-}
-
 /// Keep the keyboard backdrop visible, including the space around the system globe.
 class KeyboardToolPanel: UIView {
     let heading = UILabel()

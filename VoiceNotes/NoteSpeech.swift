@@ -77,7 +77,7 @@ final class NoteSpeech: ObservableObject {
         }
         if self.source != source || original != nil || playbackError != nil { leaveSource() }
         self.source = source
-        voice.start(text, savedNote: source != .reader, target: target ?? (source == .reader ? nil : "my"), current: { [weak self] in
+        voice.start(text, limit: .reader, savedNote: source != .reader, target: target ?? (source == .reader ? nil : "my"), current: { [weak self] in
             self?.source == source && Self.canPlay
         }, prepare: {})
     }
@@ -492,8 +492,8 @@ struct TextReader: View {
     @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        let count = TranslationDraft.writtenCount(draft.text)
-        let warning = count == nil ? ReadAloud.limitMessage : draft.notice
+        let count = ReadingLimit.reader.count(draft.text)
+        let warning = count == nil ? ReadingLimit.reader.message : draft.notice
         ViewThatFits(in: .vertical) {
             content(count: count, warning: warning)
             ScrollView { content(count: count, warning: warning) }
@@ -536,7 +536,7 @@ struct TextReader: View {
                 Divider()
                 HStack {
                     if let count {
-                        Text(verbatim: count.formatted() + " / 2,000")
+                        Text(verbatim: count.formatted() + " / " + ReadingLimit.reader.units.formatted())
                             .foregroundStyle(.secondary).monospacedDigit()
                             .accessibilityIdentifier("readerCount")
                     }
