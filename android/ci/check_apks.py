@@ -47,7 +47,7 @@ def inspect_elf(name, data, machine):
 
 def check_product(path):
     desc = tool("aapt", "dump", "badging", path)
-    for value in ("package: name='org.eimg.mboard' versionCode='19' versionName='0.7.1'",
+    for value in ("package: name='org.eimg.mboard' versionCode='20' versionName='0.7.1'",
                   "sdkVersion:'26'", "targetSdkVersion:'36'", "provides-component:'ime'",
                   "uses-feature-not-required: name='android.hardware.microphone'"):
         require(value in desc, f"{path} missing {value}")
