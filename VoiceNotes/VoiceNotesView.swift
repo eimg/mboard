@@ -119,7 +119,7 @@ struct VoiceNotesView: View {
             .navigationDestination(isPresented: $readingText) {
                 VStack(spacing: 0) {
                     keyboardSessionButton
-                    TextReader(draft: $readerDraft, voice: speech.voice, managingVoices: $managingVoices)
+                    TextReader(draft: editableDraft, voice: speech.voice, managingVoices: $managingVoices)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
@@ -167,10 +167,14 @@ struct VoiceNotesView: View {
             speech.close()
             selectedNoteID = nil
         }
-        .onChange(of: readingText) { _ in speech.leaveSource() }
+        .onChange(of: readingText) { _ in
+            readerPaste.cancel()
+            speech.leaveSource()
+        }
         .onChange(of: session.phase) { phase in if phase != .ready { speech.close() } }
         .onDisappear { speech.close() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+            readerPaste.cancel()
             speech.close()
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
@@ -250,13 +254,21 @@ struct VoiceNotesView: View {
         }
     }
 
+    // Invalidate a pending paste at edit time. Clear followed by Undo can
+    // restore the exact same text before the item provider responds.
+    private var editableDraft: Binding<ReaderDraft> {
+        Binding(get: { readerDraft }, set: { updated in
+            readerPaste.cancel()
+            readerDraft = updated
+        })
+    }
+
     private var readerPasteButton: some View {
         PasteButton(supportedContentTypes: [.plainText]) { providers in
             guard readingText else { return }
             speech.stopReader()
-            let previous = readerDraft.text
             readerPaste.load(providers) { value in
-                guard readingText, previous.utf8.elementsEqual(readerDraft.text.utf8) else { return }
+                guard readingText else { return }
                 guard let value, !value.utf8.contains(0), !value.allSatisfy(\.isWhitespace) else {
                     readerDraft.notice = "No readable text to paste."
                     return
@@ -265,7 +277,7 @@ struct VoiceNotesView: View {
                     readerDraft.notice = ReadingLimit.reader.message
                     return
                 }
-                if !previous.utf8.elementsEqual(value.utf8) { speech.stopReader(discardReplay: true) }
+                if !readerDraft.text.utf8.elementsEqual(value.utf8) { speech.stopReader(discardReplay: true) }
                 readerDraft = ReaderDraft(text: value)
             }
         }

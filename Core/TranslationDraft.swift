@@ -9,26 +9,26 @@ enum TranslationDraft {
 
         init(_ text: Substring) { rest = text }
 
-        private func isBase(_ value: UInt32) -> Bool {
-            (0x1000...0x102A).contains(value) || value == 0x103F
+        private func isBase(_ scalar: Unicode.Scalar) -> Bool {
+            RegionalLanguage.isBase(scalar) || scalar == "ႎ" || (0x1052...0x1055).contains(scalar.value)
         }
 
         mutating func next() -> Substring? {
             guard let first = rest.first else { return nil }
             let start = rest.startIndex
             var end = rest.index(after: start)
-            if isBase(first.unicodeScalars.first!.value) {
+            if isBase(first.unicodeScalars.first!) {
                 var previous = first
                 while end < rest.endIndex {
                     let next = rest[end]
-                    let value = next.unicodeScalars.first!.value
-                    if isBase(value) {
+                    let scalar = next.unicodeScalars.first!
+                    if isBase(scalar) {
                         // A virama joins the next base. A killed final belongs
                         // to the preceding base, but kinzi starts the next stack.
                         let marks = next.unicodeScalars.dropFirst().drop(while: { $0.value == 0x1037 })
                         let final = marks.first?.value == 0x103A && marks.dropFirst().first?.value != 0x1039
                         guard final || previous.unicodeScalars.last?.value == 0x1039 else { break }
-                    } else if !(0x102B...0x103E).contains(value) {
+                    } else if !(0x102B...0x103E).contains(scalar.value) {
                         break
                     }
                     previous = next

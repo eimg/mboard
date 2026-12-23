@@ -1,8 +1,8 @@
 # MBoard for Android · Google Play
 
-### Android 0.7.1 · Unreleased
+### Android 0.7.2 · Unreleased
 
-Build 19 targets upgrades from Google Play build 17 and the standalone build 18. Test both signed upgrade paths before rollout. Check notes, saved audio, voice selection, clipboard preferences, regional layouts and learned words. Verify that the toolbar starts with its default shortcuts and retains customizations after restarting.
+Build 21 follows the 0.7.1 Play bundle (19) and standalone APK (20). Before rollout, test signed upgrades from both builds and from 0.7.0 (17 and 18). Check notes, saved audio, voice selection, clipboard preferences, regional layouts and learned words. Verify that toolbar customizations survive the upgrade and a restart.
 
 ### Android 0.7.0 · December 21, 2026
 

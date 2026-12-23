@@ -1,5 +1,6 @@
 package org.eimg.mboard.translation
 
+import org.eimg.mboard.engine.RegionalLanguage
 import org.eimg.mboard.engine.isLatinLetter
 import org.eimg.mboard.engine.isMyanmarWord
 import java.util.concurrent.CancellationException
@@ -28,7 +29,7 @@ internal object Passage {
     fun toBurmese(text: String): Boolean =
         text.count { it.isLatinLetter() } > text.count { it.isMyanmarWord() }
 
-    private fun base(c: Char) = c in 'က'..'ဪ' || c == 'ဿ'
+    private fun base(c: Char) = RegionalLanguage.base(c) || c == 'ႎ' || c in 'ၒ'..'ၕ'
     private fun killed(text: String, next: Int): Boolean {
         var j = next + 1
         while (text.getOrNull(j) == '့') j++

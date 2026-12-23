@@ -181,7 +181,7 @@ internal class NotePlayback(private val host: MBoardActivity) {
         owner = target
         listener = report
         val sections = try {
-            if (savedNote) Passage.sections(text).filter { it.isNotBlank() }
+            if (savedNote) Passage.sections(text, speech = true).filter { it.isNotBlank() }
             else ReadingLimit.READER.sections(text)
         } catch (e: Passage.Problem) {
             report(if (e.oversized) ReadingLimit.READER.message else e.explanation, false, false)

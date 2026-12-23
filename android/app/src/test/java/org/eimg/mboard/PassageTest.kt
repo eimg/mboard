@@ -29,6 +29,12 @@ class PassageTest {
         val sections = ReadingLimit.KEYBOARD.sections(mixed)
         assertEquals(first, sections.first())
         assertEquals(mixed, sections.joinToString(""))
+        // The last unit of a speech request must include its entire stack or final.
+        val prefix = "က".repeat(999)
+        for (unit in listOf("ႎန်", "တ္ၚဲ")) {
+            val reading = prefix + unit + "က".repeat(1001)
+            assertEquals(prefix + unit, ReadingLimit.KEYBOARD.sections(reading).first())
+        }
         assertThrows(Passage.Problem::class.java) { ReadingLimit.READER.validate("က" + "့".repeat(11000)) }
     }
 
@@ -100,7 +106,7 @@ class PassageTest {
     }
 
     @Test fun boundedSegmentationKeepsClustersAndSafeBoundaries() {
-        for (unit in listOf("က္က", "င်္ဂ", "မျက်", "ကျောင်း", "👩🏽‍💻", "🇲🇲", "e\u0301")) {
+        for (unit in listOf("က္က", "င်္ဂ", "မျက်", "ကျောင်း", "ႎန်", "တ္ၚဲ", "👩🏽‍💻", "🇲🇲", "e\u0301")) {
             assertEquals(unit, listOf(0, unit.length), Passage.boundaries(unit))
         }
         val model = Model()

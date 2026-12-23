@@ -47,6 +47,11 @@ final class SavedAudioTests: XCTestCase {
         let sections = try ReadingLimit.sections(mixed)
         XCTAssertEqual(sections.first, first)
         XCTAssertEqual(sections.joined(), mixed)
+        let prefix = String(repeating: "က", count: 1499)
+        for unit in ["ႎန်", "တ္ၚဲ"] {
+            let reading = prefix + unit + String(repeating: "က", count: 501)
+            XCTAssertEqual(try ReadingLimit.sections(reading).first, prefix + unit)
+        }
         XCTAssertNil(ReadingLimit.reader.count("က" + String(repeating: "\u{1037}", count: 11_000)))
     }
 

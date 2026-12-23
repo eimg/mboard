@@ -1932,12 +1932,16 @@ final class TypingTests: XCTestCase {
             }
             practiceAndHideKeyboard()
             XCTAssertFalse(request.exists)
+            // iOS can terminate the app asynchronously when Full Access changes.
+            // End the old process first so activation cannot race that exit.
+            app.terminate()
             setAccess(true)
-            app.activate()
+            app.launch()
             practiceAndHideKeyboard()
             XCTAssertFalse(request.exists)
+            app.terminate()
             setAccess(false)
-            app.activate()
+            app.launch()
             practiceAndHideKeyboard()
             XCTAssertTrue(request.waitForExistence(timeout: 4))
         }

@@ -59,7 +59,7 @@ final class TranslationDraftTests: XCTestCase {
         let parts = try TranslationDraft.parts(source, fits: { _ in true })
         XCTAssertTrue(parts[0].text.hasSuffix("က္က"))
         XCTAssertEqual(parts.map(\.text).joined(), source)
-        for unit in ["ကျောင်း", "က္က", "င်္ကြန်", "မြန်", "👩🏽‍💻"] {
+        for unit in ["ကျောင်း", "က္က", "င်္ကြန်", "မြန်", "ႎန်", "တ္ၚဲ", "👩🏽‍💻"] {
             let run = String(repeating: unit, count: 251)
             let sections = try TranslationDraft.parts(run, fits: { $0.utf8.count <= 17 * unit.utf8.count })
             XCTAssertTrue(sections.allSatisfy { $0.text == String(repeating: unit, count: $0.text.utf8.count / unit.utf8.count) })

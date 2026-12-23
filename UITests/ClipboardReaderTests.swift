@@ -96,6 +96,11 @@ final class ClipboardReaderTests: XCTestCase {
         paste.load([NSItemProvider(object: "First" as NSString)]) { _ in stale.fulfill() }
         board.string = "Second"
         await fulfillment(of: [stale], timeout: 0.3)
+        let cancelled = expectation(description: "Draft edited while the clipboard was unchanged")
+        cancelled.isInverted = true
+        paste.load([NSItemProvider(object: "Second" as NSString)]) { _ in cancelled.fulfill() }
+        paste.cancel()
+        await fulfillment(of: [cancelled], timeout: 0.3)
         let result = expectation(description: "Latest copy delivered")
         board.string = "Third"
         paste.load([NSItemProvider(object: "Third" as NSString)]) { text in

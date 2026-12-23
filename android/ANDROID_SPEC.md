@@ -1,6 +1,6 @@
 # MBoard Android product specification
 
-Version 0.7.1 (development target) · org.eimg.mboard · Android 8+ (API 26) · target 36 · arm64-v8a and x86_64
+Version 0.7.2 (development target) · org.eimg.mboard · Android 8+ (API 26) · target 36 · arm64-v8a and x86_64
 
 The launcher works independently of IME activation. Android controls enablement and selection. The IME service requires BIND_INPUT_METHOD. The only runtime permission is RECORD_AUDIO. AndroidX Core also declares a local signature permission for private broadcast receivers. INTERNET and ACCESS_NETWORK_STATE support model downloads and ML Kit. ML Kit may contact Google for SDK updates, usage and diagnostics. No account, input logs or microphone service. Clipboard history defaults on and can be disabled in Keyboard Preferences. Typing and dictation work offline. Only initialize ML Kit for requested translation and handwriting features. A document provider, browser or share recipient can handle data only through the corresponding user action. Use synthetic data for tests.
 
@@ -199,7 +199,7 @@ Limit typed and pasted Read Aloud drafts to 10,000 written units and 256 KiB of 
 
 ### Saved Audio
 
-Accept readings up to 10,000 written units and 256 KiB of UTF-8. The originating surface still enforces its own input limit. Keep the original text intact. For Nara playback and export, process readings above 2,000 units or 32 KiB in order, one section at a time. Keep each section within 1,000 written units and 32 KiB, preserve Burmese stacks and reject any single unit that cannot fit. Keep the same playback queue or file writer through section changes. Publish only complete exports.
+Accept readings up to 10,000 written units and 256 KiB of UTF-8. The originating surface still enforces its own input limit. Keep the original text intact. Use the same written units for reading and translation. Include regional consonants when grouping stacks and killed finals, so တ္ၚဲ and ႎန် each stay together. For Nara playback and export, process readings above 2,000 units or 32 KiB in order, one section at a time. Keep each section within 1,000 written units and 32 KiB, preserve Burmese stacks and reject any single unit that cannot fit. Keep the same playback queue or file writer through section changes. Publish only complete exports.
 
 Offer Save Audio in keyboard Read Aloud, the spoken result of Read in Burmese and the MSpeech Lite reader. Save the whole displayed passage, voice, speed and date as a private, immutable request. A checkmark confirms the write. Leave the draft, current screen and playback unchanged. Text, voice and speed changes allow another save. Keep these readings separate from notes, translations and microphone recordings.
 

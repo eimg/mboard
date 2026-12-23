@@ -1,24 +1,28 @@
 # Changelog
 
-## 0.7.1 · Unreleased
+## 0.7.2 · Unreleased
 
 - On iOS and Android, paste up to 5,000 written units into keyboard Read Aloud. MSpeech Lite Read Aloud and Saved Audio support up to 10,000. Automatic keyboard draft capture and translation still accept up to 2,000.
-
+- Read Aloud and translation keep Mon stacks and Ta’ang finals together at section breaks. On iPhone and iPad, editing a reader draft cancels a pending paste even if you undo the edit.
 - On iPhone and iPad, use **Enable MBoard** and **Try MBoard** above the practice field. Typing in the practice field finishes setup even when the keyboard cannot report its status. A Full Access tip can appear after you hide the keyboard. Find **ကီးဘုတ် ထည့်သွင်းနည်း** above **Help & Info**.
-
 - Adjust **Haptic Strength** in Keyboard Preferences on iPhone and Android. Drag the slider to preview each change. Existing feedback settings carry over. Android uses the system tap until you enable custom strength.
+- On the Mon keyboard, typing **ေ + ဆ + ေ + ရ** now produces **ဆေရေ** on iOS and Android. You can still type the consonants first.
+- On iOS and Android, the MBoard tab groups the Pali & Sanskrit switch with **တိုင်းရင်းသားဘာသာစကားများ**. Saved Text has its own card just below. Find Pa’O and Ta’ang at the end of the language list. Pa’O still adds ꩻ and ႏ to the Burmese keyboard. Existing choices carry over.
+- Enable **တအာင်း** on iOS or Android to type ႎ and ႏ on the Burmese keyboard. Hold ◌့ or ◌း and slide to ◌ႇ or ◌ႈ. Shift and a short hold on ႎ both give သ. Hold ႎ and slide to ဿ.
+
+## 0.7.1 · iOS build 34 · Android builds 19 and 20
+
+- On Android, changing playback speed preserves the voice pitch in Read Aloud and Saved Audio.
 - On iOS and Android, hold a shortcut or choose **MBoard → Customize Toolbar** to add, remove or swap buttons. Quick Paste and Undo temporarily replace the first shortcut. Holding Translate Draft now opens customization. Choose **Read in Burmese** from the logo menu or add it to the toolbar.
 
 - Scroll long drafts in MSpeech Lite while keeping playback controls in reach. Read Aloud prepares upcoming paragraphs during playback and can reuse audio for replay and saving. On supported iPhones and iPads, MBoard prepares the selected keyboard voice in a temporary cache of about 167 MB. The keyboard can still read aloud without this cache.
 - Use Return in handwriting after clearing or inserting your strokes. On wide tablets, the controls sit beside the pad.
-- On the Mon keyboard, typing **ေ + ဆ + ေ + ရ** now produces **ဆေရေ** on iOS and Android. You can still type the consonants first.
 - In Eastern Pwo and Shan, a medial typed between a pretyped vowel and its consonant now stays with that consonant. For example, **ော** + **ၠ** + **က** gives **ကၠော**.
 
 - On Android, Quick Paste and Clipboard history now accept web links and captions copied with a link or image. Quick Paste handles longer posts, up to 16,384 UTF-16 units. History and Saved Text keep their 4,096-unit limit.
 
-- On iOS and Android, the MBoard tab groups the Pali & Sanskrit switch with **တိုင်းရင်းသားဘာသာစကားများ**. Saved Text has its own card just below. Find Pa’O and Ta’ang at the end of the language list. Pa’O still adds ꩻ and ႏ to the Burmese keyboard. Existing choices carry over.
-- Enable **တအာင်း** on iOS or Android to type ႎ and ႏ on the Burmese keyboard. Hold ◌့ or ◌း and slide to ◌ႇ or ◌ႈ. Shift and a short hold on ႎ both give သ. Hold ႎ and slide to ဿ.
-- Enable Eastern Pwo Karen and Western Pwo Karen independently under **MBoard → တိုင်းရင်းသားဘာသာစကားများ** on iOS and Android. Hold the globe to switch between enabled layouts. Both start off and support typing without dictionary suggestions.
+- In Keyboard Preferences on iOS and Android, find Pali & Sanskrit above **တိုင်းရင်းသားဘာသာစကားများ** and Pa’O at the end of that group. Pa’O still adds ꩻ and ႏ to the Burmese keyboard. Existing choices carry over.
+- Enable Eastern Pwo Karen and Western Pwo Karen independently in Keyboard Preferences on iOS and Android. Hold the globe to switch between enabled layouts. Both start off and support typing without dictionary suggestions.
 - On Eastern Pwo and Mon, adding a medial or stacked consonant now keeps both vowel signs together. For example, typing **က** + **ော** + **ြ** gives **ကြော**.
 
 - Type **ā ē ī ō ū** for Parauk Wa on the English keyboard. Hold a vowel and slide to the letter with a bar above it. Shift gives **Ā Ē Ī Ō Ū**. Short holds still give **ă é í ö ŭ**.

@@ -1,4 +1,6 @@
-# MBoard 0.7.1 (19) · draft review notes
+# MBoard 0.7.2 (21) · draft review notes
+
+On the MBoard tab, open တိုင်းရင်းသားဘာသာစကားများ and enable တအာင်း (Ta’ang). On the Burmese keyboard, tap ႎ or hold it for သ. On devices with haptics, try the strength slider in Keyboard Preferences.
 
 In the practice field, hold Translate Draft and choose Read in Burmese. Close the editor and check the new shortcut. Hold it and choose Reset to Default to restore the toolbar.
 
