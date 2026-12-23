@@ -1,4 +1,4 @@
-# MBoard 0.7.2 (21) · draft review notes
+# MBoard 0.7.2 (22) · draft review notes
 
 On the MBoard tab, open တိုင်းရင်းသားဘာသာစကားများ and enable တအာင်း (Ta’ang). On the Burmese keyboard, tap ႎ or hold it for သ. On devices with haptics, try the strength slider in Keyboard Preferences.
 

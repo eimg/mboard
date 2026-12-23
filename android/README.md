@@ -8,7 +8,7 @@ MBoard is a native system keyboard with a launcher, practice field, MSpeech Lite
 
 **Keep your existing installation.** Open the official APK and choose **Update** to keep your notes, saved audio and settings. If you prefer Play, open the listing and tap **Update** when offered. If Android reports a conflict or asks you to uninstall, stop and [contact support](https://eimg.github.io/mboard/android/). Uninstalling erases local data.
 
-This source tree targets 0.7.2 (build 21). The 0.7.1 Play bundle uses build 19 and the standalone APK uses build 20. Google Play can update a standalone installation when a higher version code is available for your device and account.
+This source tree targets 0.7.2 (build 22). The 0.7.1 Play bundle uses build 19 and the standalone APK uses build 20. Google Play can update a standalone installation when a higher version code is available for your device and account.
 
 If you used the built-in Htet Myat voice, download it once after updating. Existing voice downloads and saved audio remain available.
 
@@ -245,6 +245,6 @@ bash tools/check_arm64.sh /tmp/mb-native /path/to/originals /tmp/mb-native/host/
 ## Verification and provenance
 
 - To recreate the phone-sized visual guide after the full check, optionally run `python3 ci/review_pdf.py app/build/reports/previews /tmp/MBoard-visual-review.pdf` with ReportLab (tested with 4.4.9). Choose a new PDF path. The guide uses Android 15 Robolectric renders. Use the device checklist for interaction testing.
-- To save a reproducible Android build, run `bash ci/export.sh 0.7.2-21 /existing/output/folder` on a clean `main` checkout after `bash ci/check.sh`. Change the label for each build. Keep the output outside the source tree. The Git bundle contains the full project history. Keep verification reports free of personal data and credentials.
+- To save a reproducible Android build, run `bash ci/export.sh 0.7.2-22 /existing/output/folder` on a clean `main` checkout after `bash ci/check.sh`. Change the label for each build. Keep the output outside the source tree. The Git bundle contains the full project history. Keep verification reports free of personal data and credentials.
 - Use `bash ci/recheck_export.sh /absolute/path/to/export /tmp/fresh-mboard-check --offline` with a new scratch directory and the same debug key. This checks hashes, compares the standalone source ZIP to the Git bundle, rebuilds and compares the four APKs. To restore the repository, run `git clone -b main /path/to/mboard.bundle /new/path/mboard`.
 - Layout and composition derive from MBoard at ddc30a8. The regression TSV is an exact copy of Tests/Fixtures/GboardBurmese.tsv. Gboard is a Google trademark. No Google keyboard artwork or proprietary keyboard dictionary ships in the APK. MBoard is MIT licensed. See LICENSE, gradle/LICENSE, gradle/NOTICE and app/src/main/assets/licenses. The launcher exposes the runtime notices in **Help & Info**.

@@ -4,7 +4,7 @@ These answers were submitted to Google Play for org.eimg.mboard 0.4.2 (11). The 
 
 ## Candidate review
 
-In 0.7.2 (21), word learning remains off by default. Enabled regional layouts rank accepted words separately within the same on-device limit. Verify that Clear learned words includes every layout. Check all four optional voice downloads, including Htet Myat, and confirm that previews work without a network connection.
+In 0.7.2 (22), word learning remains off by default. Enabled regional layouts rank accepted words separately within the same on-device limit. Verify that Clear learned words includes every layout. Check all four optional voice downloads, including Htet Myat, and confirm that previews work without a network connection.
 
 The development build adds ML Kit Digital Ink Recognition 19.0.0. Recheck [Google’s disclosures](https://developers.google.com/ml-kit/android-data-disclosure) for SDK diagnostics, usage analytics and the configured language before publishing. Verify that only an explicit request downloads the Burmese model. The app and keyboard use the same local model. Strokes and recognition results are processed on the device. The keyboard supplies no editor context to the recognizer.
 
