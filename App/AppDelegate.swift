@@ -144,30 +144,19 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
     private let placeholder = UILabel()
     private lazy var practiceCell = makePracticeCell()
     private enum SetupRow {
-        case practice
-        case instruction(String)
-        case openSettings
+        case setup, practice
         case onDemandDictation, savedText, paliSanskrit, languages, readingVoices, savedAudio, translation, handwriting, themes, information
     }
 
-    private let sections: [(title: String?, rows: [SetupRow])] = {
-        let instructions: [SetupRow] = [
-            .instruction("Settings → General → Keyboard → Keyboards ထဲက Add New Keyboard ကို နှိပ်ပြီး MBoard ကို ရွေးပါ။"),
-            .instruction("အသံဖြင့် စာရေးခြင်း၊ ကူးထားသောစာကို ဘာသာပြန်ခြင်း စသည့် ဖြည့်စွက်လုပ်ဆောင်ချက်များကို အသုံးပြုနိုင်ရန် Keyboards စာရင်းထဲက MBoard ကို ထပ်နှိပ်ပြီး Allow Full Access ကို ဖွင့်ပါ။"),
-            .instruction("စာရိုက်တဲ့အခါ 🌐 ကို ဖိထားပြီး MBoard ကို ရွေးပါ။ ဘာသာစကားပြောင်းဖို့ Space ရဲ့ ဘယ်ဘက်က 🌐 ကို နှိပ်ပါ။"),
-            .openSettings
-        ]
-        var sections: [(title: String?, rows: [SetupRow])] = [
-            ("စာရိုက်စမ်းရန်", [.practice]),
-            ("Keyboard ထည့်ရန်", instructions)
-        ]
-        sections.append((nil, [.onDemandDictation]))
-        sections.append((nil, [.paliSanskrit, .languages]))
-        sections.append((nil, [.savedText]))
-        sections.append((nil, [.readingVoices, .savedAudio]))
-        sections.append((nil, [.translation, .handwriting, .themes, .information]))
-        return sections
-    }()
+    private let sections: [(title: String?, rows: [SetupRow])] = [
+        (nil, [.setup]),
+        ("စာရိုက်စမ်းရန်", [.practice]),
+        (nil, [.onDemandDictation]),
+        (nil, [.paliSanskrit, .languages]),
+        (nil, [.savedText]),
+        (nil, [.readingVoices, .savedAudio]),
+        (nil, [.translation, .handwriting, .themes, .information])
+    ]
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -239,6 +228,8 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         placeholder.isAccessibilityElement = false
         tableView.alwaysBounceVertical = true
         tableView.keyboardDismissMode = .onDrag
+        NotificationCenter.default.addObserver(self, selector: #selector(revealPractice),
+                                               name: UIResponder.keyboardDidShowNotification, object: nil)
         let dismissTap = UITapGestureRecognizer(target: self, action: #selector(endTyping))
         dismissTap.cancelsTouchesInView = false
         dismissTap.delegate = self
@@ -333,6 +324,26 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         editor.isFirstResponder ? editor.resignFirstResponder() : super.accessibilityPerformEscape()
     }
 
+    private func focusPracticeAfterSetup() {
+        // Let the expanded guide collapse before asking an offscreen cell
+        // to take focus. Its text view must still be attached after layout.
+        DispatchQueue.main.async { [weak self] in
+            self?.tableView.performBatchUpdates(nil) { [weak self] _ in
+                guard let self, viewIfLoaded?.window != nil else { return }
+                if editor.window == nil {
+                    tableView.scrollToRow(at: IndexPath(row: 0, section: 1), at: .middle, animated: false)
+                    tableView.layoutIfNeeded()
+                }
+                editor.becomeFirstResponder()
+            }
+        }
+    }
+
+    @objc private func revealPractice() {
+        guard editor.isFirstResponder else { return }
+        tableView.scrollRectToVisible(practiceCell.frame, animated: false)
+    }
+
     func textViewDidBeginEditing(_ textView: UITextView) {
         placeholder.isHidden = true
         #if DEBUG && targetEnvironment(simulator)
@@ -378,16 +389,18 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         var content = cell.defaultContentConfiguration()
         switch row {
         case .practice: return practiceCell
-        case .openSettings:
-            content.text = UIDevice.current.userInterfaceIdiom == .pad
-                ? "iPad Settings ဖွင့်ရန်" : "iPhone Settings ဖွင့်ရန်"
-            cell.configureSystemSettingsLink()
-            content.textProperties.font = .preferredFont(forTextStyle: .headline)
-            content.textProperties.color = view.tintColor
-            cell.accessibilityIdentifier = "openSettings"
+        case .setup:
+            cell.selectionStyle = .none
+            cell.contentConfiguration = UIHostingConfiguration {
+                KeyboardSetupCard { [weak self] in
+                    self?.focusPracticeAfterSetup()
+                }
+            }
+            .margins(.all, 0)
+            return cell
         case .onDemandDictation:
             content.text = "ကီးဘုတ်တွင် အသံဖြင့် စာရေးရန်"
-            content.secondaryText = "Allow Full Access ကို ဖွင့်ထားပါ။ မိုက်ခရိုဖုန်းကို တစ်ချက်နှိပ်၍ ပြောပါ။ ပြောပြီး ခဏနားလျှင် အလိုအလျောက် ရပ်ပါမည်။"
+            content.secondaryText = "Allow Full Access ကို ဖွင့်ထားပါ။"
             content.textProperties.numberOfLines = 0
             content.secondaryTextProperties.numberOfLines = 0
             let heading = makeGuideTextView(content.text ?? "", style: .body, color: .label,
@@ -417,6 +430,10 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
             return cell
         case .savedText:
             content.text = "သိမ်းထားသောစာများ"
+            content.secondaryText = "Saved Text"
+            content.secondaryTextProperties.color = .secondaryLabel
+            content.secondaryTextProperties.numberOfLines = 0
+            content.textToSecondaryTextVerticalPadding = 8
             content.image = UIImage(systemName: "bookmark")
             content.imageProperties.reservedLayoutSize = CGSize(width: 42, height: 28)
             content.directionalLayoutMargins.top = 14
@@ -482,19 +499,6 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
             content.image = UIImage(systemName: "info.circle")
             content.imageProperties.reservedLayoutSize = CGSize(width: 42, height: 28)
             cell.accessibilityIdentifier = "appInformation"
-        case .instruction(let text):
-            cell.selectionStyle = .none
-            let instruction = makeGuideTextView(text, style: .body, color: .label,
-                                               spacing: .paragraph, traits: traitCollection)
-            instruction.accessibilityIdentifier = "setupInstruction.\(indexPath.row)"
-            cell.contentView.addSubview(instruction)
-            NSLayoutConstraint.activate([
-                instruction.leadingAnchor.constraint(equalTo: cell.contentView.leadingAnchor, constant: 20),
-                instruction.trailingAnchor.constraint(equalTo: cell.contentView.trailingAnchor, constant: -20),
-                instruction.topAnchor.constraint(equalTo: cell.contentView.topAnchor, constant: 12),
-                instruction.bottomAnchor.constraint(equalTo: cell.contentView.bottomAnchor, constant: -12)
-            ])
-            return cell
         }
         content.textProperties.numberOfLines = 0
         cell.accessibilityTraits.insert(.button)
@@ -506,7 +510,7 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         tableView.deselectRow(at: indexPath, animated: true)
         let row = sections[indexPath.section].rows[indexPath.row]
         switch row {
-        case .practice, .instruction, .onDemandDictation: break
+        case .practice, .setup, .onDemandDictation: break
         case .savedText:
             endTyping()
             let screen = UIHostingController(rootView: SavedTextLibrary())
@@ -520,9 +524,6 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         case .languages:
             endTyping()
             navigationController?.pushViewController(KeyboardPreferencesController(page: .languages), animated: true)
-        case .openSettings:
-            endTyping()
-            openMBoardSystemSettings()
         case .information:
             openInformation()
         case .readingVoices:

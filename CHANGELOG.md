@@ -2,6 +2,8 @@
 
 ## 0.7.1 · Unreleased
 
+- On iPhone and iPad, use **Enable MBoard** and **Try MBoard** above the practice field. Setup explains which features need Full Access and offers a dismissible reminder if you try the keyboard with it off. Tap **Manage** to revisit setup.
+
 - Adjust **Haptic Strength** in Keyboard Preferences on iPhone and Android. Drag the slider to preview each change. Existing feedback settings carry over. Android uses the system tap until you enable custom strength.
 - On iOS and Android, hold a shortcut or choose **MBoard → Customize Toolbar** to add, remove or swap buttons. Quick Paste and Undo temporarily replace the first shortcut. Holding Translate Draft now opens customization. Choose **Read in Burmese** from the logo menu or add it to the toolbar.
 

@@ -358,13 +358,43 @@ struct KeyboardPreferences: Codable, Equatable {
         return data
     }
 
-    private static func query(service: String, file: URL?) -> [String: Any]? {
+    fileprivate static func query(service: String, file: URL?) -> [String: Any]? {
         guard let file else { return nil }
         return [kSecClass as String: kSecClassGenericPassword,
                 kSecAttrAccessGroup as String: appGroup,
                 kSecAttrService as String: service,
                 // Scope the snapshot to the current shared container so it cannot carry over after reinstall.
                 kSecAttrAccount as String: file.deletingLastPathComponent().lastPathComponent]
+    }
+}
+
+// Last appearance for this installation, not a live iOS permission check.
+// Older builds only recorded that the keyboard had appeared.
+enum KeyboardActivation: UInt8 {
+    case appeared = 1, standard, fullAccess
+
+    private static let service = "com.eimg.mboard.keyboard-appeared"
+
+    #if DEBUG
+    static func reset() -> Bool {
+        guard let query = KeyboardPreferences.query(service: service, file: KeyboardPreferences.sharedFile) else {
+            return false
+        }
+        let status = SecItemDelete(query as CFDictionary)
+        return status == errSecSuccess || status == errSecItemNotFound
+    }
+    #endif
+
+    static func recorded() -> Self? {
+        guard let byte = KeyboardPreferences.read(service: service, file: KeyboardPreferences.sharedFile)?.first else {
+            return nil
+        }
+        return Self(rawValue: byte)
+    }
+
+    func record() -> Bool {
+        Self.recorded() == self || KeyboardPreferences.store(Data([rawValue]), service: Self.service,
+                                                             file: KeyboardPreferences.sharedFile)
     }
 }
 

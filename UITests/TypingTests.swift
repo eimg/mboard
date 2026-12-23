@@ -679,13 +679,19 @@ final class TypingTests: XCTestCase {
         // These tests type one line. Tap past its end to place the caret where
         // typing should resume after the practice field regains focus.
         let field = app.textViews["practice"]
-        // Returning from a home card keeps its scroll position.
-        for _ in 0..<4 where !field.isHittable { app.tables.firstMatch.swipeDown() }
-        guard field.isHittable else { return XCTFail("Practice field is offscreen") }
-        // After rotation the first line can sit underneath the navigation bar's gear.
-        let visibleTop = max(0, app.navigationBars.firstMatch.frame.maxY - field.frame.minY)
+        // A sliver below the navigation bar can be hittable but too short for our tap.
+        let barBottom = app.navigationBars.firstMatch.frame.maxY
+        let tapInset: CGFloat = 24
+        for _ in 0..<4 {
+            if field.isHittable && field.frame.maxY > barBottom + tapInset { break }
+            app.tables.firstMatch.swipeDown()
+        }
+        let visibleTop = max(0, barBottom - field.frame.minY)
+        guard field.isHittable, visibleTop + tapInset < field.frame.height else {
+            return XCTFail("Practice field is offscreen")
+        }
         field.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0))
-            .withOffset(CGVector(dx: 0, dy: visibleTop + 24)).tap()
+            .withOffset(CGVector(dx: 0, dy: visibleTop + tapInset)).tap()
         if let language { selectKeyboard(language, in: app) }
         else { XCTAssertTrue(app.buttons["MBoard Menu"].waitForExistence(timeout: 5)) }
     }
@@ -1813,13 +1819,106 @@ final class TypingTests: XCTestCase {
     private func enableSimulatorKeyboardIfRequested(in app: XCUIApplication) {
         #if targetEnvironment(simulator)
         guard ProcessInfo.processInfo.environment["MBOARD_ENABLE_SIM_KEYBOARD"] == "1" else { return }
-        let settings = app.cells["openSettings"]
-        for _ in 0..<5 where !settings.isHittable { app.tables.firstMatch.swipeDown() }
-        settings.tap()
+        openSetupSettings(in: app)
         openSystemSwitch()
         app.activate()
         #endif
     }
+
+    private func openSetupSettings(in app: XCUIApplication) {
+        let manage = app.buttons["manageKeyboardSetup"]
+        if manage.exists { manage.tap() }
+        let link = app.buttons["openSettings"]
+        let help = app.buttons["keyboardSetupHelp"]
+        if !link.exists && help.exists { help.tap() }
+        for _ in 0..<4 where !link.isHittable { app.tables.firstMatch.swipeUp() }
+        link.tap()
+    }
+
+    #if targetEnvironment(simulator)
+    func testKeyboardSetupAndPractice() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-lastMBoardTab", "keyboard"]
+        app.launch()
+        let help = app.buttons["keyboardSetupHelp"]
+        let instructions = app.staticTexts["keyboardSetupInstructions"]
+        let fresh = ProcessInfo.processInfo.environment["MBOARD_ENABLE_SIM_KEYBOARD"] == "1"
+        let settingsLink = app.buttons["openSettings"]
+        func checkFirstStep() {
+            XCTAssertTrue(settingsLink.waitForExistence(timeout: 4))
+            XCTAssertFalse(instructions.exists)
+            XCTAssertFalse(help.exists)
+            XCTAssertFalse(app.buttons["tryMBoard"].exists)
+        }
+        if fresh { checkFirstStep() }
+        openSetupSettings(in: app)
+        let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        XCTAssertTrue(settings.wait(for: .runningForeground, timeout: 5))
+        if fresh {
+            openSystemSwitch()
+            XCTAssertEqual(settings.switches["Allow Full Access"].firstMatch.value as? String, "0")
+        }
+        app.activate()
+        let manage = app.buttons["manageKeyboardSetup"]
+        if manage.exists { manage.tap() }
+        let start = app.buttons["tryMBoard"]
+        XCTAssertTrue(start.waitForExistence(timeout: 4))
+        if fresh {
+            XCTAssertFalse(settingsLink.exists)
+            XCTAssertFalse(instructions.exists)
+            help.tap()
+            XCTAssertTrue(instructions.waitForExistence(timeout: 3))
+            XCTAssertTrue(settingsLink.exists)
+            help.tap()
+            XCTAssertTrue(instructions.waitForNonExistence(timeout: 3))
+            XCTAssertFalse(settingsLink.exists)
+        }
+        start.tap()
+        // A fresh simulator may cover the system globe with the QuickPath introduction.
+        let introduction = app.buttons["Continue"].firstMatch
+        if introduction.waitForExistence(timeout: 2) { introduction.tap() }
+        selectKeyboard("Burmese", in: app)
+        app.buttons["key.က"].tap()
+        let field = app.textViews["practice"]
+        XCTAssertEqual(field.value as? String, "က")
+        XCTAssertTrue(manage.waitForExistence(timeout: 5))
+        manage.tap()
+        XCTAssertTrue(app.buttons["openSettings"].exists)
+        app.buttons["closeKeyboardSetup"].tap()
+        XCTAssertEqual(field.value as? String, "က")
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(manage.waitForExistence(timeout: 4))
+        if fresh {
+            let request = app.buttons["setupFullAccess"]
+            XCTAssertTrue(request.waitForExistence(timeout: 4))
+            app.buttons["skipFullAccess"].tap()
+            XCTAssertTrue(request.waitForNonExistence(timeout: 3))
+            app.terminate()
+            app.launch()
+            XCTAssertTrue(manage.waitForExistence(timeout: 4))
+            XCTAssertFalse(request.exists)
+            #if DEBUG
+            manage.tap()
+            app.buttons["resetKeyboardSetup"].tap()
+            app.buttons["confirmKeyboardReset"].tap()
+            checkFirstStep()
+            app.terminate()
+            app.launch()
+            checkFirstStep()
+            // Reuse the enabled keyboard without changing iOS settings.
+            field.tap()
+            selectKeyboard("Burmese", in: app)
+            app.buttons["key.က"].tap()
+            XCTAssertTrue(manage.waitForExistence(timeout: 5))
+            app.tables.firstMatch.swipeDown()
+            XCTAssertTrue(request.waitForExistence(timeout: 4))
+            XCTAssertEqual(field.value as? String, "က")
+            #endif
+        }
+    }
+    #endif
 
     private func openSystemSwitch() {
         let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
@@ -1872,9 +1971,7 @@ final class TypingTests: XCTestCase {
         app.launchArguments += ["-lastMBoardTab", "keyboard"]
         let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
         app.launch()
-        let settingsLink = app.cells["openSettings"]
-        for _ in 0..<5 where !settingsLink.isHittable { app.tables.firstMatch.swipeUp() }
-        settingsLink.tap()
+        openSetupSettings(in: app)
         openSystemSwitch()
         let original = settings.switches["Allow Full Access"].firstMatch.value as? String == "1"
         addTeardownBlock { self.setAccess(original) }

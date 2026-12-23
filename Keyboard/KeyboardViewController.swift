@@ -943,11 +943,29 @@ final class KeyboardViewController: UIInputViewController {
         KeyboardTheme.releaseSwatches()
     }
 
+    private static let activationQueue = DispatchQueue(label: "com.eimg.mboard.setup", qos: .utility)
+    private static var reportedActivation: KeyboardActivation?
+
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         observeDictation()
         observeTranslation()
         refreshQuickPaste()
+
+        // Only the keyboard can check this permission. Publish changes in
+        // presentation order without blocking typing or reading the host text.
+        let activation: KeyboardActivation = hasFullAccess ? .fullAccess : .standard
+        guard Bundle.main.bundleURL.pathExtension == "appex" else { return }
+        #if !DEBUG
+        // A debug setup reset can clear the record while this process is still alive.
+        guard Self.reportedActivation != activation else { return }
+        #endif
+        Self.reportedActivation = activation
+        Self.activationQueue.async {
+            if !activation.record() {
+                DispatchQueue.main.async { Self.reportedActivation = nil }
+            }
+        }
     }
 
     override func viewWillDisappear(_ animated: Bool) {
