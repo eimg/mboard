@@ -1,7 +1,21 @@
 import UIKit
-import SwiftUI
 
 final class KeyboardPreferencesController: UIViewController, UITableViewDataSource, UITableViewDelegate {
+    enum Page: String {
+        case preferences = "Keyboard Preferences"
+        case languages = "တိုင်းရင်းသားဘာသာစကားများ"
+    }
+
+    private let page: Page
+
+    init(page: Page = .preferences) {
+        self.page = page
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
     private let tableView = UITableView(frame: .zero, style: .insetGrouped)
     private let file = KeyboardPreferences.sharedFile
     private lazy var hapticPreview = KeyboardHaptics(view: view)
@@ -11,8 +25,8 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
 
     private enum Section: Int, CaseIterable {
         case capitalization, keyAlternatives, alternateGesture, numberRow, keyboardHeight, keycapFontSize
-        case haptics, hapticStrength, tapSound, longPressDelay, aaCorrection, tools, englishLabelSize
-        case tapSoundVolume, paliSanskrit, languages
+        case haptics, hapticStrength, tapSound, longPressDelay, aaCorrection, englishLabelSize
+        case tapSoundVolume, languages
 
         var adjustment: KeyboardAdjustment? {
             switch self {
@@ -25,9 +39,7 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
 
         var title: String {
             switch self {
-            case .tools: return "Keyboard tools"
-            case .paliSanskrit: return "ပါဠိနှင့် သက္ကတ အက္ခရာများ"
-            case .languages: return "တိုင်းရင်းသားဘာသာစကားများ"
+            case .languages: return Page.languages.rawValue
             case .aaCorrection: return "ရေးချ (ာ) နှင့် မောက်ချ (ါ) ကို အလိုအလျောက်"
             case .capitalization: return "အင်္ဂလိပ်စာများစာလုံးကြီးနှင့်စခြင်း"
             case .keyAlternatives: return "အစားထိုးအက္ခရာများ"
@@ -58,8 +70,8 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
 
     private static let languageOptions = RegionalLanguage.allCases.map(LanguageOption.keyboard) + [.paO, .taAng]
 
-    private static let allSections: [Section] = [
-        .tools, .capitalization, .paliSanskrit, .languages, .keyAlternatives, .alternateGesture, .numberRow,
+    private static let preferenceSections: [Section] = [
+        .capitalization, .keyAlternatives, .alternateGesture, .numberRow,
         .keyboardHeight,
         .keycapFontSize, .englishLabelSize, .haptics, .hapticStrength, .tapSound, .tapSoundVolume,
         .longPressDelay, .aaCorrection
@@ -74,13 +86,15 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "Keyboard Preferences"
-        let close = UIBarButtonItem(barButtonSystemItem: .close, target: self, action: #selector(closePreferences))
-        close.accessibilityIdentifier = "closeKeyboardPreferences"
-        navigationItem.leftBarButtonItem = close
+        title = page.rawValue
+        if page == .preferences {
+            let close = UIBarButtonItem(barButtonSystemItem: .close, target: self, action: #selector(closePreferences))
+            close.accessibilityIdentifier = "closeKeyboardPreferences"
+            navigationItem.leftBarButtonItem = close
+        }
         view.backgroundColor = .systemGroupedBackground
         tableView.backgroundColor = .clear
-        tableView.accessibilityIdentifier = "keyboardPreferences"
+        tableView.accessibilityIdentifier = page == .languages ? "regionalLanguages" : "keyboardPreferences"
         tableView.dataSource = self
         tableView.delegate = self
         tableView.sectionHeaderHeight = UITableView.automaticDimension
@@ -114,7 +128,6 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         switch sections[section] {
         case .languages: return Self.languageOptions.count
-        case .tools, .paliSanskrit: return 1
         case .capitalization: return capitalizationStyles.count
         case .alternateGesture: return AlternateGesture.allCases.count
         case .keyAlternatives, .numberRow, .aaCorrection: return enabledStates.count
@@ -128,6 +141,7 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
     }
 
     func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+        guard page == .preferences else { return nil }
         let header = UITableViewHeaderFooterView(reuseIdentifier: nil)
         let title = sections[section].title
         let label = makeGuideTextView(title, style: .footnote, color: .secondaryLabel,
@@ -150,11 +164,6 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
     private func choice(at indexPath: IndexPath) -> (Choice, selected: Bool) {
         let section = sections[indexPath.section]
         switch section {
-        case .tools:
-            return (Choice(id: "savedText", title: "Saved Text", example: "သိမ်းထားသောစာများ"), false)
-        case .paliSanskrit:
-            return (Choice(id: "paliSanskrit", title: "အပိုအက္ခရာနှင့် ပါဌ်ဆင့်များ", example: nil),
-                    activeChoices.paliSanskrit)
         case .languages:
             switch Self.languageOptions[indexPath.row] {
             case .keyboard(let language):
@@ -349,7 +358,7 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
         stack.translatesAutoresizingMaskIntoConstraints = false
         cell.contentView.addSubview(stack)
         let section = sections[indexPath.section]
-        let hasSwitch = section == .paliSanskrit || section == .languages
+        let hasSwitch = section == .languages
         // Myanmar glyphs sit low in TextKit's line box. Shift the whole label
         // stack up without changing the row height or the switch's center.
         let padding: CGFloat = 10
@@ -364,7 +373,7 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
         if hasSwitch {
             let toggle = UISwitch()
             toggle.isOn = selected
-            toggle.accessibilityLabel = section == .paliSanskrit ? section.title : choice.title
+            toggle.accessibilityLabel = choice.title
             toggle.accessibilityHint = choice.example
             toggle.accessibilityIdentifier = choice.id
             toggle.addAction(UIAction { [weak self, weak toggle] _ in
@@ -391,7 +400,6 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
 
     private func isNavigationRow(_ indexPath: IndexPath) -> Bool {
         switch sections[indexPath.section] {
-        case .tools: return true
         case .haptics: return indexPath.row == HapticMode.allCases.count
         case .tapSound: return indexPath.row == TapSound.allCases.count
         default: return false
@@ -401,11 +409,7 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
         if isNavigationRow(indexPath) {
-            if sections[indexPath.section] == .tools {
-                let screen = UIHostingController(rootView: SavedTextLibrary())
-                screen.title = "Saved Text"
-                navigationController?.pushViewController(screen, animated: true)
-            } else if sections[indexPath.section] == .tapSound {
+            if sections[indexPath.section] == .tapSound {
                 navigationController?.pushViewController(SetupGuideController(.tapSound), animated: true)
             } else {
                 openMBoardSystemSettings()
@@ -414,7 +418,7 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
         }
         var updated = preferences
         switch sections[indexPath.section] {
-        case .languages, .paliSanskrit:
+        case .languages:
             setToggle(at: indexPath, enabled: !choice(at: indexPath).selected)
             return
         case .aaCorrection: updated.correctsAA = enabledStates[indexPath.row]
@@ -434,28 +438,22 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
             let state = DictationBridge.shared?.state()
             if state == nil || state?.microphoneReleased == true { volume.play() }
             updated.tapSoundVolume = volume
-        case .tools, .keyboardHeight, .keycapFontSize, .englishLabelSize: return
+        case .keyboardHeight, .keycapFontSize, .englishLabelSize: return
         }
         save(updated)
     }
 
     private func setToggle(at indexPath: IndexPath, enabled: Bool) {
         var updated = preferences
-        switch sections[indexPath.section] {
-        case .paliSanskrit:
-            updated.paliSanskrit = enabled
-        case .languages:
-            switch Self.languageOptions[indexPath.row] {
-            case .paO:
-                updated.paO = enabled
-            case .taAng:
-                updated.taAng = enabled
-            case .keyboard(let language):
-                var languages = activeChoices.languages
-                if enabled { languages.insert(language.rawValue) } else { languages.remove(language.rawValue) }
-                updated.languages = languages
-            }
-        default: return
+        switch Self.languageOptions[indexPath.row] {
+        case .paO:
+            updated.paO = enabled
+        case .taAng:
+            updated.taAng = enabled
+        case .keyboard(let language):
+            var languages = activeChoices.languages
+            if enabled { languages.insert(language.rawValue) } else { languages.remove(language.rawValue) }
+            updated.languages = languages
         }
         save(updated)
     }
@@ -495,7 +493,9 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
     @objc private func reloadChoices() {
         preferences = KeyboardPreferences.load(from: file)
         activeChoices = preferences.activeChoices(from: file)
-        sections = Self.allSections.filter { $0 != .tapSoundVolume || activeChoices.tapSound == .mboard }
+        sections = page == .languages ? [.languages] : Self.preferenceSections.filter {
+            $0 != .tapSoundVolume || activeChoices.tapSound == .mboard
+        }
         scale = .current(activeChoices)
         tableView.reloadData()
     }

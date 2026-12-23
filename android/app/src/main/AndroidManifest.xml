@@ -47,6 +47,7 @@
             android:enableOnBackInvokedCallback="true" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".ui.Help" android:exported="false"/>
         <activity android:name=".ui.Themes" android:exported="false"/>
+        <activity android:name=".ui.RegionalLanguages" android:exported="false"/>
         <activity android:name=".ui.Preferences" android:exported="false"/>
         <activity android:name=".Practice" android:exported="true"
             android:windowSoftInputMode="adjustResize">

@@ -50,7 +50,7 @@ Type in Burmese and English or add Shan, Mon and S’gaw Karen. Dictate in Burme
 
 ## Description
 
-Write a Burmese greeting and an English reply in the same message. Enable Shan, Mon or S’gaw Karen in Keyboard Preferences for offline word suggestions. You can also add Eastern and Western Pwo Karen for typing. Hold the globe to choose a layout or swipe left or right on Space to switch. MBoard works on iPhone and iPad.
+Write a Burmese greeting and an English reply in the same message. Enable Shan, Mon or S’gaw Karen on the MBoard tab for offline word suggestions. You can also add Eastern and Western Pwo Karen for typing. Hold the globe to choose a layout or swipe left or right on Space to switch. MBoard works on iPhone and iPad.
 
 Speak in Burmese
 Tap the keyboard microphone, speak and pause to insert a phrase. To use voice typing, enable it in MBoard and allow Microphone and Full Access. Speech recognition runs offline with a built-in model.
@@ -113,7 +113,7 @@ Shift and Delete are wider. Key vibrations now default to Gentle. Choose Normal 
 
 In the practice field, hold Translate Draft and choose Read in Burmese. Close the editor and check the new shortcut. Hold it and choose Reset to Default to restore the toolbar.
 
-In Keyboard Preferences, enable Eastern or Western Pwo Karen for typing, or Shan, Mon or S’gaw Karen for typing with suggestions. In the practice field, hold the globe beside Space to choose the layout. With suggestions on, try မ in Shan, တ in Mon or တ in S’gaw Karen. Swipe left on Space for the next layout and right for the previous one.
+In MBoard → တိုင်းရင်းသားဘာသာစကားများ, enable Eastern or Western Pwo Karen for typing, or Shan, Mon or S’gaw Karen for typing with suggestions. In the practice field, hold the globe beside Space to choose the layout. With suggestions on, try မ in Shan, တ in Mon or တ in S’gaw Karen. Swipe left on Space for the next layout and right for the previous one.
 
 For handwriting, download the optional Burmese model under လက်ရေး in the app. In the practice field open the MBoard logo menu → လက်ရေး, draw a letter and tap a result to insert it. Recognition works offline after setup.
 
@@ -132,7 +132,7 @@ Typing, draft translation and listening to a draft work without Full Access. Try
 Use the four numbered images in [iPhone](docs/images/iphone/) (1320 × 2868) and [13-inch iPad](docs/images/ipad/) (2064 × 2752). All are opaque portrait PNGs prepared for build 33.
 
 1. Type in Burmese and English in the practice field.
-2. Show the five available layouts with a promotional illustration. Enable Shan, Mon and S’gaw Karen in Keyboard Preferences before trying them.
+2. Show the five available layouts with a promotional illustration. Enable Shan, Mon and S’gaw Karen on the MBoard tab before trying them.
 3. Translate နေကောင်းလား into English inside the keyboard with the installed model.
 4. Open a sample note and its saved translation in MSpeech Lite.
 

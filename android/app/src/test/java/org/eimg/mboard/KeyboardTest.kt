@@ -1361,9 +1361,9 @@ class KeyboardTest {
         fun repha() = ra().createAccessibilityNodeInfo().actionList.singleOrNull { it.label == "ရေဖ" }
         start()
         assertNull(repha())
-        Robolectric.buildActivity(org.eimg.mboard.ui.Preferences::class.java).setup().use { controller ->
+        Robolectric.buildActivity(Practice::class.java).setup().use { controller ->
             val toggle = controller.get().window.decorView.descendants().filterIsInstance<android.widget.Switch>()
-                .single { it.contentDescription?.contains("သက္ကတ") == true }
+                .single { it.text.contains("သက္ကတ") }
             toggle.performClick()
             assertTrue(prefs.paliSanskrit)
             val field = start()
@@ -1378,7 +1378,7 @@ class KeyboardTest {
 
     @Test fun taAngCompositionAndToneDeletion() {
         assertFalse(prefs.taAng)
-        Robolectric.buildActivity(org.eimg.mboard.ui.Preferences::class.java).setup().use { controller ->
+        Robolectric.buildActivity(org.eimg.mboard.ui.RegionalLanguages::class.java).setup().use { controller ->
             controller.get().window.decorView.descendants().filterIsInstance<android.widget.Switch>()
                 .single { it.text.contains("တအာင်း") }.performClick()
             prefs.set("paO", true)
@@ -1413,7 +1413,7 @@ class KeyboardTest {
 
     @Test fun paOTonesAndPunctuationFollowThePreference() {
         assertFalse(prefs.paO)
-        Robolectric.buildActivity(org.eimg.mboard.ui.Preferences::class.java).setup().use { controller ->
+        Robolectric.buildActivity(org.eimg.mboard.ui.RegionalLanguages::class.java).setup().use { controller ->
             val toggle = controller.get().window.decorView.descendants().filterIsInstance<android.widget.Switch>()
                 .single { it.text.contains("ပအိုဝ်ႏ") }
             assertTrue(toggle.text.contains("ꩻ") && toggle.text.contains("ႏ"))

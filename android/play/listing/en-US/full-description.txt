@@ -1,7 +1,7 @@
 Write မင်္ဂလာပါ and Hello in the same message. Tap the globe or swipe the spacebar to switch layouts. Hold the globe to choose a keyboard. MBoard works offline for typing, suggestions, emoji and Burmese speech recognition.
 
 Type and edit
-• Add Shan, Mon or S’gaw Karen in Keyboard Preferences for offline word suggestions. Add Eastern or Western Pwo Karen for typing. Enable Pa’O or Pali & Sanskrit for more choices on Burmese keys.
+• Add Shan, Mon or S’gaw Karen on the MBoard tab for offline word suggestions. Add Eastern or Western Pwo Karen for typing. Enable Pa’O or Pali & Sanskrit for more choices on Burmese keys.
 • Adjust the volume of MBoard’s mechanical tap sound or keep typing silent.
 • Download the Burmese handwriting model, then open လက်ရေး in the keyboard menu. Write with a finger or stylus and tap a suggestion. Hold the symbols key for a number pad.
 • Type ေ before or after the consonant. Hold a key for alternate letters and stacked consonants.

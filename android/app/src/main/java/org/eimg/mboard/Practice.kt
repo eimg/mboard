@@ -104,6 +104,19 @@ class Practice : MBoardActivity() {
                 item(allowMicrophone, 0)
             }
             group {
+                item(settingSwitch("ပါဠိနှင့် သက္ကတ အက္ခရာများ", prefs.paliSanskrit) {
+                    prefs.set("paliSanskrit", it)
+                }, 0)
+                item(settingRow(RegionalLanguages.TITLE, kind = RowKind.PAGE) {
+                    open(RegionalLanguages::class.java)
+                }, 0)
+            }
+            group {
+                item(settingRow("သိမ်းထားသောစာများ", icon = R.drawable.ic_saved_text, kind = RowKind.PAGE) {
+                    open(SavedTextActivity::class.java)
+                }, 0)
+            }
+            group {
                 voices = settingRow(ReadingVoicesActivity.TITLE, icon = R.drawable.ic_read_aloud, kind = RowKind.PAGE) {
                     open(ReadingVoicesActivity::class.java)
                 }

@@ -1,6 +1,6 @@
 # Shan, Mon and S’gaw Karen keyboards
 
-These opt-in keyboards work with no network connection or model download. In Keyboard Preferences, open **တိုင်းရင်းသားဘာသာစကားများ** and enable the keyboards you use. Tap the globe beside Space or swipe left on Space for the next layout. Swipe right for the previous one. Hold the globe to jump to a layout. The name on Space identifies the active keyboard.
+These opt-in keyboards work with no network connection or model download. On the MBoard tab, open **တိုင်းရင်းသားဘာသာစကားများ** and enable the keyboards you use. Tap the globe beside Space or swipe left on Space for the next layout. Swipe right for the previous one. Hold the globe to jump to a layout. The name on Space identifies the active keyboard.
 
 ## Layout and composition
 

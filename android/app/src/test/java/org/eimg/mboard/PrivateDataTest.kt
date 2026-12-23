@@ -34,7 +34,9 @@ import android.view.View
 import android.view.WindowManager
 import android.view.inspector.WindowInspector
 import org.eimg.mboard.ui.SpeechMenuActivity
+import org.eimg.mboard.ui.RegionalLanguages
 import org.eimg.mboard.ui.SavedAudioActivity
+import org.eimg.mboard.ui.SavedTextActivity
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
@@ -110,13 +112,18 @@ class PrivateDataTest {
         return send
     }
 
-    @Test fun savedAudioOpensFromMBoard() {
-        val target = org.eimg.mboard.ui.SavedAudioActivity::class.java.name
+    @Test fun homeCardsOpenTheirManagementScreens() {
         Robolectric.buildActivity(Practice::class.java).setup().use { controller ->
             val activity = controller.get()
-            activity.window.decorView.descendants().filterIsInstance<TextView>()
-                .single { it.text.toString() == org.eimg.mboard.ui.SavedAudioActivity.TITLE }.performClick()
-            assertEquals(target, shadowOf(activity).nextStartedActivity.component?.className)
+            val rows = activity.window.decorView.descendants().filterIsInstance<TextView>()
+            for ((label, target) in listOf(
+                SavedAudioActivity.TITLE to SavedAudioActivity::class.java,
+                "သိမ်းထားသောစာများ" to SavedTextActivity::class.java,
+                RegionalLanguages.TITLE to RegionalLanguages::class.java
+            )) {
+                rows.single { it.text.toString() == label }.performClick()
+                assertEquals(target.name, shadowOf(activity).nextStartedActivity.component?.className)
+            }
         }
     }
 

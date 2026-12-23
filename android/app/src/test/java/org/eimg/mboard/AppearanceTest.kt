@@ -35,7 +35,7 @@ class AppearanceTest {
     @Test fun homeAndDetailPagesKeepTheSameCenteredColumnAfterResize() {
         val pages = listOf(Practice::class.java, Preferences::class.java, ReadingVoicesActivity::class.java,
             Models::class.java, HandwritingSettings::class.java, Themes::class.java, Help::class.java,
-            SavedTextActivity::class.java)
+            SavedTextActivity::class.java, RegionalLanguages::class.java)
         for (page in pages) {
             val controller = Robolectric.buildActivity(page)
             // Handwriting builds its column before onStart queries the device-only ML Kit runtime.

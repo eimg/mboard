@@ -15,7 +15,7 @@ To dismiss the keyboard, tap the keyboard with the down arrow on the idle toolba
 
 In 0.7.0, enable Shan, Mon or S’gaw Karen under **Keyboard Preferences → တိုင်းရင်းသားဘာသာကီးဘုတ်များ**. Hold the globe beside Space to choose a layout. Swipe left on Space for the next one and right for the previous one. To move the cursor, hold Space before dragging. Pa’O and Pali & Sanskrit add choices to the Burmese layout.
 
-Open **MBoard logo → Saved Text** when the bookmark is hidden by suggestions or Quick Paste. With Full Access off, add or edit entries in **Keyboard Preferences → Saved Text**. Turn off **MBoard logo → Keyboard Options → Quick Paste** to hide the temporary Paste button. Undo appears only when MBoard can verify the insertion.
+Open **MBoard logo → Saved Text** when the bookmark is hidden by suggestions or Quick Paste. With Full Access off, add or edit entries in **MBoard → သိမ်းထားသောစာများ** (in 0.7.0, **Keyboard Preferences → Saved Text**). Turn off **MBoard logo → Keyboard Options → Quick Paste** to hide the temporary Paste button. Undo appears only when MBoard can verify the insertion.
 
 For MSpeech Lite voice notes, check MBoard’s microphone permission and end any active dictation shortcut. Recording notes in the app works without Full Access. If saving fails, copy the transcript before closing the app and try saving again.
 

@@ -147,7 +147,7 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         case practice
         case instruction(String)
         case openSettings
-        case onDemandDictation, readingVoices, savedAudio, translation, handwriting, themes, information
+        case onDemandDictation, savedText, paliSanskrit, languages, readingVoices, savedAudio, translation, handwriting, themes, information
     }
 
     private let sections: [(title: String?, rows: [SetupRow])] = {
@@ -162,6 +162,8 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
             ("Keyboard ထည့်ရန်", instructions)
         ]
         sections.append((nil, [.onDemandDictation]))
+        sections.append((nil, [.paliSanskrit, .languages]))
+        sections.append((nil, [.savedText]))
         sections.append((nil, [.readingVoices, .savedAudio]))
         sections.append((nil, [.translation, .handwriting, .themes, .information]))
         return sections
@@ -250,8 +252,12 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
 
     @objc private func refreshThemeRow() {
         for cell in tableView.visibleCells {
-            if let toggle = cell.accessoryView as? UISwitch, toggle.isEnabled {
-                toggle.isOn = directVoiceEnabled
+            guard let toggle = cell.accessoryView as? UISwitch, toggle.isEnabled,
+                  let path = tableView.indexPath(for: cell) else { continue }
+            switch sections[path.section].rows[path.row] {
+            case .onDemandDictation: toggle.isOn = directVoiceEnabled
+            case .paliSanskrit: toggle.isOn = paliEnabled
+            default: break
             }
         }
         if let cell = tableView.visibleCells.first(where: { $0.accessibilityIdentifier == "openReadingVoices" }) {
@@ -409,6 +415,37 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
             cell.accessoryView = toggle
             cell.selectionStyle = .none
             return cell
+        case .savedText:
+            content.text = "သိမ်းထားသောစာများ"
+            content.image = UIImage(systemName: "bookmark")
+            content.imageProperties.reservedLayoutSize = CGSize(width: 42, height: 28)
+            content.directionalLayoutMargins.top = 14
+            content.directionalLayoutMargins.bottom = 14
+            content.textProperties.color = view.tintColor
+            cell.accessibilityIdentifier = "savedText"
+            cell.accessoryType = .disclosureIndicator
+        case .paliSanskrit:
+            content.text = "ပါဠိနှင့် သက္ကတ အက္ခရာများ"
+            content.textProperties.numberOfLines = 0
+            content.directionalLayoutMargins.top = 12
+            content.directionalLayoutMargins.bottom = 16
+            cell.contentConfiguration = content
+            let toggle = UISwitch()
+            toggle.isOn = paliEnabled
+            toggle.accessibilityLabel = content.text
+            cell.accessibilityIdentifier = "paliSanskritRow"
+            toggle.accessibilityIdentifier = "paliSanskrit"
+            toggle.addTarget(self, action: #selector(changePali(_:)), for: .valueChanged)
+            cell.accessoryView = toggle
+            cell.selectionStyle = .none
+            return cell
+        case .languages:
+            content.text = KeyboardPreferencesController.Page.languages.rawValue
+            content.directionalLayoutMargins.top = 12
+            content.directionalLayoutMargins.bottom = 16
+            content.textProperties.color = view.tintColor
+            cell.accessibilityIdentifier = "openLanguages"
+            cell.accessoryType = .disclosureIndicator
         case .readingVoices:
             content = voiceContent(for: cell)
             cell.accessibilityIdentifier = "openReadingVoices"
@@ -470,6 +507,19 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         let row = sections[indexPath.section].rows[indexPath.row]
         switch row {
         case .practice, .instruction, .onDemandDictation: break
+        case .savedText:
+            endTyping()
+            let screen = UIHostingController(rootView: SavedTextLibrary())
+            screen.title = "Saved Text"
+            navigationController?.pushViewController(screen, animated: true)
+        case .paliSanskrit:
+            if let toggle = tableView.cellForRow(at: indexPath)?.accessoryView as? UISwitch {
+                toggle.setOn(!toggle.isOn, animated: true)
+                changePali(toggle)
+            }
+        case .languages:
+            endTyping()
+            navigationController?.pushViewController(KeyboardPreferencesController(page: .languages), animated: true)
         case .openSettings:
             endTyping()
             openMBoardSystemSettings()
@@ -499,6 +549,22 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
     func openTranslation() {
         endTyping()
         navigationController?.pushViewController(UIHostingController(rootView: TranslationSetup()), animated: true)
+    }
+
+    private var paliEnabled: Bool {
+        KeyboardPreferences.load(from: KeyboardPreferences.sharedFile).paliSanskrit == true
+    }
+
+    @objc private func changePali(_ toggle: UISwitch) {
+        let file = KeyboardPreferences.sharedFile
+        var preferences = KeyboardPreferences.load(from: file)
+        preferences.paliSanskrit = toggle.isOn
+        do {
+            try preferences.save(to: file)
+        } catch {
+            toggle.setOn(paliEnabled, animated: true)
+            showSaveError()
+        }
     }
 
     private var directVoiceEnabled: Bool {
@@ -536,10 +602,14 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
             toggle.setOn(enabled, animated: true)
         } catch {
             toggle.setOn(directVoiceEnabled, animated: true)
-            let alert = UIAlertController(title: "ရွေးချယ်မှုကို မသိမ်းနိုင်ပါ", message: nil, preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "ပိတ်ရန်", style: .default))
-            present(alert, animated: true)
+            showSaveError()
         }
+    }
+
+    private func showSaveError() {
+        let alert = UIAlertController(title: "ရွေးချယ်မှုကို မသိမ်းနိုင်ပါ", message: nil, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "ပိတ်ရန်", style: .default))
+        present(alert, animated: true)
     }
 
     private func makePracticeCell() -> UITableViewCell {

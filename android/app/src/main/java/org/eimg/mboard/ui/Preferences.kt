@@ -32,6 +32,25 @@ private fun LinearLayout.preferenceGroup(heading: String? = null, content: Linea
     }
 }
 
+class RegionalLanguages : MBoardActivity() {
+    companion object { const val TITLE = "တိုင်းရင်းသားဘာသာစကားများ" }
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        val prefs = Prefs(this)
+        page(TITLE, titleAppearance = android.R.style.TextAppearance_Material_Title) {
+            preferenceGroup {
+                fun toggle(key: String, caption: CharSequence) {
+                    item(settingSwitch(caption, prefs.flag(key)) { prefs.set(key, it) }, 0)
+                }
+                for (language in RegionalLanguage.entries) toggle(language.code, language.preference)
+                toggle("paO", settingText("ပအိုဝ်ႏ", "မြန်မာကီးဘုတ်တွင် ꩻ နှင့် ႏ ထည့်ရန်"))
+                toggle("taAng", settingText("တအာင်း", "မြန်မာကီးဘုတ်တွင် ႎ၊ ◌ႇ၊ ◌ႈ နှင့် ◌ႏ ထည့်ရန်"))
+            }
+        }
+    }
+}
+
 class Preferences : MBoardActivity() {
     private val prefs by lazy { Prefs(this) }
     private lateinit var soundSettings: Button
@@ -42,11 +61,6 @@ class Preferences : MBoardActivity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         page("Keyboard Preferences", titleAppearance = android.R.style.TextAppearance_Material_Title) {
-            preferenceGroup {
-                item(settingRow("သိမ်းထားသောစာများ", "Saved Text", kind = RowKind.PAGE) {
-                    startActivity(Intent(this@Preferences, SavedTextActivity::class.java))
-                }, 0)
-            }
             preferenceGroup("စာရိုက်ရန်") {
                 choose("caps", "အင်္ဂလိပ်စာလုံးကြီးနှင့်စခြင်း", prefs.caps.ordinal,
                     "ပိတ်ထားမည်", "စာကြောင်းအစတွင်သာ", "မြန်မာစာနောက် ပထမဆုံးအင်္ဂလိပ်စာလုံး",
@@ -56,17 +70,6 @@ class Preferences : MBoardActivity() {
                 toggle("correctAA", "◌ာ / ◌ါ ကို အလိုအလျောက်ပြင်ရန်")
                 toggle("spacing", "နှစ်ဘာသာကြား Space ခြားရန်", true)
                 toggle("doubleSpace", "Space နှစ်ချက်ဖြင့် ပုဒ်မထည့်ရန်", true)
-            }
-            val paliTitle = "ပါဠိနှင့် သက္ကတ အက္ခရာများ"
-            preferenceGroup(paliTitle) {
-                item(settingSwitch("အပိုအက္ခရာနှင့် ပါဌ်ဆင့်များ", prefs.paliSanskrit) {
-                    prefs.set("paliSanskrit", it)
-                }.apply { contentDescription = paliTitle }, 0)
-            }
-            preferenceGroup("တိုင်းရင်းသားဘာသာစကားများ") {
-                for (language in RegionalLanguage.entries) toggle(language.code, language.preference)
-                toggle("paO", settingText("ပအိုဝ်ႏ", "မြန်မာကီးဘုတ်တွင် ꩻ နှင့် ႏ ထည့်ရန်"))
-                toggle("taAng", settingText("တအာင်း", "မြန်မာကီးဘုတ်တွင် ႎ၊ ◌ႇ၊ ◌ႈ နှင့် ◌ႏ ထည့်ရန်"))
             }
             preferenceGroup("ကီးဘုတ်ပုံစံ") {
                 toggle("numbers", "၁၂၃ ဂဏန်းတန်း")

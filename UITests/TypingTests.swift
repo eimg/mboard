@@ -645,10 +645,12 @@ final class TypingTests: XCTestCase {
     }
 
     private func preferenceChoice(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
-        let table = app.tables["keyboardPreferences"]
+        visibleChoice(identifier, in: app.tables["keyboardPreferences"])
+    }
+
+    private func visibleChoice(_ identifier: String, in table: XCUIElement) -> XCUIElement {
         let choice = table.descendants(matching: .any)[identifier]
-        // The shorter landscape viewport can take more than four drags to
-        // reach the size controls below the language and typing options.
+        // Give the shorter landscape viewport enough drags to reach the size controls.
         for _ in 0..<10 {
             if choice.isHittable { return choice }
             if choice.exists, !choice.frame.isEmpty {
@@ -670,9 +672,16 @@ final class TypingTests: XCTestCase {
 
     private func returnToPractice(in app: XCUIApplication, language: String? = nil) {
         app.navigationBars["Keyboard Preferences"].buttons["closeKeyboardPreferences"].tap()
+        resumeTyping(in: app, language: language)
+    }
+
+    private func resumeTyping(in app: XCUIApplication, language: String? = nil) {
         // These tests type one line. Tap past its end to place the caret where
         // typing should resume after the practice field regains focus.
         let field = app.textViews["practice"]
+        // Returning from a home card keeps its scroll position.
+        for _ in 0..<4 where !field.isHittable { app.tables.firstMatch.swipeDown() }
+        guard field.isHittable else { return XCTFail("Practice field is offscreen") }
         // After rotation the first line can sit underneath the navigation bar's gear.
         let visibleTop = max(0, app.navigationBars.firstMatch.frame.maxY - field.frame.minY)
         field.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0))
@@ -1532,8 +1541,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         if pin { try enableDictationAccess(in: app) }
         app.launch()
-        openKeyboardPreferences(in: app)
-        preferenceChoice("savedText", in: app).tap()
+        visibleChoice("savedText", in: app.tables.firstMatch).tap()
         app.buttons["Add text"].tap()
         let body = app.textViews["savedTextBody"]
         XCTAssertTrue(body.waitForExistence(timeout: 3))
@@ -1545,7 +1553,7 @@ final class TypingTests: XCTestCase {
         let list = app.navigationBars["Saved Text"]
         XCTAssertTrue(list.waitForExistence(timeout: 3))
         list.buttons.firstMatch.tap()
-        returnToPractice(in: app, language: "Burmese")
+        resumeTyping(in: app, language: "Burmese")
         if pin { menuChoice("Saved Text", in: app).tap() }
         else { app.buttons["toolbarSavedText"].tap() }
         let card = app.buttons["ကခ"].firstMatch
@@ -1575,8 +1583,7 @@ final class TypingTests: XCTestCase {
         card.tap()
         app.buttons["Close panel"].tap()
         XCTAssertEqual(app.textViews["practice"].value as? String, "ကခကခ")
-        openKeyboardPreferences(in: app)
-        preferenceChoice("savedText", in: app).tap()
+        visibleChoice("savedText", in: app.tables.firstMatch).tap()
         app.buttons["ကခ"].firstMatch.tap()
         app.buttons["Delete"].firstMatch.tap()
         app.buttons.matching(identifier: "Delete").allElementsBoundByIndex.last?.tap()
@@ -2755,13 +2762,16 @@ final class TypingTests: XCTestCase {
 
     @discardableResult
     private func setBurmeseOption(_ name: String, enabled: Bool, in app: XCUIApplication) -> Bool {
-        openKeyboardPreferences(in: app)
-        _ = preferenceChoice(name + "Row", in: app)
+        let regional = name != "paliSanskrit"
+        if regional { visibleChoice("openLanguages", in: app.tables.firstMatch).tap() }
+        let table = regional ? app.tables["regionalLanguages"] : app.tables.firstMatch
+        _ = visibleChoice(name + "Row", in: table)
         let toggle = app.switches[name]
         let previous = toggle.value as? String == "1"
         if previous != enabled { toggle.tap() }
         XCTAssertEqual(toggle.value as? String, enabled ? "1" : "0")
-        returnToPractice(in: app)
+        if regional { app.navigationBars.firstMatch.buttons.firstMatch.tap() }
+        resumeTyping(in: app)
         return previous
     }
 
@@ -2772,10 +2782,10 @@ final class TypingTests: XCTestCase {
         let field = app.textViews["practice"]
         field.tap()
         func languages(_ values: [Bool]) -> [Bool] {
-            openKeyboardPreferences(in: app)
+            visibleChoice("openLanguages", in: app.tables.firstMatch).tap()
             var old = [Bool]()
             for (code, enabled) in zip(["shn", "mnw", "ksw", "kjp", "pwo"], values) {
-                _ = preferenceChoice(code + "Row", in: app)
+                _ = visibleChoice(code + "Row", in: app.tables["regionalLanguages"])
                 let toggle = app.switches[code]
                 let previous = toggle.value as? String == "1"
                 old.append(previous)
@@ -2785,7 +2795,8 @@ final class TypingTests: XCTestCase {
                 let state = NSPredicate(format: "value == %@", enabled ? "1" : "0")
                 wait(for: [XCTNSPredicateExpectation(predicate: state, object: toggle)], timeout: 4)
             }
-            returnToPractice(in: app)
+            app.navigationBars.firstMatch.buttons.firstMatch.tap()
+            resumeTyping(in: app)
             return old
         }
         selectKeyboard("Burmese", in: app)
