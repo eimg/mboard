@@ -69,7 +69,7 @@ Open [the visual preview](preview.html). The public support contact is **eimg@fa
 | App access and testing | [Reviewer instructions](REVIEW.md) |
 | App content | [Data safety worksheet](DATA-SAFETY.md) · [Privacy policy](web/privacy.html) · [Support](web/index.html) |
 
-Use the [feature graphic](art/feature.png) in the separate Play artwork slot. It shows five language keys around a globe. The four screenshots show Burmese typing, translation, English suggestions and the language menu. Keep the screenshots in that order for both locales. See [Google Play’s preview asset guidance](https://support.google.com/googleplay/android-developer/answer/9866151?hl=en).
+Use the [feature graphic](art/feature.png) in the separate Play artwork slot. The 0.8.0 graphic shows four keys for voice typing, translation, Read Aloud and handwriting. The four screenshots show Burmese typing, translation, English suggestions and the language menu. Keep the screenshots in that order for both locales. See [Google Play’s preview asset guidance](https://support.google.com/googleplay/android-developer/answer/9866151?hl=en).
 
 The Android UI is bilingual in both locales. These are emulator captures of the real practice field and IME with invented text, MBoard Blue and the verified translation model. Slots 01 and 04 show Emoji Row and the expanded language picker in 0.8.0. Slots 02 and 03 retain the 0.7.0 translation and English examples. The dark keyboard uses Night tide with a number row. The 10-inch set uses landscape throughout. No user recordings or private notes were used. Review against the final build after any interface changes.
 
