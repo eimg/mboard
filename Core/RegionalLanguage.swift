@@ -213,15 +213,65 @@ enum RegionalLanguage: String, CaseIterable, Sendable {
         return !text.unicodeScalars.contains(where: Self.isBase)
     }
 
+    // Only these marks can start a new syllable in the middle of a run.
+    // Keep ြ after a vowel available for the existing က + ော + ြ shortcut.
+    private func leadingSign(_ first: Unicode.Scalar) -> Bool {
+        switch self {
+        case .shan: return first == "ေ" || first == "ႄ" || first == "ြ"
+        case .easternPwo: return first == "ေ" || first == "ြ"
+        case .karen, .westernPwo: return first == "ြ"
+        case .mon: return false // Anonta has its own rules.
+        }
+    }
+
+    private static func isMedial(_ c: Unicode.Scalar) -> Bool {
+        "ျြွှၞၟၠႂ".unicodeScalars.contains(c)
+    }
+
+    // While both readings are possible, display the consonant-first spelling.
+    // Remember where the sign began so an intervening medial can travel with
+    // the vowel. Offset zero means there is no ambiguous suffix.
+    func signOffset(_ previous: Int, in text: String, for key: String) -> Int {
+        guard self == .shan || self == .karen, let first = key.unicodeScalars.first,
+              let last = text.unicodeScalars.last else { return 0 }
+        if previous > 0, Self.isMedial(first) { return previous }
+        guard leadingSign(first) else { return 0 }
+        if text.unicodeScalars.count == 1, Self.isBase(last) { return 1 }
+        if self == .shan, prebase.contains(first), Self.isMedial(last),
+           text.unicodeScalars.contains(where: Self.isBase) { return text.unicodeScalars.count }
+        return 0
+    }
+
+    func pendingSign(_ text: String) -> Bool {
+        text.unicodeScalars.first.map(leadingSign) == true && waitsForBase(text)
+    }
+
     func boundary(_ text: String, _ key: String) -> Bool {
         let scalars = text.unicodeScalars
         guard !scalars.isEmpty else { return false }
         if scalars.count >= 64 { return true }
-        // In ဆေရေ typed ေ ဆ ေ ရ, only the second ေ waits for ရ.
-        if self == .mon, key.unicodeScalars.first == "ေ", scalars.contains("ေ") { return true }
-        guard let first = key.unicodeScalars.first, Self.isBase(first) else { return false }
+        // Start a new vowel after a completed syllable, including a medial
+        // or stack. Keep a bare base for disambiguation and an open virama
+        // for its lower consonant. Detached medials stay on committed text.
+        if self == .mon, key.unicodeScalars.first == "ေ" {
+            return scalars.contains("ေ") || scalars.last.map(Self.monFinal) == true ||
+                (scalars.count > 1 && scalars.last != "္" && scalars.contains(where: Self.isBase))
+        }
+        guard let first = key.unicodeScalars.first else { return false }
+        if leadingSign(first), let last = scalars.last {
+            guard !waitsForBase(text), last != "္" else { return false }
+            if first == "ြ", vowelLength(scalars) > 0 { return false }
+            // A vowel, tone or final closes the preceding syllable. A bare
+            // base, medial or stack can still take a consonant-first sign.
+            return !Self.isBase(last) && !Self.isMedial(last)
+        }
+        guard Self.isBase(first) else { return false }
         if scalars.dropLast(vowelLength(scalars)).last == "္" { return false }
         return !waitsForBase(text)
+    }
+
+    static func monFinal(_ c: Unicode.Scalar) -> Bool {
+        (0x102B...0x1038).contains(c.value) || c == "်"
     }
 
     // Anonta ordering, scoped to the owned syllable. The dictionary contains
@@ -269,11 +319,16 @@ enum RegionalLanguage: String, CaseIterable, Sendable {
         return String(prefix)
     }
 
-    func append(_ key: String, to text: String) -> String {
+    func append(_ key: String, to text: String, signOffset: Int = 0) -> String {
         var result = text
+        if signOffset > 0, let base = key.unicodeScalars.first, Self.isBase(base) {
+            let index = result.unicodeScalars.index(result.unicodeScalars.startIndex, offsetBy: signOffset)
+            result.unicodeScalars.insert(base, at: index)
+            return append(String(key.unicodeScalars.dropFirst()), to: result)
+        }
         for scalar in key.unicodeScalars {
             let base = Self.isBase(scalar)
-            let medial = "ျြွှၞၟၠႂ".unicodeScalars.contains(scalar)
+            let medial = Self.isMedial(scalar)
             let length = vowelLength(result.unicodeScalars)
             // Keep a pretyped vowel at the front until a base arrives. Otherwise
             // a medial such as ၠ hides it from waitsForBase. Replay the marks

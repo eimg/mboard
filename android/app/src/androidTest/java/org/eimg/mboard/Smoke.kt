@@ -923,7 +923,7 @@ class Smoke : Instrumentation() {
             }
             if (suite == "smoke") {
                 val prefs = Prefs(targetContext)
-                for (code in listOf("mnw", "kjp", "pwo", "taAng", "paO", "paliSanskrit")) prefs.set(code, true)
+                for (code in listOf("shn", "mnw", "ksw", "kjp", "pwo", "taAng", "paO", "paliSanskrit")) prefs.set(code, true)
             }
             // Selecting before am instrument can leave Android waiting for the killed IME.
             if (selectIme) {
@@ -1142,23 +1142,36 @@ class Smoke : Instrumentation() {
                 tap("B")
                 expect("B A")
                 if (suite == "smoke") {
+                    tap("Switch to Shan")
+                    for (key in "ႄတႉႄတႉ") tap(key.toString())
+                    expect("B တႄႉတႄႉ A")
+                    runOnMainSync { activity.field.setSelection(2, activity.field.length() - 2) }
                     tap("Switch to Mon")
                     for (key in "မန်") tap(key.toString())
                     tap("တ")
                     tap("်", longPress = true)
                     tap("ၚ")
                     tap("၊")
+                    for (key in listOf("ပ", "ါ", "ေ", "ရ", "ာ")) tap(key)
+                    expect("B မန်တ္ၚ၊ပါရော A")
                     for (key in "ေဆေ") tap(key.toString())
-                    expect("B မန်တ္ၚ၊ဆေ\u200Cေ A")
+                    expect("B မန်တ္ၚ၊ပါရောဆေ\u200Cေ A")
                     tap("က")
                     tap("Delete")
-                    expect("B မန်တ္ၚ၊ဆေ\u200Cေ A")
+                    expect("B မန်တ္ၚ၊ပါရောဆေ\u200Cေ A")
                     tap("ရ")
                     tap("ရ", longPress = true)
-                    expect("B မန်တ္ၚ၊ဆေရေ။ A")
+                    expect("B မန်တ္ၚ၊ပါရောဆေရေ။ A")
+                    runOnMainSync { activity.field.setSelection(2, activity.field.length() - 2) }
+                    tap("Switch to S’gaw Karen")
+                    tap("ပ")
+                    tap("ဲ")
+                    tap("Shift")
+                    for (key in "ြတီ") tap(key.toString())
+                    expect("B ပဲတြီ A")
                     runOnMainSync { activity.field.setSelection(2, activity.field.length() - 2) }
                     tap("Switch to Eastern Pwo Karen")
-                    for (key in "ၯာင်ႋကောြ") tap(key.toString())
+                    for (key in "ၯာင်ႋေကာြ") tap(key.toString())
                     expect("B ၯာင်ႋကြော A")
                     tap("Switch to Western Pwo Karen")
                     tap("ထ", longPress = true)
@@ -1166,6 +1179,10 @@ class Smoke : Instrumentation() {
                     expect("B ၯာင်ႋကြောၦၧၪ့ A")
                     tap("Delete")
                     expect("B ၯာင်ႋကြောၦၧၪ A")
+                    tap("Shift")
+                    tap("ြ")
+                    tap("က")
+                    expect("B ၯာင်ႋကြောၦၧၪကြ A")
                     runOnMainSync { activity.field.setSelection(2, activity.field.length() - 2) }
                 }
                 tap("Switch to Burmese")

@@ -123,6 +123,8 @@ internal enum class RegionalLanguage(val code: String, val title: String, val la
     }
 
     companion object {
+        fun monFinal(c: Char) = c in 'ါ'..'း' || c == '်'
+
         fun monBackspace(text: String): String {
             val previous = text.getOrNull(text.lastIndex - 1)
             return when {
@@ -153,10 +155,42 @@ internal enum class RegionalLanguage(val code: String, val title: String, val la
     private fun waitsForBase(text: String) =
         (prebase(text.firstOrNull()) || text.firstOrNull() == 'ြ') && text.none(::base)
 
+    private fun leadingSign(first: Char) = when (this) {
+        SHAN -> first in "ေႄြ"
+        EASTERN_PWO -> first in "ေြ"
+        KAREN, WESTERN_PWO -> first == 'ြ'
+        MON -> false // Anonta has its own rules.
+    }
+
+    private fun medial(c: Char) = c in "ျြွှၞၟၠႂ"
+
+    // Keep the consonant-first spelling until another base arrives. The
+    // offset lets an intervening medial travel with the vowel.
+    fun signOffset(previous: Int, text: String, key: String): Int {
+        if ((this != SHAN && this != KAREN) || text.isEmpty()) return 0
+        if (previous > 0 && medial(key.first())) return previous
+        if (!leadingSign(key.first())) return 0
+        if (text.length == 1 && base(text.first())) return 1
+        if (this == SHAN && prebase(key.first()) && medial(text.last()) && text.any(::base)) return text.length
+        return 0
+    }
+
+    fun pendingSign(text: String) = text.isNotEmpty() && leadingSign(text.first()) && waitsForBase(text)
+
     fun boundary(text: String, key: String): Boolean {
-        // In ဆေရေ typed ေ ဆ ေ ရ, only the second ေ waits for ရ.
-        if (this == MON && key.startsWith('ေ') && 'ေ' in text) return true
-        if (text.isEmpty() || !base(key.first())) return false
+        // Keep a bare base for disambiguation and an open virama for its
+        // lower consonant. Detached medials stay on committed text.
+        if (this == MON && key.startsWith('ေ') && text.isNotEmpty())
+            return 'ေ' in text || monFinal(text.last()) ||
+                (text.length > 1 && text.last() != '္' && text.any(::base))
+        if (text.isEmpty()) return false
+        if (leadingSign(key.first())) {
+            if (waitsForBase(text) || text.last() == '္') return false
+            // Keep ြ after a vowel in the existing က + ော + ြ shortcut.
+            if (key.first() == 'ြ' && vowelLength(text) > 0) return false
+            return !base(text.last()) && !medial(text.last())
+        }
+        if (!base(key.first())) return false
         if (text.getOrNull(text.lastIndex - vowelLength(text)) == '္') return false
         return !waitsForBase(text)
     }
@@ -190,11 +224,15 @@ internal enum class RegionalLanguage(val code: String, val title: String, val la
         return text.dropLast(offset) + c + text.takeLast(offset)
     }
 
-    fun append(text: String, key: String): String {
+    fun append(text: String, key: String, signOffset: Int = 0): String {
+        if (signOffset > 0 && base(key.first())) {
+            val resolved = text.take(signOffset) + key.first() + text.drop(signOffset)
+            return append(resolved, key.drop(1))
+        }
         var result = text
         for (c in key) {
             val vowel = vowelLength(result)
-            val medial = c in "ျြွှၞၟၠႂ"
+            val medial = medial(c)
             // Keep the pretyped vowel visible until its base arrives, then
             // apply the same ordering as consonant-first input.
             if (prebase(result.firstOrNull())) {

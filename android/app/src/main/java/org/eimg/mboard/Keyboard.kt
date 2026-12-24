@@ -11,6 +11,7 @@ import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.EditorInfo.*
 import org.eimg.mboard.editor.AndroidEditor
+import org.eimg.mboard.editor.DraftReplacement
 import org.eimg.mboard.editor.EditCommand
 import org.eimg.mboard.editor.Writing
 import org.eimg.mboard.editor.WordStore
@@ -78,6 +79,8 @@ internal class Keyboard : InputMethodService(), TouchTarget {
     private var expandedToolbar = false
     private var speechToolsExpanded = false
     private var translation: TranslationReview? = null
+    internal var createTranslator: () -> Translator = ::reviewTranslator
+    private var replacement: DraftReplacement? = null
     private var writing: Writing? = null
     private var surface: Keys? = null
     private var rules = FieldRules(Field.LITERAL, true)
@@ -240,6 +243,8 @@ internal class Keyboard : InputMethodService(), TouchTarget {
     }
 
     private fun closePanel() {
+        replacement?.cancel(restoreCaret = active)
+        replacement = null
         speechToolsExpanded = false
         ink?.dispose()
         ink = null
@@ -359,6 +364,10 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         if (!active) return
         selectionStart = newSelStart
         selectionEnd = newSelEnd
+        replacement?.let {
+            it.selectionChanged(newSelStart, newSelEnd)
+            return
+        }
         if (ink != null) {
             session.selection(newSelStart, newSelEnd, candidatesStart, candidatesEnd)
             return
@@ -792,7 +801,8 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         }
         anchored = at
         translation = TranslationReview(panel, at.left, { openScreen(Models::class.java) },
-            apply = { before, text -> applyReviewed(at, before, text) }, canReplace = at.whole).also { it.begin() }
+            apply = { before, text -> applyReviewed(at, before, text) },
+            translator = createTranslator(), canReplace = at.whole).also { it.begin() }
     }
 
     private fun showVoiceNotice(message: String, setup: Boolean = false) {
@@ -898,9 +908,21 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         writing?.clear()
         spaces.clear()
         previousTap = null
+        if (!dictation && before > 0) {
+            val panel = tray as? TranslationPanel ?: return
+            val edit = DraftReplacement(editor, edits, main, at, text) { result ->
+                if (tray !== panel) return@DraftReplacement
+                replacement = null
+                if (result == VerifiedEdits.Result.VERIFIED) {
+                    feedback(false)
+                    dismiss()
+                } else panel.replacementFailed(sent = result != STALE)
+            }
+            replacement = edit
+            return edit.start()
+        }
         val result = when {
-            !dictation && !at.whole -> if (before == 0)
-                edits.apply(at, 0, text, recheck = editor::reviewDraft) else STALE
+            !dictation && !at.whole -> edits.apply(at, 0, text, recheck = editor::reviewDraft)
             !dictation && at.whole && at.atEnd && !at.matches(editor.draft()) -> STALE
             else -> edits.apply(at, before, text, dictation = dictation)
         }

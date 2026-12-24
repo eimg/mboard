@@ -1,6 +1,11 @@
 # Changelog
 
-## 0.7.2 · Unreleased
+## Unreleased
+
+- On iOS and Android, type adjacent syllables without Space in Shan, S’gaw Karen and both Pwo layouts. In Shan, type **ေ**, **ႄ** and **ြ** before the consonant they belong to. For **သေၵမ်း**, start with **ေ + သ**. In S’gaw Karen, **ပ + ဲ + ြ + တ + ီ** gives **ပဲတြီ**.
+- In Mon on iOS and Android, type **ပ + ါ + ေ + ရ + ာ** to get **ပါရော** without pressing Space. The next **ေ** can also start a syllable after a stack or medial.
+
+## 0.7.2 · iOS build 36 · Android build 22
 
 - On iOS and Android, paste up to 5,000 written units into keyboard Read Aloud. MSpeech Lite Read Aloud and Saved Audio support up to 10,000. Automatic keyboard draft capture and translation still accept up to 2,000.
 - Read Aloud and translation keep Mon stacks and Ta’ang finals together at section breaks. On iPhone and iPad, editing a reader draft cancels a pending paste even if you undo the edit.

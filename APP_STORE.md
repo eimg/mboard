@@ -7,7 +7,7 @@
 | Bundle ID | com.eimg.mboard |
 | Subtitle | Voice Typing & Translation |
 | Last verified store version | [0.6.0](https://apps.apple.com/us/app/id6839504034), verified December 21, 2026 |
-| Source candidate | 0.7.2 (36), app, keyboard and Live Activity extensions · unreleased |
+| Released version | 0.7.2 (36), app, keyboard and Live Activity extensions |
 | Support | https://github.com/eimg/mboard/blob/main/SUPPORT.md |
 | Privacy policy | https://github.com/eimg/mboard/blob/main/PRIVACY.md |
 | Privacy answers for the previous build | Data Not Collected, no tracking |
@@ -16,9 +16,9 @@
 
 Recheck the archive’s combined privacy report, update App Store Connect disclosures for Google ML Kit and publish the matching policy before submission. The SDK declares unlinked device ID, product interaction, performance, other diagnostic data, other user content and other data types. Complete the [physical-device checks](CONTRIBUTING.md#check-burmese-handwriting) first.
 
-## Source candidate · 0.7.2 (36)
+## Release · 0.7.2 (36)
 
-Build 36 replaces draft build 35 and keeps the pending Mon ေ separate from the previous syllable. Before submission, check the selected voice on hardware after upgrading from builds 33 and 34. Verify native playback, cache replacement and playback with the cache missing. Follow the [Read Aloud checks](CONTRIBUTING.md#prepare-read-aloud). Confirm microphone capture, handwriting and the privacy report for this build.
+Build 36 replaced draft build 35 and keeps the pending Mon ေ separate from the previous syllable. For the next submission, check the selected voice on hardware after upgrading from builds 33, 34 and 36. Verify native playback, cache replacement and playback with the cache missing. Follow the [Read Aloud checks](CONTRIBUTING.md#prepare-read-aloud). Confirm microphone capture, handwriting and the privacy report for the new build.
 
 ## Previous candidate · December 21, 2026
 

@@ -23,6 +23,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputBinding
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputConnectionWrapper
+import android.view.inputmethod.SurroundingText
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.TextView
@@ -36,6 +37,10 @@ import org.eimg.mboard.ui.SavedText
 import org.eimg.mboard.ui.Snippet
 import org.eimg.mboard.ui.ToolbarAction
 import org.eimg.mboard.ui.ToolbarEditor
+import org.eimg.mboard.ui.Translator
+import org.eimg.mboard.translation.Status
+import org.eimg.mboard.translation.Translation
+import org.eimg.mboard.translation.TranslationJob
 import org.eimg.mboard.ui.dp
 import org.eimg.mboard.speech.Recording
 import org.eimg.mboard.speech.VoiceUpdate
@@ -1146,6 +1151,138 @@ class KeyboardTest {
         assertFalse(view.descendants().any { it.contentDescription == "Close panel" })
         tap("Switch to English", "A")
         assertEquals("A", field.text.toString())
+    }
+
+    private fun draftEditor(wrap: (InputConnection) -> InputConnection): EditText {
+        service.createTranslator = {
+            Translator { _, _, _, report ->
+                report(Status.Result(Translation("Thank you.", false, false)))
+                TranslationJob()
+            }
+        }
+        val field = start(text = "ကျေးဇူးတင်ပါတယ်။", wrap = wrap)
+        tap("Translate Draft")
+        return field
+    }
+
+    @Test fun translationReplaceWaitsForSelectionAndReadbackWithoutReplaying() {
+        var writes = 0
+        var requests = 0
+        val field = draftEditor { base ->
+            object : InputConnectionWrapper(base, false) {
+                var pending = -1
+                var stale: SurroundingText? = null
+                override fun setSelection(start: Int, end: Int): Boolean {
+                    if (writes > 0) return super.setSelection(start, end) // Undo
+                    requests++
+                    stale = super.getSurroundingText(128, 128, 0)
+                    pending = end
+                    return true
+                }
+                override fun endBatchEdit(): Boolean {
+                    if (pending >= 0) super.setSelection(0, pending)
+                    pending = -1
+                    return super.endBatchEdit()
+                }
+                override fun getSurroundingText(beforeLength: Int, afterLength: Int, flags: Int) =
+                    stale?.also { stale = null } ?: super.getSurroundingText(beforeLength, afterLength, flags)
+                override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+                    if (++writes == 1) stale = super.getSurroundingText(128, 128, 0)
+                    return super.commitText(text, newCursorPosition)
+                }
+            }
+        }
+        val original = field.text.toString()
+        val replace = view.descendants().single { it.contentDescription == "Replace" }
+        replace.performClick()
+        replace.performClick()
+        assertEquals(0, writes)
+        assertEquals(0, field.selectionStart)
+        service.onUpdateSelection(original.length, original.length, 0, original.length, -1, -1)
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(1, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals(1, requests)
+        assertEquals(1, writes)
+        assertEquals("Thank you.", field.text.toString())
+        tap("Undo edit")
+        assertEquals(original, field.text.toString())
+    }
+
+    @Test fun translationReplaceKeepsCopyWhenSelectionOrCommitFails() {
+        for (failure in listOf("ignored selection", "rejected commit", "ignored commit", "truncated commit")) {
+            var writes = 0
+            val field = draftEditor { base ->
+                object : InputConnectionWrapper(base, false) {
+                    override fun setSelection(start: Int, end: Int) =
+                        failure == "ignored selection" || super.setSelection(start, end)
+                    override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+                        writes++
+                        return when (failure) {
+                            "ignored commit" -> true
+                            "truncated commit" -> super.commitText("Thank", newCursorPosition)
+                            else -> false
+                        }
+                    }
+                }
+            }
+            val original = field.text.toString()
+            tap("Replace")
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(1, java.util.concurrent.TimeUnit.SECONDS)
+            assertEquals(failure, if (failure == "ignored selection") 0 else 1, writes)
+            val expected = if (failure == "truncated commit") "Thank" else original
+            assertEquals(failure, expected, field.text.toString())
+            assertEquals(expected.length, field.selectionStart)
+            assertEquals(expected.length, field.selectionEnd)
+            assertFalse(view.descendants().any { it.contentDescription in listOf("Replace", "Add below") })
+            assertTrue(view.descendants().filterIsInstance<TextView>().any { it.text.toString() == "Thank you." })
+            tap("Copy translation", "Close panel")
+            assertEquals("Thank you.", activity.getSystemService(ClipboardManager::class.java)
+                .primaryClip!!.getItemAt(0).text.toString())
+            assertFalse(view.descendants().any { it.contentDescription == "Undo edit" })
+        }
+    }
+
+    @Test fun translationReplaceCancelsOnCloseChangedDraftCaretAndFieldRestart() {
+        var writes = 0
+        val host = { base: InputConnection ->
+            object : InputConnectionWrapper(base, false) {
+                override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+                    writes++
+                    return super.commitText(text, newCursorPosition)
+                }
+            }
+        }
+        val clock = shadowOf(android.os.Looper.getMainLooper())
+        val field = draftEditor(host)
+        tap("Replace", "Close panel")
+        assertEquals(field.length(), field.selectionStart)
+        assertEquals(field.length(), field.selectionEnd)
+        tap("Translate Draft", "Replace")
+        // A blocked main thread can deliver the first check long after the tap.
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(1))
+        clock.idle()
+        assertEquals(field.length(), field.selectionStart)
+        tap("Close panel")
+        tap("Translate Draft", "Replace")
+        field.setSelection(1, 2)
+        service.onUpdateSelection(0, field.length(), 1, 2, -1, -1)
+        clock.idleFor(1, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals(1, field.selectionStart)
+        assertEquals(2, field.selectionEnd)
+        tap("Close panel")
+        val changed = draftEditor(host)
+        tap("Replace")
+        changed.setText("x".repeat(changed.length()))
+        changed.selectAll()
+        clock.idleFor(1, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals(0, changed.selectionStart)
+        assertEquals(changed.length(), changed.selectionEnd)
+        tap("Close panel")
+        val last = draftEditor(host)
+        tap("Replace")
+        val next = start(text = last.text.toString(), wrap = host)
+        next.selectAll()
+        clock.idleFor(1, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals(0, writes)
     }
 
     @Test fun missingBaseModelOffersSetupWithoutSharingTheDraft() {

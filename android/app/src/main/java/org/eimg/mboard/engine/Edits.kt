@@ -50,6 +50,15 @@ internal class VerifiedEdits(private val port: EditPort) {
 
     fun forget() { restore = null }
 
+    /** The draft editor already issued its single commit. Only an exact readback
+     * of the entire replacement in this input generation can authorize Undo. */
+    fun confirmDraftReplacement(draft: Window, text: String, actual: Window?): Boolean {
+        val expected = Window(draft.epoch, text.length, text, "", whole = true)
+        if (!expected.matches(actual)) return false
+        restore = Restore(expected, text.length, draft.left, draft.position, backspace = false, dictation = false)
+        return true
+    }
+
     /** An explicit text insertion still commits once in editors that hide their text.
      * Only offer Undo when the entire insertion and its boundaries are visible. */
     fun insertExplicitText(value: String, current: () -> Boolean): Boolean {

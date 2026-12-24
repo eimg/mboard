@@ -211,29 +211,39 @@ final class EmojiPicker: UIView, UICollectionViewDataSource, UICollectionViewDel
         self.longPressDelay = longPressDelay
         self.deleteButton = deleteButton
         super.init(frame: .zero)
+        // Grow the header around the existing search field and arrow center.
+        let buttonSize: CGFloat = 44
+        let fieldHeight: CGFloat = 32
+        let extra = (buttonSize - fieldHeight) / 2
         stack.axis = .vertical
         stack.spacing = 2
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
-        NSLayoutConstraint.activate([stack.topAnchor.constraint(equalTo: topAnchor, constant: topInset),
-            stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -3),
+        NSLayoutConstraint.activate([stack.topAnchor.constraint(equalTo: topAnchor, constant: topInset - extra),
+            stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -2),
             stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
             stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4)])
         header.isLayoutMarginsRelativeArrangement = true
-        header.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: 7, bottom: 0, trailing: 7)
+        header.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 7)
+        header.alignment = .center
         header.spacing = 4
-        configureHeaderButton(backButton) { [weak self] in self?.goBack() }
+        configureHeaderButton(backButton, width: buttonSize) { [weak self] in self?.goBack() }
         configureHeaderButton(deleteButton)
         configureHeaderButton(doneButton, width: 50) { [weak self] in self?.onClose?() }
         doneButton.accessibilityIdentifier = "emoji.search.done"
         doneButton.accessibilityHint = "Closes emoji search and returns to typing."
         header.addArrangedSubview(backButton)
+        header.setCustomSpacing(1, after: backButton)
         header.addArrangedSubview(searchField)
         header.addArrangedSubview(doneButton)
         header.addArrangedSubview(deleteButton)
         configureSearchField()
         stack.addArrangedSubview(header)
-        header.heightAnchor.constraint(equalToConstant: 32).isActive = true
+        header.heightAnchor.constraint(equalToConstant: buttonSize).isActive = true
+        searchField.heightAnchor.constraint(equalToConstant: fieldHeight).isActive = true
+        for button in [backButton, doneButton, deleteButton] {
+            button.heightAnchor.constraint(equalTo: header.heightAnchor).isActive = true
+        }
         heading.font = .systemFont(ofSize: 12, weight: .medium)
         heading.textColor = .secondaryLabel
         stack.addArrangedSubview(heading)

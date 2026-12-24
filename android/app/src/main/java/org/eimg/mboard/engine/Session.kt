@@ -12,8 +12,11 @@ internal class Session(private val editor: Editor) {
     private var text = ""
     // Only the composing span contains the separator. The spelling stays
     // unchanged when a base arrives or Backspace restores the pending vowel.
-    private var monAfterE = false
-    private val markedText get() = if (monAfterE && text.startsWith('ေ')) "\u200C$text" else text
+    private var afterRegionalLetter = false
+    private var signOffset = 0
+    private var monPrefix = ""
+    private val monTail get() = text.drop(monPrefix.length)
+    private var markedText = ""
     var regional: RegionalLanguage? = null
     private var start = -1
     private var literal = true
@@ -36,7 +39,10 @@ internal class Session(private val editor: Editor) {
     private fun reset() {
         pendingEnds.clear()
         text = ""
-        monAfterE = false
+        markedText = ""
+        afterRegionalLetter = false
+        signOffset = 0
+        monPrefix = ""
         prior = ""
         waPrefix = ""
         preceding = ""
@@ -100,16 +106,7 @@ internal class Session(private val editor: Editor) {
         if (literal) return commitLiteral(key)
         regional?.let { language ->
             if (!RegionalLanguage.letterOrMark(key.first())) return commitLiteral(key)
-            if (markedText.length >= 64 || language.boundary(text, key)) {
-                val afterE = text.endsWith('ေ')
-                finish()
-                monAfterE = language == RegionalLanguage.MON && afterE
-            } else if (!composing) {
-                monAfterE = language == RegionalLanguage.MON && context.endsWith('ေ')
-            }
-            prior = text
-            update(language.append(text, key))
-            return
+            return typeRegional(language, key, context)
         }
         val digit = Burmese.digit(key)
         if (digit) {
@@ -126,6 +123,53 @@ internal class Session(private val editor: Editor) {
         update(append(text, key, correctAA))
         // Backspace after a completed number must not reopen ၀ as a letter.
         if (digit && text.length == 2 && text.startsWith('၀')) finish()
+    }
+
+    private fun typeRegional(language: RegionalLanguage, key: String, context: String) {
+        val tail = monTail
+        // ဆ + ေ + ရ + ေ can finish as ဆေရေ. If another base follows,
+        // both vowels were pretyped, as in ဂ + ေ + တ + ေ + က + ာ + ်.
+        if (language == RegionalLanguage.MON && tail.length == 2 &&
+            tail.last() == 'ေ' && RegionalLanguage.base(tail.first())) {
+            if (monPrefix.length == 1 && key.startsWith('ေ')) {
+                prior = text
+                monPrefix += 'ေ'
+                update(monPrefix + tail.first() + key)
+                return
+            }
+            if (monPrefix.length == 2 && RegionalLanguage.base(key.first())) {
+                prior = text
+                monPrefix = monPrefix.dropLast(1) + tail
+                update(monPrefix + language.append("ေ", key))
+                return
+            }
+        }
+        val resolvesSign = signOffset > 0 && RegionalLanguage.base(key.first())
+        if (markedText.length >= 64 || !resolvesSign && language.boundary(tail, key)) {
+            val previous = text.lastOrNull()
+            finish()
+            afterRegionalLetter = previous?.let(RegionalLanguage::letterOrMark) == true
+        } else if (!composing) {
+            afterRegionalLetter = context.lastOrNull()?.let(RegionalLanguage::letterOrMark) == true
+        }
+        if (language != RegionalLanguage.MON) {
+            prior = text
+            val previous = signOffset
+            signOffset = language.signOffset(previous, text, key)
+            update(language.append(text, key, previous))
+            return
+        }
+        // Keep a bare initial until we know which side owns the vowel.
+        // ပ + ေ + ရ gives ပရေ, whereas ေ + ပ + ရ gives ပေရ.
+        val first = key.first()
+        if (text.length == 1 && RegionalLanguage.base(text.first()) && first == 'ေ') {
+            monPrefix = text
+        } else if (monPrefix.length == 1 && tail.startsWith('ေ') && !RegionalLanguage.base(first) &&
+            (RegionalLanguage.monFinal(first) || first == '္' || tail.last() in "ာါဲ")) {
+            monPrefix = ""
+        }
+        prior = text
+        update(monPrefix + language.append(monTail, key))
     }
 
     private fun append(segment: String, key: String, correctAA: Boolean): String =
@@ -152,7 +196,12 @@ internal class Session(private val editor: Editor) {
             start = -1
             editor.delete()
         } else {
-            val next = if (regional == RegionalLanguage.MON) RegionalLanguage.monBackspace(text) else text.dropLast(1)
+            signOffset = 0
+            val next = if (regional == RegionalLanguage.MON) {
+                val shorter = monPrefix + RegionalLanguage.monBackspace(monTail)
+                if (shorter == monPrefix) monPrefix = ""
+                shorter
+            } else text.dropLast(1)
             if (next == waPrefix) waPrefix = ""
             update(next)
         }
@@ -161,6 +210,10 @@ internal class Session(private val editor: Editor) {
     private fun update(next: String) {
         if (composing && start >= 0) pendingEnds.add(start + markedText.length)
         text = next
+        val separate = if (regional == RegionalLanguage.MON)
+            (afterRegionalLetter || monPrefix.isNotEmpty()) && monTail.startsWith('ေ')
+        else afterRegionalLetter && regional?.pendingSign(next) == true
+        markedText = if (separate) "$monPrefix\u200C$monTail" else next
         if (!editor.mark(markedText)) {
             reset()
             start = -1

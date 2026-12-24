@@ -2067,6 +2067,9 @@ final class KeyboardViewController: UIInputViewController {
         clearTranslation()
         playKeyFeedback()
         let picker = EmojiPicker(topInset: contentTopInset, longPressDelay: longPressDelay, deleteButton: deleteKey())
+        // The typing surface is hidden in browse and stops below the search header.
+        // Keep iOS forwarding touches even on the clear area around the arrow.
+        picker.backgroundColor = touchSurface.backgroundColor
         picker.onInsert = { [weak self] in self?.insertEmoji($0) }
         picker.onClose = { [weak self] in self?.closeEmoji() }
         picker.onSearchLayoutChange = { [weak self] in self?.updateEmojiLayout() }
@@ -2104,7 +2107,8 @@ final class KeyboardViewController: UIInputViewController {
             if !isSearchingEmoji, primaryLanguage != typingCode { primaryLanguage = typingCode }
             pickerBottom?.isActive = false
             let bottom = isSearchingEmoji ? keyArea.topAnchor : board.safeAreaLayoutGuide.bottomAnchor
-            let constraint = picker.bottomAnchor.constraint(equalTo: bottom, constant: isSearchingEmoji ? -keyArea.spacing : 0)
+            // The taller header now includes the gap above the typing rows.
+            let constraint = picker.bottomAnchor.constraint(equalTo: bottom)
             constraint.isActive = true
             pickerBottom = constraint
             setTypingHidden(!isSearchingEmoji)

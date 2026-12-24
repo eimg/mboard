@@ -8,7 +8,7 @@ MBoard is a native system keyboard with a launcher, practice field, MSpeech Lite
 
 **Keep your existing installation.** Open the official APK and choose **Update** to keep your notes, saved audio and settings. If you prefer Play, open the listing and tap **Update** when offered. If Android reports a conflict or asks you to uninstall, stop and [contact support](https://eimg.github.io/mboard/android/). Uninstalling erases local data.
 
-This source tree targets 0.7.2 (build 22). The 0.7.1 Play bundle uses build 19 and the standalone APK uses build 20. Google Play can update a standalone installation when a higher version code is available for your device and account.
+Android 0.7.2 uses build 22. The 0.7.1 Play bundle uses build 19 and the standalone APK uses build 20. Google Play can update a standalone installation when a higher version code is available for your device and account.
 
 If you used the built-in Htet Myat voice, download it once after updating. Existing voice downloads and saved audio remain available.
 
@@ -58,6 +58,8 @@ Open **Help & Info** or **Typing Tips** for the Burmese guides **စာကို
 MSpeech and the keyboard remember their outgoing languages separately. Tap **Translate** on a saved note to review the result inline. Tap again to collapse it. The full reader also offers translation. MSpeech automatically saves new translations with the note, one per language and direction. If the result is uncertain, matches the original or would replace a saved translation, review it and tap **Save translation with note** to keep it. Choose a language marked **Saved** to read it offline after removing a model. Editing the source clears all its saved translations.
 
 If the editor limits draft access, MBoard offers **Add below** only when it can verify all the text. Otherwise use **Read in Burmese** on text you copy yourself.
+
+If **Replace** fails, the translation stays available to copy. Check the text in the app first. If the translation is missing, tap **Copy**, close the preview and paste it where you want it.
 
 With **Word suggestions** on, ordinary text fields that request no suggestions or supply their own autocomplete can still show MBoard’s offline dictionary. Tap a suggestion to accept it. These fields skip learned words and personal shortcuts. Private fields, passwords, names, postal addresses, email addresses, URLs and numeric fields remain excluded.
 
@@ -135,7 +137,7 @@ The dictionary tests replay [shared suggestion examples](app/src/test/resources/
 
 For routine work, run the affected classes alongside the editing checks above. For the MBoard home cards, run `PrivateDataTest.homeCardsOpenTheirManagementScreens`, `AppearanceTest` and the Pali, Pa’O and Ta’ang cases in `KeyboardTest`. For Read Aloud and translation boundaries, run `PassageTest` with the Mon stack and Ta’ang final at a section break. For Saved Audio, include `SavedAudioTest` and `PrivateDataTest` for storage, menu navigation and clearing date filters across pages. For feature changes, add the matching emulator flow below. Use an existing fixture or boundary case before adding a new test. Keep separate regressions for distinct risks to editor contents, privacy and saved data. Remove temporary visual checks when the layout settles.
 
-For Eastern and Western Pwo, `LayoutsTest.pwoInventoryAndHolds` checks the shared [character inventory](app/src/test/resources/Pwo.tsv) with Number Row on and off. Run `SessionTest` and `KeyboardTest` for composition and switching. The session cases include ော + ၠ + က in Eastern Pwo and ႄ + ွ + ၵ in Shan. The default emulator smoke test composes ကြော by adding ြ after ော in Eastern Pwo, holds ထ for ၦ in Western Pwo, deletes a tone mark and switches back to Burmese.
+For Eastern and Western Pwo, `LayoutsTest.pwoInventoryAndHolds` checks the shared [character inventory](app/src/test/resources/Pwo.tsv) with Number Row on and off. Run `SessionTest` and `KeyboardTest` for composition and switching. The session cases include ော + ၠ + က in Eastern Pwo and ႄ + ွ + ၵ in Shan. The default emulator smoke test types တႄႉတႄႉ in Shan and ပဲတြီ in S’gaw Karen. It starts ကြော with ေ after ၯာင်ႋ in Eastern Pwo, holds ထ for ၦ in Western Pwo, deletes a tone and pretypes ြ before က.
 
 For Mon, `LayoutsTest.monDirectKeysAndStacks` checks holds with and without Number Row. `KeyboardTest.regionalTypingWithoutEnglishAndDisablingTheCurrentKeyboard` types မန် on the base layer and တ္ၚဲ and မၞိဟ် using Shift. `VisualTest.nativeKeyboardLabelsAndGeometry` checks both Mon layers at 320 dp. `GestureTest.monPunctuationOnNarrowBoards` checks holding ရ for ။ and sliding left for ၊. For Shan, `LayoutsTest.shanSlideChoicesPreserveShortHoldsAndDigits` checks both Number Row settings. `KeyboardTest.regionalCompletionsFollowTheActiveKeyboard` selects ꧦ, ၹ and ႟ through accessibility actions and checks vowel placement in the editor.
 
@@ -183,7 +185,7 @@ For clipboard changes, run `KeyboardTest` and `EditsTest` for mixed captions, st
 
 For suggestions, run `PolicyTest` and `KeyboardTest` for private fields, titles and Google Keep-style note flags. `ci/editors.sh` also verifies a tap-only correction in a search box with both autocomplete and no-suggestions flags.
 
-Look for `smoke=PASS` and instrumentation code `-1` for each suite. The first covers real IME keys, Myanmar ordering, Delete, switching through English, Mon and both Pwo layouts, holding ◌် for ◌္, tapping ၊ and checking the pending second ေ in ဆေရေ before and after deleting its consonant, then replacing it with ရ in Mon, and replacing selected text in Burmese. The second verifies recent copy insertion, Undo, saving and deletion. It launches the editor after the instrumented IME restarts, checks that Space clears the Android 15+ navigation controls, then checks that accepting a completion leaves Undo hidden, then tests Done, numbers, email, password, private fields and microphone setup in private text, search and address fields. The third checks that a calculator suggestion leaves Undo hidden, Delete removes one digit, emoji search stays isolated from the host and the grid Delete key removes the inserted emoji. The fourth checks multi-line navigation, selection, clipboard commands and undo/redo in the practice editor. The optional upgrade script needs a previous export with `MBoard-debug.apk` and `MBoard-smoke.apk` signed with the same key. It checks the installed versions through an upgrade, a debug-only rollback and another upgrade. CI remains inactive in `ci/android-ime.yml.template`.
+Look for `smoke=PASS` and instrumentation code `-1` for each suite. The first covers real IME keys, Myanmar ordering, Delete, switching through English and all five regional layouts, holding ◌် for ◌္, tapping ၊, typing ပါရောဆေရေ without spaces and checking the pending second ေ in ဆေရေ before and after deleting its consonant, then replacing it with ရ in Mon, and replacing selected text in Burmese. The second verifies recent copy insertion, Undo, saving and deletion. It launches the editor after the instrumented IME restarts, checks that Space clears the Android 15+ navigation controls, then checks that accepting a completion leaves Undo hidden, then tests Done, numbers, email, password, private fields and microphone setup in private text, search and address fields. The third checks that a calculator suggestion leaves Undo hidden, Delete removes one digit, emoji search stays isolated from the host and the grid Delete key removes the inserted emoji. The fourth checks multi-line navigation, selection, clipboard commands and undo/redo in the practice editor. The optional upgrade script needs a previous export with `MBoard-debug.apk` and `MBoard-smoke.apk` signed with the same key. It checks the installed versions through an upgrade, a debug-only rollback and another upgrade. CI remains inactive in `ci/android-ime.yml.template`.
 
 ## Verify speech
 
@@ -202,6 +204,8 @@ bash ci/speech.sh /path/to/example.mp3
 ```
 
 ## Verify translation
+
+Run `./gradlew :app:testDebugUnitTest --tests '*KeyboardTest.translationReplace*' --tests '*ReviewTest' --tests '*EditsTest'` for the draft review and editing checks. The keyboard tests simulate editors that delay selection until the batch ends, return stale text, ignore commands or truncate the result. They also cover cancellation, Copy after failure, a single commit and verified Undo.
 
 On a disposable emulator, use the app to download English ↔ Burmese and Thai. Enable airplane mode and disable Wi-Fi. Run the following after installing the matching instrumentation APK. This checks the installed downloads, the English intermediate step and Thai source detection using synthetic text. It leaves the downloads in place.
 

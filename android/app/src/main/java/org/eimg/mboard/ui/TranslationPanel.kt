@@ -207,6 +207,11 @@ internal class TranslationPanel(context: Context, title: String, close: () -> Un
         if (reader && source != null) original(source)
         draft = source?.takeIf { !reader && originalColumn != null }
         originalColumn?.removeAllViews()
+        allowCopy(onCopy)
+        newPassage = passage
+    }
+
+    private fun allowCopy(onCopy: () -> Boolean) {
         clearConfirmation()
         copy.visibility = VISIBLE
         copy.setOnClickListener {
@@ -218,7 +223,27 @@ internal class TranslationPanel(context: Context, title: String, close: () -> Un
                 copy.postDelayed(restoreCopy, COPY_CONFIRMATION_MS)
             } else restoreCopy.run()
         }
-        newPassage = passage
+    }
+
+    fun replacing(language: String, onCopy: () -> Boolean) {
+        buttons.removeAllViews()
+        heading.setOnClickListener(null)
+        heading.isClickable = false
+        heading.text = language
+        allowCopy(onCopy)
+        progress = context.label("Replacing text…", 15f, context.colors.muted).apply {
+            gravity = Gravity.CENTER
+            accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
+            setPadding(0, 0, 0, context.dp(6))
+            body.addView(this, 0, LayoutParams(-1, -2))
+        }
+        scroll.scrollTo(0, 0)
+    }
+
+    fun replacementFailed(sent: Boolean) {
+        progress?.text = if (sent) "Could not confirm the replacement. Check your text before pasting."
+            else "No text was sent. Copy the translation and paste it in the app."
+        scroll.scrollTo(0, 0)
     }
 
     // Measure the compact text in the same pass. The scroll viewport may keep the

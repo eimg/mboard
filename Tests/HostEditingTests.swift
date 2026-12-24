@@ -124,6 +124,19 @@ final class HostEditingTests: XCTestCase {
             (.mon, ["တ", "္", "ၚ"], "တ္ၚ", "တ"),
             (.mon, ["ေ", "က"], "ကေ", "ေ"),
             (.mon, ["ေ", "ေ"], "ေ\u{200C}ေ", "ေ"),
+            (.mon, ["ပ", "ါ", "ေ", "ရ", "ာ"], "ပါရော", "ပါရေ"),
+            (.mon, ["ပ", "ါ", "ရ", "ေ", "ာ"], "ပါရော", "ပါရေ"),
+            (.mon, ["ပ", "ါ", "ော", "ရ"], "ပါရော", "ပါရေ"),
+            (.mon, ["မ", "ု", "ေ", "ရ", "ာ"], "မုရော", "မုရေ"),
+            (.mon, ["ဂ", "ှ", "်", "ေ", "လ", "ဝ", "်"], "ဂှ်လေဝ်", "ဂှ်လေဝ"),
+            (.mon, ["ပ", "ေ", "ရ", "ၚ", "်"], "ပရေၚ်", "ပရေၚ"),
+            (.mon, ["ေ", "ပ", "ရ"], "ပေရ", "ပေ"),
+            (.mon, ["ပ", "ေ", "ရ"], "ပရေ", "ပ\u{200C}ေ"),
+            (.mon, ["ပ", "ါ", "ေ", "ၠ", "က", "ာ", "န်"], "ပါကၠောန်", "ပါကၠောန"),
+            (.mon, ["တ", "ၠ", "ေ", "က", "ာ", "န်"], "တၠကောန်", "တၠကောန"),
+            (.mon, ["ဓ", "မ", "္", "မ", "ေ", "ဒ", "သ", "န", "ာ"], "ဓမ္မဒေသနာ", "ဓမ္မဒေသန"),
+            (.mon, ["ဂ", "ေ", "တ", "ေ", "က", "ာ", "်"], "ဂတေကော်", "ဂတေကော"),
+            (.mon, ["ပ", "ေ", "ၠ", "က", "ာ", "န်"], "ပကၠောန်", "ပကၠောန"),
             (.mon, ["ေ", "ဆ", "ေ", "ရ"], "ဆေရေ", "ဆေ\u{200C}ေ"),
             (.mon, ["ဆ", "ေ", "ရ", "ေ"], "ဆေရေ", "ဆေ\u{200C}ေ"),
             (.mon, ["ေ", "တ", "ော", "ဇ"], "တေဇော", "တေဇေ"),
@@ -145,6 +158,24 @@ final class HostEditingTests: XCTestCase {
             (.karen, ["လ", "ံ", "ာ်"], "လံာ်", "လံာ"),
             (.karen, ["မ့ၢ်", "ဧါ"], "မ့ၢ်ဧါ", "မ့ၢ်ဧ"),
             (.karen, ["အ", "ိ", "ၣ်"], "အိၣ်", "အိၣ"),
+            (.shan, ["ၼ", "ႆ", "ေ", "သ"], "ၼႆသေ", "ၼႆသ"),
+            (.shan, ["ၼ", "ႆ", "ႄ", "လ", "ႈ"], "ၼႆလႄႈ", "ၼႆလႄ"),
+            (.shan, ["ႄ", "တ", "ႉ", "ႄ", "တ", "ႉ"], "တႄႉတႄႉ", "တႄႉတႄ"),
+            (.shan, ["ၼ", "ႆ", "ႄႇ", "လ"], "ၼႆလႄႇ", "ၼႆလႄ"),
+            (.shan, ["တ", "ႄ", "ပ", "း"], "တပႄး", "တပႄ"),
+            (.shan, ["ၸ", "ေ", "ြ", "တ", "း"], "ၸတြေး", "ၸတြေ"),
+            (.shan, ["ြ", "ပ", "ေ", "ၵ", "ႃ", "ႉ"], "ပြၵေႃႉ", "ပြၵေႃ"),
+            (.shan, ["ေ", "သ", "ၵ", "မ", "်", "း"], "သေၵမ်း", "သေၵမ်"),
+            (.shan, ["တ", "ႄ", "ႉ", "တ", "ႄ", "ႉ"], "တႄႉတႄႉ", "တႄႉတႄ"),
+            (.shan, ["ၸ", "ဝ", "်", "ႈ", "ြ", "ၽ", "ႃ", "း"], "ၸဝ်ႈၽြႃး", "ၸဝ်ႈၽြႃ"),
+            (.karen, ["ပ", "ဲ", "ြ", "တ", "ီ"], "ပဲတြီ", "ပဲတြ"),
+            (.karen, ["တ", "က", "ြ", "တ", "ူ", "ၢ်"], "တကတြူၢ်", "တကတြူၢ"),
+            (.karen, ["ပ", "ဲ", "တ", "ြ", "ီ"], "ပဲတြီ", "ပဲတြ"),
+            (.easternPwo, ["ၯ", "ာ", "င", "်", "ႋ", "ေ", "က", "ြ", "ာ"], "ၯာင်ႋကြော", "ၯာင်ႋကြေ"),
+            (.easternPwo, ["ၯ", "ာ", "င", "်", "ႋ", "ော", "ၠ", "က"], "ၯာင်ႋကၠော", "ၯာင်ႋကၠေ"),
+            (.easternPwo, ["ၯ", "ာ", "င", "်", "ႋ", "ြ", "က"], "ၯာင်ႋကြ", "ၯာင်ႋက"),
+            (.easternPwo, ["က", "ော", "ြ"], "ကြော", "ကြေ"),
+            (.westernPwo, ["ခ", "ၧ", "ၪ့", "ြ", "က"], "ခၧၪ့ကြ", "ခၧၪ့က"),
             (.shan, ["ႄ", "ွ", "ၵ"], "ၵွႄ", "ၵွ"),
             (.easternPwo, ["ော", "ၠ", "က"], "ကၠော", "ကၠေ"),
             (.easternPwo, ["ေ", "ၮ", "ၠ", "ႋ"], "ၮၠေႋ", "ၮၠေ"),
@@ -186,6 +217,31 @@ final class HostEditingTests: XCTestCase {
             XCTAssertEqual(host.marked, "\u{200C}ော")
             editor.finish(in: host)
             XCTAssertEqual(host.text, "တ ခေရေောမ")
+
+            let shan = EditingHost("ၼႆ", right: "မ")
+            shan.excludesMark = hidesMark
+            var input = BurmeseHostEditor()
+            input.type("ႄ", regional: .shan, in: shan)
+            XCTAssertEqual(shan.marked, "\u{200C}ႄ")
+            input.backspace(in: shan)
+            XCTAssertEqual(shan.text, "ၼႆမ")
+            for key in ["ႄ", "လ", "ႈ"] { input.type(key, regional: .shan, in: shan) }
+            input.finish(in: shan)
+            XCTAssertEqual(shan.text, "ၼႆလႄႈမ")
+
+            let joined = EditingHost("ပါ", right: "မ")
+            joined.excludesMark = hidesMark
+            joined.deletesScalar = hidesMark
+            var mon = BurmeseHostEditor()
+            mon.type("ေ", regional: .mon, in: joined)
+            XCTAssertEqual(joined.text, "ပါ\u{200C}ေမ")
+            mon.backspace(in: joined)
+            XCTAssertEqual(joined.text, "ပါမ")
+            for key in ["ေ", "က"] { mon.type(key, regional: .mon, in: joined) }
+            mon.backspace(in: joined)
+            for key in ["ရ", "ာ"] { mon.type(key, regional: .mon, in: joined) }
+            mon.finish(in: joined)
+            XCTAssertEqual(joined.text, "ပါရောမ")
 
             // The first တ was already committed. Deleting a stack must
             // leave it intact even when the proxy hides an empty left edge.

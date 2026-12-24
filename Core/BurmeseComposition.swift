@@ -14,6 +14,36 @@ struct BurmeseComposition {
     // syllable in the owned range, but compose subsequent marks on ဝ alone.
     private var waPrefix = ""
 
+    private var signOffset = 0
+
+    // Keep one bare consonant available while ေ could belong to either
+    // side. ပ + ေ + ရ gives ပရေ, whereas ေ + ပ + ရ gives ပေရ.
+    fileprivate private(set) var monPrefix = ""
+    fileprivate var monTail: String {
+        monPrefix.isEmpty ? text : String(text.unicodeScalars.dropFirst(monPrefix.unicodeScalars.count))
+    }
+
+    // ဆ + ေ + ရ + ေ can finish as ဆေရေ. If another base follows,
+    // both vowels were pretyped, as in ဂ + ေ + တ + ေ + က + ာ + ်.
+    private func monPair(_ key: String) -> (prefix: String, tail: String)? {
+        guard !monPrefix.isEmpty, let first = key.unicodeScalars.first else { return nil }
+        let tail = monTail.unicodeScalars
+        guard tail.count == 2, tail.last == "ေ", let base = tail.first, RegionalLanguage.isBase(base) else {
+            return nil
+        }
+        if monPrefix.unicodeScalars.count == 1, first == "ေ" {
+            return (monPrefix + "ေ", String(base) + key)
+        }
+        if monPrefix.unicodeScalars.count == 2, RegionalLanguage.isBase(first) {
+            return (String(monPrefix.unicodeScalars.dropLast()) + String(tail), RegionalLanguage.mon.append(key, to: "ေ"))
+        }
+        return nil
+    }
+
+    fileprivate var isBareMonBase: Bool {
+        text.unicodeScalars.count == 1 && text.unicodeScalars.first.map(RegionalLanguage.isBase) == true
+    }
+
     fileprivate var canKeepForWa: Bool {
         waPrefix.isEmpty && text.utf16.count < 64 && text.unicodeScalars.first.map(Self.isBase) == true
     }
@@ -84,7 +114,13 @@ struct BurmeseComposition {
 
     func startsNewSegment(_ key: String) -> Bool {
         guard !text.isEmpty else { return false }
-        if let regional { return regional.boundary(text, key) }
+        if regional == .mon, !monPrefix.isEmpty {
+            return text.utf16.count >= 64 || (monPair(key) == nil && RegionalLanguage.mon.boundary(monTail, key))
+        }
+        if let regional {
+            if signOffset > 0, key.unicodeScalars.first.map(RegionalLanguage.isBase) == true { return false }
+            return regional.boundary(text, key)
+        }
         if Self.isDigit(key) { return !numericWa && !(key == "၀" && text == Self.unboundE) }
         if key == "ေ" { return true }
         guard key.unicodeScalars.first.map(Self.isBase) == true else { return false }
@@ -112,8 +148,28 @@ struct BurmeseComposition {
     }
 
     mutating func append(_ key: String, correctingAA: Bool = false) {
+        if regional == .mon {
+            if let pair = monPair(key) {
+                monPrefix = pair.prefix
+                text = pair.prefix + pair.tail
+                return
+            }
+            if isBareMonBase, key.unicodeScalars.first == "ေ" {
+                monPrefix = text
+            } else if monPrefix.unicodeScalars.count == 1, monTail.unicodeScalars.first == "ေ",
+                      let first = key.unicodeScalars.first, !RegionalLanguage.isBase(first),
+                      (RegionalLanguage.monFinal(first) || first == "္" ||
+                       monTail.unicodeScalars.last.map { "ာါဲ".unicodeScalars.contains($0) } == true) {
+                // A following vowel sign or stack can complete the preceding base (ရ + ေ + ာ).
+                monPrefix = ""
+            }
+            text = monPrefix + RegionalLanguage.mon.append(key, to: monTail)
+            return
+        }
         if let regional {
-            text = regional.append(key, to: text)
+            let previous = signOffset
+            signOffset = regional.signOffset(previous, in: text, for: key)
+            text = regional.append(key, to: text, signOffset: previous)
             return
         }
         if !waPrefix.isEmpty {
@@ -352,9 +408,11 @@ struct BurmeseComposition {
     mutating func backspace() {
         guard !text.isEmpty else { return }
         if regional == .mon {
-            text = RegionalLanguage.monBackspace(text)
+            text = monPrefix + RegionalLanguage.monBackspace(monTail)
+            if text == monPrefix { monPrefix = "" }
             return
         }
+        signOffset = 0
         text.unicodeScalars.removeLast()
         if !waPrefix.isEmpty, text == waPrefix { waPrefix = "" }
     }
@@ -422,12 +480,15 @@ struct BurmeseHostEditor {
     }
     // Otherwise a shaper can draw the pending ေ in front of the previous
     // consonant. Keep the ZWNJ inside the replaceable mark, never in spelling.
-    private var separatesMonVowel: Bool {
-        pending.regional == .mon && committedPrefix.isEmpty &&
-            pending.text.unicodeScalars.first == "ေ" && markBoundary?.unicodeScalars.last == "ေ"
+    private var separatesPendingSign: Bool {
+        guard let regional = pending.regional, committedPrefix.isEmpty else { return false }
+        let leading = regional == .mon ? pending.monTail.unicodeScalars.first == "ေ" : regional.pendingSign(pending.text)
+        guard leading else { return false }
+        let previous = pending.monPrefix.unicodeScalars.last ?? markBoundary?.unicodeScalars.last
+        return previous.map(RegionalLanguage.isLetterOrMark) == true
     }
     private var markedText: String {
-        separatesMonVowel ? "\u{200C}" + markedSuffix : markedSuffix
+        separatesPendingSign ? pending.monPrefix + "\u{200C}" + pending.monTail : markedSuffix
     }
     private var owner: HostContext?
     private var intermediateContexts: [HostContext] = []
@@ -441,7 +502,7 @@ struct BurmeseHostEditor {
         guard isMarked else { return }
         let context = host.context
         guard owner?.document == context.document else { return }
-        if owns(context), context.selection?.isEmpty != false, excludesMark(context) || separatesMonVowel {
+        if owns(context), context.selection?.isEmpty != false, excludesMark(context) || separatesPendingSign {
             host.insert(markedSuffix)
         } else {
             host.unmark()
@@ -986,7 +1047,7 @@ struct BurmeseHostEditor {
         // A bounded window can look identical before and after a repeated
         // syllable is confirmed. Replace the previous mark in one host edit
         // while we still know which range is active.
-        if hostOmitsMark, !separatesMonVowel, committedPrefix.isEmpty, let anchor = markBoundary,
+        if hostOmitsMark, !separatesPendingSign, committedPrefix.isEmpty, let anchor = markBoundary,
            !anchor.isEmpty, endsWith(anchor + markedText, anchor) {
             host.insert(markedText)
             plainAnchor = anchor
@@ -1017,8 +1078,9 @@ struct BurmeseHostEditor {
         // verify both the syllable and a preceding neighbor. A grapheme
         // delete there can swallow the upper consonant or the neighbor.
         let protectMon = next.regional == .mon &&
-            (separatesMonVowel || next.text.unicodeScalars.first == "္" || boundary?.isEmpty != false || hostOmitsMark)
-        if next.text == "၄" || next.text == "၀" || protectMon {
+            (next.isBareMonBase || next.text.unicodeScalars.first == "္" ||
+                boundary?.isEmpty != false || hostOmitsMark)
+        if next.text == "၄" || next.text == "၀" || protectMon || separatesPendingSign {
             owner = updated
             return
         }
@@ -1056,7 +1118,7 @@ struct BurmeseHostEditor {
             !next.text.unicodeScalars.elementsEqual(pending.text.unicodeScalars.dropLast())
         if monRewrite, owned, !isMarked, plainAnchor != nil,
            raw.selection?.isEmpty != false, endsWith(raw.before, plainText) {
-            let restoresVowel = next.text.unicodeScalars.first == "ေ" && plainAnchor?.unicodeScalars.last == "ေ"
+            let restoresVowel = next.monTail.unicodeScalars.first == "ေ"
             writeFromEnd(next, keepMarked: restoresVowel, in: host)
             if pending.isEmpty { self = Self() }
             return
@@ -1064,7 +1126,7 @@ struct BurmeseHostEditor {
         // WebKit excludes the active mark from its surrounding text. An
         // ordinary delete followed by a repair can then insert the base twice.
         if isMarked, owned, raw.selection?.isEmpty != false,
-           excludesMark(raw) || (pending.regional == .mon &&
+           excludesMark(raw) || ((pending.regional == .mon || separatesPendingSign) &&
                 next.text.unicodeScalars.starts(with: committedPrefix.unicodeScalars)) {
             pending = next
             host.mark(markedText)

@@ -1,8 +1,8 @@
 # MBoard for Android · Google Play
 
-### Android 0.7.2 · Unreleased
+### Android 0.7.2 · Released
 
-Build 22 replaces draft build 21 and keeps the pending Mon ေ separate from the previous syllable. Before rollout, test signed upgrades from both builds and from 0.7.0 (17 and 18). Check notes, saved audio, voice selection, clipboard preferences, regional layouts and learned words. Verify that toolbar customizations survive the upgrade and a restart.
+Build 22 replaced draft build 21 and keeps the pending Mon ေ separate from the previous syllable. Before the next rollout, test signed upgrades from both builds and from 0.7.0 (17 and 18). Check notes, saved audio, voice selection, clipboard preferences, regional layouts and learned words. Verify that toolbar customizations survive the upgrade and a restart.
 
 ### Android 0.7.0 · December 21, 2026
 

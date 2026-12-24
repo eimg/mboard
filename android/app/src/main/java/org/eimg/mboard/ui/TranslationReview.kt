@@ -92,14 +92,16 @@ internal class TranslationReview(
         }
     }
 
+    private fun languageName(current: Direction?) = when {
+        current == null -> "Choose language"
+        clipboard || !current.incoming -> current.name
+        else -> current.label
+    }
+
     private fun languageHeader(token: Int, preview: Translation? = null) {
         panel.heading.apply {
             val current = direction
-            val name = when {
-                current == null -> "Choose language"
-                clipboard || !current.incoming -> current.name
-                else -> current.label
-            }
+            val name = languageName(current)
             text = ctx.getString(org.eimg.mboard.R.string.translation_language, name)
             contentDescription = (if (clipboard || current?.incoming == true) "Translate from " else "Translate to ") + name
             background = ctx.ripple(0, 24)
@@ -181,8 +183,15 @@ internal class TranslationReview(
         fun use(before: Int, value: String) {
             if (token != generation) return
             dispose()
-            panel.reset()
-            panel.heading.setText(org.eimg.mboard.R.string.translate_title)
+            if (before > 0) {
+                val pending = generation
+                panel.replacing(languageName(direction)) {
+                    pending == generation && ctx.copyPrivate(result.text)
+                }
+            } else {
+                panel.reset()
+                panel.heading.setText(org.eimg.mboard.R.string.translate_title)
+            }
             edit(before, value)
         }
         val replaceable = canReplace && result.text != source

@@ -59,6 +59,22 @@ class SessionTest {
             Triple(RegionalLanguage.MON, "ေ က", "ကေ"),
             Triple(RegionalLanguage.MON, "ေ ေ", "ေေ"),
             Triple(RegionalLanguage.MON, "ေ ေ ⌫", "ေ"),
+            Triple(RegionalLanguage.MON, "ပ ါ ေ ရ ာ", "ပါရော"),
+            Triple(RegionalLanguage.MON, "ပ ါ ရ ေ ာ", "ပါရော"),
+            Triple(RegionalLanguage.MON, "ပ ါ ော ရ", "ပါရော"),
+            Triple(RegionalLanguage.MON, "မ ု ေ ရ ာ", "မုရော"),
+            Triple(RegionalLanguage.MON, "ဂ ှ ် ေ လ ဝ ်", "ဂှ်လေဝ်"),
+            Triple(RegionalLanguage.MON, "ပ ေ ရ ၚ ်", "ပရေၚ်"),
+            Triple(RegionalLanguage.MON, "ေ ပ ရ", "ပေရ"),
+            Triple(RegionalLanguage.MON, "ပ ေ ရ", "ပရေ"),
+            Triple(RegionalLanguage.MON, "ပ ါ ေ ၠ က ာ န်", "ပါကၠောန်"),
+            Triple(RegionalLanguage.MON, "ပ ါ|ေ က ⌫ ရ ာ", "ပါရော"),
+            Triple(RegionalLanguage.MON, "ပ ါ ေ ⌫", "ပါ"),
+            Triple(RegionalLanguage.MON, "ပ ေ က ⌫ ရ", "ပရေ"),
+            Triple(RegionalLanguage.MON, "တ ၠ ေ က ာ န်", "တၠကောန်"),
+            Triple(RegionalLanguage.MON, "ဓ မ ္ မ ေ ဒ သ န ာ", "ဓမ္မဒေသနာ"),
+            Triple(RegionalLanguage.MON, "ဂ ေ တ ေ က ာ ်", "ဂတေကော်"),
+            Triple(RegionalLanguage.MON, "ပ ေ ၠ က ာ န်", "ပကၠောန်"),
             Triple(RegionalLanguage.MON, "ေ ဆ ေ ရ", "ဆေရေ"),
             Triple(RegionalLanguage.MON, "ဆ ေ ရ ေ", "ဆေရေ"),
             Triple(RegionalLanguage.MON, "ေ ဆ ေ က ⌫ ရ", "ဆေရေ"),
@@ -85,6 +101,24 @@ class SessionTest {
             Triple(RegionalLanguage.KAREN, "လ ံ ာ် ⌫", "လံာ"),
             Triple(RegionalLanguage.KAREN, "မ့ၢ် ဧါ ⌫", "မ့ၢ်ဧ"),
             Triple(RegionalLanguage.SHAN, "မ ႂ် ႇ သ ုင် ⌫", "မႂ်ႇသုင"),
+            Triple(RegionalLanguage.SHAN, "ၼ ႆ ေ သ", "ၼႆသေ"),
+            Triple(RegionalLanguage.SHAN, "ၼ ႆ ႄ လ ႈ", "ၼႆလႄႈ"),
+            Triple(RegionalLanguage.SHAN, "ႄ တ ႉ ႄ တ ႉ", "တႄႉတႄႉ"),
+            Triple(RegionalLanguage.SHAN, "ၼ ႆ ႄႇ လ", "ၼႆလႄႇ"),
+            Triple(RegionalLanguage.SHAN, "တ ႄ ပ း", "တပႄး"),
+            Triple(RegionalLanguage.SHAN, "ၸ ေ ြ တ း", "ၸတြေး"),
+            Triple(RegionalLanguage.SHAN, "ြ ပ ေ ၵ ႃ ႉ", "ပြၵေႃႉ"),
+            Triple(RegionalLanguage.SHAN, "ေ သ ၵ မ ် း", "သေၵမ်း"),
+            Triple(RegionalLanguage.SHAN, "တ ႄ ႉ တ ႄ ႉ", "တႄႉတႄႉ"),
+            Triple(RegionalLanguage.SHAN, "ၸ ဝ ် ႈ ြ ၽ ႃ း", "ၸဝ်ႈၽြႃး"),
+            Triple(RegionalLanguage.KAREN, "ပ ဲ ြ တ ီ", "ပဲတြီ"),
+            Triple(RegionalLanguage.KAREN, "တ က ြ တ ူ ၢ်", "တကတြူၢ်"),
+            Triple(RegionalLanguage.KAREN, "ပ ဲ တ ြ ီ", "ပဲတြီ"),
+            Triple(RegionalLanguage.EASTERN_PWO, "ၯ ာ င ် ႋ ေ က ြ ာ", "ၯာင်ႋကြော"),
+            Triple(RegionalLanguage.EASTERN_PWO, "ၯ ာ င ် ႋ ော ၠ က", "ၯာင်ႋကၠော"),
+            Triple(RegionalLanguage.EASTERN_PWO, "ၯ ာ င ် ႋ ြ က", "ၯာင်ႋကြ"),
+            Triple(RegionalLanguage.EASTERN_PWO, "က ော ြ", "ကြော"),
+            Triple(RegionalLanguage.WESTERN_PWO, "ခ ၧ ၪ့ ြ က", "ခၧၪ့ကြ"),
             Triple(RegionalLanguage.SHAN, "ႄ မ ႇ ⌫", "မႄ"),
             Triple(RegionalLanguage.MON, "ော ၚ်္ ခ", "ၚ်္ခော"),
             Triple(RegionalLanguage.MON, "က ေါ ၠ", "ကၠေါ"),
@@ -107,6 +141,16 @@ class SessionTest {
             }
             assertEquals(input, "A $expected Z", field.value)
         }
+        val shan = Field()
+        shan.session.regional = RegionalLanguage.SHAN
+        shan.tap("ၼ ႆ ႄ")
+        assertEquals("A ၼႆ\u200Cႄ Z", shan.value)
+        shan.tap("⌫")
+        assertEquals("A ၼႆ Z", shan.value)
+        shan.tap("ႄ လ ႈ")
+        shan.session.finish()
+        assertEquals("A ၼႆလႄႈ Z", shan.value)
+
         val field = Field()
         field.session.regional = RegionalLanguage.MON
         field.tap("က ေ ေ")

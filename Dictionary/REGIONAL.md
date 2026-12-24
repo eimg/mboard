@@ -20,11 +20,17 @@ Hold a key for its shifted character and other choices. When Number Row is off, 
 - Hold **ရ** and release for **။**. Keep holding **ရ** to see the full row **၊ ။ ၎ ၐ ၑ ဎ ဩ**.
 - MBoard uses the standard **၊** key before the globe in place of Anonta’s extra virama key. Tap for a comma or hold to open emoji.
 
-For adjacent Mon syllables, **ေ + ဆ + ေ + ရ** and **ဆ + ေ + ရ + ေ** both give **ဆေရေ**. The second ေ waits to the right of ဆေ for its own consonant. Continue with ရ without pressing Space. Backspace lets you replace ရ without changing ဆေ. While the second vowel waits, a temporary non-joiner separates it from the first. MBoard removes it when the consonant arrives.
+To type **ပါရော**, tap **ပ + ◌ါ + ◌ေ + ရ + ◌ာ** without Space. The vowel waits to the right of **ပါ** and joins **ရ**. You can also use the **◌ော** hold choice before **ရ**. When a vowel could belong to either consonant, type it before the consonant it belongs to. For example, **ပ + ◌ေ + ရ** gives **ပရေ** as in **ပရေၚ်**, while **◌ေ + ပ + ရ** gives **ပေရ**.
+
+For adjacent Mon syllables, **ေ + ဆ + ေ + ရ** and **ဆ + ေ + ရ + ေ** both give **ဆေရေ**. Use the first sequence when continuing straight into another consonant. The second ေ waits to the right of ဆေ for its own consonant. Continue with ရ without pressing Space. Backspace lets you replace ရ without changing ဆေ. While the second vowel waits, a temporary non-joiner separates it from the first. MBoard removes it when the consonant arrives.
 
 You can enter **ကၠောန်** with **◌ေ** first. Both **◌ေ + ◌ၠ + က** and **◌ေ + က + ◌ၠ** give **ကၠေ**. Then type **◌ာ** and **န်**.
 
 While composing, Backspace removes the last consonant and its virama together in a final stack. Before a final **◌ေ** it removes the preceding base or medial and keeps the vowel. For example, type **◌ေ**, **က**, Backspace and **ရ** to get **ရေ**. MBoard orders medials and vowel signs without inserting a zero-width space. It preserves both orders of **◌ါ** with **◌ဲ** or **◌ံ** and keeps **ဥ္** distinct from **ဉ္** because both forms occur in the dictionary.
+
+For **Shan**, type **◌ေ** and **◌ႄ** before their consonants, following the [SIL Shan keyboard’s vowel order](https://github.com/keymanapp/keyboards/blob/master/release/sil/sil_shan/source/sil_shan.kmn#L102-L113). MBoard also lets you type **◌ြ** first. Try **ၼ + ◌ႆ + ◌ေ + သ** for **ၼႆသေ** or **◌ႄ + တ + ◌ႉ + ◌ႄ + တ + ◌ႉ** for **တႄႉတႄႉ**. Between bare consonants, the sign goes with the following consonant. To keep the vowel with **သ** in **သေၵမ်း**, start with **◌ေ + သ**, then tap **ၵ + မ + ◌် + ◌း**.
+
+For **S’gaw Karen**, try **ပ + ◌ဲ + ◌ြ + တ + ◌ီ** for **ပဲတြီ**. On both **Pwo** layouts you can start with **◌ြ** after a final or tone. In Eastern Pwo you can also start with **◌ေ** or its hold choices. For example, after **ၯာင်ႋ**, type **◌ော + က + ◌ြ** for **ၯာင်ႋကြော**. On both Pwo layouts keep the consonant first when the preceding syllable ends with a bare consonant.
 
 Shan and S’gaw Karen keep the base positions checked against Gboard on Android. Shan has its own digits. Try ႑+႒= on the first symbols page to get ႓. S’gaw Karen keeps frequent combinations such as ၢ် and ၣ် on single keys.
 
@@ -36,7 +42,7 @@ On Shan, keep holding the key until the full menu opens, then slide to the chara
 | Mon · မန် | တ + ◌္ + ၚ + ◌ဲ → တ္ၚဲ | တ → တ္ၚဲ |
 | S’gaw Karen · ကညီ | အ + ◌ိ + ◌ၣ် → အိၣ် | တ → တၢ်ဘျုး |
 
-The dotted circle illustrates a combining mark. It is absent from inserted text. Prefer logical Unicode order, especially between consecutive unspaced syllables. A leading ေ, Shan ႄ or medial ြ can wait for its base at the start of a composition. A tone, asat or virama added to an already committed word stays with that word when typing continues. A medial or stack entered immediately after a prebase vowel moves before it. See [Unicode Technical Note 11](https://www.unicode.org/notes/tn11/UTN11_4.pdf) for Myanmar encoding background. Burmese spelling rules are confined to the Burmese layout.
+The dotted circle illustrates a combining mark. It is absent from inserted text. The examples above show tap order. The finished text uses Unicode order. A tone, asat or virama added to an already committed word stays with that word when typing continues. A medial or stack entered immediately after a prebase vowel moves before it. See [Unicode Technical Note 11](https://www.unicode.org/notes/tn11/UTN11_4.pdf) for Myanmar encoding background. Burmese spelling rules are confined to the Burmese layout.
 
 ## Sources and reproduction
 

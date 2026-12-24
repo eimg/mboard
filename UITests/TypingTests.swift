@@ -2975,7 +2975,7 @@ final class TypingTests: XCTestCase {
         let old = languages([true, true, true, true, true])
         defer {
             _ = languages(old)
-            setMenuChoice("Word Suggestions", enabled: suggestions, in: app)
+            if !suggestions { setMenuChoice("Word Suggestions", enabled: false, in: app) }
         }
         // Wrap in both directions, then jump over English and Shan without typing.
         app.buttons["Space"].swipeRight()
@@ -3016,7 +3016,13 @@ final class TypingTests: XCTestCase {
                     let key = app.buttons["key." + letter].coordinate(withNormalizedOffset: center)
                     key.press(forDuration: 1.2, thenDragTo: key.withOffset(CGVector(dx: 54, dy: 0)))
                 }
-                text += "ꧦၹႄ႟"
+                for key in ["ႄ", "တ", "ႉ", "ႄ", "တ", "ႉ"] { app.buttons["key." + key].tap() }
+                text += "ꧦၹႄ႟တႄႉတႄႉ"
+            } else if name == "S’gaw Karen" {
+                for key in ["ပ", "ဲ"] { app.buttons["key." + key].tap() }
+                app.buttons["Shift"].tap()
+                for key in ["ြ", "တ", "ီ"] { app.buttons["key." + key].tap() }
+                text += "ပဲတြီ"
             } else if name == "Mon" {
                 let emojiKey = app.buttons["key.၊"]
                 XCTAssertLessThan(emojiKey.frame.maxX, monGlobe.frame.midX)
@@ -3033,18 +3039,20 @@ final class TypingTests: XCTestCase {
                 XCTAssertTrue(emojiKey.exists)
                 app.buttons["key.ဲ"].tap()
                 app.buttons["Space"].tap()
+                for key in ["ပ", "ါ", "ေ", "ရ", "ာ"] { app.buttons["key." + key].tap() }
+                XCTAssertEqual(field.value as? String, text + " မန် တ္ၚဲ ပါရော")
                 for key in ["ေ", "ဆ", "ေ"] { app.buttons["key." + key].tap() }
-                XCTAssertEqual(field.value as? String, text + " မန် တ္ၚဲ ဆေ\u{200C}ေ")
+                XCTAssertEqual(field.value as? String, text + " မန် တ္ၚဲ ပါရောဆေ\u{200C}ေ")
                 app.buttons["key.က"].tap()
                 app.buttons["Delete"].firstMatch.tap()
-                XCTAssertEqual(field.value as? String, text + " မန် တ္ၚဲ ဆေ\u{200C}ေ")
+                XCTAssertEqual(field.value as? String, text + " မန် တ္ၚဲ ပါရောဆေ\u{200C}ေ")
                 app.buttons["key.ရ"].tap()
                 let ra = app.buttons["key.ရ"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
                 let comma = app.coordinate(withNormalizedOffset: .zero)
                     .withOffset(CGVector(dx: 12, dy: ra.screenPoint.y))
                 ra.press(forDuration: 1.2, thenDragTo: comma)
                 app.buttons["key.ရ"].press(forDuration: 1.1)
-                text += " မန် တ္ၚဲ ဆေရေ၊။"
+                text += " မန် တ္ၚဲ ပါရောဆေရေ၊။"
             }
             XCTAssertEqual(field.value as? String, text)
             app.buttons["Space"].tap()
@@ -3052,10 +3060,10 @@ final class TypingTests: XCTestCase {
         }
         app.buttons["Switch to Eastern Pwo Karen"].tap()
         for key in ["ၯ", "ာ", "င", "်", "ႋ"] { app.buttons["key." + key].tap() }
-        // Slide from ေ to ော, then add the medial before both signs.
-        app.buttons["key.က"].tap()
+        // Start the next syllable with the compound sign, without Space.
         let vowel = app.buttons["key.ေ"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         vowel.press(forDuration: 1.2, thenDragTo: vowel.withOffset(CGVector(dx: 54, dy: 0)))
+        app.buttons["key.က"].tap()
         app.buttons["key.ြ"].tap()
         text += "ၯာင်ႋကြော "
         app.buttons["Space"].tap()
@@ -3064,7 +3072,10 @@ final class TypingTests: XCTestCase {
         for key in ["ၦ", "ၧ", "ၪ", "့"] { app.buttons["key." + key].tap() }
         XCTAssertEqual(field.value as? String, text + "ၦၧၪ့")
         app.buttons["Delete"].tap()
-        text += "ၦၧၪ"
+        app.buttons["Shift"].tap()
+        app.buttons["key.ြ"].tap()
+        app.buttons["key.က"].tap()
+        text += "ၦၧၪကြ"
         XCTAssertEqual(field.value as? String, text)
         app.buttons["Switch to Burmese"].tap()
         app.buttons["key.က"].tap()
@@ -3391,7 +3402,12 @@ final class TypingTests: XCTestCase {
         }
         app.buttons["Back to emoji list"].tap()
         XCTAssertTrue(app.collectionViews["emoji.grid"].cells["emoji.recent.🩷"].isHittable)
-        app.buttons["Back to Keyboard"].tap()
+        // A center tap can hit the painted arrow even if its clear padding is unresponsive.
+        let back = app.buttons["Back to Keyboard"]
+        XCTAssertGreaterThanOrEqual(back.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(back.frame.height, 44)
+        back.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+        XCTAssertTrue(app.buttons["MBoard Menu"].waitForExistence(timeout: 3))
         app.terminate()
         app.launch()
         field.tap()
