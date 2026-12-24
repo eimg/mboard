@@ -1,10 +1,10 @@
 # MBoard for Android · Google Play
 
-### Android 0.8.0 · Candidate build 27
+### Android 0.8.0 · Released on Google Play, build 27
 
 Build 27 passed 300 host tests, including 458 recorded typing sequences, plus app and probe lint and APK checks. The unsigned APK and bundle match across 45 assets, 14 native libraries and both baseline profile files. Emulator checks covered typing, suggestions, external editors and offline translation with the English model.
 
-The [preview](preview.html) and release notes are for a future submission. Before rollout, verify signed upgrades from 0.7.2 (22), check Pro enrollment on a fresh Play install with a privately supplied invitation code and update [Data safety](DATA-SAFETY.md). Check the public privacy page against this build.
+The Myanmar and US Google Play listings showed 0.8.0 on December 24, 2026. Pro enrollment worked on a fresh Play installation. Keep signed upgrades from 0.7.2 (22) in the [device checklist](../DEVICE_CHECKLIST.md). Check the [direct APK](DIRECT-APK.md) version separately before sharing its link.
 
 ### Android 0.7.2 · Released
 
@@ -54,7 +54,7 @@ The signed version 11 bundle passed bundletool validation and signature verifica
 
 Seven instrumented suites passed on a disposable Android 15 ARM64 emulator using the debug APK from the same source snapshot. They covered typing, keyboard tools, editing, external editors, Burmese ↔ English translation, long Japanese translations and the translation review controls. The real models translated all 32 English lines and all 12 Burmese paragraphs into Japanese. Both Add below and Replace could be undone. Physical device testing and checks on Play-delivered builds remain separate.
 
-## Candidate listing
+## Store listing
 
 Open [the visual preview](preview.html). The public support contact is **eimg@fairwayweb.com**. No ads, account or in-app purchases appear in this build.
 
@@ -87,6 +87,8 @@ adb exec-out run-as org.eimg.mboard cat cache/04-languages.png > "$output/04-lan
 Inspect both images in `$output` before copying them into that device’s gallery. Keep the existing translation and English examples when those features have no visual changes.
 
 ## Future updates
+
+Follow the [store copy guide](../../CONTRIBUTING.md#store-copy) for both locales. Keep the clipboard disclosure and use the short [App access example](REVIEW.md) for reviewers.
 
 1. Increment the Android version code for each new upload. Update the packaging checks, run the [build and tests](../README.md#build) and complete the [device checklist](../DEVICE_CHECKLIST.md). Review the [Data safety answers](DATA-SAFETY.md) after changes to SDKs or data handling.
 2. From `android/`, run `bash ci/check.sh` and `./gradlew :app:bundleRelease`. The latter produces an unsigned bundle. Android Gradle plugin 8.8.2 warns that its tested compile SDK ends at 35. The submitted build compiles and targets SDK 36.

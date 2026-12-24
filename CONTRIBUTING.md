@@ -287,6 +287,15 @@ For dictation issues, identify built-in keyboard dictation or continuous dictati
 
 Keep key feedback and text insertion responsive. Preserve surrounding text and Burmese spacing. For composition, deletion or completion changes, try the affected sequence in the practice field. Extend a core fixture if the regression is uncovered. For new dictionary or emoji data, include its upstream version, provenance and redistribution notices.
 
+## Store copy
+
+Use the current store listing in each language as the baseline. Compare it with [App Store copy](APP_STORE.md#description) or the [Play listings](android/play/README.md#store-listing) before editing. Keep the local copies in sync with the final submission.
+
+- **Description.** Preserve the existing voice and structure. Change only what users need to know. A major addition like Pro gets one short paragraph about its benefit and availability. Keep platform disclosures such as Android clipboard history. Put setup steps in Help.
+- **What’s New.** Pick a few changes people will notice in this version. Keep the full change list in the changelog.
+- **Private review notes.** Start fresh with the current access requirements, any working review credential and one short path to test the change. Keep required permission and background-use explanations. Remove walkthroughs for unchanged features and move regression checks to the device checklist. See the [Apple example](APP_STORE.md#app-review-notes-for-080) and [Play example](android/play/REVIEW.md).
+- **Before submission.** Review the diff in every locale. Check that reviewers can reach restricted features from a fresh install. Enter actual invitations only in the private review fields. Check for placeholders there and for credentials in public copy, screenshots and Git.
+
 ## Prepare a store update
 
 Use the [App Store submission record](APP_STORE.md) for the current release notes, reviewer instructions, screenshot device sizes and validation limitations. All app and extension targets must share the release version and build number. Preserve the established API/cloud distribution signing path; an account-only command may report no local distribution certificate even when API signing works.

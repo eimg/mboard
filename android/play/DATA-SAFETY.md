@@ -1,8 +1,8 @@
 # Android Data safety worksheet
 
-The current answers are staged for org.eimg.mboard 0.8.0 (27). The earlier 0.4.2 (11) declaration is recorded separately below. The iOS policy applies only to iPhone and iPad. Recheck the answers whenever SDKs, data handling or the publisher’s arrangements change.
+The current answers cover org.eimg.mboard 0.8.0 (27). The earlier 0.4.2 (11) declaration is recorded separately below. The iOS policy applies only to iPhone and iPad. Recheck the answers whenever SDKs, data handling or the publisher’s arrangements change.
 
-## Candidate review
+## Release review
 
 0.8.0 (27) includes MBoard Pro with automatic hardware-backed enrollment on supported Android devices. The current declaration includes Pro. The historical answers below predate it.
 
@@ -18,7 +18,7 @@ For system voice playback, Android’s configured speech engine receives the pas
 
 ### Data safety answers saved in Publishing overview · December 24, 2026
 
-These [Play Console answers](https://support.google.com/googleplay/android-developer/answer/10787469?hl=en) await submission. All six types are marked collected and shared, optional and non-ephemeral. Transfers are encrypted in transit. No account creation or external login is supported. The optional deletion badge remains unclaimed.
+The [Play Console answers](https://support.google.com/googleplay/android-developer/answer/10787469?hl=en) cover the submitted build. All six types are marked collected and shared, optional and non-ephemeral. Transfers are encrypted in transit. No account creation or external login is supported. The optional deletion badge remains unclaimed.
 
 | Type | Purposes for collection and sharing |
 | --- | --- |

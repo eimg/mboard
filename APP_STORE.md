@@ -6,18 +6,19 @@
 | App Store Connect | https://appstoreconnect.apple.com/apps/6839504034/distribution |
 | Bundle ID | com.eimg.mboard |
 | Subtitle | Voice Typing & Translation |
-| Last verified store version | [0.6.0](https://apps.apple.com/us/app/id6839504034), verified December 21, 2026 |
-| Candidate | 0.8.0 (42), app, keyboard and Live Activity extensions |
-| Released version | 0.7.2 (36), app, keyboard and Live Activity extensions |
+| Public version | [0.7.2 (36)](https://apps.apple.com/mm/app/id6839504034), verified December 24, 2026 |
+| Submitted | 0.8.0 (42), automatic release after approval |
 | Support | https://github.com/eimg/mboard/blob/main/SUPPORT.md |
 | Privacy policy | https://github.com/eimg/mboard/blob/main/PRIVACY.md |
 | App Privacy | [Published responses](https://appstoreconnect.apple.com/apps/6839504034/distribution/privacy), updated December 24, 2026. No tracking. |
 
-## Candidate · 0.8.0 (42)
+Follow the [store copy guide](CONTRIBUTING.md#store-copy) when revising the listing or review notes.
+
+## Submission · 0.8.0 (42)
 
 The unsigned Release build reports 0.8.0 (42) for the app and both extensions. All 228 Swift package tests passed with the four local voice packs. Simulator checks covered WebKit capture callbacks, offline inference, Pro setup and draft handling, Quick Paste and Undo, Emoji Row, regional layouts, translation and recording recovery. The Pro tests use local replies.
 
-Before submission, check an upgrade from build 36, including saved keyboard preferences, voice selection, notes and downloaded models. Emoji Row and Pro should both start off. Fresh TestFlight enrollment worked on a physical iPhone. Keep review access details in the private App Review notes. See the [privacy policy](PRIVACY.md#optional-mboard-pro).
+For upgrade testing, check an update from build 36, including saved keyboard preferences, voice selection, notes and downloaded models. Emoji Row and Pro should both start off. Fresh TestFlight enrollment worked on a physical iPhone. Keep review access details in the private App Review notes. See the [privacy policy](PRIVACY.md#optional-mboard-pro).
 
 ### Published App Privacy responses · December 24, 2026
 
@@ -73,31 +74,17 @@ Type in Burmese and English or add Shan, Mon and S’gaw Karen. Dictate in Burme
 
 ## Description
 
-Write a Burmese greeting and an English reply in the same message. Enable Shan, Mon or S’gaw Karen on the MBoard tab for offline word suggestions. Add Eastern and Western Pwo Karen for typing, or enable Ta’ang and Pa’O characters on the Burmese keyboard. Hold the globe to choose a layout or swipe left or right on Space to switch. MBoard works on iPhone and iPad.
+MBoard is a Myanmar keyboard shaped by the people who use it every day.
 
-Speak in Burmese
-Tap the keyboard microphone, speak and pause to insert a phrase. To use voice typing, enable it in MBoard and allow Microphone and Full Access. Standard dictation runs offline with a built-in model.
+Type, speak or write by hand. Translate your message, listen to it or find the right emoji, all from the same keyboard. Voice typing works even offline.
 
-MBoard Pro is optional and requires an invitation code. It sends recordings and drafts you choose to process online for dictation, voice instructions and rewriting. Hold the Pro microphone for offline dictation.
+MBoard Pro brings mixed Burmese and English voice typing, voice instructions and writing assistance directly to your keyboard. It’s free by invitation on supported devices and requires an internet connection. Standard voice typing remains available offline.
 
-Translate a draft
-Place the cursor at the end of a Burmese draft and tap Translate Draft. Review the English result, copy it, add it below your draft or replace the original when the entire draft is visible.
+From switching languages with a swipe to making Burmese words easier to type, we pay attention to the little things. Many of these improvements come directly from your suggestions.
 
-Read a reply in Burmese
-Copy a message and choose Read in Burmese from the MBoard logo menu. Check the detected language and change it if needed. Reading copied text requires Full Access and leaves your draft untouched.
+Built-in MSpeech Lite lets you take voice notes and turn speech into text. MBoard also supports Pali and several ethnic languages.
 
-Download the 266 MB model once in MBoard under Translation. Burmese and English translation then works offline. On iOS 18 or later, additional languages use Apple Translation through English and may need a separate language download.
-
-Keep voice notes
-Open the MSpeech tab to record a quick note or tap ∞ for continuous recording, even before installing the keyboard. Pause and resume, or keep recording with the screen locked. Browse transcripts by date, replay recordings, edit a saved note or translate it. Choose how long to keep original audio or turn it off. Notes stay on your device.
-
-Listen offline
-Tap the speaker on the keyboard to listen to a draft without changing it. In MSpeech, type or paste Burmese and English text to hear it aloud. Preview four voices offline and download your favorite for offline reading.
-
-Make the keyboard yours
-Type the Burmese e vowel before or after the consonant. Hold keys for stacked consonants or English accents. Adjust vibration strength on supported iPhones. Change keyboard height and letter sizes, save reusable replies in Saved Text, search emoji in either language, turn on the number or emoji row or choose a color or photo theme. Typing, suggestions, emoji and draft translation work with Full Access off.
-
-Try Burmese handwriting after downloading the model in MBoard. Open လက်ရေး in the keyboard menu, write with a finger or stylus and tap a suggestion. Hold the symbols key for a calculator-style number pad with Myanmar and English digits.
+Download handwriting, translation and Read Aloud voices as needed for offline use.
 
 ## What’s New in 0.8.0
 
@@ -150,27 +137,15 @@ Shift and Delete are wider. Key vibrations now default to Gentle. Choose Normal 
 
 ## App Review notes for 0.8.0
 
-In Keyboard Preferences, enable **Emoji တန်း (Emoji Row)** below Number Row. Tap an emoji above the toolbar twice and hold a hand emoji to choose a skin tone. Copy a short sample in the practice field. Check that the bookmark remains available beside Paste and that the chevron restores the toolbar.
+Provide the working invitation code first in the private App Review field. Follow the [store copy guide](CONTRIBUTING.md#store-copy) for the next submission.
 
-Pro is optional and off by default. On an eligible device, open MBoard → Pro, enter the invitation code supplied privately in App Review notes, allow microphone access and enable Full Access. Tap the badged mic in the practice field. Opening the panel leaves the mic idle. Paste sample text locally, choose Refine to process it online and confirm the preview. Hold the Pro microphone for Offline Dictation.
-
-On the MBoard tab, open တိုင်းရင်းသားဘာသာစကားများ and enable တအာင်း (Ta’ang). On the Burmese keyboard, tap ႎ or hold it for သ. On devices with haptics, try the strength slider in Keyboard Preferences.
-
-In the practice field, hold Translate Draft and choose Read in Burmese. Close the editor and check the new shortcut. Hold it and choose Reset to Default to restore the toolbar.
-
-In MBoard → တိုင်းရင်းသားဘာသာစကားများ, enable Eastern or Western Pwo Karen for typing, or Shan, Mon or S’gaw Karen for typing with suggestions. In the practice field, hold the globe beside Space to choose the layout. With suggestions on, try မ in Shan, တ in Mon or တ in S’gaw Karen. Swipe left on Space for the next layout and right for the previous one.
-
-For handwriting, download the optional Burmese model under လက်ရေး in the app. In the practice field open the MBoard logo menu → လက်ရေး, draw a letter and tap a result to insert it. Recognition works offline after setup.
-
-To test Saved Audio without enabling the keyboard, open MSpeech → speaker, type “မင်္ဂလာပါ။ Hello.”, download Htet Myat from Choose a voice, return and tap Save Audio. Keep the app open and select Menu → Saved Audio to play or share the M4A. Saving from the keyboard requires Full Access. Apple voices are for playback only.
-
-To test continuous notes, open MSpeech in the app, tap ∞ and grant microphone access. No keyboard setup, Full Access or account is needed. Speak in Burmese, switch apps and return. The audio background mode lets this explicitly started note continue through silence, app switches and screen lock. Pause excludes speech and stops the timer. Resume, speak again and tap the red Stop button. Check the save confirmation in history and tap the waveform to hear the original. Open Details to inspect the transcript. Recognition runs locally. The MSpeech menu’s Original Recordings setting controls how long new notes keep audio on this device. The default is until deletion. Delete the sample from its note menu.
-
-To test quick dictation, tap the round microphone instead. A pause in speech, leaving MSpeech or locking the screen ends a quick note. Keyboard dictation and the shortcut below do not add to this history.
-
-Both optional Shortcuts actions require Full Access and a visible MBoard keyboard. Dictate with MBoard uses the app’s microphone permission, Live Activity and background audio for continuous offline dictation. Pause to insert a phrase. Run the action again to stop or wait two idle minutes. Translate with MBoard opens the keyboard’s draft translation preview. Neither action requires standalone MSpeech.
-
-Typing, draft translation and listening to a draft work without Full Access. Try the speaker in the practice field, or tap the speaker above or to the left of the MSpeech microphone before enabling the keyboard. Playback needs no microphone. Optional voices and the translation model download from GitHub in the app. Quick Paste, pasting into Read Aloud and managing Saved Text from the keyboard require Full Access. Keyboard dictation requires Full Access and microphone permission. Read in Burmese requires Full Access and reads copied text only on request. Download the optional 266 MB model in MBoard → Translation.
+> Pro is optional and free. Invitations help us manage server capacity. No account, purchase or subscription is required.
+>
+> On a physical iPhone or iPad with internet access and App Attest support, open MBoard → Pro, enter the code and tap Enable MBoard Pro. Allow microphone access. Add MBoard in Settings → General → Keyboard → Keyboards and enable Full Access.
+>
+> In MBoard’s practice field, switch to MBoard and tap the Pro mic. Paste “We’ll send the update tomorrow” and choose Refine → Polite. Pro sends only requested recordings or drafts through OpenRouter for online processing. Hold the Pro mic for offline dictation.
+>
+> Background audio supports user-started continuous MSpeech notes and the Dictate with MBoard shortcut with Live Activity.
 
 ## 0.8.0 store gallery
 

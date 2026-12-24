@@ -8,6 +8,8 @@ Use a simulator or disposable Android emulator for routine validation. Install o
 
 On iOS, WebKit microphone capture is a required part of direct keyboard dictation. Preserve and test this path when changing dictation; keep the offline embedded model and in-keyboard experience working. MSpeech is an additional supported workflow.
 
+For either store, follow the [store copy guide](CONTRIBUTING.md#store-copy). Keep the existing description concise and limit private reviewer notes to current access, a short test and required disclosures.
+
 Finish commit-and-push work on `main` with a clean working tree and verify that `origin/main` matches.
 
 ## Keeping tests focused

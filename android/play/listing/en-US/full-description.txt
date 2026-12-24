@@ -1,32 +1,13 @@
-Write မင်္ဂလာပါ and Hello in the same message. Tap the globe or swipe the spacebar to switch layouts. Hold the globe to choose a keyboard. MBoard works offline for typing, suggestions, emoji and Burmese speech recognition.
+MBoard is a Myanmar keyboard shaped by the people who use it every day.
 
-Type and edit
-• Add Shan, Mon or S’gaw Karen on the MBoard tab for offline word suggestions. Add Eastern or Western Pwo Karen for typing. Enable Pa’O, Ta’ang or Pali & Sanskrit for more choices on Burmese keys.
-• Adjust vibration strength and tap sound volume, or turn either off.
-• Download the Burmese handwriting model, then open လက်ရေး in the keyboard menu. Write with a finger or stylus and tap a suggestion. Hold the symbols key for a number pad.
-• Type ေ before or after the consonant. Hold a key for alternate letters and stacked consonants.
-• Use word suggestions, add your own shortcuts or turn on local word learning. Learning and automatic replacements start off.
-• Hold Space and drag to move the cursor. Open Text editing from the MBoard logo to select text or move by word.
-• Search emoji in Burmese or English. Add a row of recent emoji above the toolbar. Choose a number row, a light or dark keyboard, a color or a photo.
-• Save replies in Saved Text or tap Quick Paste to insert a recent copy. Clipboard history starts on. Turn it off in Keyboard Preferences.
-• Float the keyboard, resize it and adjust Burmese and English letter sizes separately.
+Type, speak or write by hand. Translate your message, listen to it or find the right emoji, all from the same keyboard. Voice typing works even offline.
 
-Listen offline
-Use installed offline Android voices to listen to other languages and translations. For a shareable M4A, choose a Nara voice, tap Save Audio and keep MBoard open while it prepares the file.
+MBoard Pro brings mixed Burmese and English voice typing, voice instructions and writing assistance directly to your keyboard. It’s free by invitation on supported devices and requires an internet connection. Standard voice typing remains available offline.
 
-Tap the speaker above the keys to hear a draft, or open MSpeech to listen to typed or pasted text. Read Aloud works in Burmese and English. Preview four voices offline and download your favorite for offline reading.
+From switching languages with a swipe to making Burmese words easier to type, we pay attention to the little things. Many of these improvements come directly from your suggestions.
 
-Speak in Burmese
-Tap the keyboard microphone and pause to insert a phrase. For a voice note, open MSpeech Lite in the app, even before setting up the keyboard. Tap the round microphone for a quick note or ∞ for continuous recording. Keep recording through silence, with the screen locked or while using another app. Pause and resume, then tap Stop to save one transcript.
+Built-in MSpeech Lite lets you take voice notes and turn speech into text. MBoard also supports Pali and several ethnic languages.
 
-Search long notes, edit a paragraph, listen, translate, copy or share. Notes stay on your device. MSpeech Lite keeps original recordings by default. Choose how long to keep them or turn this off in Original Recordings. Microphone access is optional.
+Download handwriting, translation and Read Aloud voices as needed for offline use.
 
-Translate a draft
-Download the 266 MB model once in Translation. Place the cursor at the end of your Burmese draft and tap Translate Draft. Review the English result, copy it, replace your draft or keep both versions. To read a message in Burmese, copy it and choose Read in Burmese from the keyboard menu.
-
-Additional languages use separate Google language packs and translate through English. Translation works offline after setup. Review speech and translation results before sharing them.
-
-Getting started
-Open MBoard, tap Enable MBoard and return to the app to choose the keyboard. Try it in the practice field. No account or ads.
-
-Typing, standard dictation and Translate Draft run on your device. Optional MBoard Pro requires a supported device and an invitation code. It sends recordings and drafts you choose to process online for dictation, voice instructions and editing. Hold the Pro mic for offline dictation. Model downloads need internet access. Google ML Kit processes language identification and additional languages locally and sends usage and diagnostic information to Google. See Help & Info for privacy details and support.
+Clipboard history is on by default. It temporarily keeps recent copies on your device, even when the keyboard is hidden. Turn it off in Keyboard Preferences to clear them.
