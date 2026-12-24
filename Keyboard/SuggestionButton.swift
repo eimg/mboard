@@ -11,7 +11,9 @@ final class SuggestionButton: UIButton {
     var displayedLabel: UILabel? { previewLabel ?? titleLabel }
 
     func showUndo(label: String) {
-        setTitle(nil, for: .normal)
+        setTitle("  " + label, for: .normal)
+        titleLabel?.adjustsFontSizeToFitWidth = true
+        titleLabel?.minimumScaleFactor = 0.7
         setImage(UIImage(systemName: "arrow.uturn.backward"), for: .normal)
         accessibilityLabel = label
     }

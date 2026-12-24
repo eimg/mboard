@@ -22,7 +22,7 @@ import java.io.File
 import java.util.Locale
 import java.util.UUID
 
-private fun String.previewPrefix(limit: Int): String {
+internal fun String.previewPrefix(limit: Int): String {
     if (length <= limit) return this
     val boundaries = BreakIterator.getCharacterInstance(Locale.ROOT)
     boundaries.setText(this)

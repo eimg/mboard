@@ -23,37 +23,30 @@ final class ClipboardReaderTests: XCTestCase {
     @MainActor func testPasteAndUndoAtCompactWidths() {
         let menu = UIButton(type: .system)
         let action = UIView()
-        let icons = (0..<4).map { _ in UIButton(type: .system) }
         let saved = UIButton(type: .system)
         let chevron = UIButton(type: .system)
-        let toolbar = UIStackView(arrangedSubviews: [menu, saved, action] + icons + [chevron])
-        toolbar.isLayoutMarginsRelativeArrangement = true
-        toolbar.directionalLayoutMargins = .zero
-        saved.isHidden = true
-        chevron.isHidden = true
+        let mic = UIButton(type: .system)
+        let toolbar = UIStackView(arrangedSubviews: [menu, saved, action, chevron, mic])
+        for button in [menu, saved, chevron, mic] {
+            let width = button.widthAnchor.constraint(equalToConstant: ToolbarAction.compactWidth)
+            width.priority = UILayoutPriority(999)
+            width.isActive = true
+        }
         let paste = QuickPasteTarget(count: 1, document: UUID()) { nil }
         XCTAssertEqual(paste.accessibilityLabel, "Paste")
-        XCTAssertNil(paste.currentTitle)
+        XCTAssertTrue(paste.currentTitle?.contains("Paste") == true)
         XCTAssertNotNil(paste.currentImage)
         let undo = SuggestionButton(type: .system)
         undo.setTitle("Previous draft", for: .normal)
         undo.showUndo(label: "Undo dictation")
         XCTAssertEqual(undo.accessibilityLabel, "Undo dictation")
-        XCTAssertNil(undo.currentTitle)
+        XCTAssertTrue(undo.currentTitle?.contains("Undo dictation") == true)
         XCTAssertNotNil(undo.currentImage)
-        for button in icons + [saved, chevron] {
-            let match = button.widthAnchor.constraint(equalTo: menu.widthAnchor)
-            match.priority = UILayoutPriority(999)
-            match.isActive = true
-        }
-        action.widthAnchor.constraint(equalTo: menu.widthAnchor).isActive = true
         for width: CGFloat in [320, 375, 390, 430] {
             toolbar.frame = CGRect(x: 0, y: 0, width: width - 8, height: 33)
-            toolbar.layoutIfNeeded()
-            XCTAssertEqual(action.bounds.width, (width - 8) / 6, accuracy: 1)
-            XCTAssertGreaterThanOrEqual(menu.bounds.width, 44)
-            for icon in icons { XCTAssertEqual(icon.bounds.width, menu.bounds.width, accuracy: 1) }
             for button: UIButton in [paste, undo] {
+                saved.isHidden = button === undo
+                toolbar.layoutIfNeeded()
                 action.addSubview(button)
                 button.frame = action.bounds
                 button.layoutIfNeeded()

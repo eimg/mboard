@@ -10,7 +10,7 @@ import android.os.SystemClock
 /** Owned by the IME on its main thread. Never import the clipboard on startup, enable or field entry. */
 internal class RecentClips(private val context: Context, private val main: Handler,
     private val prefs: Prefs, private val changed: () -> Unit) {
-    class Clip(val text: String, val expires: Long)
+    class Clip(val text: String, val expires: Long, val copiedAt: Long)
 
     private val clipboard by lazy { context.getSystemService(ClipboardManager::class.java) }
     private val keyguard by lazy { context.getSystemService(KeyguardManager::class.java) }
@@ -81,7 +81,7 @@ internal class RecentClips(private val context: Context, private val main: Handl
             val text = data.keyboardText(4096) ?: return
             val age = System.currentTimeMillis() - stamp
             if (age !in 0 until LIFETIME) return
-            Clip(text, SystemClock.elapsedRealtime() + LIFETIME - age)
+            Clip(text, SystemClock.elapsedRealtime() + LIFETIME - age, stamp)
         }.getOrNull() ?: return
         clips.removeAll { it.text == clip.text || it.expires <= SystemClock.elapsedRealtime() }
         clips.add(0, clip)

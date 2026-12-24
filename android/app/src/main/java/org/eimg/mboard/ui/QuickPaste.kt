@@ -5,6 +5,7 @@ import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Handler
+import android.os.SystemClock
 import org.eimg.mboard.engine.isWellFormedUtf16
 import java.net.IDN
 import java.net.URI
@@ -38,6 +39,17 @@ private fun isWebLink(text: String): Boolean = runCatching {
 internal class QuickPaste(private val context: Context, private val main: Handler, private val redraw: () -> Unit) {
     private val clipboard by lazy { context.getSystemService(ClipboardManager::class.java) }
     private var watching = false
+    private var visibleSince = 0L
+    private var previewUntil = 0L
+    private val endPreview = Runnable { redraw() }
+
+    // Only reuse text already captured by history during this visible input session.
+    fun preview(history: RecentClips): String? {
+        val stamp = offer ?: return null
+        if (SystemClock.elapsedRealtime() >= previewUntil || System.currentTimeMillis() - stamp !in 0 until PREVIEW) return null
+        return history.snapshot().firstOrNull()?.takeIf { it.copiedAt == stamp }?.text
+    }
+
     private var dismissed: Long? = null
     var offer: Long? = null
         private set
@@ -57,7 +69,9 @@ internal class QuickPaste(private val context: Context, private val main: Handle
 
     fun watch(enabled: Boolean) {
         main.removeCallbacks(expire)
+        main.removeCallbacks(endPreview)
         offer = null
+        visibleSince = System.currentTimeMillis()
         if (watching != enabled) {
             watching = enabled
             // A managed device may deny clipboard access.
@@ -73,16 +87,28 @@ internal class QuickPaste(private val context: Context, private val main: Handle
     }
 
     private fun refresh() {
-        main.removeCallbacks(expire)
         val now = System.currentTimeMillis()
-        offer = runCatching { recentText(clipboard.primaryClipDescription, now) }.getOrNull()
+        val stamp = runCatching { recentText(clipboard.primaryClipDescription, now) }.getOrNull()
             ?.takeUnless { it == dismissed }
-        offer?.let { main.postDelayed(expire, LIFETIME - (now - it)) }
+        // A classification callback for the same clip must never extend a deadline.
+        if (stamp == offer) return
+        main.removeCallbacks(expire)
+        main.removeCallbacks(endPreview)
+        previewUntil = 0L
+        offer = stamp
+        if (stamp == null) return
+        val age = now - stamp
+        if (stamp > visibleSince && age < PREVIEW) {
+            previewUntil = SystemClock.elapsedRealtime() + (PREVIEW - age)
+            main.postDelayed(endPreview, PREVIEW - age)
+        }
+        main.postDelayed(expire, LIFETIME - age)
     }
 
     fun dismiss() {
         dismissed = offer ?: return
         main.removeCallbacks(expire)
+        main.removeCallbacks(endPreview)
         offer = null
     }
 
@@ -99,6 +125,7 @@ internal class QuickPaste(private val context: Context, private val main: Handle
     }
 
     companion object {
+        private const val PREVIEW = 10_000L
         const val LIFETIME = 60_000L
 
         fun recentText(description: ClipDescription?, now: Long = System.currentTimeMillis(),

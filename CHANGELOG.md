@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- On iOS and Android, a fresh copy brings up **Paste** beside the Saved Text bookmark, even while word suggestions are visible. Tap the left chevron to reveal your shortcuts. After pasting, the right chevron brings back **Undo paste** while the edit is still available.
+- On Android, the Paste button can show a short preview for up to ten seconds when Clipboard history captures a copy while the keyboard is open.
 - On iOS and Android, type adjacent syllables without Space in Shan, S’gaw Karen and both Pwo layouts. In Shan, type **ေ**, **ႄ** and **ြ** before the consonant they belong to. For **သေၵမ်း**, start with **ေ + သ**. In S’gaw Karen, **ပ + ဲ + ြ + တ + ီ** gives **ပဲတြီ**.
 - In Mon on iOS and Android, type **ပ + ါ + ေ + ရ + ာ** to get **ပါရော** without pressing Space. The next **ေ** can also start a syllable after a stack or medial.
 

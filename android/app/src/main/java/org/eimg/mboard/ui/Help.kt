@@ -144,7 +144,7 @@ class Help : MBoardActivity() {
         step("သိမ်းထားသောစာများ",
             "MBoard → သိမ်းထားသောစာများ တွင် စာများကို သိမ်းထားနိုင်ပါသည်။ ကီးဘုတ်ပေါ်ရှိ စာညှပ်ပုံကို နှိပ်ပြီး ထည့်လိုသောစာကို တို့ပါ။ စာအပြည့်အစုံကို ကြည့်ရန် ဖိထားပါ။")
         step("Quick Paste",
-            "စာ သို့မဟုတ် ဝဘ်လင့်ခ်ကို ကူးပြီး တစ်မိနစ်အတွင်း MBoard လိုဂိုဘေးရှိ ကလစ်ဘုတ်ပုံကို နှိပ်ပါ။ ပုံနှင့်အတူ စာပါလျှင် စာကိုသာ ထည့်ပေးပါသည်။ Quick Paste မရလျှင် စာရေးသည့်နေရာကို ဖိထားပြီး Paste ကို ရွေးပါ။")
+            "စာ သို့မဟုတ် ဝဘ်လင့်ခ်ကို ကူးပြီး တစ်မိနစ်အတွင်း စာညှပ်ပုံဘေးရှိ ကလစ်ဘုတ်ပုံကို နှိပ်ပါ။ ပုံနှင့်အတူ စာပါလျှင် စာကိုသာ ထည့်ပေးပါသည်။ Quick Paste မရလျှင် စာရေးသည့်နေရာကို ဖိထားပြီး Paste ကို ရွေးပါ။")
         step("မကြာသေးမီက ကူးထားသောစာများ",
             "Clipboard history ကို မူလအတိုင်း ဖွင့်ထားပါသည်။ စာကူးပြီး ကီးဘုတ်ပေါ်ရှိ စာညှပ်ပုံကို နှိပ်လျှင် Recently copied တွင် တွေ့ရပါမည်။ ကူးထားသောစာ ၁၀ ခုအထိ တစ်နာရီကြာ မှတ်ထားပေးပါမည်။ ဆက်သိမ်းထားလိုသည့်စာကို ဖိထားပြီး Save ကို နှိပ်ပါ။ Keyboard Preferences တွင် Clipboard history ကို ပိတ်လျှင် ယာယီမှတ်ထားသောစာများ ပျက်သွားပါမည်။")
         step("ကီးဘုတ်ကို ရွှေ့ရန်",
@@ -208,7 +208,7 @@ class Help : MBoardActivity() {
                 "You can remove the resized copy of your keyboard photo in Themes. MBoard excludes its data from Android backups.")
         step("Quick Paste",
             "While the keyboard is open in an eligible field, Quick Paste checks the copy time, text type and sensitivity flag. " +
-                "Tap Paste to insert copied text. MBoard temporarily keeps edit context for Undo while you edit. " +
+                "Copies captured by history while the keyboard is open can appear on the Paste button for up to ten seconds. Tap to insert the copied text. MBoard temporarily keeps edit context for Undo while you edit. " +
                 "Turn off Quick Paste in the logo menu or Keyboard Preferences.")
         step("Clipboard history",
             "On by default. While enabled, MBoard automatically reads newly copied text " +

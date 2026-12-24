@@ -98,7 +98,7 @@ internal class ToolbarEditor(
             strip.weighted(button, gap = 3, height = context.dp(44))
         }
         fixed(R.drawable.ic_toolbar_mic)
-        body.item(context.label("Paste and Undo temporarily replace the first button.", 13f, colors.muted), 4)
+        body.item(context.label("Tap the left chevron to show your toolbar.", 13f, colors.muted), 4)
         for (row in ToolbarAction.entries.chunked(3)) {
             val line = context.row()
             for (action in row) {

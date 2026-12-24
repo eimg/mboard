@@ -427,7 +427,27 @@ internal class Keys(context: Context, private val prefs: Prefs, private val targ
                     hold.name) { _, _ -> performLongClick() }
             }
             if (tool.icon != 0) {
-                val button = if (tool.icon == R.drawable.mboard_mask) context.row().apply {
+                val button = if (tool.caption.isNotEmpty()) context.row().apply {
+                    gravity = Gravity.CENTER
+                    contentDescription = tool.name
+                    isFocusable = true
+                    isSoundEffectsEnabled = false
+                    background = context.ripple(0, 20)
+                    addView(ImageView(context).apply {
+                        setImageResource(tool.icon)
+                        setColorFilter(palette.accent)
+                        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+                    }, context.dp(24), context.dp(24))
+                    addView(context.label(tool.caption, 16f, palette.accent).apply {
+                        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+                        setPadding(context.dp(5), 0, 0, 0)
+                        maxLines = 1
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                        gravity = Gravity.CENTER_VERTICAL
+                        if (tool.copyTime == null) setAutoSizeTextTypeUniformWithConfiguration(12, 16, 1, TypedValue.COMPLEX_UNIT_DIP)
+                    }, LinearLayout.LayoutParams(-2, -1))
+                    setOnClickListener { invoke() }
+                } else if (tool.icon == R.drawable.mboard_mask) context.row().apply {
                     gravity = Gravity.CENTER
                     contentDescription = tool.name
                     isFocusable = true

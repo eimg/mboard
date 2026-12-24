@@ -207,8 +207,8 @@ class VisualTest {
             snapshot("Review")
             action("Insert dictation").performClick()
             snapshot("DictationUndo")
-            val undo = action("Undo dictation") as android.widget.ImageButton
-            assertNotNull(undo.drawable)
+            val undo = action("Undo dictation")
+            assertTrue(undo.descendants().filterIsInstance<android.widget.TextView>().any { it.text == "Undo dictation" })
             assertTrue(undo.width >= ctx.dp(48))
             assertEquals(stop.height, undo.height)
             undo.performClick()

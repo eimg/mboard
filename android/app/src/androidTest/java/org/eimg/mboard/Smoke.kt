@@ -198,7 +198,7 @@ class Smoke : Instrumentation() {
         }?.root?.findAccessibilityNodeInfosByText(name)?.any { it.contentDescription == name } == true
         val hideAvailable = onToolbar("Hide keyboard")
         if (targetContext.resources.configuration.smallestScreenWidthDp < 600) {
-            check(!onToolbar("Saved Text"))
+            check(onToolbar("Saved Text"))
             if (hideAvailable) tap("Hide keyboard")
             else check(uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK))
             awaitResult("Hide during Quick Paste") {
@@ -208,7 +208,9 @@ class Smoke : Instrumentation() {
         }
         tap("Quick Paste")
         checkText("prose", "မင်္ဂလာပါ 👋")
-        awaitResult("First slot during Undo") { !onToolbar("Saved Text") && onToolbar("Hide keyboard") == hideAvailable }
+        awaitResult("Undo strip") { !onToolbar("Saved Text") && onToolbar("Show toolbar") }
+        tap("Show toolbar")
+        tap("Show Undo")
         tap("Undo paste")
         awaitResult("Paste cleared") { editor("prose")?.isShowingHintText == true }
         tap("Translate Draft", longPress = true)
@@ -246,7 +248,6 @@ class Smoke : Instrumentation() {
         }
         clipboard.setPrimaryClip(ClipData.newHtmlText("Test", "Recent ကခ", "<b>Recent</b> ကခ"))
         field("prose", "Quick Paste")
-        tap("Keyboard tools")
         tap("Saved Text")
         tap("Recent ကခ")
         checkText("prose", "Recent ကခ")
@@ -965,13 +966,13 @@ class Smoke : Instrumentation() {
                     tap("Translate Draft")
                     tap("Add below")
                     expect("Thank you.\n\nကျေးဇူးတင်ပါတယ်။")
-                    tap("Undo edit")
+                    tap("Undo translation")
                     expect("Thank you.")
                     tap("Keyboard tools")
                     tap("Translate Draft")
                     tap("Replace")
                     expect("ကျေးဇူးတင်ပါတယ်။")
-                    tap("Undo edit")
+                    tap("Undo translation")
                     expect("Thank you.")
 
                     // Fresh profile with only the English model. Never initiate a pack download.
@@ -996,7 +997,7 @@ class Smoke : Instrumentation() {
                         runOnMainSync { text = activity.field.text.toString() }
                         text.startsWith(source + "\n\n") && text.contains("thank", ignoreCase = true)
                     }
-                    tap("Undo edit")
+                    tap("Undo translation")
                     expect(source)
                     check(Languages.preferred(activity) == japanese) { "Fallback changed the preferred language" }
                     return@runCatching

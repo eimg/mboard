@@ -611,14 +611,17 @@ class KeyboardTest {
     }
 
     private fun checkAccentIcon(name: String) {
-        val icon = view.descendants().single { it.contentDescription == name } as ImageView
-        val toolbar = icon.parent as ViewGroup
+        val control = view.descendants().single { it.contentDescription == name }
+        val toolbar = control.parent as ViewGroup
         assertEquals("Keyboard tools", toolbar.getChildAt(0).contentDescription)
-        assertSame(icon, toolbar.getChildAt(1))
+        val icon = if (control is ImageView) control else {
+            assertTrue(control.descendants().filterIsInstance<TextView>().any { it.text.isNotBlank() })
+            control.descendants().filterIsInstance<ImageView>().single()
+        }
         assertNotNull(icon.drawable)
         val accent = android.graphics.PorterDuffColorFilter((view as Keys).palette.accent, android.graphics.PorterDuff.Mode.SRC_ATOP)
         assertEquals(accent, icon.colorFilter)
-        val background = icon.background as android.graphics.drawable.RippleDrawable
+        val background = control.background as android.graphics.drawable.RippleDrawable
         assertEquals(1, background.numberOfLayers)
         assertNotNull(background.findDrawableByLayerId(android.R.id.mask))
     }
@@ -1203,7 +1206,7 @@ class KeyboardTest {
         assertEquals(1, requests)
         assertEquals(1, writes)
         assertEquals("Thank you.", field.text.toString())
-        tap("Undo edit")
+        tap("Undo translation")
         assertEquals(original, field.text.toString())
     }
 
@@ -1846,6 +1849,7 @@ class KeyboardTest {
         val text = "  ကခ & link\nSecond line  "
         val html = "<b>ကခ</b> &amp; <a href='https://example.org'>link</a><br>Second line"
         clipboard.setPrimaryClip(ClipData.newHtmlText("page", text, html))
+        assertTrue(view.descendants().any { it is TextView && it.text == "ကခ & link Second line" })
         tap("Quick Paste")
         assertEquals(text, field.text.toString())
         tap("Undo paste", "Saved Text")
@@ -2016,7 +2020,7 @@ class KeyboardTest {
         assertTrue(SavedText(activity).load()!!.isEmpty())
     }
 
-    @Test fun customToolbarSwapsRemovesAndRestoresTheFirstActionAfterUndo() {
+    @Test fun customToolbarSwapsRemovesAndRestoresShortcutsThroughChevron() {
         val clipboard = historyClipboard()
         prefs.set("suggest", false)
         val field = start(text = "draft")
@@ -2037,21 +2041,16 @@ class KeyboardTest {
         assertEquals(listOf(ToolbarAction.TRANSLATE, ToolbarAction.ALOUD), ToolbarAction.load(prefs, false))
         assertEquals(ToolbarAction.defaults(true), ToolbarAction.load(prefs, true))
         layoutKeyboard()
-        val neighbor = item("Read Aloud").left
-        val first = item("Translate Draft").left
-        assertTrue(first < neighbor)
+        assertTrue(item("Translate Draft").left < item("Read Aloud").left)
         clipboard.setPrimaryClip(ClipData.newPlainText("test", "hi"))
-        for (action in listOf("Quick Paste", "Undo paste")) {
-            layoutKeyboard()
-            assertEquals(first, item(action).left)
-            assertEquals(neighbor, item("Read Aloud").left)
-            assertFalse(item(action).isLongClickable)
-            tap(action)
-            if (action == "Quick Paste") {
-                assertTrue(item("Read Aloud").performLongClick())
-                tap("Close panel")
-            }
-        }
+        item("Saved Text")
+        tap("Show toolbar")
+        item("Read Aloud")
+        item("Translate Draft")
+        clipboard.setPrimaryClip(ClipData.newPlainText("test", "again"))
+        tap("Quick Paste", "Show toolbar")
+        assertTrue(item("Read Aloud").performLongClick())
+        tap("Close panel", "Undo paste")
         assertEquals("draft", field.text.toString())
         assertTrue(item("Translate Draft").performLongClick())
         tap("Remove button")
@@ -2091,7 +2090,7 @@ class KeyboardTest {
         copyText("မင်္ဂလာပါ\nHello")
         val field = start(text = "ab")
         assertEquals("ab", field.text.toString())
-        assertFalse(view.descendants().any { it.contentDescription == "Saved Text" })
+        assertTrue(view.descendants().any { it.contentDescription == "Saved Text" })
         assertFalse(view.descendants().any { it is TextView && it.text.contains("Hello") })
         field.setSelection(1, 2)
         tap("Quick Paste")
@@ -2102,6 +2101,56 @@ class KeyboardTest {
         val url = start(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
         assertFalse(view.descendants().any { it.contentDescription == "Quick Paste" })
         assertEquals("", url.text.toString())
+    }
+
+    @Test fun newCopiesReplaceSuggestionsAndExpandedToolsWithoutChangingTheDraft() {
+        val clipboard = historyClipboard()
+        prefs.myanmar = false
+        val field = start()
+        tap("H", "e", "l")
+        awaitSuggestion("Hello")
+        clipboard.setPrimaryClip(ClipData.newPlainText("test", "first"))
+        checkAccentIcon("Quick Paste")
+        tap("Show toolbar")
+        assertTrue(view.descendants().any { it.contentDescription == "Hide keyboard" })
+        clipboard.setPrimaryClip(ClipData.newPlainText("test", "second"))
+        service.onUpdateSelection(3, 3, 3, 3, -1, -1)
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(150, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals("Hel", field.text.toString())
+        tap("Quick Paste")
+        assertEquals("Helsecond", field.text.toString())
+        tap("Undo paste", "l")
+        awaitSuggestion("Hello")
+        clipboard.setPrimaryClip(ClipData.newPlainText("blank", " "))
+        tap("Quick Paste")
+        assertFalse(view.descendants().any { it.contentDescription == "Hello" })
+        tap("Show toolbar")
+        assertTrue(view.descendants().any { it.contentDescription == "Hide keyboard" })
+        assertEquals("Hell", field.text.toString())
+    }
+
+    @Test fun previewExpiresOnTimeoutReopeningOrDisablingHistoryWithoutDisablingPaste() {
+        val clipboard = historyClipboard()
+        prefs.set(Prefs.HISTORY, true)
+        start()
+        fun copy() = clipboard.setPrimaryClip(ClipData.newPlainText("test", "temporary preview"))
+        fun visible() = view.descendants().any { it is TextView && it.text == "temporary preview" }
+        copy()
+        assertTrue(visible())
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(10, java.util.concurrent.TimeUnit.SECONDS)
+        assertFalse(visible())
+        checkAccentIcon("Quick Paste")
+        copy()
+        assertTrue(visible())
+        val field = start()
+        assertFalse(visible())
+        checkAccentIcon("Quick Paste")
+        copy()
+        assertTrue(visible())
+        prefs.set(Prefs.HISTORY, false)
+        assertFalse(visible())
+        tap("Quick Paste")
+        assertEquals("temporary preview", field.text.toString())
     }
 
     @Test fun quickPasteRejectsStaleSensitivePrivateAndDisabledOffers() {
@@ -2139,7 +2188,7 @@ class KeyboardTest {
         start()
         assertTrue(view.descendants().any { it.contentDescription == "Quick Paste" })
         shadowOf(android.os.Looper.getMainLooper()).idleFor(6, java.util.concurrent.TimeUnit.SECONDS)
-        assertTrue(view.descendants().any { it.contentDescription == "Saved Text" })
+        assertFalse(view.descendants().any { it.contentDescription == "Quick Paste" })
         copyText("a.com")
         val field = start(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
         checkAccentIcon("Quick Paste")
@@ -2152,7 +2201,7 @@ class KeyboardTest {
 
     @Test
     @org.robolectric.annotation.Config(qualifiers = "w1280dp-h800dp-land-mdpi")
-    fun tabletPasteAndUndoKeepThePenAndFullSpacebar() {
+    fun tabletPasteAndUndoRestorePenAndKeepFullSpacebar() {
         copyText("ကခ")
         val field = start()
         fun has(name: String) = view.descendants().any { it.contentDescription == name }
@@ -2161,7 +2210,12 @@ class KeyboardTest {
             if (action != "Symbols") checkAccentIcon(action)
             for (name in listOf("Move cursor left", "Move cursor right", "Open Emoji", "Open numpad"))
                 assertFalse(name, has(name))
-            assertTrue(has("လက်ရေး"))
+            assertEquals(action == "Symbols", has("လက်ရေး"))
+            if (action == "Undo paste") {
+                tap("Show toolbar")
+                assertTrue(has("လက်ရေး"))
+                tap("Show Undo")
+            }
             tap(action)
         }
         assertTrue(has("Show numpad"))
@@ -2258,7 +2312,7 @@ class KeyboardTest {
         tap("Close panel")
         assertEquals("ကျောင်း မြန်မာ။", field.text.toString())
         start(text = "က".repeat(2001))
-        tap("Read Aloud")
+        tap("Show toolbar", "Read Aloud")
         assertTrue(label(org.eimg.mboard.speech.ReadingLimit.DRAFT.message))
         assertFalse(view.descendants().single { it.contentDescription == "Play" }.isEnabled)
     }
@@ -2433,5 +2487,22 @@ class KeyboardTest {
         checkAccentIcon("Undo edit")
         tap("Undo edit")
         assertEquals("Hi ", field.text.toString())
+    }
+
+    @Test fun delayedPredictionKeepsUndoReachableAfterRevealingTools() {
+        prefs.myanmar = false
+        prefs.set("autoReplace", true)
+        WordStore.saveShortcuts(prefs, listOf(Shortcut("zz", "how are")))
+        val field = start()
+        tap("Z", "z", "Space")
+        assertEquals("how are ", field.text.toString())
+        awaitSuggestion("you")
+        tap("Show toolbar")
+        val end = field.length()
+        service.onUpdateSelection(end, end, end, end, -1, -1)
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(200, java.util.concurrent.TimeUnit.MILLISECONDS)
+        learnedWords() // Wait behind the prediction on WordStore's serial worker.
+        tap("Show Undo", "Undo edit")
+        assertEquals("Zz", field.text.toString())
     }
 }

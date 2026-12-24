@@ -54,6 +54,9 @@ final class QuickPasteTarget: UIButton {
         self.begin = begin
         super.init(frame: .zero)
         setImage(UIImage(systemName: "doc.on.clipboard"), for: .normal)
+        setTitle("  Paste", for: .normal)
+        titleLabel?.font = .preferredFont(forTextStyle: .callout)
+        titleLabel?.adjustsFontSizeToFitWidth = true
         accessibilityLabel = "Paste"
         accessibilityIdentifier = "quickPaste"
         addAction(UIAction { [weak self] _ in
@@ -62,6 +65,11 @@ final class QuickPasteTarget: UIButton {
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func applyTint(_ color: UIColor) {
+        tintColor = color
+        setTitleColor(color, for: .normal)
+    }
 
     func requestPaste(_ providers: @autoclosure () -> [NSItemProvider]) {
         guard !loading, let complete = begin() else { return }
@@ -565,6 +573,8 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
 enum ToolbarAction: String, CaseIterable {
     case saved, hide, aloud, translate, handwriting, reader, emoji, themes, resize, labels
 
+    static let compactWidth: CGFloat = 50
+
     var details: (title: String, symbol: String, id: String) {
         switch self {
         case .saved: ("Saved Text", "bookmark", "toolbarSavedText")
@@ -654,7 +664,7 @@ final class ToolbarEditor: KeyboardToolPanel {
         let grid = scrollingColumn(below: strip)
         let hint = UILabel()
         hint.font = .preferredFont(forTextStyle: .footnote)
-        hint.text = "Paste and Undo temporarily replace the first button."
+        hint.text = "Tap the left chevron to show your toolbar."
         hint.textAlignment = .center
         hint.textColor = .secondaryLabel
         hint.numberOfLines = 0

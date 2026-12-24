@@ -54,7 +54,10 @@ internal class Keyboard : InputMethodService(), TouchTarget {
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
     private val quickPaste = QuickPaste(this, main, ::toolbar)
     private val recentClips by lazy {
-        RecentClips(this, main, prefs) { (tray as? SavedTextTray)?.historyChanged?.invoke() }
+        RecentClips(this, main, prefs) {
+            (tray as? SavedTextTray)?.historyChanged?.invoke()
+            if (active && quickPaste.offer != null && tray == null) toolbar()
+        }
     }
     private class PendingPhrase(val text: String) {
         companion object { const val LIFETIME = 120_000L }
@@ -922,9 +925,9 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             return edit.start()
         }
         val result = when {
-            !dictation && !at.whole -> edits.apply(at, 0, text, recheck = editor::reviewDraft)
+            !dictation && !at.whole -> edits.apply(at, 0, text, translation = true, recheck = editor::reviewDraft)
             !dictation && at.whole && at.atEnd && !at.matches(editor.draft()) -> STALE
-            else -> edits.apply(at, before, text, dictation = dictation)
+            else -> edits.apply(at, before, text, dictation = dictation, translation = !dictation)
         }
         when (result) {
             VerifiedEdits.Result.VERIFIED -> {
@@ -945,10 +948,12 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         fun current() = active && editor.epoch == epoch && editor.usable && rules.canInsertText &&
             prefs.quickPaste && tray == null && emoji == null && resizing == null &&
             listening == null && pendingPhrase == null && voiceNotice == null
-        if (!current() || edits.canUndo || !writing?.candidates().isNullOrEmpty()) return
+        if (!current() || edits.canUndo) return
         val text = quickPaste.take(timestamp)
         if (!current()) return
         if (text == null) {
+            // Retire draft suggestions so they cannot crowd or replace the hint.
+            writing?.hideCandidates()
             // Android can suppress toasts from the IME. The next toolbar refresh replaces this hint.
             val hint = label("Hold the text field → Paste", 14f, surface?.palette?.ink ?: panelPalette.ink).apply {
                 gravity = android.view.Gravity.CENTER
@@ -976,33 +981,37 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             surface?.toolbar(it.tools)
             return
         }
-        val offers = writing?.candidates().orEmpty()
         val voice = listening
         val pending = pendingPhrase
         val notice = voiceNotice
         val speech = voice != null || pending != null || notice != null
-        val busy = speech || offers.isNotEmpty() || edits.canUndo
-        val paste = quickPaste.offer?.takeIf { !busy && active && rules.canInsertText && prefs.quickPaste }
+        // Expanding suggestions applies to that edit, not to a subsequent copy.
+        val paste = quickPaste.offer?.takeIf {
+            !speech && !edits.canUndo && active && rules.canInsertText && prefs.quickPaste
+        }
+        val offers = if (paste == null) writing?.candidates().orEmpty() else emptyList()
         val suggesting = offers.isNotEmpty() && !speech &&
             !edits.dictationUndo && !edits.explicitTextUndo
+        val undoAvailable = edits.canUndo && !speech
         val compact = when {
-            pasteHint != null -> true
+            pasteHint != null || paste != null -> true
             speech -> !speechToolsExpanded
-            else -> !expandedToolbar && (busy || paste != null)
+            else -> !expandedToolbar && (suggesting || undoAvailable)
         }
         val wide = surface?.wideToolbar == true
         val wideSuggestions = compact && suggesting && wide
-        val showUndo = compact && edits.canUndo && !speech
-        val action = paste != null || (showUndo && !suggesting)
-        val customizable = !speech && pasteHint == null && (!compact || action || wideSuggestions)
+        val showUndo = compact && undoAvailable
+        val customizable = !speech && pasteHint == null && (!compact || wideSuggestions)
         val shortcuts = if (customizable) toolbarLayout(wide).filter(::allowed) else emptyList()
         val minimal = customizable && !wideSuggestions && shortcuts.isEmpty()
-        val width = if (minimal || (compact && !wideSuggestions && !action)) 0f else 1f
+        val width = if (minimal || (compact && !wideSuggestions)) 0f else 1f
         val tools = mutableListOf<Tool>()
         tools += Tool("", "Keyboard tools", width, icon = R.drawable.mboard_mask) { tools() }
         if (paste != null) {
             val epoch = editor.epoch
-            tools += Tool("", "Quick Paste", 1f, icon = R.drawable.ic_clipboard, accent = true, copyTime = paste) {
+            tools += Tool("", "Saved Text", 0f, icon = R.drawable.ic_saved_text) { savedText() }
+            val preview = quickPaste.preview(recentClips)?.trim()?.previewPrefix(100)?.replace('\n', ' ')?.replace('\r', ' ')
+            tools += Tool(preview ?: "Paste", "Quick Paste", icon = R.drawable.ic_clipboard, accent = true, copyTime = paste) {
                 pasteCopiedText(paste, epoch)
             }
         } else if (showUndo) {
@@ -1010,19 +1019,19 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             val label = when {
                 dictation -> "Undo dictation"
                 edits.explicitTextUndo -> "Undo paste"
+                edits.translationUndo -> "Undo translation"
                 else -> "Undo edit"
             }
-            tools += Tool("", label, if (minimal) 1f else width, icon = R.drawable.ic_undo, accent = true) {
+            tools += Tool(if (suggesting) "" else label, label, if (suggesting) width else 1f, icon = R.drawable.ic_undo, accent = true) {
                 if (dictation) feedback(false)
                 undo()
             }
         }
-        // Standalone Paste and Undo temporarily occupy the first visible slot.
         // Suggestions keep their own Undo and replace the wide pen shortcut.
         val besideSuggestions = if (wideSuggestions) shortcuts.filterNot { it == ToolbarAction.INK }.take(3)
             else emptyList()
         besideSuggestions.firstOrNull()?.let { tools += shortcut(it) }
-        if (minimal && !action) tools += Tool("", content = emptyToolbarSpace)
+        if (minimal) tools += Tool("", content = emptyToolbarSpace)
         val showSaved = rules.canInsertText && speech && !compact
         if (showSaved)
             tools += Tool("", "Saved Text", width, icon = R.drawable.ic_saved_text, enabled = voice == null) { savedText() }
@@ -1056,25 +1065,36 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         }
         if (pasteHint != null) {
             tools += Tool("", content = pasteHint)
-        } else if (compact && (speech || (suggesting && !wideSuggestions))) {
+        }
+        if (compact && !wideSuggestions) {
             tools += Tool("", "Show toolbar", width, icon = R.drawable.ic_show_toolbar) {
                 feedback(false)
-                if (speech) speechToolsExpanded = true
-                else {
-                    expandedToolbar = true
-                    writing?.hideCandidates()
+                when {
+                    speech -> speechToolsExpanded = true
+                    pasteHint == null -> {
+                        if (paste != null) quickPaste.dismiss()
+                        expandedToolbar = true
+                        writing?.hideCandidates()
+                    }
                 }
                 toolbar()
             }
         } else if (customizable) {
             val remaining = if (wideSuggestions) besideSuggestions.drop(1)
-                else if (action) shortcuts.drop(1) else shortcuts
+                else shortcuts
             remaining.mapTo(tools, ::shortcut)
+            if (expandedToolbar && undoAvailable) {
+                tools += Tool("", "Show Undo", width, icon = R.drawable.ic_chevron) {
+                    feedback(false)
+                    expandedToolbar = false
+                    toolbar()
+                }
+            }
         } else {
             // Recording leaves out Read Aloud, so Hide can still fit in six slots.
             // When seven would be needed, keep the bookmark and rely on Android Back.
             val showReadAloud = rules.assist && voice == null
-            val needsSeven = showSaved && showReadAloud && (speech || action)
+            val needsSeven = showSaved && showReadAloud
             if (!wide && (!needsSeven || surface?.fitsSevenTools == true)) {
                 tools += Tool("", "Hide keyboard", width, icon = R.drawable.ic_hide_keyboard) {
                     requestHideSelf(0)
