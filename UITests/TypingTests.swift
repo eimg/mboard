@@ -444,24 +444,46 @@ final class TypingTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-lastMBoardTab", "keyboard"]
+        if appearance == "light" {
+            let folder = try XCTUnwrap(ProcessInfo.processInfo.environment["MBOARD_PREFERENCES_TEST_GROUP"])
+            let file = URL(fileURLWithPath: folder).appendingPathComponent("keyboard-preferences.json")
+            let previous = try? Data(contentsOf: file)
+            addTeardownBlock {
+                if let previous { try previous.write(to: file, options: .atomic) }
+                else { try? FileManager.default.removeItem(at: file) }
+            }
+            var settings = KeyboardPreferences.load(from: file)
+            settings.emojiRow = true
+            settings.languages = ["shn", "mnw", "ksw", "kjp", "pwo"]
+            try settings.save(to: file)
+        }
         app.launch()
         let field = app.textViews["practice"]
         field.tap()
-        selectKeyboard("English", in: app)
+        if appearance == "light" {
+            selectKeyboard("Burmese", in: app)
+            app.buttons["Switch to English"].tap()
+            XCTAssertTrue(app.buttons["Switch to Shan"].waitForExistence(timeout: 5))
+        } else { selectKeyboard("English", in: app) }
         for letter in ["h", "e", "l", "l", "o"] {
             app.buttons.matching(NSPredicate(format: "identifier =[c] %@", "key." + letter)).firstMatch.tap()
         }
         app.buttons["Space"].tap()
-        selectKeyboard("Burmese", in: app)
+        if appearance == "light" {
+            // With the extra layouts enabled, English advances to Shan.
+            app.buttons["Space"].swipeRight()
+            XCTAssertTrue(app.buttons["Switch to English"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'emojiRow.'")).firstMatch.exists)
+        } else { selectKeyboard("Burmese", in: app) }
         for letter in ["မ", "ြ", "န", "်", "မ", "ာ"] { app.buttons["key." + letter].tap() }
         app.buttons["Space"].tap()
         XCTAssertEqual(field.value as? String, "Hello မြန်မာ ")
         XCTAssertTrue(app.buttons["speechMic"].exists)
         captureStoreImage(app, appearance == "dark" ? "02-burmese-dark" : "01-burmese-light")
         if appearance == "light" {
-            openEmoji(in: app)
-            XCTAssertTrue(app.buttons["emoji.search.query"].waitForExistence(timeout: 4))
-            captureStoreImage(app, "03-emoji")
+            app.buttons["Switch to English"].press(forDuration: 0.8)
+            _ = visibleMenuItem("မန်", in: app)
+            captureStoreImage(app, "02-languages")
             app.terminate()
             let notes = ["မနက်ဖြန် မနက်ကိုးနာရီမှာ တွေ့ကြမယ်။", "ဒီနေ့ စာကြည့်တိုက်မှာ စာအုပ်အသစ်တစ်အုပ် ဖတ်ခဲ့တယ်။",
                          "ဈေးသွားရင် သစ်သီးနဲ့ ဟင်းသီးဟင်းရွက် ဝယ်ခဲ့ပါ။", "မင်္ဂလာပါ။ ဒီနေ့ နေကောင်းလား။"]
@@ -507,6 +529,11 @@ final class TypingTests: XCTestCase {
         app.buttons["toolbarTranslate"].tap()
         XCTAssertTrue(app.staticTexts["translationPreview"].waitForExistence(timeout: 15))
         XCTAssertTrue(app.buttons["readTranslation"].exists)
+        if #available(iOS 18, *) {
+            let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"),
+                                                   object: app.buttons["translationLanguage"])
+            wait(for: [ready], timeout: 15)
+        }
         captureStoreImage(app, "05-translation")
         app.buttons["cancelTranslation"].tap()
     }
@@ -4095,21 +4122,27 @@ extension TypingTests {
         XCTAssertTrue(pro.waitForExistence(timeout: 10))
         pro.tap()
         let code = app.textFields["proCode"].firstMatch
-        XCTAssertTrue(code.waitForExistence(timeout: 8))
         let enable = app.buttons["enablePro"].firstMatch
-        if !enable.exists { app.swipeUp() }
+        if !code.waitForExistence(timeout: 3) || !code.isHittable || !enable.exists { app.swipeUp() }
+        XCTAssertTrue(code.waitForExistence(timeout: 5))
         XCTAssertTrue(enable.waitForExistence(timeout: 4))
         XCTAssertFalse(enable.isEnabled)
+        // The extension can expose its controls without a system keyboard container.
+        func waitForKeyboard(visible: Bool) {
+            let state = NSPredicate { _, _ in
+                (app.keyboards.firstMatch.exists || app.buttons["MBoard Menu"].exists) == visible
+            }
+            wait(for: [XCTNSPredicateExpectation(predicate: state, object: app)], timeout: 8)
+        }
         code.tap()
-        let keyboard = app.keyboards.firstMatch
-        XCTAssertTrue(keyboard.waitForExistence(timeout: 6))
+        waitForKeyboard(visible: true)
         code.typeText("SAMPLE")
         XCTAssertTrue(enable.isEnabled)
         app.staticTexts["Voice Model"].firstMatch.tap()
-        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
+        waitForKeyboard(visible: false)
         code.tap()
-        XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+        waitForKeyboard(visible: true)
         app.swipeDown()
-        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
+        waitForKeyboard(visible: false)
     }
 }

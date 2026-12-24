@@ -1,5 +1,11 @@
 # MBoard for Android · Google Play
 
+### Android 0.8.0 · Candidate build 27
+
+Build 27 passed 300 host tests, including 458 recorded typing sequences, plus app and probe lint and APK checks. The unsigned APK and bundle match across 45 assets, 14 native libraries and both baseline profile files. Emulator checks covered typing, suggestions, external editors and offline translation with the English model.
+
+The [preview](preview.html) and release notes are for a future submission. Before rollout, verify signed upgrades from 0.7.2 (22), arrange paired reviewer access to the optional Pro pilot and update [Data safety](DATA-SAFETY.md). Check the public privacy page against this build.
+
 ### Android 0.7.2 · Released
 
 Build 22 replaced draft build 21 and keeps the pending Mon ေ separate from the previous syllable. Before the next rollout, test signed upgrades from both builds and from 0.7.0 (17 and 18). Check notes, saved audio, voice selection, clipboard preferences, regional layouts and learned words. Verify that toolbar customizations survive the upgrade and a restart.
@@ -10,7 +16,7 @@ Build 22 replaced draft build 21 and keeps the pending Mon ေ separate from the
 
 Build 18 was signed through the standalone bundle library without a track release. The installer check was restored after processing. Keep upload bundles and development APKs private. See the [direct download guide](DIRECT-APK.md) for offline verification and upgrade instructions.
 
-The local 0.7.0 [preview](preview.html) contains a new feature graphic and four screenshots per device.
+The 0.7.0 listing introduced a new feature graphic and four screenshots per device.
 
 Local checks for build 17 passed on December 21, 2026. They covered 270 host tests, lint, APK packaging, an unsigned app bundle, 12 instrumented runs on an Android 15 emulator and the listing files. Check keyboard switching and navigation bar height on Android 13 and 14 using the [device checklist](../DEVICE_CHECKLIST.md).
 
@@ -65,7 +71,20 @@ Open [the visual preview](preview.html). The public support contact is **eimg@fa
 
 Use the [feature graphic](art/feature.png) in the separate Play artwork slot. It shows five language keys around a globe. The four screenshots show Burmese typing, translation, English suggestions and the language menu. Keep the screenshots in that order for both locales. See [Google Play’s preview asset guidance](https://support.google.com/googleplay/android-developer/answer/9866151?hl=en).
 
-The Android UI is bilingual in both locales. These are emulator captures of the real practice field and IME with invented text, MBoard Blue and the verified translation model. The final captures used airplane mode and Android demo status icons. The dark keyboard uses Night tide with a number row. The 10-inch set uses landscape throughout. No user recordings or private notes were used. Review against the final build after any interface changes.
+The Android UI is bilingual in both locales. These are emulator captures of the real practice field and IME with invented text, MBoard Blue and the verified translation model. Slots 01 and 04 show Emoji Row and the expanded language picker in 0.8.0. Slots 02 and 03 retain the 0.7.0 translation and English examples. The dark keyboard uses Night tide with a number row. The 10-inch set uses landscape throughout. No user recordings or private notes were used. Review against the final build after any interface changes.
+
+### Refresh typing and language screenshots
+
+Use a disposable emulator with invented data and an empty clipboard. Set `ANDROID_SERIAL`, enable airplane mode and use the Android demo status bar. The phone is 1080 × 1920 at 420 dpi, the smaller tablet 1440 × 2560 at 350 dpi and the larger tablet 2560 × 1440 at 268 dpi. Select a tablet display without a side cutout. From `android/`, build the debug and instrumentation APKs, then run the following for each size. This clears MBoard data, enables its keyboard and saves two full-screen captures in the debug cache.
+
+```sh
+output="$(mktemp -d)"
+bash ci/smoke.sh store
+adb exec-out run-as org.eimg.mboard cat cache/01-burmese.png > "$output/01-burmese.png"
+adb exec-out run-as org.eimg.mboard cat cache/04-languages.png > "$output/04-languages.png"
+```
+
+Inspect both images in `$output` before copying them into that device’s gallery. Keep the existing translation and English examples when those features have no visual changes.
 
 ## Future updates
 

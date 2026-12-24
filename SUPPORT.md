@@ -13,9 +13,13 @@ When reporting a bug, include your device model, iOS or iPadOS version, and the 
 
 To dismiss the keyboard, tap the keyboard with the down arrow on the idle toolbar. When suggestions or a speech message appear, use **MBoard logo → Hide Keyboard**. Both options preserve typed text.
 
-In 0.7.2, open **MBoard → တိုင်းရင်းသားဘာသာစကားများ** to enable regional layouts or add Pa’O and Ta’ang characters to the Burmese keyboard. In 0.7.0 and 0.7.1, find regional layouts in **Keyboard Preferences**. Hold the globe beside Space to choose a layout. Swipe left on Space for the next one and right for the previous one. To move the cursor, hold Space before dragging.
+From 0.7.2, open **MBoard → တိုင်းရင်းသားဘာသာစကားများ** to enable regional layouts or add Pa’O and Ta’ang characters to the Burmese keyboard. In 0.7.0 and 0.7.1, find regional layouts in **Keyboard Preferences**. Hold the globe beside Space to choose a layout. Swipe left on Space for the next one and right for the previous one. To move the cursor, hold Space before dragging.
 
-Open **MBoard logo → Saved Text** when the bookmark is hidden by suggestions or Quick Paste. With Full Access off, add or edit entries in **MBoard → သိမ်းထားသောစာများ** (in 0.7.0 and 0.7.1, **Keyboard Preferences → Saved Text**). Turn off **MBoard logo → Keyboard Options → Quick Paste** to hide the temporary Paste button. Undo appears only when MBoard can verify the insertion.
+From 0.8.0, enable **Emoji တန်း (Emoji Row)** below Number Row in Keyboard Preferences. If there is too little room, the keyboard hides the row to keep the keys usable.
+
+For optional online dictation, open **MBoard → Pro**. Keep your access code private. Hold the Pro microphone and choose **Offline Dictation** to use the built-in model, or disable Pro to return to the ordinary microphone.
+
+In 0.8.0, the bookmark stays beside Quick Paste. Open **MBoard logo → Saved Text** when suggestions hide it. With Full Access off, add or edit entries in **MBoard → သိမ်းထားသောစာများ** (in 0.7.0 and 0.7.1, **Keyboard Preferences → Saved Text**). Turn off **MBoard logo → Keyboard Options → Quick Paste** to hide the temporary Paste button. Undo appears only when MBoard can verify the insertion.
 
 For MSpeech Lite voice notes, check MBoard’s microphone permission and end any active dictation shortcut. Recording notes in the app works without Full Access. If saving fails, copy the transcript before closing the app and try saving again.
 

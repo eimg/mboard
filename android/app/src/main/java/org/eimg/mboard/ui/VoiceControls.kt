@@ -287,25 +287,30 @@ internal class VoiceControls(
     }
 }
 
-/** A 26 × 18 dp trace, sampled by elapsed time so redraws never speed it up. */
-private class SpeechWaveform @JvmOverloads constructor(
-    context: Context, tint: Int = context.colors.voiceTint
+/** A rolling trace sampled by elapsed time so redraws never speed it up. */
+internal class SpeechWaveform @JvmOverloads constructor(
+    context: Context, tint: Int = context.colors.voiceTint, private val panel: Boolean = false
 ) : View(context) {
-    override fun getAccessibilityClassName(): CharSequence = Button::class.java.name
+    override fun getAccessibilityClassName(): CharSequence =
+        if (isClickable) Button::class.java.name else super.getAccessibilityClassName()
+    private val interval = if (panel) 90 else 150
+    private val scale = resources.displayMetrics.density * (if (panel) 2f else 1f)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = tint
         strokeCap = Paint.Cap.ROUND
         strokeWidth = .9f
     }
-    private val levels = FloatArray(13)
+    private val levels = FloatArray(if (panel) 27 else 13)
     private val taper = FloatArray(levels.size) { (.45 + .55 * kotlin.math.sin(Math.PI * it / levels.lastIndex)).toFloat() }
     private var sampledAt = -1L
     private var motion = true
 
     fun reset() {
-        sampledAt = -1L
-        levels.fill(0f)
+        sampledAt = if (panel) android.os.SystemClock.uptimeMillis() else -1L
         motion = android.animation.ValueAnimator.areAnimatorsEnabled()
+        // Pro has its own stop button. Keep a static waveform with motion off.
+        levels.fill(if (panel && !motion) 4f else 0f)
+        invalidate()
     }
 
     fun push(level: Int) {
@@ -316,7 +321,7 @@ private class SpeechWaveform @JvmOverloads constructor(
             levels.fill(sample)
             sampledAt = now
         } else {
-            val steps = ((now - sampledAt) / 150).coerceAtMost(levels.size.toLong()).toInt()
+            val steps = ((now - sampledAt) / interval).coerceAtMost(levels.size.toLong()).toInt()
             if (steps > 0) {
                 val last = levels.last()
                 levels.copyInto(levels, 0, steps)
@@ -331,12 +336,11 @@ private class SpeechWaveform @JvmOverloads constructor(
     override fun onDraw(canvas: Canvas) {
         canvas.save()
         canvas.translate(width / 2f, height / 2f)
-        val scale = resources.displayMetrics.density
         canvas.scale(scale, scale)
-        if (!motion) canvas.drawRoundRect(-7f, -7f, 7f, 7f, 2f, 2f, paint)
+        if (!motion && !panel) canvas.drawRoundRect(-7f, -7f, 7f, 7f, 2f, 2f, paint)
         else for (i in levels.indices) {
             val half = .25f + levels[i] * taper[i]
-            val x = 2f * i - 12f
+            val x = 2f * i - levels.lastIndex
             canvas.drawLine(x, -half, x, half, paint)
         }
         canvas.restore()

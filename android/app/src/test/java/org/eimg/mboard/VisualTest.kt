@@ -494,10 +494,19 @@ class VisualTest {
             capture("SpeechTab", it.get().findViewById(android.R.id.content), 720, 1560)
         }
         for (type in listOf(Practice::class.java, Themes::class.java, Preferences::class.java,
-            Models::class.java)) {
+            Models::class.java, ProSetup::class.java)) {
             Robolectric.buildActivity(type).setup().use {
                 val main = it.get().findViewById<View>(android.R.id.content)
                 capture(type.simpleName, main, 720, 1560)
+                if (type == ProSetup::class.java) {
+                    val code = main.descendants().filterIsInstance<android.widget.EditText>().single()
+                    code.setText("SAMPLE")
+                    code.requestFocus()
+                    code.onEditorAction(EditorInfo.IME_ACTION_DONE)
+                    assertFalse(code.hasFocus())
+                    assertNull(org.robolectric.Shadows.shadowOf(it.get()).lastRequestedPermission)
+                    assertFalse(Prefs(it.get()).proEnabled)
+                }
                 if (type == Preferences::class.java) capture("Feedback", main, 720, 1560)
             }
         }

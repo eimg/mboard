@@ -82,21 +82,23 @@ struct ProSetup: View {
     @State private var voice = UserDefaults.standard.string(forKey: "pro.voice") ?? "Scribe v3"
     @State private var text = UserDefaults.standard.string(forKey: "pro.text") ?? "DeepSeek V4.1 Flash"
 
+    @ScaledMetric(relativeTo: .body) private var noticeSpacing: CGFloat = 10
+
     private func notice(_ symbol: String, _ title: String) -> some View {
         Label {
-            Text(title).lineSpacing(5).fixedSize(horizontal: false, vertical: true)
+            Text(title).lineSpacing(noticeSpacing).fixedSize(horizontal: false, vertical: true)
         } icon: {
             Image(systemName: symbol).foregroundStyle(.secondary)
-        }.padding(.vertical, 3)
+        }.padding(.vertical, 6)
     }
 
     var body: some View {
         Form {
             Section {
-                notice("globe", "အင်တာနက်အဆက်အသွယ် လိုအပ်ပါသည်။")
-                notice("arrow.up.circle", "Pro အတွက် အသံနှင့် ရွေးထားသည့် စာသားကို ပေးပို့ပါသည်။")
-                notice("lock.shield", "အသံနှင့် စာသားများကို MBoard Pro Server တွင် သိမ်းဆည်းမှတ်တမ်းတင်ခြင်း မပြုပါ။")
-                notice("checkmark.shield", "ZDR (Zero Data Retention) ပေါ်လစီရှိသော Provider နှင့် Model များကိုသာ အသုံးပြုပါသည်။")
+                notice("globe", "Pro ဖွင့်လျှင် Access Code နှင့် စက်၏ Public Key ကို အင်တာနက်မှတစ်ဆင့် MBoard သို့ ပို့ပါမည်။")
+                notice("arrow.up.circle", "Pro တွင် ဖမ်းယူသော အသံကို စာပြောင်းရန် OpenRouter မှတစ်ဆင့် ElevenLabs သို့ ပို့ပါမည်။")
+                notice("text.bubble", "စာရေးရန်၊ ပြင်ရန်၊ ဘာသာပြန်ရန် ညွှန်ကြားချက်နှင့် Pro မူကြမ်းကို OpenRouter မှတစ်ဆင့် အောက်ပါ Text Model သို့ ပို့ပါမည်။")
+                notice("checkmark.shield", "MBoard ဆာဗာတွင် အသံနှင့် စာသားကို မသိမ်းပါ။ Zero Data Retention လမ်းကြောင်းကိုသာ သုံးပါသည်။")
             }
             Section {
                 LabeledContent("Voice Model", value: voice)
@@ -132,7 +134,7 @@ struct ProSetup: View {
                 }
                 if needsSettings { Button("Open Settings") { openMBoardSystemSettings() } }
             } footer: {
-                if !message.isEmpty { Text(message).lineSpacing(5).accessibilityIdentifier("proMessage") }
+                if !message.isEmpty { Text(message).lineSpacing(noticeSpacing).accessibilityIdentifier("proMessage") }
             }
         }
         .scrollDismissesKeyboard(.immediately)

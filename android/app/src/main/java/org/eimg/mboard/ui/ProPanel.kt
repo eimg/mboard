@@ -6,8 +6,8 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.view.Menu
+import android.widget.LinearLayout
 import android.widget.PopupMenu
-import android.widget.ProgressBar
 import org.eimg.mboard.R
 import org.eimg.mboard.engine.Window
 import org.eimg.mboard.pro.*
@@ -29,7 +29,14 @@ internal class ProPanel(
     private val palette = context.colors
     private val preview = context.label("")
     private val notice = context.label("", 14f, palette.muted)
-    private val meter = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal)
+    private val wave = SpeechWaveform(context, panel = true).apply {
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+    private val activity = context.row().apply {
+        gravity = Gravity.CENTER
+        addView(wave, LayoutParams(context.dp(108), context.dp(36)).apply { marginEnd = context.dp(10) })
+        addView(notice, -2, -2)
+    }
     private var draft = ""
     private var inserted = ""
     private var imported = false
@@ -74,8 +81,7 @@ internal class ProPanel(
         notice.gravity = Gravity.CENTER
         notice.accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
         body.item(preview, 0)
-        body.item(notice, 4)
-        addView(meter, indexOfChild(buttons), LayoutParams(-1, context.dp(6)))
+        body.item(activity, 4)
         buttons.gravity = Gravity.CENTER
         for (button in controls.values + insert) {
             val size = context.dp(if (button === controls[Mode.MIC]) 56 else 48)
@@ -104,7 +110,14 @@ internal class ProPanel(
         paste.visibility = if (idle && valid && !inspecting) VISIBLE else GONE
         insert.visibility = if (idle && !inspecting && !empty && draft != inserted && valid) VISIBLE else GONE
         insert.contentDescription = if (inserted.isEmpty()) "Insert draft" else "Replace draft"
-        meter.visibility = if (recording != null) VISIBLE else GONE
+        wave.visibility = if (recording != null) VISIBLE else GONE
+        // Center an empty recording. Keep the wave visible below a scrolling draft.
+        val footer = recording != null && !empty
+        if (footer != (activity.parent === this)) {
+            (activity.parent as LinearLayout).removeView(activity)
+            if (footer) addView(activity, indexOfChild(buttons), LayoutParams(-1, -2))
+            else body.item(activity, 4)
+        }
         val hint = empty && !inspecting
         val text = when {
             inspecting -> transcript
@@ -122,7 +135,7 @@ internal class ProPanel(
             recording != null -> "နားထောင်နေပါသည်..."
             else -> ""
         }
-        notice.visibility = if (notice.text.isEmpty()) GONE else VISIBLE
+        activity.visibility = if (notice.text.isEmpty()) GONE else VISIBLE
         for ((key, button) in controls) {
             val active = recording != null && mode == key
             val prominent = active || key == Mode.MIC
@@ -224,10 +237,10 @@ internal class ProPanel(
         if (!idle || inspecting) return
         if (!verified()) return changed()
         mode = key
-        meter.progress = 0
+        wave.reset()
         var received = false
         val capture = ProCapture(context.applicationContext, key == Mode.CONTINUOUS,
-            level = { if (valid) meter.progress = it else changed() },
+            level = { if (valid) wave.push(it) else changed() },
             segment = { bytes ->
                 received = true
                 if (!valid || queue.size >= 3) {

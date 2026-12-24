@@ -65,10 +65,10 @@ class ProSetup : MBoardActivity() {
             item(column().apply {
                 background = tile(colors.card, 18)
                 listOf(
-                    "အင်တာနက်အဆက်အသွယ် လိုအပ်ပါသည်။",
-                    "Pro အတွက် အသံနှင့် ရွေးထားသည့် စာသားကို ပေးပို့ပါသည်။",
-                    "အသံနှင့် စာသားများကို MBoard Pro Server တွင် သိမ်းဆည်းမှတ်တမ်းတင်ခြင်း မပြုပါ။",
-                    "ZDR (Zero Data Retention) ပေါ်လစီရှိသော Provider နှင့် Model များကိုသာ အသုံးပြုပါသည်။"
+                    "Pro ဖွင့်လျှင် Access Code နှင့် စက်၏ Public Key ကို အင်တာနက်မှတစ်ဆင့် MBoard သို့ ပို့ပါမည်။",
+                    "Pro တွင် ဖမ်းယူသော အသံကို စာပြောင်းရန် OpenRouter မှတစ်ဆင့် ElevenLabs သို့ ပို့ပါမည်။",
+                    "စာရေးရန်၊ ပြင်ရန်၊ ဘာသာပြန်ရန် ညွှန်ကြားချက်နှင့် Pro မူကြမ်းကို OpenRouter မှတစ်ဆင့် အောက်ပါ Text Model သို့ ပို့ပါမည်။",
+                    "MBoard ဆာဗာတွင် အသံနှင့် စာသားကို မသိမ်းပါ။ Zero Data Retention လမ်းကြောင်းကိုသာ သုံးပါသည်။"
                 ).forEachIndexed { index, text ->
                     if (index > 0) item(View(context).apply { setBackgroundColor(colors.line) }, 0, height = 1)
                     item(label(text, 15f).apply { setPadding(dp(16), dp(12), dp(16), dp(12)) }, 0)
@@ -93,7 +93,7 @@ class ProSetup : MBoardActivity() {
                 setHintTextColor(colors.muted)
                 background = tile(colors.card, 16)
                 setPadding(dp(16), dp(12), dp(16), dp(12))
-                setOnEditorActionListener { _, _, _ -> connect.performClick(); true }
+                setOnEditorActionListener { _, _, _ -> dismissInput(); true }
             }
             item(code, 16)
             status = label("", 15f).apply {

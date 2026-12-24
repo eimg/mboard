@@ -13,9 +13,9 @@ For automatic updates on Android, use [Google Play](https://play.google.com/stor
 
 MBoard is a native Burmese and English keyboard for iPhone, iPad and Android. Both platforms support offline Burmese voice typing, [continuous voice notes](#mspeech-lite-voice-notes), [Read Aloud](#read-aloud), Saved Text and on-device translation with a downloadable model.
 
-**MBoard 0.7.2** has been released for iOS and Android. See the [changelog](CHANGELOG.md) for changes by version.
+**MBoard 0.8.0** is in preparation for iOS and Android. The latest released version is 0.7.2. See the [changelog](CHANGELOG.md) for changes by version.
 
-In 0.7.2, choose regional languages on the MBoard tab. In 0.7.0 and 0.7.1, open Keyboard Preferences. Hold the globe to switch layouts. If you used the included Htet Myat voice, download it once after upgrading. All four samples play offline.
+From 0.7.2, choose regional languages on the MBoard tab. In 0.7.0 and 0.7.1, open Keyboard Preferences. Hold the globe to switch layouts. If you used the included Htet Myat voice, download it once after upgrading. All four samples play offline.
 
 ## Android
 
@@ -36,18 +36,18 @@ Requires iOS or iPadOS 16 or later.
 The [0.4.2 App Store submission](APP_STORE.md) (build 28) added Read in Burmese for copied messages.
 
 <p>
-  <a href="docs/images/iphone/01-burmese-light.png"><img src="docs/images/iphone/01-burmese-light.png" width="24%" alt="Burmese and English typing on iPhone"></a>
-  <a href="docs/images/iphone/02-languages.png"><img src="docs/images/iphone/02-languages.png" width="24%" alt="Five keyboard layouts on iPhone"></a>
+  <a href="docs/images/iphone/01-burmese-light.png"><img src="docs/images/iphone/01-burmese-light.png" width="24%" alt="Burmese and English typing with Emoji Row on iPhone"></a>
+  <a href="docs/images/iphone/02-languages.png"><img src="docs/images/iphone/02-languages.png" width="24%" alt="Regional keyboard menu on iPhone"></a>
   <a href="docs/images/iphone/03-translation.png"><img src="docs/images/iphone/03-translation.png" width="24%" alt="English translation inside the keyboard on iPhone"></a>
   <a href="docs/images/iphone/04-voice-notes.png"><img src="docs/images/iphone/04-voice-notes.png" width="24%" alt="MSpeech Lite voice notes on iPhone"></a>
 </p>
 
 <details>
-<summary>0.7.0 iPad gallery</summary>
+<summary>0.8.0 iPad gallery</summary>
 
 <p>
-  <a href="docs/images/ipad/01-burmese-light.png"><img src="docs/images/ipad/01-burmese-light.png" width="24%" alt="Burmese and English typing on iPad"></a>
-  <a href="docs/images/ipad/02-languages.png"><img src="docs/images/ipad/02-languages.png" width="24%" alt="Five keyboard layouts on iPad"></a>
+  <a href="docs/images/ipad/01-burmese-light.png"><img src="docs/images/ipad/01-burmese-light.png" width="24%" alt="Burmese and English typing with Emoji Row on iPad"></a>
+  <a href="docs/images/ipad/02-languages.png"><img src="docs/images/ipad/02-languages.png" width="24%" alt="Regional keyboard menu on iPad"></a>
   <a href="docs/images/ipad/03-translation.png"><img src="docs/images/ipad/03-translation.png" width="24%" alt="English translation inside the keyboard on iPad"></a>
   <a href="docs/images/ipad/04-voice-notes.png"><img src="docs/images/ipad/04-voice-notes.png" width="24%" alt="MSpeech Lite voice notes on iPad"></a>
 </p>
@@ -221,8 +221,8 @@ The default idle toolbar shows **MBoard Menu**, **Saved Text**, **Hide Keyboard*
 - On the MBoard tab, turn on **ပါဠိနှင့် သက္ကတ အက္ခရာများ** (Pali & Sanskrit) for more Burmese long-press choices. Hold **မ** and slide to **မ္ဖ**, or hold **ရ**, **လ** or **ယ** for Sanskrit characters. For ရေဖ (repha), hold **ရ** and slide to the mark above the dotted circle between **◌ၗ** and **ၑ**, then type the consonant. The setting starts off. You can always stack manually with **◌္**.
 - In **MBoard → တိုင်းရင်းသားဘာသာစကားများ**, enable **ရှမ်း · တႆး**, **မွန် · မန်** or **စကောကရင် · ကညီ**. Hold the globe beside Space to choose an enabled keyboard directly. Hold a letter for more choices. With Word Suggestions on, try **မ → မႂ်ႇသုင်** in Shan, **တ → တ္ၚဲ** in Mon or **တ → တၢ်ဘျုး** in S’gaw Karen. Suggestions work offline.
 - Starting in **0.7.1**, you can also enable **အရှေ့ပိုးကရင် · ဖၠုံ** (Eastern Pwo Karen) or **အနောက်ပိုးကရင် · ဖျိၩ့** (Western Pwo Karen) there. Both start off and support typing without dictionary suggestions. In Eastern Pwo, hold **ၯ** for **ၮ**. In Western Pwo, hold **ထ** for **ၦ**.
-- For Ta’ang in 0.7.2, enable **MBoard → တိုင်းရင်းသားဘာသာစကားများ → တအာင်း**. Tap **ႎ** or **ႏ** on the Burmese keyboard. Use Shift or briefly hold **ႎ** for **သ**. Hold **ႎ** and slide to **ဿ**. Hold **ႏ** for **ဋ**. Slide from **◌့** to **◌ႇ** or from **◌း** to **◌ႈ**.
-- For Pa’O in 0.7.2, enable **MBoard → တိုင်းရင်းသားဘာသာစကားများ → ပအိုဝ်ႏ**. In 0.7.1, open the language list in Keyboard Preferences. In 0.7.0, look for **ပအိုဝ်ႏ အက္ခရာများ**. Keep using the Burmese keyboard. On the top letter row, tap **ႏ** (third key) and **ꩻ** (last key) to type **နီခွိုꩻပအိုဝ်ႏ**. Hold them for **ဋ** and **၏** respectively. Hold **ရ** and slide to **◌့ႏ**, or hold **ဂ** and slide to **◌ုဲ**. Tap **၊** and **။** for punctuation. Hold **၊** for emoji.
+- For Ta’ang in 0.7.2 or later, enable **MBoard → တိုင်းရင်းသားဘာသာစကားများ → တအာင်း**. Tap **ႎ** or **ႏ** on the Burmese keyboard. Use Shift or briefly hold **ႎ** for **သ**. Hold **ႎ** and slide to **ဿ**. Hold **ႏ** for **ဋ**. Slide from **◌့** to **◌ႇ** or from **◌း** to **◌ႈ**.
+- For Pa’O in 0.7.2 or later, enable **MBoard → တိုင်းရင်းသားဘာသာစကားများ → ပအိုဝ်ႏ**. In 0.7.1, open the language list in Keyboard Preferences. In 0.7.0, look for **ပအိုဝ်ႏ အက္ခရာများ**. Keep using the Burmese keyboard. On the top letter row, tap **ႏ** (third key) and **ꩻ** (last key) to type **နီခွိုꩻပအိုဝ်ႏ**. Hold them for **ဋ** and **၏** respectively. Hold **ရ** and slide to **◌့ႏ**, or hold **ဂ** and slide to **◌ုဲ**. Tap **၊** and **။** for punctuation. Hold **၊** for emoji.
 - With **Number Row** off, hold the top Burmese letters to choose **၁–၀**. With it on, Burmese **Shift** shows symbols above the top row of shortcuts, including **ကျပ်** on **ဝ**. English automatic capitals and Caps Lock keep digits; manual one-shot Shift shows symbols.
 - Tap **?123** or **?၁၂၃** for numbers and common symbols, including `= % < > [ ] { }`. **÷×** opens more symbols such as `\ | ≤ ≥ ≠ ± … —`. Tap the digit-labeled key to return, or **abc** / **ကခ** for letters.
 - Hold **?123** or **?၁၂၃** for the numpad, or tap the **3×3 grid** key on the first symbols page. Tap **!?#** to return to symbols. Switch between **123** and **၁၂၃** without changing your typing language. Hold **00** for three zeros or **ကျပ်** for more currencies.

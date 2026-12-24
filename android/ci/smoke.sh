@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 suite=${1:-smoke}
 voices=()
 case "$suite" in
-    smoke|assist|editing|systemVoice|missingVoice|recordings) ;;
+    smoke|assist|editing|systemVoice|missingVoice|recordings|store) ;;
     reader|aloud|saved) voices=(htet-myat) ;;
     voices) voices=(htet-myat shoon thazin ko-banyar) ;;
     *) exit 2 ;;

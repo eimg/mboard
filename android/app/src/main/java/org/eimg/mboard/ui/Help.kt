@@ -203,12 +203,21 @@ class Help : MBoardActivity() {
                 "It reads nearby text to compose words and suggest completions. Ordinary fields that disable suggestions or provide autocomplete can still show bundled dictionary suggestions without learned words or personal shortcuts. " +
                 "It skips composition and suggestion reads in password and private fields. If you start dictation in a private text field, MBoard checks context for insertion and Undo.")
         step("Optional MBoard Pro",
-            "Pro starts off. Enabling it sends an access code and device public key to MBoard in Singapore. " +
-                "Requests are signed with Android Keystore. We keep registration records, code hashes, replay protection and usage counters. " +
-                "A temporary network identifier limits repeated activation attempts in memory. Opening Pro settings while enabled checks your access without audio or text. " +
-                "Pro sends recorded speech through OpenRouter to Scribe. Intent and Refine send the instruction and active draft for writing. " +
-                "Paste and Use current draft stay local until you request online editing. Pro uses zero data retention routes and does not save audio, drafts or transcripts on our server. " +
-                "Hold the Pro microphone for offline dictation. Disable Pro in MBoard → Pro.")
+            "Pro starts off. It uses the internet and third-party AI. Enter the code from your invitation in the Access Code field. Enabling Pro requires microphone permission, turns on keyboard dictation and sends the code you enter and your device’s public key over HTTPS to MBoard in Singapore. " +
+                "The private key stays in Android Keystore. Opening Pro settings while enabled checks access and model names without audio or drafts.")
+        step("What Pro sends",
+            "Opening Pro Mode does not record. The microphone and ∞ send audio through MBoard and OpenRouter to ElevenLabs Scribe. Continuous mode sends clips as you speak. " +
+                "Voice to intent also sends the transcript and active draft for writing. Refine sends the draft and your choice, including for translation. " +
+                "These writing requests go through OpenRouter to DeepSeek V4.1 Flash on DigitalOcean or Fireworks AI. Providers may process requests outside Singapore. " +
+                "Paste and Use current draft stay local until you request an online edit.")
+        step("Pro privacy and controls",
+            "MBoard processes audio, transcripts, drafts and replies in memory without saving or logging them on our server. We require zero data retention routes and disallow provider training. " +
+                "Providers may cache prompts in memory. OpenRouter keeps usage metadata, may categorize prompts anonymously and may retain material flagged for suspected child sexual abuse for review and legal reporting. " +
+                "Closing the panel discards session history and cancels queued work. Sent requests may finish. Hold the Pro microphone for offline dictation or disable Pro in MBoard → Pro.")
+        step("Pro access records",
+            "To limit abuse, MBoard uses a temporary IP-based identifier each minute, short-lived replay checks and daily per-device counts. We keep aggregate spending for the current month. " +
+                "Disabling Pro or uninstalling MBoard leaves the registration on our server. Code hashes and linked public keys have no scheduled deletion date. Revoking a code removes its registrations and keeps the hash to prevent reuse. " +
+                "For deletion requests, email eimg@fairwayweb.com without including codes or private content.")
         step("Data on your device",
             "MBoard stores your settings, shortcuts and recent emoji on this device. Word learning starts off. When enabled, MBoard can remember accepted words by language and which words you use together. " +
                 "You can delete shortcuts, learned words and recent emoji in Keyboard Preferences. " +
@@ -244,12 +253,12 @@ class Help : MBoardActivity() {
             "MBoard uses internet access to download the English and Burmese model from GitHub and additional language packs from Google. " +
                 "ML Kit recognizes Burmese handwriting, identifies copied languages and translates other languages through English on your device. " +
                 "Download providers receive your IP address and file requests over HTTPS. Google receives SDK usage and diagnostics, including app and device details, installation identifiers, detected and selected languages, text sizes, timing and errors. " +
-                "Your handwriting, text and recognition and translation results stay on this device.")
+                "ML Kit processes handwriting and translations on this device.")
         step("Handwriting",
             "Download the optional Burmese model from Google in MBoard or the keyboard. Only the strokes you draw in the pad go to the recognizer. MBoard keeps them in memory and clears them when you insert a suggestion, clear the pad or leave it. Manage the model in MBoard → လက်ရေး.")
         step("Translation and sharing",
             "MSpeech Lite automatically saves new translations with the note. Uncertain results, unchanged text and replacements require manual saving. " +
-            "Translation and Burmese speech run on this device. Paste and Read in Burmese each request clipboard text when used. Read Aloud saves text and audio only when you choose Save Audio. " +
+            "Translate Draft and MSpeech translation run on this device. Translation in Pro → Refine runs online. Paste and Read in Burmese each request clipboard text when used. Read Aloud saves text and audio only when you choose Save Audio. " +
                 "Copy puts text on the system clipboard. Share sends it to the app you choose. The app you type into receives inserted text.")
         step("Keeping and deleting data",
             "MBoard uses private Android app storage. Turning off learning keeps existing words. Deleting a note removes its translations. Removing a model keeps saved text. " +

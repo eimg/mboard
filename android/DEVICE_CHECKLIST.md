@@ -1,8 +1,11 @@
 # MBoard Android device pass
 
-Hardware test checklist for 0.7.2 (build 22). Record results separately for each device and build. Use authorized test hardware and invented text. Record the device, OS build, ABI, page size, locale, navigation mode, app build hash and editor for every finding. Do not include personal content, audio, notes, clipboard history or production credentials. The adb scripts in ci/ are for disposable emulators only.
+Hardware test checklist for 0.8.0 (build 27). Record results separately for each device and build. Use authorized test hardware and invented text. Record the device, OS build, ABI, page size, locale, navigation mode, app build hash and editor for every finding. Do not include personal content, audio, notes, clipboard history or production credentials. The adb scripts in ci/ are for disposable emulators only.
 
 ## First regression checks
+
+- Upgrade from 0.7.2 (22) with a custom toolbar, recent emoji and a downloaded voice. Check that the toolbar and voice are unchanged and Emoji Row and Pro are off. Enable Emoji Row, hold an emoji and repeat a tap. Check that private fields hide the row.
+- On a paired test device, check Pro activation, the offline microphone hold and cancellation on a field change. In continuous mode, pause for six seconds and speak across a clip boundary. Check for missing words. Verify that disabling Pro restores the offline microphone.
 
 - Open လက်ရေး from the logo menu in a prose field. Verify download requires a tap, retry after going offline and confirm the app and keyboard share the model. After resetting the toolbar, check that only a wide docked tablet shows the idle pen. Add the pen to the phone toolbar and verify that it opens the same pad.
 - Write a Burmese word offline. Confirm only a tapped choice inserts text, Backspace undoes strokes first and switching fields discards pending choices. Remove the model in MBoard and check that the keyboard returns to setup.

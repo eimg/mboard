@@ -4,7 +4,7 @@ These answers were submitted to Google Play for org.eimg.mboard 0.4.2 (11). The 
 
 ## Candidate review
 
-Build 23 includes the manually paired MBoard Pro pilot. Before any public rollout, review the optional transfer of audio, drafts, access codes and device public keys, third-party processing through OpenRouter, retention of registration and usage metadata, and the corresponding Play disclosures. The historical answers below predate Pro.
+0.8.0 (27) includes the manually paired MBoard Pro pilot. Before any public rollout, review the optional transfer of audio, drafts, access codes and device public keys, third-party processing through OpenRouter, retention of registration and usage metadata, and the corresponding Play disclosures. The historical answers below predate Pro.
 
 In 0.7.2 (22), word learning remains off by default. Enabled regional layouts rank accepted words separately within the same on-device limit. Verify that Clear learned words includes every layout. Check all four optional voice downloads, including Htet Myat, and confirm that previews work without a network connection.
 
@@ -15,6 +15,25 @@ Read Aloud and translation run locally. Save Audio stores the chosen reading and
 Saved Text persists only entries the user saves. Clipboard history is on by default. Users can turn it off in Keyboard Preferences. While enabled, it can read newly copied text even when the keyboard is hidden. Formatted copies contribute only their text. From 0.7.1, this includes captions paired with a link or image. Standalone HTTP and HTTPS links are also kept as text. The keyboard never opens these links or attachments. It keeps up to ten copies in memory for up to an hour and clears them on disable or service shutdown. Verify the notice, exclusions and deletion controls with synthetic data.
 
 For system voice playback, Android’s configured speech engine receives the passage after the user taps Play. MBoard filters out network-required and uninstalled voices. Verify engine data handling separately from Nara before submission.
+
+### Proposed Play answers for Pro
+
+The current field reads **Access Code**. When it becomes **Invite Code**, update Help, the public policy, localized listings, screenshots and private Play Console instructions together. Verify enrollment separately from the wording change.
+
+These are additions to the whole-app assessment, pending verification. Pro is optional. It uses HTTPS and has no user account. Treat the following as collected for app functionality in the [Data safety form](https://support.google.com/googleplay/android-developer/answer/10787469?hl=en). Include off-device transfers even when processing is ephemeral.
+
+| Play data type | Pro use | Retention assessment |
+| --- | --- | --- |
+| Voice or sound recordings | Dictation, continuous clips and spoken instructions sent for transcription | MBoard processes them in memory. Verify downstream retention before selecting ephemeral. |
+| Other user-generated content | Transcripts, drafts, pasted or imported text submitted for editing and Refine instructions | Check the full writing route before selecting ephemeral. Assess Messages separately if the release explicitly handles messages. |
+| Device or other IDs | Installation public key, its identifier and associated access-code hash | Persistent registration. Include fraud prevention, security and compliance. A shared code is not an account login. |
+| App interactions | Per-device activation and request counts, plus service usage metadata | Not ephemeral. Include fraud prevention, security and compliance for rate limiting. Check provider analytics separately. |
+
+**Sharing.** Review server-to-server transfers through OpenRouter to ElevenLabs and the writing hosts, DigitalOcean and Fireworks AI. Document the basis for any service-provider or user-directed transfer exception. Otherwise disclose sharing for the affected types. The backend sends content to these services without the device key or access code. Check how the host uses IP addresses and how the temporary IP-derived activation counters affect existing disclosures.
+
+**Retention.** Check the live account’s logging and data-use settings, [OpenRouter screening and usage metadata](https://openrouter.ai/docs/guides/privacy/data-collection) and [provider caching](https://openrouter.ai/docs/guides/features/zdr). Only mark ephemeral if the entire path keeps the data in memory solely for the specific real-time request. A ZDR route alone does not establish this. Local disable and uninstall leave the registration on the server. Verify how support handles removal requests before claiming a deletion option.
+
+**Before submission.** Check the [User Data policy](https://support.google.com/googleplay/android-developer/answer/10144311?hl=en) against the activation screen. Explain third-party AI processing and obtain affirmative consent before transfer. Verify that declining leaves offline features usable. Test [Play review access](https://support.google.com/googleplay/android-developer/answer/15748846) from a fresh installation without developer intervention. The pilot requires prior key approval, so a code alone cannot give an unfamiliar review device access. Resolve this before submitting a build with Pro. Supply working, reusable instructions privately in English in Play Console.
 
 ### Voice notes and recovery
 
@@ -58,7 +77,7 @@ The release dependency reports for codes 10 and 11 match. The AAB and dependency
 
 - After any dependency change, recheck the signed manifest and runtime dependency report. Check current GitHub and Google terms for use, retention, deletion and derived data. Record the final purpose, sharing and optionality selections.
 - Test in a fresh profile with synthetic text. Observe destinations and timing separately for first open, typing, voice, English pack download, Read in Burmese and an additional language. Verify consent and microphone explanations in both entry points. Review whether separate disclosure and consent are needed for any unexpected collection before release.
-- The [support page](https://eimg.github.io/mboard/android/) and policy are live on GitHub Pages. Both pages, the stylesheet and the icon matched their source files over signed-out HTTPS. Keep the in-app policy and site in sync.
+- Publish the [updated policy source](web/privacy.html) to the Android site on the gh-pages branch. Compare the [public policy](https://eimg.github.io/mboard/android/privacy.html) and [support page](https://eimg.github.io/mboard/android/) over signed-out HTTPS with this release and the in-app privacy text in Help.kt.
 
 ## Sources
 

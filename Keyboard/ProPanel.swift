@@ -95,7 +95,7 @@ final class ProPanel: KeyboardToolPanel {
     private let activity = UIStackView()
     private var footerEdge: NSLayoutConstraint!, centered: NSLayoutConstraint!, below: NSLayoutConstraint!, full: NSLayoutConstraint!
     private let capture: DictationAudioCapture
-    private var pcm = Data(), waveform = SpeechWaveform()
+    private var pcm = Data(), waveform = SpeechWaveform(style: .panel)
     private var spoken = 0, silence = 0
     private var phrase = UUID()
     private var mode: String?
@@ -155,7 +155,6 @@ final class ProPanel: KeyboardToolPanel {
         preview.adjustsFontForContentSizeCategory = true
         preview.accessibilityIdentifier = "proPreview"
         scroll.addSubview(preview)
-        scroll.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapHint)))
         scroll.contentInsetAdjustmentBehavior = .never
         scroll.showsVerticalScrollIndicator = true
         status.font = .preferredFont(forTextStyle: .footnote)
@@ -164,11 +163,13 @@ final class ProPanel: KeyboardToolPanel {
         status.textAlignment = .center
         status.accessibilityIdentifier = "proStatus"
         status.setContentCompressionResistancePriority(.required, for: .vertical)
-        meter.contentMode = .center
+        meter.contentMode = .scaleAspectFit
+        meter.isAccessibilityElement = false
+        meter.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         meter.tintColor = .systemRed
         [meter, spinner, status].forEach { activity.addArrangedSubview($0) }
         activity.alignment = .center
-        activity.spacing = 6
+        activity.spacing = 10
         activity.axis = .horizontal
         spinner.hidesWhenStopped = true
         let bottom = UIStackView(arrangedSubviews: [continuous, mic, intent, commit])
@@ -498,9 +499,6 @@ final class ProPanel: KeyboardToolPanel {
         if !retired { inserted = draft; render() }
     }
 
-    @objc private func tapHint() {
-        if draft.isEmpty && idle && !inspecting { record("dictate") }
-    }
     @objc private func keepListening() { record("continuous") }
     @objc private func dictate() { record("dictate") }
     @objc private func instruct() { record("intent") }
@@ -617,21 +615,23 @@ final class ProPanel: KeyboardToolPanel {
                 let reply = try await send(request)
                 guard let self, !Task.isCancelled else { return }
                 job = nil
-                if let raw = reply.raw { transcript = raw }
-                guard let text = reply.text, !text.isEmpty else {
+                // An editor can change without notifying the keyboard. Keep the
+                // previous preview, transcript and Undo history in that case.
+                guard valid else { abort("Text changed. Reopen Pro Mode."); return }
+                guard let text = reply.text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                     if reply.raw?.isEmpty == true && (mode == "continuous" || !queue.isEmpty) { drain() }
                     else { abort(reply.raw?.isEmpty == true ? "အသံမကြားရပါ။" : "ခဏနေမှ ပြန်ကြိုးစားပါ။") }
                     return
                 }
                 let result = op == "dictate" && !draft.isEmpty ? draft + " " + text : text
                 guard result.unicodeScalars.count <= 5000 else { abort("Draft too long."); return }
+                if let raw = reply.raw { transcript = raw }
                 let auto = op != "style" && source == nil && !pending
                 if !draft.isEmpty && draft != result {
                     history.append(draft)
                     if history.count > 10 { history.removeFirst() }
                 }
                 draft = result
-                guard valid else { abort("Text changed. Copy the result to keep it."); return }
                 if auto {
                     guard accept?(result, nil) == true else { abort("Check the field before continuing."); return }
                     inserted = result

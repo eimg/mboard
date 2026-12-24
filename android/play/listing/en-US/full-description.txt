@@ -7,7 +7,7 @@ Type and edit
 • Type ေ before or after the consonant. Hold a key for alternate letters and stacked consonants.
 • Use word suggestions, add your own shortcuts or turn on local word learning. Learning and automatic replacements start off.
 • Hold Space and drag to move the cursor. Open Text editing from the MBoard logo to select text or move by word.
-• Search emoji in Burmese or English. Choose a number row, a light or dark keyboard, a color or a photo.
+• Search emoji in Burmese or English. Add a row of recent emoji above the toolbar. Choose a number row, a light or dark keyboard, a color or a photo.
 • Save replies in Saved Text or tap Quick Paste to insert a recent copy. Clipboard history starts on. Turn it off in Keyboard Preferences.
 • Float the keyboard, resize it and adjust Burmese and English letter sizes separately.
 
@@ -29,4 +29,4 @@ Additional languages use separate Google language packs and translate through En
 Getting started
 Open MBoard, tap Enable MBoard and return to the app to choose the keyboard. Try it in the practice field. No account or ads.
 
-MBoard processes typing, speech and translations on your device. Model downloads need internet access. Google ML Kit processes language identification and additional languages locally and sends usage and diagnostic information to Google. See Help & Info for privacy details and support.
+Typing, standard dictation and Translate Draft run on your device. The optional MBoard Pro pilot requires device approval and an access code. It sends recordings and drafts you choose to process online for dictation, voice instructions and editing. Hold the Pro mic for offline dictation. Model downloads need internet access. Google ML Kit processes language identification and additional languages locally and sends usage and diagnostic information to Google. See Help & Info for privacy details and support.

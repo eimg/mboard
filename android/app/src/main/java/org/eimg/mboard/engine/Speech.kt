@@ -39,6 +39,7 @@ internal class Phrase(
     val finished get() = count == pcm.size ||
         (if (hasSpeech) run == 0 && analyzed - lastVoice >= rate * 17 / 10 else count >= rate * 6)
     val samples get() = count
+    val remainingSamples get() = pcm.size - count
     val silence get() = if (run > 0) 0 else analyzed - lastVoice
     fun tail(length: Int) = pcm.copyOfRange(count - length, count)
     fun trimSilence(keep: Int) {
@@ -50,6 +51,12 @@ internal class Phrase(
         analyzed = keep
         lastVoice = 0
         voiced = 0
+    }
+
+    // A continuous recording can outlast the six-second no-speech timeout.
+    // Keep a short lead-in so a word starting just before it isn't split.
+    fun trimLeadingSilence() {
+        if (!hasSpeech && samples >= rate && silence >= rate / 2) trimSilence(rate * 3 / 10)
     }
 
     // These frames have already advanced the recurrent voice detector.

@@ -926,6 +926,12 @@ class Smoke : Instrumentation() {
                 val prefs = Prefs(targetContext)
                 for (code in listOf("shn", "mnw", "ksw", "kjp", "pwo", "taAng", "paO", "paliSanskrit")) prefs.set(code, true)
             }
+            if (suite == "store") {
+                Prefs(targetContext).apply {
+                    set("systemColors", false)
+                    for (code in listOf("shn", "mnw", "ksw", "kjp", "pwo", "emojiRow")) set(code, true)
+                }
+            }
             if (suite == "assist") {
                 Prefs(targetContext).apply {
                     set("numbers", true)
@@ -956,6 +962,10 @@ class Smoke : Instrumentation() {
                     if (suite == "editing") {
                         activity.field.setText("one two\nabc xyz")
                     }
+                    if (suite == "store") {
+                        activity.field.setText("မင်္ဂလာပါ။ Hello, Myanmar!")
+                        activity.field.setSelection(activity.field.length())
+                    }
                     if (suite == "review") {
                         activity.field.setText("Thank you.")
                         activity.field.setSelection(activity.field.length())
@@ -968,6 +978,25 @@ class Smoke : Instrumentation() {
                     var matches = false
                     runOnMainSync { matches = activity.field.text.toString() == value }
                     matches
+                }
+                if (suite == "store") {
+                    fun capture(name: String) {
+                        uiAutomation.waitForIdle(500, 5000)
+                        val image = checkNotNull(uiAutomation.takeScreenshot())
+                        try {
+                            java.io.File(targetContext.cacheDir, "$name.png").outputStream().use {
+                                check(image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+                            }
+                        } finally { image.recycle() }
+                    }
+                    awaitResult("Emoji Row") {
+                        uiAutomation.windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD &&
+                            it.root?.findAccessibilityNodeInfosByText("😂")?.isNotEmpty() == true }
+                    }
+                    capture("01-burmese")
+                    tap("Switch to English", longPress = true)
+                    capture("04-languages")
+                    return@runCatching
                 }
                 if (suite == "review") {
                     tap("Keyboard tools")

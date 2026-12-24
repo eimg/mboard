@@ -55,7 +55,8 @@ internal class ProCapture(
             while (!cancelled && !stopping) {
                 Phrase(rate, Phrase.PRO_SECONDS, vad).use { phrase ->
                     while (!cancelled && !stopping && !phrase.finished) {
-                        val count = mic.read(data, 0, data.size, AudioRecord.READ_NON_BLOCKING)
+                        // Leave samples past the segment limit in AudioRecord for the next phrase.
+                        val count = mic.read(data, 0, minOf(data.size, phrase.remainingSamples), AudioRecord.READ_NON_BLOCKING)
                         val now = SystemClock.elapsedRealtime()
                         check(count >= 0 && now - lastRead < 3000)
                         if (count == 0) {
@@ -64,6 +65,7 @@ internal class ProCapture(
                         }
                         lastRead = now
                         phrase.push(data, count)
+                        if (continuous) phrase.trimLeadingSilence()
                         if (now - lastMeter >= 90) {
                             lastMeter = now
                             val value = phrase.level

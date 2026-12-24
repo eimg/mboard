@@ -8,13 +8,13 @@ MBoard is a native system keyboard with a launcher, practice field, MSpeech Lite
 
 **Keep your existing installation.** Open the official APK and choose **Update** to keep your notes, saved audio and settings. If you prefer Play, open the listing and tap **Update** when offered. If Android reports a conflict or asks you to uninstall, stop and [contact support](https://eimg.github.io/mboard/android/). Uninstalling erases local data.
 
-The published Android 0.7.2 release uses build 22. The 0.7.1 Play bundle uses build 19 and the standalone APK uses build 20. Google Play can update a standalone installation when a higher version code is available for your device and account.
+The 0.8.0 candidate uses build 27. The published Android 0.7.2 release uses build 22. The 0.7.1 Play bundle uses build 19 and the standalone APK uses build 20. Google Play can update a standalone installation when a higher version code is available for your device and account.
 
 If you used the built-in Htet Myat voice, download it once after updating. Existing voice downloads and saved audio remain available.
 
 ## MBoard Pro pilot
 
-Build 23 adds optional online tools. On a paired test installation, choose **MBoard → Pro**, enter your access code and tap **Enable Pro**. The code alone cannot enroll a new Android phone. Ordinary typing and the standard microphone continue to work offline.
+The 0.8.0 candidate includes optional online tools. On a paired test installation, choose **MBoard → Pro**, enter your access code and tap **Enable Pro**. The code alone cannot enroll a new Android phone. Ordinary typing and the standard microphone continue to work offline.
 
 Tap the Pro mic in a regular text field. Choose **∞** for continuous dictation, the center microphone for a single phrase, or the speaking head to give an instruction. Hold the toolbar microphone for offline Burmese dictation. **Paste** previews text locally. Use **Refine** for tone or translation, then confirm with the checkmark. Close the panel to discard its history.
 
@@ -25,7 +25,7 @@ Tap the Pro mic in a regular text field. Choose **∞** for continuous dictation
 - In **MBoard → တိုင်းရင်းသားဘာသာစကားများ**, enable **ရှမ်း · တႆး**, **မွန် · မန်** or **စကောကရင် · ကညီ**. Hold the globe beside Space to choose an enabled keyboard directly. Hold a letter for more choices. With Word Suggestions on, try **မ → မႂ်ႇသုင်** in Shan, **တ → တ္ၚဲ** in Mon or **တ → တၢ်ဘျုး** in S’gaw Karen. Suggestions work offline.
 - Starting in **0.7.1**, you can also enable **အရှေ့ပိုးကရင် · ဖၠုံ** (Eastern Pwo Karen) or **အနောက်ပိုးကရင် · ဖျိၩ့** (Western Pwo Karen) there. Both start off and support typing without dictionary suggestions. In Eastern Pwo, hold **ၯ** for **ၮ**. In Western Pwo, hold **ထ** for **ၦ**.
 - Enable **MBoard → တိုင်းရင်းသားဘာသာစကားများ → တအာင်း** to type ႎ and ႏ on the Burmese layout. Use Shift or briefly hold ႎ for သ. Slide from ႎ to ဿ. Hold ႏ for ဋ. Slide from ◌့ to ◌ႇ or from ◌း to ◌ႈ. With Pali, Pa’O and Ta’ang on, the default emulator smoke test enters ေ before ႎ, deletes ႏ and types သူ using Shift and enters သ with a hold. `KeyboardTest` checks both tones, double-tap for သ, the ဿ alternative and holds for သ, ဋ and ၏. `LayoutsTest` checks that all Burmese outputs remain available for all eight switch combinations with Number Row on and off.
-- For Pa’O in 0.7.2, enable **MBoard → တိုင်းရင်းသားဘာသာစကားများ → ပအိုဝ်ႏ**. In 0.7.1, open the language list in Keyboard Preferences. In 0.7.0, look for **ပအိုဝ်ႏ အက္ခရာများ**. Keep using the Burmese keyboard. On the top letter row, tap **ႏ** (third key) and **ꩻ** (last key) to type **နီခွိုꩻပအိုဝ်ႏ**. Hold them for **ဋ** and **၏** respectively. Hold **ရ** and slide to **◌့ႏ**, or hold **ဂ** and slide to **◌ုဲ**. Tap **၊** and **။** for punctuation. Hold **၊** for emoji.
+- For Pa’O in 0.7.2 or later, enable **MBoard → တိုင်းရင်းသားဘာသာစကားများ → ပအိုဝ်ႏ**. In 0.7.1, open the language list in Keyboard Preferences. In 0.7.0, look for **ပအိုဝ်ႏ အက္ခရာများ**. Keep using the Burmese keyboard. On the top letter row, tap **ႏ** (third key) and **ꩻ** (last key) to type **နီခွိုꩻပအိုဝ်ႏ**. Hold them for **ဋ** and **၏** respectively. Hold **ရ** and slide to **◌့ႏ**, or hold **ဂ** and slide to **◌ုဲ**. Tap **၊** and **။** for punctuation. Hold **၊** for emoji.
 - Touch a character to see it above your finger. Hold to see its alternate. Command keys and sensitive fields skip character previews.
 - **Keyboard Preferences → တုန်ခါမှုအား (Haptic Strength)** uses the Android system tap by default. Turn on custom strength and drag the slider to preview and save 10–100%. Phones with fixed vibration strength adjust pulse duration instead. Reset restores System. Haptic Feedback controls when the keyboard vibrates.
 - **Keyboard Preferences → ခလုတ်နှိပ်သံ** offers Off (default), System and MBoard. System follows Android Touch sounds. MBoard works with Touch sounds off. Tap **Tap Sound Volume** to preview and save Soft, Normal (default) or Strong. Silent, vibrate and muted system audio still silence the click.
@@ -137,8 +137,8 @@ Work from this directory in the repository or the top level of the standalone ZI
 # Run from android/ or the extracted source root.
 ./gradlew :app:assembleDebug
 ./gradlew :app:testDebugUnitTest --tests '*SessionTest' --tests '*EditsTest'
-# Pro local paste, field eligibility, stale-caret cancellation, guarded replacement and 16 kHz conversion
-./gradlew :app:testDebugUnitTest --tests '*KeyboardTest.proPaste*' --tests '*EditsTest' --tests '*SpeechTest'
+# Pro code dismissal, local paste, editor changes, continuous speech after silence and 16 kHz conversion
+./gradlew :app:testDebugUnitTest --tests '*VisualTest.setupAndPalettes' --tests '*KeyboardTest.proPaste*' --tests '*EditsTest' --tests '*SpeechTest'
 # Burmese composition, Pa’O, Pali & Sanskrit, regional keyboards, Shift, Number Row and dictionaries
 ./gradlew :app:testDebugUnitTest --tests '*SessionTest' --tests '*TypingTest' --tests '*KeyboardTest' --tests '*LayoutsTest' --tests '*GestureTest' --tests '*LexiconTest'
 ```
@@ -261,6 +261,6 @@ bash tools/check_arm64.sh /tmp/mb-native /path/to/originals /tmp/mb-native/host/
 ## Verification and provenance
 
 - To recreate the phone-sized visual guide after the full check, optionally run `python3 ci/review_pdf.py app/build/reports/previews /tmp/MBoard-visual-review.pdf` with ReportLab (tested with 4.4.9). Choose a new PDF path. The guide uses Android 15 Robolectric renders. Use the device checklist for interaction testing.
-- To save a reproducible Android build, run `bash ci/export.sh 0.7.2-22 /existing/output/folder` on a clean `main` checkout after `bash ci/check.sh`. Change the label for each build. Keep the output outside the source tree. The Git bundle contains the full project history. Keep verification reports free of personal data and credentials.
+- To save a reproducible Android build, run `bash ci/export.sh 0.8.0-27 /existing/output/folder` on a clean `main` checkout after `bash ci/check.sh`. Change the label for each build. Keep the output outside the source tree. The Git bundle contains the full project history. Keep verification reports free of personal data and credentials.
 - Use `bash ci/recheck_export.sh /absolute/path/to/export /tmp/fresh-mboard-check --offline` with a new scratch directory and the same debug key. This checks hashes, compares the standalone source ZIP to the Git bundle, rebuilds and compares the four APKs. To restore the repository, run `git clone -b main /path/to/mboard.bundle /new/path/mboard`.
 - Layout and composition derive from MBoard at ddc30a8. The regression TSV is an exact copy of Tests/Fixtures/GboardBurmese.tsv. Gboard is a Google trademark. No Google keyboard artwork or proprietary keyboard dictionary ships in the APK. MBoard is MIT licensed. See LICENSE, gradle/LICENSE, gradle/NOTICE and app/src/main/assets/licenses. The launcher exposes the runtime notices in **Help & Info**.

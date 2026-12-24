@@ -53,6 +53,20 @@ class SpeechTest {
                 assertTrue(p.finished)
                 assertFalse(p.ready)
             }
+            Phrase(rate, Phrase.PRO_SECONDS).use { p ->
+                repeat(595) {
+                    p.push(quiet, chunk)
+                    p.trimLeadingSilence()
+                }
+                repeat(20) {
+                    p.push(voice, chunk)
+                    p.trimLeadingSilence()
+                    assertFalse(p.finished)
+                }
+                assertTrue(p.ready)
+                assertTrue(p.samples < rate * 2)
+                assertEquals(rate * 30 - p.samples, p.remainingSamples)
+            }
             Phrase(rate, Phrase.KEYBOARD_SECONDS).use { p ->
                 repeat(12) { p.push(voice, chunk) }
                 repeat(57) { p.push(quiet, chunk) }

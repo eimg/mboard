@@ -1,7 +1,7 @@
-Find language options and Saved Text on the MBoard tab. Enable Ta’ang to type ႎ and ႏ on the Burmese keyboard.
+Turn on Emoji Row in Keyboard Preferences to put eight emoji above the toolbar.
 
-On the Mon keyboard, type ေ before each consonant in ဆေရေ.
+Use Saved Text beside Quick Paste. Tap the chevron to return to your shortcuts.
 
-Adjust vibration strength in Keyboard Preferences.
+Type consecutive syllables more reliably in Shan, Mon, S’gaw Karen and both Pwo Karen layouts. Translate Draft handles editors that report selections late.
 
-Paste up to 5,000 written units into keyboard Read Aloud or 10,000 into MSpeech Lite. Save readings of up to 10,000 units.
+The optional online MBoard Pro pilot requires device approval and an access code. Standard dictation still works offline.

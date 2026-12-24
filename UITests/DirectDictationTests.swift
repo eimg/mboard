@@ -735,6 +735,20 @@ extension DirectDictationTests {
         XCTAssertEqual(requests.count, first + 2)
         XCTAssertEqual(field.left, "Hello Version အသစ် Version အသစ်")
         let normal = panel.process
+        // A silent host edit while Refine is in flight must not replace the local preview.
+        panel.process = { _ in
+            field.left = "Changed elsewhere"
+            return ProReply(text: "Late reply", raw: "Late transcript")
+        }
+        trigger.sendActions(for: .touchUpInside)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(field.left, "Changed elsewhere")
+        XCTAssertEqual(preview.text, "Version အသစ် Version အသစ်")
+        field.left = "Hello Version အသစ် Version အသစ်"
+        panel.process = { _ in ProReply(text: " \n ") }
+        trigger.sendActions(for: .touchUpInside)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(preview.text, "Version အသစ် Version အသစ်")
         panel.process = { _ in throw ProConnection.Failure.limited }
         intent.sendActions(for: .touchUpInside)
         mic.speech()
