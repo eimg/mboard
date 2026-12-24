@@ -488,6 +488,7 @@ final class CoreTests: XCTestCase {
         XCTAssertFalse(fresh.paO)
         XCTAssertFalse(fresh.taAng)
         XCTAssertFalse(fresh.numberRow)
+        XCTAssertFalse(fresh.emojiRow)
         XCTAssertEqual(fresh.keyboardHeight, .default)
         XCTAssertEqual(fresh.keycapFontSize, .default)
         let migrated = KeyboardPreferences().activeChoices(legacy: legacy)
@@ -520,9 +521,11 @@ final class CoreTests: XCTestCase {
         preferences.tapSound = true
         preferences.keycapFontSize = .smaller
         preferences.numberRow = false
+        preferences.emojiRow = true
         try preferences.save(to: file)
         choices = KeyboardPreferences.load(from: file).activeChoices(legacy: legacy)
         XCTAssertFalse(choices.numberRow)
+        XCTAssertTrue(choices.emojiRow)
         XCTAssertEqual(choices.keyboardHeight, .taller)
         XCTAssertEqual(choices.haptics, .alternatesOnly)
         XCTAssertEqual(choices.hapticStrength, .normal)

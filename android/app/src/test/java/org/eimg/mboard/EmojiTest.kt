@@ -9,9 +9,14 @@ class EmojiTest {
     @Test fun searchBrowseAndVariants() {
         val dir = File("src/main/assets/language")
         val catalog = File(dir, "Emoji.tsv").useLines { rows ->
-            EmojiCatalog(rows, File(dir, "Everyday.txt").readLines()) { it != "🤠" }
+            EmojiCatalog(rows, File(dir, "Everyday.txt").readLines()) { it != "🤠" && it != "🥰" }
         }
         assertEquals(9, catalog.categories.size)
+        val row = catalog.typingRow(listOf("👍🏾", "❤️", "👍🏻", "🤠"))
+        assertEquals(8, row.distinct().size)
+        assertEquals(listOf("👍🏾", "❤️"), row.take(2).map { it.glyph })
+        assertEquals(8, row.distinctBy { it.family }.size)
+        assertFalse(row.any { it.glyph == "🥰" || it.glyph == "👍" })
         assertEquals("👍", catalog.search("thumbs up").first().glyph)
         assertTrue(catalog.search("လက်မ").any { it.glyph == "👍" })
         assertTrue(catalog.search("lov").none { it.glyph == "🇸🇮" })

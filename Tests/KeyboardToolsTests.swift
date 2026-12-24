@@ -31,6 +31,20 @@ final class KeyboardToolsTests: XCTestCase {
                     KeyboardSizing(isPad: false, width: 390, availableHeight: 844, compact: false,
                                    language: language, numberRow: numbers, heightPercent: percent).typingHeight
                 }
+                for percent in [75, 100, 150] {
+                    func layout(_ emoji: Bool, _ height: CGFloat) -> KeyboardSizing {
+                        KeyboardSizing(isPad: false, width: 390, availableHeight: height, compact: height < 400,
+                                       language: language, numberRow: numbers, emojiRow: emoji, heightPercent: percent)
+                    }
+                    let enabled = layout(true, 844)
+                    XCTAssertTrue(enabled.showsEmojiRow)
+                    let disabled = layout(false, 844)
+                    XCTAssertEqual(enabled.letterKeyHeight, disabled.letterKeyHeight)
+                    XCTAssertEqual(enabled.typingHeight - disabled.typingHeight,
+                                   KeyboardSizing.emojiRowHeight + KeyboardSizing.emojiRowTopInset, accuracy: 0.01)
+                    XCTAssertLessThanOrEqual(enabled.typingHeight + KeyboardSizing.topInset, 844 * 0.70)
+                    XCTAssertFalse(layout(true, 280).showsEmojiRow)
+                }
                 XCTAssertLessThan(size(75), size(100))
                 XCTAssertLessThan(size(120), size(150))
                 XCTAssertLessThanOrEqual(size(150) + 10 + 140 - 33, 844 * 0.70)

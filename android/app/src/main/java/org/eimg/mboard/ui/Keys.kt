@@ -106,6 +106,12 @@ internal class Keys(context: Context, private val prefs: Prefs, private val targ
             }
             val spec = if (width > limit && tablet)
                 MeasureSpec.makeMeasureSpec(limit, MeasureSpec.EXACTLY) else widthMeasureSpec
+            // The floating frame is user-sized. Protect the typing targets as it shrinks.
+            if (floating != null && emojiRow != null) {
+                val count = if (current?.numberRow == true) 6 else 5
+                val fits = MeasureSpec.getSize(heightMeasureSpec) >= context.dp(44 + count * 36) + stripHeight
+                emojiRow?.visibility = if (fits && inputPanel == null) VISIBLE else GONE
+            }
             super.onMeasure(spec, heightMeasureSpec)
         }
     }
@@ -116,6 +122,26 @@ internal class Keys(context: Context, private val prefs: Prefs, private val targ
         private set
     var toolbarWidthChanged: (() -> Unit)? = null
     private val bar = context.row()
+    private var emojiRow: EmojiRow? = null
+    private val stripHeight = context.dp(44)
+    var emojiRowHeight = 0
+        private set
+
+    fun setEmojiRow(row: EmojiRow?) {
+        emojiRow?.let {
+            it.retire()
+            stack.removeView(it)
+        }
+        emojiRow = row
+        if (row != null) {
+            // Keep word suggestions next to the first row of keys.
+            stack.addView(row, 0, LinearLayout.LayoutParams(-1, stripHeight))
+            row.refresh()
+        }
+    }
+
+    fun refreshEmojiRow() = emojiRow?.refresh()
+
     private val popup = KeyPopup(context)
     private var letterRows: LetterRows? = null
     private val rows = object : LinearLayout(context) {
@@ -248,6 +274,7 @@ internal class Keys(context: Context, private val prefs: Prefs, private val targ
     fun retire() {
         endOpening()
         toolbarWidthChanged = null
+        setEmojiRow(null)
         caps.forEach { it.retire() }
         toolbar(emptyList())
     }
@@ -262,6 +289,7 @@ internal class Keys(context: Context, private val prefs: Prefs, private val targ
         inputPanel = view
         stack.isMotionEventSplittingEnabled = view == null
         rows.visibility = if (view == null) VISIBLE else GONE
+        emojiRow?.visibility = if (view == null && emojiRowHeight > 0) VISIBLE else GONE
         if (view != null) stack.addView(view, LinearLayout.LayoutParams(-1, 0, 1f))
         keepOpaque(false)
     }
@@ -289,6 +317,8 @@ internal class Keys(context: Context, private val prefs: Prefs, private val targ
         if (controls != null) {
             cancelTouch()
             floating?.keepOpaque(true)
+            bar.alpha = 0f
+            emojiRow?.alpha = 0f
             container.addView(object : FrameLayout(context) {
                 init {
                     isClickable = true
@@ -306,6 +336,8 @@ internal class Keys(context: Context, private val prefs: Prefs, private val targ
                 }
             }, -1, -1)
         } else {
+            bar.alpha = 1f
+            emojiRow?.alpha = 1f
             for (index in 0 until rows.childCount) rows.getChildAt(index).alpha = 1f
             panel(null)
         }
@@ -381,7 +413,17 @@ internal class Keys(context: Context, private val prefs: Prefs, private val targ
                 strip.weighted(cap, key.weight, height = -1)
             }
         }
-        normalHeight = fixed + content
+        // Add to the existing height only if the host still has its reserved space.
+        // Tablet search reuses this strip for results, never adding both heights.
+        val budgetPercent = when {
+            tablet -> 55
+            cfg.screenHeightDp < 500 -> 62
+            else -> 58
+        }
+        val fits = fixed + content + stripHeight <= context.dp(cfg.screenHeightDp * budgetPercent / 100)
+        emojiRowHeight = if (emojiRow != null && heightLimit == 0 && floating == null && fits) stripHeight else 0
+        emojiRow?.visibility = if (emojiRowHeight > 0 && inputPanel == null) VISIBLE else GONE
+        normalHeight = fixed + content + emojiRowHeight
         body.layoutParams = LayoutParams(-1, if (floating == null) normalHeight else -1, Gravity.CENTER_HORIZONTAL)
     }
 

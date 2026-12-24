@@ -242,6 +242,7 @@ struct KeyboardPreferences: Codable, Equatable {
         var alternateGesture = AlternateGesture.longPress
         var keyAlternatives = false
         var numberRow = false
+        var emojiRow = false
         var paliSanskrit = false
         var paO = false
         var taAng = false
@@ -271,6 +272,7 @@ struct KeyboardPreferences: Codable, Equatable {
     var alternateGesture: AlternateGesture?
     var keyAlternatives: Bool?
     var numberRow: Bool?
+    var emojiRow: Bool?
     var paliSanskrit: Bool?
     var paO: Bool?
     var taAng: Bool?
@@ -303,6 +305,7 @@ struct KeyboardPreferences: Codable, Equatable {
                 alternateGesture: alternateGesture ?? .longPress,
                 keyAlternatives: keyAlternatives ?? legacy?.keyAlternatives ?? false,
                 numberRow: numberRow ?? legacy?.numberRow ?? false,
+                emojiRow: emojiRow ?? false,
                 paliSanskrit: paliSanskrit ?? false,
                 paO: paO ?? false,
                 taAng: taAng ?? false,

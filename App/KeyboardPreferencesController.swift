@@ -24,7 +24,7 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
     private var activeChoices = KeyboardPreferences.Choices()
 
     private enum Section: Int, CaseIterable {
-        case capitalization, keyAlternatives, alternateGesture, numberRow, keyboardHeight, keycapFontSize
+        case capitalization, keyAlternatives, alternateGesture, numberRow, emojiRow, keyboardHeight, keycapFontSize
         case haptics, hapticStrength, tapSound, longPressDelay, aaCorrection, englishLabelSize
         case tapSoundVolume, languages
 
@@ -45,6 +45,7 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
             case .keyAlternatives: return "အစားထိုးအက္ခရာများ"
             case .alternateGesture: return "Double-tap နဲ့ အစားထိုးအက္ခရာရွေး"
             case .numberRow: return "၁၂၃ ဂဏန်းတန်း"
+            case .emojiRow: return "Emoji တန်း"
             case .keyboardHeight: return "ကီးဘုတ်အမြင့်"
             case .keycapFontSize: return "မြန်မာကီးစာလုံးအရွယ်အစား"
             case .englishLabelSize: return "အင်္ဂလိပ်ကီးစာလုံးအရွယ်အစား"
@@ -71,7 +72,7 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
     private static let languageOptions = RegionalLanguage.allCases.map(LanguageOption.keyboard) + [.paO, .taAng]
 
     private static let preferenceSections: [Section] = [
-        .capitalization, .keyAlternatives, .alternateGesture, .numberRow,
+        .capitalization, .keyAlternatives, .alternateGesture, .numberRow, .emojiRow,
         .keyboardHeight,
         .keycapFontSize, .englishLabelSize, .haptics, .hapticStrength, .tapSound, .tapSoundVolume,
         .longPressDelay, .aaCorrection
@@ -130,7 +131,7 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
         case .languages: return Self.languageOptions.count
         case .capitalization: return capitalizationStyles.count
         case .alternateGesture: return AlternateGesture.allCases.count
-        case .keyAlternatives, .numberRow, .aaCorrection: return enabledStates.count
+        case .keyAlternatives, .numberRow, .emojiRow, .aaCorrection: return enabledStates.count
         case .tapSound: return TapSound.allCases.count + 1
         case .tapSoundVolume: return TapSoundVolume.allCases.count
         case .haptics: return HapticMode.allCases.count + 1
@@ -197,11 +198,13 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
             return (Choice(id: enabled ? "keyAlternatives.on" : "keyAlternatives.off",
                            title: enabled ? "ပင်မကီးဘုတ်တွင်ပြပါ" : "ပင်မကီးဘုတ်တွင်မပြပါနှင့်", example: nil),
                     enabled == activeChoices.keyAlternatives)
-        case .numberRow:
+        case .numberRow, .emojiRow:
+            let emoji = sections[indexPath.section] == .emojiRow
             let enabled = enabledStates[indexPath.row]
-            return (Choice(id: enabled ? "numberRow.on" : "numberRow.off",
+            let id = (emoji ? "emojiRow" : "numberRow") + (enabled ? ".on" : ".off")
+            return (Choice(id: id,
                            title: enabled ? "ပင်မကီးဘုတ်တွင်ပြပါ" : "ပင်မကီးဘုတ်တွင်မပြပါနှင့်", example: nil),
-                    enabled == activeChoices.numberRow)
+                    enabled == (emoji ? activeChoices.emojiRow : activeChoices.numberRow))
         case .keyboardHeight:
             return (Choice(id: "keyboardHeight", title: "Keyboard Height", example: nil), false)
         case .keycapFontSize:
@@ -283,7 +286,8 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
         let language: Language = control.setting == .burmeseLabels ? .burmese : .english
         let sizing = KeyboardSizing(isPad: traitCollection.userInterfaceIdiom == .pad, width: width,
                                     availableHeight: max(window.width, window.height), compact: false,
-                                    language: language, numberRow: activeChoices.numberRow, heightPercent: scale.height)
+                                    language: language, numberRow: activeChoices.numberRow,
+                                    emojiRow: activeChoices.emojiRow, heightPercent: scale.height)
         let key = CGSize(width: (width - 8 - 9 * KeyboardSizing.columnSpacing) / 10,
                          height: sizing.letterKeyHeight)
         control.fit(key: key, scale: sizing.keyScale, hints: activeChoices.keyAlternatives)
@@ -426,6 +430,7 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
         case .alternateGesture: updated.alternateGesture = AlternateGesture.allCases[indexPath.row]
         case .keyAlternatives: updated.keyAlternatives = enabledStates[indexPath.row]
         case .numberRow: updated.numberRow = enabledStates[indexPath.row]
+        case .emojiRow: updated.emojiRow = enabledStates[indexPath.row]
         case .haptics: updated.haptics = HapticMode.allCases[indexPath.row]
         case .hapticStrength:
             return

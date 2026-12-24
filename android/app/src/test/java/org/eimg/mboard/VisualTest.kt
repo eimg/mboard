@@ -534,6 +534,7 @@ class VisualTest {
         val prefs = Prefs(service)
         prefs.set("numbers", true)
         prefs.set("hints", true)
+        prefs.set("emojiRow", true)
         prefs.set("taller", true)
         val board = service.onCreateInputView() as Keys
         val info = EditorInfo().apply { inputType = android.text.InputType.TYPE_CLASS_TEXT }
@@ -568,12 +569,14 @@ class VisualTest {
             org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
         }
         measure()
+        assertEquals(board.boardHeight, board.height)
         val grid = panel.descendants().filterIsInstance<android.widget.GridView>().single()
         assertEquals(24, grid.numColumns)
         capture("TabletEmoji", board, 1280, board.height)
         panel.descendants().single { it.contentDescription == "Search emoji" }.performClick()
         measure()
-        assertEquals(board.boardHeight + 48, board.height)
+        assertTrue(board.emojiRowHeight > 0)
+        assertEquals(board.boardHeight - board.emojiRowHeight + 48, board.height)
         assertTrue(board.height <= 440)
         // Both layouts now use the full spacebar without dedicated cursor keys.
         assertTrue(panel.descendants().filterIsInstance<KeyCap>().any { it.contentDescription == "Space" })
@@ -780,6 +783,30 @@ class VisualTest {
         keys.render(Layout(true, Layer.LETTERS, Shift.OFF, FieldRules(), true, "Done"),
             heightLimit = 295)
         assertEquals(295, keys.boardHeight)
+        assertFalse(prefs.emojiRow)
+        fun measureTypingKeys() {
+            service.onStartInputView(info, false)
+            keys.measure(View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1500, View.MeasureSpec.AT_MOST))
+            keys.layout(0, 0, 720, keys.measuredHeight)
+        }
+        for (numbers in listOf(false, true)) {
+            prefs.set("numbers", numbers)
+            for (percent in listOf(75, 100, 150)) {
+                prefs.heightPercent = percent
+                prefs.setLabelPercent(true, 150)
+                prefs.set("emojiRow", false)
+                measureTypingKeys()
+                val height = cap("က").height
+                val font = cap("က").textSize
+                prefs.set("emojiRow", true)
+                measureTypingKeys()
+                assertEquals(!(numbers && percent == 150), keys.emojiRowHeight > 0)
+                assertEquals(height, cap("က").height)
+                assertEquals(font, cap("က").textSize)
+                assertTrue(keys.boardHeight <= service.dp(780 * 58 / 100))
+            }
+        }
         val pad = EditorInfo().apply {
             inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
             imeOptions = EditorInfo.IME_ACTION_DONE
@@ -795,6 +822,7 @@ class VisualTest {
         service.onStartInput(secret, false)
         service.onStartInputView(secret, false)
         capture("Password", keys, 720, keys.boardHeight)
+        assertEquals(0, keys.emojiRowHeight)
         assertTrue(keys.descendants().none { it.contentDescription == "Emoji" })
         robot.destroy()
     }
@@ -808,6 +836,11 @@ class VisualTest {
         val prefs = Prefs(service)
         prefs.set("theme", 2)
         prefs.set("numbers", true)
+        prefs.set("emojiRow", true)
+        val info = EditorInfo().apply { inputType = android.text.InputType.TYPE_CLASS_TEXT }
+        service.onStartInput(info, false)
+        service.onStartInputView(info, false)
+        assertEquals(0, keys.emojiRowHeight)
         val base = Layout(true, Layer.LETTERS, Shift.OFF, FieldRules(), true, "Done")
         keys.render(base, true)
         val available = keys.boardHeight - service.dp(48)

@@ -554,6 +554,9 @@ class KeyboardTest {
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test fun floatingDragResizeRotationAndDockPreserveTheTwoSizes() {
         prefs.heightPercent = 120
+        prefs.set("emojiRow", true)
+        // The first drag should cross the minimum typing height for Emoji Row.
+        prefs.set("floatHeight", 276)
         val field = start()
         val board = view as Keys
         val original = board.boardHeight
@@ -569,6 +572,8 @@ class KeyboardTest {
         tap("Keyboard tools", "Floating keyboard")
         layoutKeyboard()
         assertTrue(prefs.floating)
+        val emojiRow = view.descendants().filterIsInstance<org.eimg.mboard.ui.EmojiRow>().single()
+        assertEquals(View.VISIBLE, emojiRow.visibility)
         val first = frame()
         val grips = board.floating!!.systemGestureExclusionRects
         assertEquals(4, grips.size)
@@ -587,6 +592,8 @@ class KeyboardTest {
         val resized = frame()
         assertEquals(moved.width() - service.dp(24), resized.width())
         assertEquals(moved.height() - service.dp(16), resized.height())
+        assertEquals(View.GONE, emojiRow.visibility)
+        assertTrue(prefs.emojiRow)
         val insets = InputMethodService.Insets()
         board.floating!!.computeInsets(insets)
         assertEquals(InputMethodService.Insets.TOUCHABLE_INSETS_REGION, insets.touchableInsets)
@@ -1438,6 +1445,69 @@ class KeyboardTest {
             clock.idle()
         }
         assertTrue("Missing $label", view.descendants().any { it.contentDescription == label })
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @org.robolectric.annotation.Config(qualifiers = "w360dp-h780dp")
+    fun emojiRowKeepsTapPositionsAndRespectsHistoryAndPrivateFields() {
+        prefs.set("emojiRow", true)
+        prefs.set("numbers", true)
+        val field = start()
+        awaitSuggestion("red heart")
+        fun buttons() = view.descendants().filterIsInstance<org.eimg.mboard.ui.EmojiRow>()
+            .single().descendants().filterIsInstance<TextView>().toList()
+        val defaults = buttons()
+        assertEquals(8, defaults.map { it.text.toString() }.distinct().size)
+        assertTrue(prefs.recentEmoji.isEmpty())
+        tap("က", "red heart", "red heart")
+        assertEquals("က❤️❤️", field.text.toString())
+        assertEquals(defaults, buttons())
+        assertEquals(listOf("❤️"), prefs.recentEmoji)
+        start()
+        awaitSuggestion("red heart")
+        assertEquals("❤️", buttons().first().text.toString())
+        val stale = buttons().first()
+        val password = start(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        stale.performClick()
+        assertEquals("", password.text.toString())
+        assertEquals(0, (view as Keys).emojiRowHeight)
+        start(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PERSON_NAME)
+        assertEquals(0, (view as Keys).emojiRowHeight)
+        start(options = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)
+        assertEquals(0, (view as Keys).emojiRowHeight)
+        prefs.set("rememberEmoji", false)
+        start()
+        awaitSuggestion("red heart")
+        assertEquals(defaults.map { it.text.toString() }, buttons().map { it.text.toString() })
+        tap("face with tears of joy")
+        assertEquals("❤️", prefs.data.getString("recents", null))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @org.robolectric.annotation.Config(qualifiers = "w360dp-h780dp")
+    fun emojiTapStopsIfFinishingCompositionSwitchesEditors() {
+        prefs.set("emojiRow", true)
+        var next: EditText? = null
+        var switchOnFinish = false
+        val first = start { base -> object : InputConnectionWrapper(base, false) {
+            override fun finishComposingText(): Boolean {
+                val finished = super.finishComposingText()
+                if (switchOnFinish) {
+                    switchOnFinish = false
+                    next = start()
+                }
+                return finished
+            }
+        } }
+        awaitSuggestion("red heart")
+        tap("က")
+        switchOnFinish = true
+        tap("red heart")
+        assertEquals("က", first.text.toString())
+        assertEquals("", checkNotNull(next).text.toString())
+        assertTrue(prefs.recentEmoji.isEmpty())
     }
 
     @Test fun regionalCompletionsFollowTheActiveKeyboard() {

@@ -66,6 +66,14 @@ internal class EmojiCatalog(rows: Sequence<String>, common: List<String>, suppor
     fun variants(emoji: Emoji) = families[emoji.family].orEmpty()
     fun recent(saved: List<String>) = saved.distinct().mapNotNull(glyphs::get).take(8)
 
+    fun typingRow(saved: List<String>): List<Emoji> {
+        val defaults = listOf("😂", "❤️", "😍", "🙏", "👍", "🤣", "😭", "🥰")
+        val history = recent(saved)
+        // Show only the latest tone per family. Older fonts can also lack
+        // a starter glyph, so fall back to other supported favorites.
+        return (history + recent(defaults) + main.take(8)).distinctBy { it.family }.take(8)
+    }
+
     fun search(raw: String): List<Emoji> {
         val query = raw.lowercase().replace("\u200C", "").trim()
         glyphs[query]?.let { return listOf(it) }

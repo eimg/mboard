@@ -121,8 +121,60 @@ private final class EmojiQueryButton: UIButton {
     }
 }
 
+private extension EmojiRecents {
+    mutating func saveSelection(_ item: EmojiItem) {
+        record(item)
+        UserDefaults.standard.set(newestFirst.map(\.glyph), forKey: "recentEmoji")
+    }
+}
+
+/// Keep the visible order fixed while typing, even as the picker history changes.
+final class EmojiRow: UIStackView {
+    var onSelect: ((EmojiItem) -> Void)?
+    private var loading: Task<Void, Never>?
+    private var recents = EmojiRecents()
+
+    func record(_ item: EmojiItem) {
+        recents.saveSelection(item)
+    }
+
+    func refresh() {
+        loading?.cancel()
+        arrangedSubviews.forEach { $0.removeFromSuperview() }
+        guard !isHidden else { return }
+        loading = Task { [weak self] in
+            let catalog = await EmojiPicker.catalogTask.value
+            guard let self, !Task.isCancelled, !isHidden else { return }
+            let saved = UserDefaults.standard.object(forKey: "recentEmoji")
+            recents = catalog.recentHistory(from: saved)
+            for item in catalog.typingRow(recents) {
+                let button = UIButton(type: .custom)
+                button.setTitle(item.glyph, for: .normal)
+                button.titleLabel?.font = .systemFont(ofSize: 24)
+                button.titleLabel?.adjustsFontSizeToFitWidth = true
+                button.accessibilityIdentifier = "emojiRow." + item.glyph
+                button.accessibilityLabel = item.name
+                let select: (EmojiItem) -> Void = { [weak self, weak button] choice in
+                    guard let self, button?.superview === self else { return }
+                    self.onSelect?(choice)
+                }
+                button.addAction(UIAction { _ in select(item) }, for: .touchUpInside)
+                let variants = catalog.variants(for: item)
+                if !variants.isEmpty {
+                    button.menu = UIMenu(children: variants.map { variant in
+                        let action = UIAction(title: variant.glyph) { _ in select(variant) }
+                        action.accessibilityLabel = variant.name
+                        return action
+                    })
+                }
+                addArrangedSubview(button)
+            }
+        }
+    }
+}
+
 final class EmojiPicker: UIView, UICollectionViewDataSource, UICollectionViewDelegateFlowLayout {
-    private static let catalogTask = Task.detached(priority: .userInitiated) {
+    fileprivate static let catalogTask = Task.detached(priority: .userInitiated) {
         // Keep unsupported sequences out of browsing, search, recents and variants.
         let maximumVersion: Double
         if #available(iOS 26.4, *) { maximumVersion = 18 }
@@ -560,8 +612,7 @@ final class EmojiPicker: UIView, UICollectionViewDataSource, UICollectionViewDel
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
         guard let item = item(at: indexPath) else { return }
         onInsert?(item.glyph)
-        recents.record(item)
-        UserDefaults.standard.set(recents.newestFirst.map(\.glyph), forKey: "recentEmoji")
+        recents.saveSelection(item)
         collectionView.deselectItem(at: indexPath, animated: false)
         // A tap in the recent row must leave the same glyph under the finger.
         if browsing && indexPath.section != 0 { updateRecentRow() }

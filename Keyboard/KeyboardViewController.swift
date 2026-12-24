@@ -122,6 +122,8 @@ final class KeyboardViewController: UIInputViewController {
     private let toolbar = UIStackView()
     private lazy var toolbarHeight = toolbar.heightAnchor.constraint(equalToConstant: KeyboardSizing.toolbarHeight)
     private let typingRows = UIStackView()
+    private let emojiRow = EmojiRow()
+    private var emojiRowEnabled = false
     private let rows = UIStackView()
     private let bottom = UIStackView()
     private var bottomHeight: NSLayoutConstraint?
@@ -271,7 +273,7 @@ final class KeyboardViewController: UIInputViewController {
         withConfiguration: UIImage.SymbolConfiguration(pointSize: 6, weight: .medium)))
     private var themeBehindToolbar = false
     private lazy var backdropAtKeys = typingBackdrop.topAnchor.constraint(equalTo: typingRows.topAnchor, constant: -KeyboardSizing.toolbarSpacing / 2)
-    private lazy var backdropAtTop = typingBackdrop.topAnchor.constraint(equalTo: board.topAnchor)
+    private lazy var backdropAtTop = typingBackdrop.topAnchor.constraint(equalTo: toolbar.topAnchor, constant: -contentTopInset)
     private let menuButton = UIButton(type: .system)
     private var height: NSLayoutConstraint?
     private var keyAreaTop: NSLayoutConstraint?
@@ -445,6 +447,8 @@ final class KeyboardViewController: UIInputViewController {
             rebuild()
         } else if rebuildKeys || currentReturnKey != textDocumentProxy.returnKeyType {
             rebuild()
+        } else if emojiRowEnabled && (fieldChanged || layoutChanged) {
+            updateKeyboardHeight()
         }
     }
 
@@ -500,7 +504,16 @@ final class KeyboardViewController: UIInputViewController {
         board.translatesAutoresizingMaskIntoConstraints = false
         board.clipsToBounds = true
         view.addSubview(board)
+        emojiRow.isHidden = true
+        emojiRow.distribution = .fillEqually
+        let stripHeight = emojiRow.heightAnchor.constraint(equalToConstant: KeyboardSizing.emojiRowHeight)
+        stripHeight.priority = UILayoutPriority(999)
+        stripHeight.isActive = true
+        emojiRow.onSelect = { [weak self] value in self?.typeEmoji(value) }
+        keyArea.addArrangedSubview(emojiRow)
         keyArea.addArrangedSubview(toolbar)
+        // Keep the toolbar's normal top padding and suggestion targets below the native emoji strip.
+        keyArea.setCustomSpacing(contentTopInset, after: emojiRow)
         typingRows.axis = .vertical
         typingRows.isLayoutMarginsRelativeArrangement = true
         typingRows.insetsLayoutMarginsFromSafeArea = false
@@ -673,6 +686,7 @@ final class KeyboardViewController: UIInputViewController {
         tapSound = choices.tapSound
         tapSoundVolume = choices.tapSoundVolume
         numberRow = choices.numberRow
+        emojiRowEnabled = choices.emojiRow
         paliSanskrit = choices.paliSanskrit
         paO = choices.paO
         taAng = choices.taAng
@@ -736,6 +750,8 @@ final class KeyboardViewController: UIInputViewController {
             emojiPicker?.longPressDelay = savedDelay
         }
         numberRow = savedNumberRow
+        emojiRowEnabled = choices.emojiRow
+        emojiRow.refresh()
         paliSanskrit = choices.paliSanskrit
         paO = choices.paO
         taAng = choices.taAng
@@ -846,8 +862,16 @@ final class KeyboardViewController: UIInputViewController {
         let sizing = KeyboardSizing(isPad: traitCollection.userInterfaceIdiom == .pad,
                                     width: view.bounds.width, availableHeight: availableHeight,
                                     compact: compact, language: rowGeometry,
-                                    numberRow: numberRow && (emojiPicker == nil || isSearchingEmoji),
+                                    numberRow: numberRow,
+                                    emojiRow: emojiRowEnabled && textDocumentProxy.permitsPersonalSuggestions,
                                     heightPercent: scale.height, theme: theme)
+        // The picker replaces the typing surface at its full height, including
+        // optional rows. Hide their controls without dropping their space.
+        let hideEmojiRow = !sizing.showsEmojiRow || emojiPicker != nil
+        if emojiRow.isHidden != hideEmojiRow {
+            emojiRow.isHidden = hideEmojiRow
+            emojiRow.refresh()
+        }
         keyArea.updateSizing(scale: sizing.keyScale, labelPercent: scale[.labels(for: language)])
         let inset = sizing.verticalThemeInset
         if typingRows.directionalLayoutMargins.top != inset {
@@ -856,11 +880,13 @@ final class KeyboardViewController: UIInputViewController {
         var contentHeight = sizing.typingHeight + 2 * inset
         var panelHeight: CGFloat = 0
         if let emojiPicker, emojiPicker.isSearching {
-            contentHeight -= toolbarHeight.constant + keyArea.spacing
-            // Keep the first query result from moving the keys between taps.
+            // Reuse the toolbar and strip for search before asking for more space.
+            // Keep the typing keys at their normal size even with an empty query.
+            let replaced = toolbarHeight.constant + sizing.emojiRowSpace
+            contentHeight -= replaced + keyArea.spacing
             let reserveResults = alternateGesture.enablesDoubleTap(for: language) || emojiPicker.showsResults
-            panelHeight = reserveResults ? (compact ? KeyboardSizing.compactEmojiSearchResultsHeight : KeyboardSizing.emojiSearchResultsHeight) : 42
-            panelHeight += keyArea.spacing
+            let results = compact ? KeyboardSizing.compactEmojiSearchResultsHeight : KeyboardSizing.emojiSearchResultsHeight
+            panelHeight = max(replaced, reserveResults ? results : 42) + keyArea.spacing
         }
         reviewGrowth = sizing.translationGrowth
         // Saved Text uses the same space budget immediately. Translation waits
@@ -875,7 +901,7 @@ final class KeyboardViewController: UIInputViewController {
             height = constraint
             constraint.isActive = true
         }
-        let top = contentTopInset + panelHeight
+        let top = hideEmojiRow ? contentTopInset + panelHeight : KeyboardSizing.emojiRowTopInset
         if let keyAreaTop, keyAreaTop.constant != top { keyAreaTop.constant = top }
     }
 
@@ -1145,6 +1171,7 @@ final class KeyboardViewController: UIInputViewController {
         // Settle the rows and their sibling backdrop in the same layout pass.
         board.layoutIfNeeded()
         toolbar.alpha = 0
+        emojiRow.alpha = 0
         if let key = keyArea.keys.first(where: { $0.letter != nil }) {
             panel.control.fit(key: key.bounds.size, scale: key.keyScale, hints: showKeyAlternatives)
         }
@@ -1179,6 +1206,7 @@ final class KeyboardViewController: UIInputViewController {
         if sizeDraft != nil {
             sizeDraft = nil
             toolbar.alpha = 1
+            emojiRow.alpha = 1
             rows.arrangedSubviews.forEach { $0.alpha = 1 }
             typingBackdrop.layer.mask = nil
             keyArea.isUserInteractionEnabled = true
@@ -2156,6 +2184,16 @@ final class KeyboardViewController: UIInputViewController {
             updateKeyboardHeight()
         }
         updateSuggestions()
+    }
+
+    private func typeEmoji(_ value: EmojiItem) {
+        guard hostIsActive, permitsLocalTextActions, !emojiRow.isHidden,
+              !keyArea.isHidden, keyArea.isUserInteractionEnabled else { return }
+        if deferDuringCaretAdjustment({ [weak self] in self?.typeEmoji(value) }) { return }
+        caseChoice = nil
+        finishTypingHistory()
+        insertEmoji(value.glyph)
+        emojiRow.record(value)
     }
 
     private func insertEmoji(_ value: String) {
@@ -3760,6 +3798,9 @@ private extension KeyboardViewController {
             configureSettingsMenu()
         }
         if proseChanged {
+            // A host can change the content type without changing the keyboard
+            // layout or document identifier. Retire personal shortcuts immediately.
+            if emojiRowEnabled { updateKeyboardHeight() }
             updateToolbarLayout(widthChanged: true)
         }
         trackSpeechContext(context)

@@ -926,6 +926,14 @@ class Smoke : Instrumentation() {
                 val prefs = Prefs(targetContext)
                 for (code in listOf("shn", "mnw", "ksw", "kjp", "pwo", "taAng", "paO", "paliSanskrit")) prefs.set(code, true)
             }
+            if (suite == "assist") {
+                Prefs(targetContext).apply {
+                    set("numbers", true)
+                    set("emojiRow", true)
+                    heightPercent = 110
+                    setLabelPercent(true, 135)
+                }
+            }
             // Selecting before am instrument can leave Android waiting for the killed IME.
             if (selectIme) {
                 android.os.ParcelFileDescriptor.AutoCloseInputStream(uiAutomation.executeShellCommand(
@@ -1121,6 +1129,18 @@ class Smoke : Instrumentation() {
                     expect("3+4=")
                     tap("red heart")
                     expect("3+4=❤️")
+                    tap("Back")
+                    tap("Switch to Burmese")
+                    tap("၁")
+                    tap("က")
+                    tap("face with tears of joy")
+                    tap("face with tears of joy")
+                    expect("3+4=❤️၁က😂😂")
+                    tap("thumbs up", longPress = true)
+                    tap("thumbs up: medium skin tone")
+                    expect("3+4=❤️၁က😂😂👍🏽")
+                    tap("က")
+                    expect("3+4=❤️၁က😂😂👍🏽က")
                     return@runCatching
                 }
                 tap("ေ")

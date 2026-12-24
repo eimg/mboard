@@ -3368,6 +3368,61 @@ final class TypingTests: XCTestCase {
         XCTAssertEqual((field.value as? String)?.lowercased().split(separator: " "), ["hi", "go"])
     }
 
+    func testEmojiRowWithNumbersAndBurmeseComposition() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("Burmese", in: app)
+        openKeyboardPreferences(in: app)
+        let numbers = preferenceChoice("numberRow.on", in: app).isSelected
+        let emoji = preferenceChoice("emojiRow.on", in: app).isSelected
+        let height = try readHeight(in: app)
+        addTeardownBlock {
+            app.launch()
+            self.openKeyboardPreferences(in: app)
+            self.preferenceChoice(numbers ? "numberRow.on" : "numberRow.off", in: app).tap()
+            self.preferenceChoice(emoji ? "emojiRow.on" : "emojiRow.off", in: app).tap()
+            self.setHeight(height, in: app)
+            app.navigationBars["Keyboard Preferences"].buttons["closeKeyboardPreferences"].tap()
+        }
+        preferenceChoice("numberRow.on", in: app).tap()
+        preferenceChoice("emojiRow.on", in: app).tap()
+        setHeight(120, in: app)
+        app.launch()
+        field.tap()
+        selectKeyboard("Burmese", in: app)
+        XCTAssertTrue(app.buttons["numberRow.၁"].isHittable)
+        // Third-party keyboards expose their controls to XCTest without a
+        // keyboard container. Compare the first visible targets in both modes.
+        let strip = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'emojiRow.'")).firstMatch
+        XCTAssertTrue(strip.waitForExistence(timeout: 3))
+        let typingTop = strip.frame.minY
+        openEmoji(in: app)
+        let laugh = app.collectionViews["emoji.grid"].cells["emoji.item.😂"]
+        XCTAssertTrue(laugh.waitForExistence(timeout: 4))
+        XCTAssertEqual(app.buttons["Back to Keyboard"].frame.minY, typingTop, accuracy: 10)
+        laugh.tap()
+        app.buttons["Back to Keyboard"].tap()
+        let key = app.buttons["emojiRow.😂"]
+        XCTAssertTrue(key.waitForExistence(timeout: 3))
+        app.buttons["key.က"].tap()
+        key.tap()
+        key.tap()
+        XCTAssertEqual(field.value as? String, "😂က😂😂")
+        selectKeyboard("English", in: app)
+        XCTAssertTrue(key.isHittable)
+        XCTAssertTrue(app.buttons["key.1"].isHittable)
+        let keyHeight = app.buttons["Space"].frame.height
+        openEmoji(in: app)
+        app.buttons["emoji.search.query"].tap()
+        XCTAssertFalse(key.exists)
+        XCTAssertEqual(app.buttons["Space"].frame.height, keyHeight, accuracy: 1)
+        app.buttons["emoji.search.done"].tap()
+        XCTAssertTrue(key.isHittable)
+    }
+
     func testEmojiCommonSearchAndPersistentRecents() {
         continueAfterFailure = false
         let app = XCUIApplication()

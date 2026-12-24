@@ -122,6 +122,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         closePanel()
         surface?.retire()
         surface = it
+        if (active) configureEmojiRow(it)
         it.toolbarWidthChanged = {
             resizing?.refresh() ?: it.render(currentLayout())
             toolbar()
@@ -169,6 +170,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         active = false
         clearInteractions()
         writing = null
+        surface?.setEmojiRow(null)
         surface?.toolbar(emptyList())
         session.release()
         rules = fieldRules(info.inputType, info.imeOptions)
@@ -241,8 +243,35 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         quickPaste.watch(rules.canInsertText && prefs.quickPaste)
         writing = if (rules.canSuggest) Writing(this, prefs, editor, edits, session,
             dictionaryOnly = rules.hostControlled, redraw = ::toolbar) else null
+        surface?.let(::configureEmojiRow)
         autoShift()
         render(true)
+    }
+
+    private fun configureEmojiRow(board: Keys) {
+        if (!prefs.emojiRow || !rules.canSuggest) return board.setEmojiRow(null)
+        val epoch = editor.epoch
+        fun current() = active && surface === board && editor.epoch == epoch && editor.usable &&
+            !board.showingPanel && ink == null
+        board.setEmojiRow(EmojiRow(this, prefs, select = { glyph ->
+            if (!current()) return@EmojiRow false
+            session.finish()
+            // The host can switch fields synchronously while finishing a marked syllable.
+            if (!current()) return@EmojiRow false
+            clearInteractions(keepSpeech = true)
+            if (listening != null) anchored = null
+            voiceNotice = null
+            speechToolsExpanded = false
+            quickPaste.dismiss()
+            val inserted = current() && editor.write(glyph)
+            if (current()) {
+                if (inserted) feedback(false)
+                if (shift != Shift.LOCKED) shift = Shift.OFF
+                autoShift()
+                render()
+            }
+            inserted
+        }, variants = { choices -> if (current()) openEmoji(choices) }))
     }
 
     private fun closePanel() {
@@ -307,6 +336,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             main.postDelayed(forgetHidden, phrase.expires - SystemClock.elapsedRealtime())
         }
         active = false
+        surface?.setEmojiRow(null)
         clearInteractions()
         writing = null
         session.finish()
@@ -496,16 +526,21 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         panel.begin()
     }
 
-    override fun openEmoji() {
+    override fun openEmoji() = openEmoji(emptyList())
+
+    private fun openEmoji(variants: List<Emoji>) {
         if (!active || rules.sensitive) return
         val board = surface ?: return
+        val epoch = editor.epoch
         session.finish()
+        if (!active || editor.epoch != epoch || surface !== board) return
         clearInteractions()
         lateinit var panel: EmojiPanel
         panel = EmojiPanel(this, prefs, my, board.boardHeight, { text ->
             active && emoji === panel && !rules.sensitive && editor.write(text)
         }, {
             if (emoji === panel) {
+                board.refreshEmojiRow()
                 clearInteractions()
                 render()
             }
@@ -514,7 +549,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
                 feedback(false)
                 editor.delete()
             }
-        })
+        }, initialVariants = variants, emojiRowHeight = board.emojiRowHeight)
         emoji = panel
         board.panel(panel)
     }

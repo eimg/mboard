@@ -44,6 +44,16 @@ internal class Prefs(context: Context) {
     val taAng get() = flag("taAng")
     val paO get() = flag("paO")
     val numbers get() = flag("numbers")
+    val emojiRow get() = flag("emojiRow")
+    val recentEmoji get() = if (flag("rememberEmoji", true))
+        data.getString("recents", "").orEmpty().split(' ').filter(String::isNotEmpty) else emptyList()
+
+    fun recordEmoji(glyph: String) {
+        if (!flag("rememberEmoji", true)) return
+        val items = (listOf(glyph) + recentEmoji).distinct().take(8)
+        data.edit().putString("recents", items.joinToString(" ")).apply()
+    }
+
     val hints get() = flag("hints")
     var heightPercent: Int
         get() = data.getInt("heightPercent", if (flag("taller")) 120 else 100).coerceIn(75, 150)

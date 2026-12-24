@@ -29,6 +29,10 @@ struct KeyboardSizing {
         }
     }
 
+    static let emojiRowHeight: CGFloat = 44
+    static let emojiRowTopInset: CGFloat = 6
+    let emojiRowSpace: CGFloat
+    var showsEmojiRow: Bool { emojiRowSpace > 0 }
     let typingHeight: CGFloat
     let letterKeyHeight: CGFloat
     let keyScale: CGFloat
@@ -36,7 +40,7 @@ struct KeyboardSizing {
     let translationGrowth: CGFloat
 
     init(isPad: Bool, width: CGFloat, availableHeight: CGFloat, compact: Bool,
-         language: Language, numberRow: Bool, heightStyle: KeyboardHeight = .default,
+         language: Language, numberRow: Bool, emojiRow: Bool = false, heightStyle: KeyboardHeight = .default,
          heightPercent: Int? = nil, theme: KeyboardTheme = .system) {
         let base: CGFloat = compact ? 199 : 275
         // Size the host using the denser Burmese layout for both languages.
@@ -60,12 +64,18 @@ struct KeyboardSizing {
         let heightLimit = availableHeight * (isPad ? 0.55 : 0.70)
         let room = max(0, heightLimit - Self.topInset - searchGrowth - standardHeight)
         let minimumHeight = min(standardHeight, fixedHeight + 22 * rows)
-        typingHeight = max(minimumHeight, standardHeight + min(extra, compact ? 0 : room))
+        let baseTypingHeight = max(minimumHeight, standardHeight + min(extra, compact ? 0 : room))
         // Only spend spare height on color around the keys, even when emoji results open.
         let searchPanel: CGFloat = compact ? Self.compactEmojiSearchResultsHeight : Self.emojiSearchResultsHeight
-        let spare = max(0, heightLimit - Self.topInset - typingHeight - (searchPanel - Self.toolbarHeight))
+        let spare = max(0, heightLimit - Self.topInset - baseTypingHeight - (searchPanel - Self.toolbarHeight))
         verticalThemeInset = min(theme.extraVerticalInset, floor(spare / 2))
-        letterKeyHeight = LetterRows(language, numberRow: numberRow).letterHeight(in: typingHeight - nonKeyHeight)
+        // The strip and search results never coexist. Spend only spare space and
+        // keep key and label geometry identical when the strip is unavailable.
+        let strip = Self.emojiRowTopInset + Self.emojiRowHeight
+        let fits = Self.topInset + baseTypingHeight + 2 * verticalThemeInset + strip <= heightLimit
+        emojiRowSpace = emojiRow && fits ? strip : 0
+        typingHeight = baseTypingHeight + emojiRowSpace
+        letterKeyHeight = LetterRows(language, numberRow: numberRow).letterHeight(in: baseTypingHeight - nonKeyHeight)
         keyScale = 1 + 0.3 * growth
 
         // Respect the typing preferences even if a short window caps Taller.

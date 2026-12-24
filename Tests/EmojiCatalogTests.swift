@@ -60,6 +60,12 @@ final class EmojiCatalogTests: XCTestCase {
         let catalog = try catalog()
         let saved = catalog.recent(glyphs: ["invalid", "👍🏽", "❤️", "👍🏽", "😂"])
         XCTAssertEqual(saved.map(\.glyph), ["👍🏽", "❤️", "😂"])
+        let history = catalog.recentHistory(from: ["👍🏽", "❤️", "👍🏻", "😂"])
+        XCTAssertEqual(history.newestFirst.count, 4)
+        let row = catalog.typingRow(history)
+        XCTAssertEqual(Array(row.prefix(saved.count)), saved)
+        XCTAssertEqual(Set(row.map(\.base)).count, EmojiRecents.capacity)
+        XCTAssertEqual(catalog.typingRow(EmojiRecents()).count, EmojiRecents.capacity)
         XCTAssertEqual(catalog.recent(glyphs: catalog.items.prefix(50).map(\.glyph)).count, EmojiRecents.capacity)
     }
 

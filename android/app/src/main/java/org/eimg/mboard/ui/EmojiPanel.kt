@@ -27,6 +27,50 @@ private object EmojiData {
     }
 }
 
+@SuppressLint("ViewConstructor")
+internal class EmojiRow(context: Context, private val prefs: Prefs, private val select: (String) -> Boolean,
+    private val variants: (List<Emoji>) -> Unit) : LinearLayout(context) {
+    private var generation = 0
+    private val main = Handler(Looper.getMainLooper())
+
+    // Snapshot once per opening. Taps update history without moving the next target.
+    fun refresh() {
+        val version = ++generation
+        val app = context.applicationContext
+        EmojiData.queue.execute {
+            val catalog = runCatching { EmojiData.load(app) }.getOrNull() ?: return@execute
+            main.post {
+                if (generation != version) return@post
+                removeAllViews()
+                for (emoji in catalog.typingRow(prefs.recentEmoji)) {
+                    val choices = catalog.variants(emoji)
+                    weighted(TextView(context).apply {
+                        text = emoji.glyph
+                        contentDescription = emoji.name
+                        gravity = Gravity.CENTER
+                        includeFontPadding = false
+                        setSingleLine()
+                        setAutoSizeTextTypeUniformWithConfiguration(14, 24, 1, android.util.TypedValue.COMPLEX_UNIT_DIP)
+                        background = context.ripple(0)
+                        setOnClickListener {
+                            if (generation == version && select(emoji.glyph)) prefs.recordEmoji(emoji.glyph)
+                        }
+                        if (choices.isNotEmpty()) setOnLongClickListener {
+                            if (generation == version) variants(choices)
+                            true
+                        }
+                    }, height = -1)
+                }
+            }
+        }
+    }
+
+    fun retire() {
+        generation++
+        removeAllViews()
+    }
+}
+
 internal fun searchNumbers(context: Context, prefs: Prefs, height: Int) =
     prefs.numbers && height >= context.dp(Dimensions.SEARCH_RESULTS + 46 + 4 + 6 * 27)
 
@@ -34,20 +78,21 @@ internal fun searchNumbers(context: Context, prefs: Prefs, height: Int) =
 internal class EmojiPanel(
     context: Context, private val prefs: Prefs, private var my: Boolean, private val baseHeight: Int,
     private val select: (String) -> Boolean, private val close: () -> Unit, private val tick: (Boolean) -> Unit,
-    private val deleteFromEditor: () -> Unit
+    private val deleteFromEditor: () -> Unit, private val initialVariants: List<Emoji> = emptyList(),
+    emojiRowHeight: Int = 0
 ) : LinearLayout(context), TouchTarget {
     private var catalog: EmojiCatalog? = null
     private val query = EmojiQuery()
     private val resultsHeight = context.dp(Dimensions.SEARCH_RESULTS)
     private val searchHeight = with(resources.configuration) {
-        if (!prefs.floating && Dimensions.tablet(screenWidthDp, screenHeightDp)) baseHeight + resultsHeight else baseHeight
+        if (!prefs.floating && Dimensions.tablet(screenWidthDp, screenHeightDp)) baseHeight - emojiRowHeight + resultsHeight else baseHeight
     }
     private var browsePosition = 0
     private var matchPosition = 0
     private var allMatches: List<Emoji> = emptyList()
     private var shift = Shift.OFF
     private var layer = Layer.LETTERS
-    private var variants: List<Emoji> = emptyList()
+    private var variants: List<Emoji> = initialVariants
     private var disposed = false
     private var searching = false
     private var keys: Keys? = null
@@ -92,9 +137,7 @@ internal class EmojiPanel(
     private fun insert(emoji: Emoji, fromRecent: Boolean = false) {
         if (!disposed && select(emoji.glyph)) {
             if (prefs.flag("rememberEmoji", true)) {
-                val old = prefs.data.getString("recents", "").orEmpty().split(' ')
-                val items = (listOf(emoji.glyph) + old).filter { it.isNotEmpty() }.distinct().take(8)
-                prefs.data.edit().putString("recents", items.joinToString(" ")).apply()
+                prefs.recordEmoji(emoji.glyph)
                 // Revealing the first recent here would push every grid target
                 // down one row between taps. Show it on the next browse instead.
                 if (!fromRecent && recentRow?.visibility == VISIBLE) updateRecents()
@@ -106,6 +149,7 @@ internal class EmojiPanel(
     }
 
     private fun back() {
+        if (initialVariants.isNotEmpty()) return close()
         if (variants.isNotEmpty()) {
             variants = emptyList()
             if (searching && allMatches.isEmpty()) search() else browse()
@@ -276,7 +320,7 @@ internal class EmojiPanel(
 
     private fun updateRecents() {
         val row = recentRow ?: return
-        val saved = catalog?.recent(prefs.data.getString("recents", "").orEmpty().split(' ')) ?: return
+        val saved = catalog?.recent(prefs.recentEmoji) ?: return
         row.removeAllViews()
         // Keep the glyph under the finger stable for repeat taps within this row.
         for (emoji in saved) row.weighted(cell(emoji, fromRecent = true), height = -1)

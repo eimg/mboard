@@ -109,6 +109,14 @@ struct EmojiCatalog: Sendable {
         }.prefix(EmojiRecents.capacity))
     }
 
+    func typingRow(_ history: EmojiRecents) -> [EmojiItem] {
+        // Keep every tone in the picker, but give each family only one shortcut.
+        var seen = Set<String>()
+        let defaults = ["😂", "❤️", "😍", "🙏", "👍", "🤣", "😭", "🥰", "😊", "😀"]
+        let choices = history.newestFirst + defaults.compactMap { byGlyph[$0] }
+        return Array(choices.filter { seen.insert($0.base).inserted }.prefix(EmojiRecents.capacity))
+    }
+
     func recentHistory(from saved: Any?) -> EmojiRecents {
         // The fixed-slot picker saved the use order separately from the display order.
         if let legacy = saved as? [String: [String]] {

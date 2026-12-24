@@ -102,6 +102,8 @@ xcodebuild test -scheme MBoard -destination "id=$device" -parallel-testing-enabl
 
 ### Editing and layout
 
+- Run `TypingTests/testEmojiRowWithNumbersAndBurmeseComposition` on a portrait phone to check both optional rows at 120% height, stable picker height, repeated taps after a Burmese letter, language switching and emoji search.
+
 - For the emoji header, run `TypingTests/testEmojiCommonSearchAndPersistentRecents` and `TypingTests/testEmojiGridBackspaceDeletesOnceOnTapAndRepeatsOnHold`. The first checks search, variations, recents and a single tap in the padding above the Back arrow to return to typing.
 
 - On a disposable simulator with the default toolbar, run `TypingTests/testCustomizeToolbar` for swaps, persistence after reopening the keyboard, removal, recovery from an empty row and reset. Run `TypingTests/testQuickPasteToolbarAndUndo` to check live clipboard changes over suggestions and shortcuts, compact tap widths, bookmark access, returning to Undo with the right chevron and preserving Undo through toolbar customization.
