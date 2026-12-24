@@ -8,9 +8,15 @@ MBoard is a native system keyboard with a launcher, practice field, MSpeech Lite
 
 **Keep your existing installation.** Open the official APK and choose **Update** to keep your notes, saved audio and settings. If you prefer Play, open the listing and tap **Update** when offered. If Android reports a conflict or asks you to uninstall, stop and [contact support](https://eimg.github.io/mboard/android/). Uninstalling erases local data.
 
-Android 0.7.2 uses build 22. The 0.7.1 Play bundle uses build 19 and the standalone APK uses build 20. Google Play can update a standalone installation when a higher version code is available for your device and account.
+The published Android 0.7.2 release uses build 22. The 0.7.1 Play bundle uses build 19 and the standalone APK uses build 20. Google Play can update a standalone installation when a higher version code is available for your device and account.
 
 If you used the built-in Htet Myat voice, download it once after updating. Existing voice downloads and saved audio remain available.
+
+## MBoard Pro pilot
+
+Build 23 adds optional online tools. On a paired test installation, choose **MBoard → Pro**, enter your access code and tap **Enable Pro**. The code alone cannot enroll a new Android phone. Ordinary typing and the standard microphone continue to work offline.
+
+Tap the Pro mic in a regular text field. Choose **∞** for continuous dictation, the center microphone for a single phrase, or the speaking head to give an instruction. Hold the toolbar microphone for offline Burmese dictation. **Paste** previews text locally. Use **Refine** for tone or translation, then confirm with the checkmark. Close the panel to discard its history.
 
 ## Keyboard tools
 
@@ -131,6 +137,8 @@ Work from this directory in the repository or the top level of the standalone ZI
 # Run from android/ or the extracted source root.
 ./gradlew :app:assembleDebug
 ./gradlew :app:testDebugUnitTest --tests '*SessionTest' --tests '*EditsTest'
+# Pro local paste, field eligibility, guarded replacement and 16 kHz conversion
+./gradlew :app:testDebugUnitTest --tests '*KeyboardTest.proPaste*' --tests '*EditsTest' --tests '*SpeechTest'
 # Burmese composition, Pa’O, Pali & Sanskrit, regional keyboards, Shift, Number Row and dictionaries
 ./gradlew :app:testDebugUnitTest --tests '*SessionTest' --tests '*TypingTest' --tests '*KeyboardTest' --tests '*LayoutsTest' --tests '*GestureTest' --tests '*LexiconTest'
 ```

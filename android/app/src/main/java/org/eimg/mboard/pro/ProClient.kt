@@ -1,0 +1,116 @@
+package org.eimg.mboard.pro
+
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import org.json.JSONObject
+import java.net.URL
+import java.security.KeyPair
+import java.security.KeyPairGenerator
+import java.security.KeyStore
+import java.security.MessageDigest
+import java.security.Signature
+import java.security.spec.ECGenParameterSpec
+import java.util.UUID
+import javax.net.ssl.HttpsURLConnection
+
+internal class ProError(val status: Int) : Exception() {
+    val explanation get() = when (status) {
+        401 -> "MBoard Pro ကို ပြန်ချိတ်ပါ။ ဖုန်းအချိန်ကို စစ်ဆေးပါ။"
+        403 -> "Access Code ကို စစ်ဆေးပြီး ပြန်စမ်းပါ။"
+        409 -> "ဤဖုန်းကို MBoard Pro နှင့် ချိတ်ဆက်ရန် လိုပါသည်။"
+        429 -> "လောလောဆယ် အသုံးပြုမှု ကန့်သတ်ထားပါသည်။ နောက်မှ ပြန်စမ်းပါ။"
+        else -> "MBoard Pro ကို ဆက်သွယ်၍ မရပါ။ အင်တာနက် စစ်ပြီး ပြန်စမ်းပါ။"
+    }
+}
+
+internal class ProClient {
+    companion object {
+        private const val HOST = "mboard-pro.eimaung.com"
+        private const val ALIAS = "mboard.pro.sign"
+        private val signingKey by lazy {
+            val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            val entry = store.getEntry(ALIAS, null) as? KeyStore.PrivateKeyEntry
+            if (entry != null) KeyPair(entry.certificate.publicKey, entry.privateKey)
+            else KeyPairGenerator.getInstance("EC", "AndroidKeyStore").apply {
+                initialize(KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_SIGN)
+                    .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
+                    .setDigests(KeyProperties.DIGEST_SHA256).build())
+            }.generateKeyPair()
+        }
+        // The pilot pairs the uncompressed P-256 public point, never the private key.
+        val point: ByteArray get() = signingKey.public.encoded.let {
+            it.copyOfRange(it.size - 65, it.size).also { bytes -> check(bytes[0].toInt() == 4) }
+        }
+        private val keyID by lazy {
+            MessageDigest.getInstance("SHA-256").digest(point).joinToString("") { "%02x".format(it) }
+        }
+        private fun encode(bytes: ByteArray) = Base64.encodeToString(bytes, Base64.NO_WRAP)
+    }
+
+    @Volatile private var cancelled = false
+    @Volatile private var connection: HttpsURLConnection? = null
+
+    fun cancel() {
+        cancelled = true
+        connection?.let { active -> kotlin.concurrent.thread { runCatching { active.disconnect() } } }
+    }
+
+    fun activate(code: String): JSONObject {
+        val request = JSONObject().put("op", "challenge").put("code", code.trim().uppercase())
+            .put("publicKey", encode(point))
+        val challenge = post("/v1/activate", request)
+        if (challenge.getBoolean("attest")) throw ProError(409)
+        return post("/v1/activate", request.put("op", "activate").put("challenge", challenge.getString("challenge")))
+    }
+
+    fun voice(audio: ByteArray, instruction: Boolean, draft: String): JSONObject {
+        val body = JSONObject().put("op", if (instruction) "intent" else "dictate")
+            .put("audio", encode(audio)).put("cloud", true)
+        if (instruction) body.put("draft", draft)
+        return post("/v1/voice", body)
+    }
+
+    fun refine(draft: String, style: String) = post("/v1/voice",
+        JSONObject().put("op", "style").put("draft", draft).put("style", style))
+
+    private fun post(path: String, request: JSONObject): JSONObject {
+        check(!cancelled)
+        val body = request.toString().replace("\\/", "/").toByteArray()
+        val time = System.currentTimeMillis() / 1000
+        val nonce = UUID.randomUUID().toString().replace("-", "")
+        val signature = Signature.getInstance("SHA256withECDSA").run {
+            initSign(signingKey.private)
+            update("POST\n$HOST\n$path\n$time\n$nonce\n".toByteArray())
+            update(body)
+            encode(sign())
+        }
+        val http = URL("https://$HOST$path").openConnection() as HttpsURLConnection
+        connection = http
+        try {
+            http.apply {
+                requestMethod = "POST"
+                instanceFollowRedirects = false
+                useCaches = false
+                connectTimeout = 12000
+                readTimeout = 60000
+                doOutput = true
+                setFixedLengthStreamingMode(body.size)
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("X-MBoard-Key", keyID)
+                setRequestProperty("X-MBoard-Time", time.toString())
+                setRequestProperty("X-MBoard-Nonce", nonce)
+                setRequestProperty("X-MBoard-Signature", signature)
+            }
+            check(!cancelled)
+            http.outputStream.use { check(!cancelled); it.write(body) }
+            if (http.responseCode != 200) throw ProError(http.responseCode)
+            return JSONObject(http.inputStream.bufferedReader().use { it.readText() })
+                .also { check(it.getBoolean("configured")) }
+        } finally {
+            body.fill(0)
+            connection = null
+            http.disconnect()
+        }
+    }
+}

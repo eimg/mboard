@@ -891,7 +891,7 @@ final class KeyboardViewController: UIInputViewController {
         reviewGrowth = sizing.translationGrowth
         // Saved Text uses the same space budget immediately. Translation waits
         // for overflow. Neither changes the typing preference or resize draft.
-        let extra = translationExpanded || toolPanel is SavedTextPanel ? reviewGrowth : 0
+        let extra = translationExpanded || toolPanel is SavedTextPanel || toolPanel is ProPanel ? reviewGrowth : 0
         let requestedHeight = contentTopInset + contentHeight + panelHeight + extra
         if let height {
             if height.constant != requestedHeight { height.constant = requestedHeight }
@@ -923,7 +923,7 @@ final class KeyboardViewController: UIInputViewController {
         } else {
             quickPaste?.suspended = true
         }
-        if notification.name == .NSExtensionHostDidEnterBackground || toolPanel is HandwritingPanel { closeTool() }
+        if notification.name == .NSExtensionHostDidEnterBackground || toolPanel is HandwritingPanel || toolPanel is ProPanel { closeTool() }
         // The paste permission sheet temporarily deactivates the host.
         if notification.name == .NSExtensionHostDidEnterBackground || !awaitingPastePermission {
             clearTranslation()
@@ -963,7 +963,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func didReceiveMemoryWarning() {
         super.didReceiveMemoryWarning()
-        if toolPanel is HandwritingPanel { closeTool() }
+        if toolPanel is HandwritingPanel || toolPanel is ProPanel { closeTool() }
         readAloud?.close("Low keyboard memory. Try again.")
         releaseTypingCaches()
         if localVoice.phase == .idle {
@@ -1196,6 +1196,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private func closeTool() {
         guard let panel = toolPanel else { return }
+        (panel as? ProPanel)?.retire()
         (panel as? HandwritingPanel)?.retire()
         clearSavedTextUndo()
         toolPanel = nil
@@ -1247,6 +1248,84 @@ final class KeyboardViewController: UIInputViewController {
     private func clearSavedTextUndo() {
         savedTextUndo.clear()
         (toolPanel as? SavedTextPanel)?.undoID = nil
+    }
+
+    private func openPro() {
+        guard let document = availableToolDocument, translationEligible else { return }
+        playKeyFeedback()
+        dismissQuickPaste()
+        finishComposition()
+        let anchor = editHost.context
+        guard anchor.document == document, anchor.selection?.isEmpty != false else {
+            showTranslationNotice("Place the cursor before opening Pro Mode.")
+            return
+        }
+        releaseTypingCaches()
+        localVoice.tearDown()
+        reloadKeyboardAccessPreferences()
+        guard permitsDictation, directVoiceEnabled, ProConnection.enabled else { return }
+        let eligible = { [weak self] in
+            guard let self else { return false }
+            return self.toolDocument == document && self.translationContextEligible && self.permitsDictation
+                && self.editHost.context.document == document && ProConnection.enabled
+        }
+        let initiallyEmpty = !editHost.hasText
+        let edit = ProEdit(anchor)
+        let current = { [weak self] in
+            guard let self, eligible() else { return false }
+            return edit.matches(self.editHost.context)
+        }
+        let panel = ProPanel(current: current, hasDraft: editHost.hasText,
+                               close: { [weak self] in self?.closeTool() })
+        panel.onContext = { edit.observe($0) }
+        panel.loadDraft = { [weak self] in
+            guard let self, current() else { return nil }
+            let field = TranslationField(anchor: anchor, allowsLongDrafts: true)
+            var full = false
+            let reply = await field.capture(in: editHost, stopReading: { !eligible() }) { full = $0 }
+            guard case .selected(let source) = reply, full, current() else { return nil }
+            return TranslationField(anchor: anchor, source: source, allowsLongDrafts: true)
+        }
+        panel.accept = { [weak self] text, source in
+            guard let self, current() else { return false }
+            if let source {
+                closeTool()
+                applyProReplacement(text, source: source)
+                return true
+            }
+            let original = edit.anchor
+            guard edit.apply(text, in: editHost) else { return false }
+            editUndo.clear()
+            if !text.isEmpty {
+                editUndo.recordSavedText(text, from: anchor, to: edit.anchor, wasEmpty: initiallyEmpty)
+            }
+            if original != edit.anchor { didType() }
+            return true
+        }
+        presentTool(panel, document: document)
+    }
+
+    private func applyProReplacement(_ text: String, source: TranslationField) {
+        guard translationEligible, editHost.context == source.anchor else { return }
+        editUndo.clear()
+        automaticReplacement = AutomaticTextReplacement()
+        deferredSpace = DeferredEnglishSpace()
+        doubleSpace = DoubleSpaceShortcut()
+        caseChoice = nil
+        typingHistory = EnglishTypingHistory()
+        translationCaretTask = Task { [weak self] in
+            guard let self else { return }
+            let ok = await source.replace(with: text, in: editHost, eligible: { self.translationEligible && self.hasFullAccess && ProConnection.enabled })
+            guard !Task.isCancelled else { return }
+            translationCaretTask = nil
+            if ok {
+                editUndo.recordFieldTranslation(text, source: source.source, document: source.anchor.document, to: editHost.context)
+                didType()
+            } else if editHost.context.document == source.anchor.document {
+                showTranslationNotice("Couldn’t verify the original. Check the draft.")
+            }
+            finishQueuedInput(apply: ok || editHost.context == source.anchor)
+        }
     }
 
     private func openHandwriting() {
@@ -3794,7 +3873,7 @@ private extension KeyboardViewController {
             visibleSpeechContext = nil
             refreshDictation()
         } else if proseChanged {
-            if toolPanel is HandwritingPanel { closeTool() }
+            if toolPanel is HandwritingPanel || toolPanel is ProPanel { closeTool() }
             configureSettingsMenu()
         }
         if proseChanged {
@@ -3807,6 +3886,7 @@ private extension KeyboardViewController {
     }
 
     func trackSpeechContext(_ context: HostContext) {
+        (toolPanel as? ProPanel)?.observe(context)
         if stripToolsExpanded && visibleSpeechContext != context {
             stripToolsExpanded = false
             updateToolbarLayout()
@@ -3926,6 +4006,7 @@ private extension KeyboardViewController {
         speechTimeout?.invalidate()
         speechTimeout = nil
         guard observingSpeech else { return }
+        speechButton.menu = nil
         speechAccess = hasFullAccess
         speechFieldAllowed = textDocumentProxy.permitsDictationInput
         editUndo.observe(HostContext(textDocumentProxy), eligible: canUndoEdit)
@@ -4161,10 +4242,19 @@ private extension KeyboardViewController {
         switch localVoice.phase {
         case .idle:
             message = directResult.pending() == nil ? nil : "စာထည့်ရန်"
-            label = "Dictate with MBoard"
+            let pro = ProConnection.enabled && permitsLocalTextActions
+            label = pro ? "Pro Mode" : "Dictate with MBoard"
             action = .localStart
             busy = false
-            speechButton.setImage(UIImage(systemName: "mic"), for: .normal)
+            speechButton.setImage(pro ? ProPanel.toolbarIcon : UIImage(systemName: "mic"), for: .normal)
+            if pro {
+                speechButton.menu = UIMenu(children: [
+                    UIAction(title: "Offline Dictation", image: UIImage(systemName: "mic")) { [weak self] _ in
+                        guard self?.displayedSpeechAction == .localStart else { return }
+                        self?.tapDictation(offline: true)
+                    }
+                ])
+            }
         case .starting:
             message = "မိုက်ခရိုဖုန်း ဖွင့်နေသည်…"
             label = "Starting dictation"
@@ -4218,7 +4308,7 @@ private extension KeyboardViewController {
 
     var canUndoEdit: Bool {
         // Customization leaves the draft alone. Continue checking the original caret.
-        guard toolPanel == nil || toolPanel is ToolbarEditor else { return false }
+        guard toolPanel == nil || toolPanel is ToolbarEditor || toolPanel is ProPanel else { return false }
         if editUndo.isTranslation {
             return translationContextEligible && translationCaretTask == nil && textDocumentProxy.selectedText?.isEmpty != false
         }
@@ -4301,7 +4391,7 @@ private extension KeyboardViewController {
         refreshDictation()
     }
 
-    func tapDictation() {
+    func tapDictation(offline: Bool = false) {
         if stripToolsExpanded {
             stripToolsExpanded = false
             updateToolbarLayout()
@@ -4324,6 +4414,10 @@ private extension KeyboardViewController {
                 let context = HostContext(textDocumentProxy)
                 trackSpeechContext(context)
                 guard observesCurrentCaret else { return }
+                if !offline && ProConnection.enabled && permitsLocalTextActions {
+                    openPro()
+                    return
+                }
                 let phrase = directResult.begin(at: context)
                 playKeyFeedback(startingCapture: true)
                 localVoice.start(in: view, phrase: phrase)

@@ -824,6 +824,29 @@ class KeyboardTest {
         return callbacks
     }
 
+    @Test fun proPasteRequiresConfirmationAndPrivateFieldsKeepOfflineDictation() {
+        val offline = voice()
+        prefs.proEnabled = true
+        val field = start()
+        val clipboard = activity.getSystemService(ClipboardManager::class.java)
+        clipboard.setPrimaryClip(ClipData.newPlainText("", "Hello မင်္ဂလာပါ"))
+        tap("Pro Mode", "Paste")
+        assertEquals("", field.text.toString())
+        assertTrue(offline.isEmpty())
+        tap("Insert draft")
+        assertEquals("Hello မင်္ဂလာပါ", field.text.toString())
+        tap("Paste", "Replace draft")
+        assertEquals("Hello မင်္ဂလာပါ\nHello မင်္ဂလာပါ", field.text.toString())
+        tap("Clear", "Close panel")
+        assertEquals("", field.text.toString())
+        start(options = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)
+        assertTrue(view.descendants().none { it.contentDescription == "Pro Mode" })
+        tap("Burmese dictation")
+        assertEquals(1, offline.size)
+        prefs.keyboardDictation = false
+        assertFalse(prefs.proEnabled)
+    }
+
     @Test fun floatingDockWaitsForDictationToFinish() {
         prefs.floating = true
         val callbacks = voice()

@@ -10,6 +10,7 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.EditorInfo.*
+import org.eimg.mboard.pro.ProEdit
 import org.eimg.mboard.editor.AndroidEditor
 import org.eimg.mboard.editor.DraftReplacement
 import org.eimg.mboard.editor.EditCommand
@@ -292,6 +293,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         listening = null
         anchored = null
         editingPad = null
+        (tray as? ProPanel)?.cancel()
         tray?.dispose()
         tray = null
         emoji?.dispose()
@@ -411,6 +413,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             it.selectionChanged(hasSelection)
             return
         }
+        (tray as? ProPanel)?.edit?.moved(newSelStart, newSelEnd)
         anchored?.let {
             if (newSelStart != it.position || newSelEnd != it.position) {
                 if (listening != null) anchored = null else return dismiss()
@@ -867,6 +870,20 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         toolbar()
     }
 
+    private fun proAllowed() = rules.assist && prefs.proEnabled && voiceAllowed()
+
+    private fun proPanel() {
+        if (!proAllowed()) return
+        session.finish()
+        val epoch = editor.epoch
+        fun current() = proAllowed() && editor.epoch == epoch && editor.usable
+        if (!current()) return
+        savedAudio.reader?.releaseReaderResources() ?: BurmeseVoice.releaseWarmVoice()
+        val edit = ProEdit(editor, edits, prefs.spacing, ::current)
+        if (!current()) return
+        showPanel(ProPanel(this, ::dismiss, edit, editor::draft, ::current))
+    }
+
     private fun dictate() {
         if (!active || !rules.canDictate) return
         session.finish()
@@ -1148,6 +1165,9 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         }
         if (voice != null) {
             tools += Tool("", weight = 0f, content = voice.microphone)
+        } else if (proAllowed()) {
+            tools += Tool("", "Pro Mode", width, icon = R.drawable.ic_pro_mic,
+                hold = Tool.Hold("Burmese dictation", ::dictate), tap = ::proPanel)
         } else {
             val name = when {
                 !rules.canDictate -> "Dictation unavailable in this field"

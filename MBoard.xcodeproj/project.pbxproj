@@ -35,6 +35,7 @@
 		D1C70000000000000000000B /* Runtime-Notices.txt in Resources */ = {isa = PBXBuildFile; fileRef = D1C70000000000000000010C /* Runtime-Notices.txt */; };
 		D1C70000000000000000000C /* Attribution.txt in Resources */ = {isa = PBXBuildFile; fileRef = D1C70000000000000000010D /* Attribution.txt */; };
 		B19000000000000000000001 /* KeyboardPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = B19000000000000000000000 /* KeyboardPreferences.swift */; };
+		BCAF01000000000000000000 /* ProConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCAF01000000000000000001 /* ProConnection.swift */; };
 		B22000000000000000000001 /* KeyboardSizing.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22000000000000000000000 /* KeyboardSizing.swift */; };
 		B27800000000000000000001 /* KeyboardLegends.swift in Sources */ = {isa = PBXBuildFile; fileRef = B27800000000000000000000 /* KeyboardLegends.swift */; };
 		A92C00000000000000000001 /* RegionalLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A92C00000000000000000000 /* RegionalLanguage.swift */; };
@@ -44,6 +45,7 @@
 		B20000000000000000000001 /* KeyboardThemePalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000000 /* KeyboardThemePalette.swift */; };
 		B21000000000000000000001 /* ThemePhotoBackdrop.swift in Sources */ = {isa = PBXBuildFile; fileRef = B21000000000000000000000 /* ThemePhotoBackdrop.swift */; };
 		B19000000000000000000002 /* KeyboardPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = B19000000000000000000000 /* KeyboardPreferences.swift */; };
+		BCAF01000000000000000002 /* ProConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCAF01000000000000000001 /* ProConnection.swift */; };
 		B22000000000000000000002 /* KeyboardSizing.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22000000000000000000000 /* KeyboardSizing.swift */; };
 		B27800000000000000000002 /* KeyboardLegends.swift in Sources */ = {isa = PBXBuildFile; fileRef = B27800000000000000000000 /* KeyboardLegends.swift */; };
 		A92C00000000000000000002 /* RegionalLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A92C00000000000000000000 /* RegionalLanguage.swift */; };
@@ -53,6 +55,7 @@
 		B20000000000000000000002 /* KeyboardThemePalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000000 /* KeyboardThemePalette.swift */; };
 		B21000000000000000000002 /* ThemePhotoBackdrop.swift in Sources */ = {isa = PBXBuildFile; fileRef = B21000000000000000000000 /* ThemePhotoBackdrop.swift */; };
 		B19000000000000000000003 /* KeyboardPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = B19000000000000000000000 /* KeyboardPreferences.swift */; };
+		BCAF01000000000000000003 /* ProConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCAF01000000000000000001 /* ProConnection.swift */; };
 		B22000000000000000000003 /* KeyboardSizing.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22000000000000000000000 /* KeyboardSizing.swift */; };
 		B27800000000000000000003 /* KeyboardLegends.swift in Sources */ = {isa = PBXBuildFile; fileRef = B27800000000000000000000 /* KeyboardLegends.swift */; };
 		A92C00000000000000000003 /* RegionalLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A92C00000000000000000000 /* RegionalLanguage.swift */; };
@@ -101,6 +104,7 @@
 		B02000000000000000000001 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B01000000000000000000001 /* PrivacyInfo.xcprivacy */; };
 		B02000000000000000000000 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B01000000000000000000000 /* PrivacyInfo.xcprivacy */; };
 		0882EE9AAD1815D53061CCDE /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B17619A53D78C60CBEDDF17 /* AppDelegate.swift */; };
+		BCAF03000000000000000000 /* ProSetup.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCAF03000000000000000001 /* ProSetup.swift */; };
 		0C71FC6999C647DE8854D6C9 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 648D41A067A34047B2CD24B3 /* Assets.xcassets */; };
 		124E41D9ABAC7BBADEDE0A50 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BEA3BFFABB2915C97979E583 /* Foundation.framework */; };
 		22A05C65DBFE3332C4F97F63 /* KeyboardLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4E9C405C2A9F0CF1B3961AA /* KeyboardLayout.swift */; };
@@ -130,6 +134,7 @@
 		A92C10000000000000000000 /* shn.txt in Resources */ = {isa = PBXBuildFile; fileRef = A92C10000000000000000001 /* shn.txt */; };
 		F6B5B666F51B537393B0DB4B /* TypingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4983AF7AD0CBE901BF268D8 /* TypingTests.swift */; };
 		F895B99EB29FF48250C15A88 /* KeyboardViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0E0314A5653A3734FEFB564 /* KeyboardViewController.swift */; };
+		B3D300000000000000000003 /* SpeechWaveform.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3D300000000000000000002 /* SpeechWaveform.swift */; };
 		B3D300000000000000000001 /* SpeechWaveform.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3D300000000000000000002 /* SpeechWaveform.swift */; };
 		D1C710000000000000000001 /* DirectDictationResult.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1C710000000000000000101; };
 		D1C710000000000000000002 /* DirectDictationResult.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1C710000000000000000101; };
@@ -216,7 +221,9 @@
 		BA5E00000000000000000021 /* InkModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA5E00000000000000000002 /* InkModel.swift */; };
 		BA5E00000000000000000022 /* InkModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA5E00000000000000000002 /* InkModel.swift */; };
 		BA5E00000000000000000031 /* HandwritingPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA5E00000000000000000003 /* HandwritingPanel.swift */; };
+		BCAF02000000000000000000 /* ProPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCAF02000000000000000001 /* ProPanel.swift */; };
 		BA5E00000000000000000032 /* HandwritingPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA5E00000000000000000003 /* HandwritingPanel.swift */; };
+		BCAF02000000000000000002 /* ProPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCAF02000000000000000001 /* ProPanel.swift */; };
 		BA5E00000000000000000040 /* HandwritingSetup.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA5E00000000000000000004 /* HandwritingSetup.swift */; };
 		BA5E00000000000000000062 /* HandwritingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA5E00000000000000000006 /* HandwritingTests.swift */; };
 /* End PBXBuildFile section */
@@ -304,6 +311,7 @@
 		D1C70000000000000000010C /* Runtime-Notices.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Runtime-Notices.txt"; sourceTree = "<group>"; };
 		D1C70000000000000000010D /* Attribution.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Attribution.txt"; sourceTree = "<group>"; };
 		B19000000000000000000000 /* KeyboardPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardPreferences.swift; sourceTree = "<group>"; };
+		BCAF01000000000000000001 /* ProConnection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProConnection.swift; sourceTree = "<group>"; };
 		B22000000000000000000000 /* KeyboardSizing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardSizing.swift; sourceTree = "<group>"; };
 		B27800000000000000000000 /* KeyboardLegends.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardLegends.swift; sourceTree = "<group>"; };
 		A92C00000000000000000000 /* RegionalLanguage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegionalLanguage.swift; sourceTree = "<group>"; };
@@ -345,6 +353,7 @@
 		4AD126C42AE14DAB89518A29 /* LearnedWords.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LearnedWords.swift; sourceTree = "<group>"; };
 		2AA3D9F4716B12774721E86E /* Keyboard.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = Keyboard.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		4B17619A53D78C60CBEDDF17 /* AppDelegate.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		BCAF03000000000000000001 /* ProSetup.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ProSetup.swift; sourceTree = "<group>"; };
 		648D41A067A34047B2CD24B3 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		66B3B494781BA09825586914 /* MBoard.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MBoard.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		92EEE2A9D3856B50E2F10BF2 /* EmojiPicker.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EmojiPicker.swift; sourceTree = "<group>"; };
@@ -420,6 +429,7 @@
 		BA5E00000000000000000001 /* HandwritingStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Core/HandwritingStore.swift"; sourceTree = SOURCE_ROOT; };
 		BA5E00000000000000000002 /* InkModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Handwriting/InkModel.swift"; sourceTree = SOURCE_ROOT; };
 		BA5E00000000000000000003 /* HandwritingPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Keyboard/HandwritingPanel.swift"; sourceTree = SOURCE_ROOT; };
+		BCAF02000000000000000001 /* ProPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Keyboard/ProPanel.swift"; sourceTree = SOURCE_ROOT; };
 		BA5E00000000000000000004 /* HandwritingSetup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/HandwritingSetup.swift"; sourceTree = SOURCE_ROOT; };
 		BA5E00000000000000000005 /* Ink.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Handwriting/Ink.xcconfig"; sourceTree = SOURCE_ROOT; };
 		BA5E00000000000000000006 /* HandwritingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UITests/HandwritingTests.swift"; sourceTree = SOURCE_ROOT; };
@@ -557,6 +567,7 @@
 				BA5E00000000000000000001 /* HandwritingStore.swift */,
 				BA5E00000000000000000002 /* InkModel.swift */,
 				BA5E00000000000000000003 /* HandwritingPanel.swift */,
+				BCAF02000000000000000001 /* ProPanel.swift */,
 				BA5E00000000000000000004 /* HandwritingSetup.swift */,
 				BA5E00000000000000000005 /* Ink.xcconfig */,
 				1FA000000000000000000001 /* Engine.m */,
@@ -610,6 +621,7 @@
 				4AD126C42AE14DAB89518A29 /* LearnedWords.swift */,
 				E4E9C405C2A9F0CF1B3961AA /* KeyboardLayout.swift */,
 				B19000000000000000000000 /* KeyboardPreferences.swift */,
+				BCAF01000000000000000001 /* ProConnection.swift */,
 				B22000000000000000000000 /* KeyboardSizing.swift */,
 				B27800000000000000000000 /* KeyboardLegends.swift */,
 				A92C00000000000000000000 /* RegionalLanguage.swift */,
@@ -625,6 +637,7 @@
 			isa = PBXGroup;
 			children = (
 				4B17619A53D78C60CBEDDF17 /* AppDelegate.swift */,
+				BCAF03000000000000000001 /* ProSetup.swift */,
 				EAB000000000000000000002 /* TypingTipsController.swift */,
 				EAC000000000000000000002 /* ThemesController.swift */,
 				EAD000000000000000000002 /* ColorThemeEditor.swift */,
@@ -1013,6 +1026,7 @@
 				B25000000000000000000003 /* SuggestionButton.swift in Sources */,
 				B16000000000000000000004 /* KeyboardLayout.swift in Sources */,
 				B19000000000000000000003 /* KeyboardPreferences.swift in Sources */,
+				BCAF01000000000000000003 /* ProConnection.swift in Sources */,
 				B22000000000000000000003 /* KeyboardSizing.swift in Sources */,
 				B27800000000000000000003 /* KeyboardLegends.swift in Sources */,
 				A92C00000000000000000003 /* RegionalLanguage.swift in Sources */,
@@ -1035,6 +1049,8 @@
 				BA5E00000000000000000012 /* HandwritingStore.swift in Sources */,
 				BA5E00000000000000000022 /* InkModel.swift in Sources */,
 				BA5E00000000000000000032 /* HandwritingPanel.swift in Sources */,
+				B3D300000000000000000003 /* SpeechWaveform.swift in Sources */,
+				BCAF02000000000000000002 /* ProPanel.swift in Sources */,
 				BA5E00000000000000000062 /* HandwritingTests.swift in Sources */,
 				D31C000000000000000000AF /* KeyboardTools.swift in Sources */,
 				AC1900000000000000000003 /* ReadingVoice.swift in Sources */,
@@ -1095,6 +1111,7 @@
 				E91A0000000000000000000A /* KeyboardVoiceCache.swift in Sources */,
 				81E041E5FFD67A54CBC41F95 /* Transcriber.swift in Sources */,
 				0882EE9AAD1815D53061CCDE /* AppDelegate.swift in Sources */,
+				BCAF03000000000000000000 /* ProSetup.swift in Sources */,
 				EAB000000000000000000001 /* TypingTipsController.swift in Sources */,
 				EAC000000000000000000001 /* ThemesController.swift in Sources */,
 				EAD000000000000000000001 /* ColorThemeEditor.swift in Sources */,
@@ -1107,6 +1124,7 @@
 				B19000000000000000000008 /* AppInformation.swift in Sources */,
 				B1900000000000000000000A /* GuideTextView.swift in Sources */,
 				B19000000000000000000001 /* KeyboardPreferences.swift in Sources */,
+				BCAF01000000000000000000 /* ProConnection.swift in Sources */,
 				B22000000000000000000001 /* KeyboardSizing.swift in Sources */,
 				B27800000000000000000001 /* KeyboardLegends.swift in Sources */,
 				A92C00000000000000000001 /* RegionalLanguage.swift in Sources */,
@@ -1149,6 +1167,7 @@
 				BA5E00000000000000000011 /* HandwritingStore.swift in Sources */,
 				BA5E00000000000000000021 /* InkModel.swift in Sources */,
 				BA5E00000000000000000031 /* HandwritingPanel.swift in Sources */,
+				BCAF02000000000000000000 /* ProPanel.swift in Sources */,
 				D31B000000000000000000AF /* KeyboardTools.swift in Sources */,
 				EE8900000000000000000000 /* ReadAloud.swift in Sources */,
 				E91A00000000000000000007 /* Nara.mm in Sources */,
@@ -1164,6 +1183,7 @@
 				EA290979DFA6445BB39DB7FE /* LearnedWords.swift in Sources */,
 				22A05C65DBFE3332C4F97F63 /* KeyboardLayout.swift in Sources */,
 				B19000000000000000000002 /* KeyboardPreferences.swift in Sources */,
+				BCAF01000000000000000002 /* ProConnection.swift in Sources */,
 				B22000000000000000000002 /* KeyboardSizing.swift in Sources */,
 				B27800000000000000000002 /* KeyboardLegends.swift in Sources */,
 				A92C00000000000000000002 /* RegionalLanguage.swift in Sources */,
@@ -1307,7 +1327,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 36;
+				CURRENT_PROJECT_VERSION = 40;
 				CODE_SIGN_ENTITLEMENTS = Shared/MBoard.entitlements;
 				INFOPLIST_FILE = Keyboard/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks";
@@ -1336,7 +1356,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 36;
+				CURRENT_PROJECT_VERSION = 40;
 				CODE_SIGN_ENTITLEMENTS = Shared/MBoard.entitlements;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
@@ -1361,7 +1381,7 @@
 			buildSettings = {
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 36;
+				CURRENT_PROJECT_VERSION = 40;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MARKETING_VERSION = 0.7.2;
@@ -1441,8 +1461,9 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 36;
-				CODE_SIGN_ENTITLEMENTS = Shared/MBoard.entitlements;
+				CURRENT_PROJECT_VERSION = 40;
+				CODE_SIGN_ENTITLEMENTS = App/MBoard.entitlements;
+				APP_ATTEST_ENVIRONMENT = production;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
@@ -1467,7 +1488,7 @@
 			buildSettings = {
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 36;
+				CURRENT_PROJECT_VERSION = 40;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MARKETING_VERSION = 0.7.2;
@@ -1492,7 +1513,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 36;
+				CURRENT_PROJECT_VERSION = 40;
 				CODE_SIGN_ENTITLEMENTS = Shared/MBoard.entitlements;
 				INFOPLIST_FILE = Keyboard/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks";
@@ -1518,7 +1539,7 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CLANG_ENABLE_OBJC_WEAK = NO;
-				CURRENT_PROJECT_VERSION = 36;
+				CURRENT_PROJECT_VERSION = 40;
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = VoiceNotes/VoiceActivity/Info.plist;
@@ -1539,7 +1560,7 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CLANG_ENABLE_OBJC_WEAK = NO;
-				CURRENT_PROJECT_VERSION = 36;
+				CURRENT_PROJECT_VERSION = 40;
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = VoiceNotes/VoiceActivity/Info.plist;

@@ -152,6 +152,9 @@ class SpeechTest {
             val result = FloatBuffer.allocate(8000)
             p.export(result)
             assertEquals(8000, result.remaining())
+            val pcm = p.pcm16()
+            assertEquals(16000, pcm.size)
+            assertArrayEquals(byteArrayOf(0, 4), pcm.copyOf(2))
             assertEquals(0.03125f, result.get(), 0f)
         }
         val at = Window(1, 2, "Hi", "bye")

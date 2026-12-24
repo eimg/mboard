@@ -4085,3 +4085,31 @@ final class TypingTests: XCTestCase {
         XCTAssertEqual(field.value as? String, mixedText)
     }
 }
+
+extension TypingTests {
+    func testProSetup() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-lastMBoardTab", "keyboard"]
+        app.launch()
+        let pro = app.buttons["openPro"].firstMatch
+        XCTAssertTrue(pro.waitForExistence(timeout: 10))
+        pro.tap()
+        let code = app.textFields["proCode"].firstMatch
+        XCTAssertTrue(code.waitForExistence(timeout: 8))
+        let enable = app.buttons["enablePro"].firstMatch
+        if !enable.exists { app.swipeUp() }
+        XCTAssertTrue(enable.waitForExistence(timeout: 4))
+        XCTAssertFalse(enable.isEnabled)
+        code.tap()
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 6))
+        code.typeText("SAMPLE")
+        XCTAssertTrue(enable.isEnabled)
+        app.staticTexts["Voice Model"].firstMatch.tap()
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
+        code.tap()
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+        app.swipeDown()
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
+    }
+}

@@ -16,6 +16,7 @@ import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.widget.*
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.core.view.ViewCompat
 import org.eimg.mboard.speech.ReadingVoices
 import org.eimg.mboard.speech.canRecord
 import org.eimg.mboard.ui.*
@@ -30,12 +31,14 @@ class Practice : MBoardActivity() {
 
     private val prefs by lazy { Prefs(this) }
     private val setup = mutableIntStateOf(0)
+    private lateinit var pro: Button
     private lateinit var microphone: Switch
     private lateinit var allowMicrophone: Button
     private lateinit var voices: Button
     private val library by lazy { ReadingVoices(this) }
     private lateinit var theme: Button
     private val themeListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == Prefs.PRO_ENABLED) updateProButton()
         if (key == "theme") updateThemeLabel()
         if (key == ReadingVoices.KEY) updateVoiceLabel()
     }
@@ -46,6 +49,11 @@ class Practice : MBoardActivity() {
         super.onCreate(state)
         tabPage(false, ::openSpeechTab) {
             item(brandHeading(false).apply {
+                pro = action("Pro") { open(ProSetup::class.java) }.apply {
+                    contentDescription = "MBoard Pro"
+                    setPadding(0, 0, 0, 0)
+                }
+                addView(pro, LinearLayout.LayoutParams(dp(56), dp(48)).apply { marginEnd = dp(6) })
                 addView(iconButton(R.drawable.ic_gear, "Keyboard preferences") {
                     open(Preferences::class.java)
                 }.apply { background = ripple(colors.card, 24) }, dp(48), dp(48))
@@ -191,6 +199,7 @@ class Practice : MBoardActivity() {
 
     override fun onResume() {
         super.onResume()
+        updateProButton()
         syncMicrophone()
         prefs.data.registerOnSharedPreferenceChangeListener(themeListener)
         updateThemeLabel()
@@ -201,6 +210,13 @@ class Practice : MBoardActivity() {
     override fun onPause() {
         prefs.data.unregisterOnSharedPreferenceChangeListener(themeListener)
         super.onPause()
+    }
+
+    private fun updateProButton() {
+        val enabled = prefs.proEnabled
+        pro.background = ripple(if (enabled) colors.accent else colors.card, 24)
+        pro.setTextColor(if (enabled) colors.onAccent else colors.ink)
+        ViewCompat.setStateDescription(pro, if (enabled) "On" else "Off")
     }
 
     private fun updateVoiceLabel() {

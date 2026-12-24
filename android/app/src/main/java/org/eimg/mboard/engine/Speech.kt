@@ -21,7 +21,7 @@ internal class Phrase(
 ) : AutoCloseable {
     init {
         require(rate == HZ || rate == HZ * 3)
-        require(limit == KEYBOARD_SECONDS || limit == SECONDS)
+        require(limit == KEYBOARD_SECONDS || limit == SECONDS || limit == PRO_SECONDS)
     }
     private val pcm = ShortArray(rate * limit)
     private var count = 0
@@ -128,6 +128,17 @@ internal class Phrase(
         out.flip()
     }
 
+    /** The Pro endpoint expects raw 16 kHz signed little-endian samples, without a WAV header. */
+    fun pcm16(): ByteArray {
+        check(ready)
+        val stride = rate / HZ
+        val out = java.nio.ByteBuffer.allocate(count / stride * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        for (i in 0 until count - stride + 1 step stride) {
+            out.putShort((pcm.mono16k(i, stride) * 32768f).toInt().toShort())
+        }
+        return out.array()
+    }
+
     override fun close() {
         detector = null
         pcm.fill(0)
@@ -144,6 +155,7 @@ internal class Phrase(
     companion object {
         const val VAD_SAMPLES = 512
         const val HZ = 16000
+        const val PRO_SECONDS = 30
         const val KEYBOARD_SECONDS = 15
         const val SECONDS = 20
     }

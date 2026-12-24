@@ -1,14 +1,24 @@
 # MBoard privacy policy
 
-Updated December 23, 2026. This policy covers the MBoard app and keyboard extension on iPhone and iPad. See the separate [Android privacy policy](https://eimg.github.io/mboard/android/privacy.html).
+Updated December 24, 2026. This policy covers the MBoard app and keyboard extension on iPhone and iPad. See the separate [Android privacy policy](https://eimg.github.io/mboard/android/privacy.html).
 
-MBoard processes typing, suggestions, emoji searches and optional offline dictation on the device. MBoard has no accounts or service that receives keystrokes or voice recordings. Versions with handwriting include Google ML Kit, which can send usage and diagnostic data as described below.
+MBoard processes typing, suggestions, emoji searches and optional offline dictation on the device. Ordinary typing and offline dictation do not send your keystrokes or recordings to a server. MBoard Pro is a separate, optional online service. Versions with handwriting include Google ML Kit, which can send usage and diagnostic data as described below.
 
 ## Optional keyboard Full Access
 
-Versions 0.1 and 0.1.1 do not request Full Access. Starting in 0.1.2, you can grant **Allow Full Access** in iOS Settings to feel key taps on a supported iPhone. Granting this permission also gives the keyboard the ability to use the network. MBoard uses it for Quick Paste availability checks, reading copied text on request, managing Saved Text and saving readings from the keyboard, on-device haptic feedback, optional key tap sounds, optional on-device keyboard dictation and local shortcut communication. Haptic feedback does not use the network or record which keys produced a vibration.
+Versions 0.1 and 0.1.1 do not request Full Access. Starting in 0.1.2, you can grant **Allow Full Access** in iOS Settings to feel key taps on a supported iPhone. Granting this permission also gives the keyboard the ability to use the network. MBoard uses it for Quick Paste availability checks, reading copied text on request, managing Saved Text and saving readings from the keyboard, on-device haptic feedback, optional key tap sounds, optional on-device keyboard dictation, optional online MBoard Pro and local shortcut communication. Haptic feedback does not use the network or record which keys produced a vibration.
 
 **နှိပ်လိုက်တိုင်း** (Every Keypress) is the default feedback preference. You can save any haptic choice in Keyboard Preferences. The keyboard checks Full Access before producing feedback. You control the permission separately in **Settings → General → Keyboard → Keyboards → MBoard**. You can leave it off or revoke it at any time and continue typing, using suggestions and selecting alternates. Choosing **ပိတ်ထားပါ** (Off) in the Haptic Feedback section disables vibration. To revoke Full Access, turn it off in iOS Settings.
+
+## Optional MBoard Pro
+
+Pro starts off. When you tap Enable MBoard Pro, the app sends your access code and device public key over HTTPS to the MBoard service in Singapore. Public enrollment uses Apple App Attest. Developer testing can use manual device approval. No account is required. The keyboard signs requests using a device-bound key. Activation requires microphone permission. Using Pro in the keyboard requires Full Access.
+
+Opening the panel does not start recording. When you record in Pro Mode, the service sends audio through OpenRouter to ElevenLabs Scribe. Continuous mode sends consecutive segments until you stop or leave the panel. Intent sends the transcript and any active draft through OpenRouter to a writing model. Refine sends the draft and the selected instruction. The initial writing model is DeepSeek. You can explicitly import the current field or tap Paste to load clipboard text into the panel. Both actions stay local. Only requesting an online edit sends the draft for processing.
+
+MBoard processes recordings, transcripts and drafts in memory without saving them in server files or logs. The service requires OpenRouter zero data retention routes and disallows provider data collection. OpenRouter and model providers process the content under their own policies. Network services can see connection metadata. MBoard stores access-code hashes, enrolled public keys and their association for access control. It retains short-lived replay protection, daily request counters and aggregate costs for the current month. Revoking a code removes the associated device registrations. Disabling Pro locally stops new Pro requests.
+
+Closing the panel discards its draft history. Inserted text remains in the app where you typed. Copy places text on the system clipboard. To dictate offline while Pro is active, hold the Pro microphone and select Offline Dictation.
 
 ## Optional on-demand keyboard dictation
 
@@ -98,7 +108,7 @@ The app where you type receives the text you insert and handles that text under 
 
 ## Collection, sharing and retention
 
-MBoard does not send typed text or learned suggestions off the device or sell them. See Handwriting above for SDK identifiers and diagnostics. It has no advertising or third-party tracking SDKs. The practice field follows the same keyboard learning settings as an ordinary text field. Emoji searches stay in memory. Keyboard preferences stay on the device. Recent emoji and learned choices stay in local extension storage until cleared or the app is deleted. Clearing learned words leaves your recent emoji and other keyboard preferences in place.
+MBoard does not sell text or learned suggestions. Learned suggestions remain on device. Pro sends draft text only for requested online processing. See Handwriting above for SDK identifiers and diagnostics. It has no advertising or third-party tracking SDKs. The practice field follows the same keyboard learning settings as an ordinary text field. Emoji searches stay in memory. Keyboard preferences stay on the device. Recent emoji and learned choices stay in local extension storage until cleared or the app is deleted. Clearing learned words leaves your recent emoji and other keyboard preferences in place.
 
 The app includes an offline copy of the policy from when that build was made. The latest version is available [on GitHub](https://github.com/eimg/mboard/blob/main/PRIVACY.md). Version 0.1.2 also included a copy in the keyboard’s Haptic Feedback panel. Help & Info provides an email address and a link to public GitHub Issues. Links to the App Store, project pages and license sources open external services when you choose to follow them. GitHub handles visits under its own [privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement). If you email support, the maintainer receives your email address and the information you choose to send, uses them to respond, and retains the correspondence only as needed to handle the request. Please use invented text in examples.
 

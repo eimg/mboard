@@ -1,0 +1,151 @@
+#if os(iOS)
+import CryptoKit
+import Foundation
+import Security
+
+struct ProRequest: Encodable {
+    var op: String
+    var audio: Data? = nil
+    var draft: String? = nil
+    var style: String? = nil
+    var cloud: Bool? = nil
+}
+
+struct ProReply: Decodable {
+    var text, raw, message, asr, model: String?
+    var configured: Bool?
+    var challenge: String?
+    var attest: Bool?
+    var speechMS, writingMS: Int?
+}
+
+private final class VoiceTransport: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
+enum ProConnection {
+    static let defaultHost = "mboard-pro.eimaung.com"
+    enum Failure: Error { case enrollment, invalidCode, limited, unavailable, unsupported }
+
+    static func message(_ error: Error) -> String {
+        switch error {
+        case Failure.invalidCode: return "Access Code ကို ပြန်စစ်ပါ။"
+        case Failure.enrollment: return "MBoard တွင် Pro ကို ပြန်ဖွင့်ပါ။"
+        case Failure.unsupported:
+            #if DEBUG
+            return "ဤစက်အတွက် စမ်းသပ်အသုံးပြုခွင့် လိုအပ်ပါသည်။"
+            #else
+            return "ဤစက်ကို အတည်မပြုနိုင်ပါ။"
+            #endif
+        case Failure.limited: return "ယာယီအသုံးပြု၍ မရနိုင်သေးပါ။"
+        case is URLError: return "အင်တာနက်အဆက်အသွယ် စစ်ဆေးပေးပါ။"
+        default: return "ခဏနေမှ ပြန်ကြိုးစားပါ။"
+        }
+    }
+
+    private static let suite = UserDefaults(suiteName: "group.com.eimg.mboard")
+    static var enabled: Bool {
+        get { suite?.bool(forKey: "pro.enabled.v1") == true }
+        set { suite?.set(newValue, forKey: "pro.enabled.v1") }
+    }
+
+    #if targetEnvironment(simulator)
+    private static let simulationKey = P256.Signing.PrivateKey()
+    private static func signingKey(create: Bool = false) throws -> P256.Signing.PrivateKey { simulationKey }
+    #else
+    private static var query: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrAccessGroup as String: "group.com.eimg.mboard",
+         kSecAttrService as String: "com.eimg.mboard.pro.signing.v1",
+         kSecAttrAccount as String: "voice"]
+    }
+
+    private static func signingKey(create: Bool = false) throws -> SecureEnclave.P256.Signing.PrivateKey {
+        var search = query
+        search[kSecReturnData as String] = true
+        var item: CFTypeRef?
+        let result = SecItemCopyMatching(search as CFDictionary, &item)
+        if result == errSecSuccess, let bytes = item as? Data {
+            return try SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: bytes)
+        }
+        guard create, result == errSecItemNotFound, SecureEnclave.isAvailable,
+              let policy = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+                                                            [.privateKeyUsage], nil) else { throw Failure.enrollment }
+        let key = try SecureEnclave.P256.Signing.PrivateKey(accessControl: policy)
+        var entry = query
+        entry[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        entry[kSecValueData as String] = key.dataRepresentation
+        guard SecItemAdd(entry as CFDictionary, nil) == errSecSuccess else { throw Failure.enrollment }
+        return key
+    }
+
+    #endif
+
+    static func publicKey() throws -> Data {
+        try signingKey(create: true).publicKey.x963Representation
+    }
+
+    struct Registration: Encodable {
+        var op: String
+        let publicKey: Data
+        let code: String
+        var challenge: String?
+        var keyID: String?
+        var proof: Data?
+    }
+
+    private static let session: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
+        config.httpCookieStorage = nil
+        config.urlCredentialStorage = nil
+        config.allowsCellularAccess = true
+        config.timeoutIntervalForResource = 65
+        return URLSession(configuration: config, delegate: VoiceTransport(), delegateQueue: nil)
+    }()
+
+    static func call(_ request: ProRequest) async throws -> ProReply {
+        guard enabled else { throw Failure.enrollment }
+        return try await send(request, path: "/v1/voice")
+    }
+
+    static func register(_ request: Registration) async throws -> ProReply {
+        try await send(request, path: "/v1/activate")
+    }
+
+    private static func send<T: Encodable>(_ request: T, path: String) async throws -> ProReply {
+        guard let url = URL(string: "https://\(defaultHost)\(path)") else { throw Failure.unavailable }
+        try Task.checkCancellation()
+        let key = try signingKey()
+        let body = try JSONEncoder().encode(request)
+        let stamp = String(Int(Date().timeIntervalSince1970))
+        let nonce = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+        var payload = Data("POST\n\(defaultHost)\n\(path)\n\(stamp)\n\(nonce)\n".utf8)
+        payload.append(body)
+        let signature = try key.signature(for: payload).derRepresentation
+        let kid = SHA256.hash(data: key.publicKey.x963Representation).map { String(format: "%02x", $0) }.joined()
+        var post = URLRequest(url: url, timeoutInterval: path == "/v1/activate" ? 20 : 60)
+        post.httpMethod = "POST"
+        post.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        post.setValue(kid, forHTTPHeaderField: "X-MBoard-Key")
+        post.setValue(stamp, forHTTPHeaderField: "X-MBoard-Time")
+        post.setValue(nonce, forHTTPHeaderField: "X-MBoard-Nonce")
+        post.setValue(signature.base64EncodedString(), forHTTPHeaderField: "X-MBoard-Signature")
+        post.httpBody = body
+        let (data, response) = try await session.data(for: post)
+        try Task.checkCancellation()
+        switch (response as? HTTPURLResponse)?.statusCode {
+        case 200: return try JSONDecoder().decode(ProReply.self, from: data)
+        case 401:
+            if path == "/v1/voice" { enabled = false }
+            throw Failure.enrollment
+        case 403: throw Failure.invalidCode
+        case 402, 429: throw Failure.limited
+        default: throw Failure.unavailable
+        }
+    }
+}
+#endif

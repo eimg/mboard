@@ -611,3 +611,167 @@ final class DirectTranslationTests: XCTestCase {
         }
     }
 }
+
+extension DirectDictationTests {
+    @MainActor func testProDraft() async throws {
+        let mic = DictationCaptureFixture()
+        let clipped = ProTestField()
+        clipped.window = 6
+        let longEdit = ProEdit(clipped.context)
+        XCTAssertTrue(longEdit.apply("long phrase", in: clipped))
+        XCTAssertTrue(longEdit.apply("long phrase plus more", in: clipped))
+        XCTAssertFalse(longEdit.apply("", in: clipped))
+        XCTAssertEqual(clipped.left, "Hello long phrase plus more")
+        let field = ProTestField()
+        let edit = ProEdit(field.context)
+        var permitted = true
+        let panel = ProPanel(current: { permitted && edit.matches(field.context) }, capture: mic, close: {})
+        defer { panel.retire() }
+        func find(_ root: UIView, _ id: String) -> UIButton? {
+            if let button = root as? UIButton, button.accessibilityIdentifier == id { return button }
+            for view in root.subviews { if let found = find(view, id) { return found } }
+            return nil
+        }
+        let dictate = try XCTUnwrap(find(panel, "proDictate"))
+        let intent = try XCTUnwrap(find(panel, "proIntent"))
+        let insert = try XCTUnwrap(find(panel, "proInsert"))
+        let clear = try XCTUnwrap(find(panel, "proClear"))
+        let refine = try XCTUnwrap(find(panel, "proRefine"))
+        var requests = [ProRequest]()
+        panel.accept = { text, source in source == nil && edit.apply(text, in: field) }
+        let reply = String(repeating: "နောက် Version မှာ ပါပါမယ်။ မနက်ဖြန် အကြောင်းပြန်ပေးပါမယ်။\n", count: 4) + "ကျေးဇူးတင်ပါတယ်။"
+        panel.process = { request in
+            requests.append(request)
+            return ProReply(text: request.op == "dictate" ? "Version အသစ်" :
+                               (request.op == "style" ? "Coming soon." : reply))
+        }
+        panel.frame = CGRect(x: 0, y: 0, width: 390, height: 285)
+        panel.layoutIfNeeded()
+        XCTAssertGreaterThanOrEqual(dictate.frame.width, 44)
+        XCTAssertTrue(insert.isHidden)
+        XCTAssertTrue(refine.isHidden)
+        XCTAssertNil(dictate.configuration?.title)
+        XCTAssertFalse(clear.isEnabled)
+        for button in [dictate, dictate, intent] {
+            button.sendActions(for: .touchUpInside)
+            XCTAssertFalse(mic.stopped)
+            mic.speech()
+            if requests.count == 1 {
+                mic.onAudio?(Data(count: 64000), 0)
+            } else { button.sendActions(for: .touchUpInside) }
+            XCTAssertTrue(mic.stopped)
+            try await Task.sleep(nanoseconds: 100_000_000)
+            XCTAssertTrue(insert.isHidden)
+            XCTAssertFalse(refine.isHidden)
+        }
+        XCTAssertEqual(requests.map(\.op), ["dictate", "dictate", "intent"])
+        XCTAssertNil(requests.first?.draft)
+        XCTAssertEqual(requests.last?.draft, "Version အသစ် Version အသစ်")
+        XCTAssertEqual(field.left, "Hello " + reply)
+        panel.layoutIfNeeded()
+        XCTAssertEqual(dictate.frame.midY, intent.frame.midY, accuracy: 1)
+        let preview = try XCTUnwrap(panel.subviews.compactMap { $0 as? UIScrollView }
+            .flatMap { $0.subviews }.first { $0.accessibilityIdentifier == "proPreview" } as? UILabel)
+        let scroll = try XCTUnwrap(preview.superview as? UIScrollView)
+        let paragraph = try XCTUnwrap(preview.attributedText?.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)
+        XCTAssertEqual(paragraph.alignment, .center)
+        XCTAssertGreaterThan(paragraph.minimumLineHeight, preview.font.lineHeight)
+        XCTAssertGreaterThan(scroll.contentSize.height, scroll.bounds.height)
+        XCTAssertGreaterThanOrEqual(scroll.contentSize.height, preview.frame.maxY)
+        let translations = try XCTUnwrap(refine.menu?.children.compactMap { $0 as? UIMenu }.first { $0.title == "Translate" })
+        XCTAssertEqual(Set(translations.children.map(\.title)), ["English","Thai","Japanese","Korean","မြန်မာ"])
+        let group = try XCTUnwrap(refine.menu?.children.first as? UIMenu)
+        let change = try XCTUnwrap(group.children.first as? UIAction)
+        let trigger = UIButton(type: .system)
+        trigger.addAction(change, for: .touchUpInside)
+        trigger.sendActions(for: .touchUpInside)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertFalse(insert.isHidden)
+        XCTAssertEqual(field.left, "Hello " + reply)
+        panel.layoutIfNeeded()
+        XCTAssertEqual(dictate.frame.midY, insert.frame.midY, accuracy: 1)
+        insert.sendActions(for: .touchUpInside)
+        XCTAssertEqual(field.left, "Hello Coming soon.")
+        XCTAssertTrue(insert.isHidden)
+        clear.sendActions(for: .touchUpInside)
+        XCTAssertEqual(field.left, "Hello ")
+        XCTAssertEqual(field.context.after, " World")
+        // Pasting is a local preview. Refining must not silently insert clipboard content.
+        let count = requests.count
+        let paste = try XCTUnwrap(panel.subviews.compactMap { $0 as? UIPasteControl }.first)
+        XCTAssertFalse(paste.isHidden)
+        panel.paste(itemProviders: [NSItemProvider(object: "Hello မြန်မာ" as NSString)])
+        for _ in 0..<40 where insert.isHidden { try await Task.sleep(nanoseconds: 25_000_000) }
+        XCTAssertEqual(preview.text, "Hello မြန်မာ")
+        XCTAssertEqual(requests.count, count)
+        XCTAssertFalse(insert.isHidden)
+        XCTAssertFalse(refine.isHidden)
+        XCTAssertEqual(field.left, "Hello ")
+        trigger.sendActions(for: .touchUpInside)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(requests.last?.draft, "Hello မြန်မာ")
+        XCTAssertEqual(field.left, "Hello ")
+        insert.sendActions(for: .touchUpInside)
+        XCTAssertEqual(field.left, "Hello Coming soon.")
+        clear.sendActions(for: .touchUpInside)
+        XCTAssertEqual(field.left, "Hello ")
+        let continuous = try XCTUnwrap(find(panel, "proContinuous"))
+        continuous.sendActions(for: .touchUpInside)
+        mic.onAudio?(Data(count: 200_000), 0)
+        XCTAssertFalse(mic.stopped)
+        let first = requests.count
+        for _ in 0..<2 {
+            mic.speech()
+            mic.onAudio?(Data(count: 56_000), 0)
+        }
+        XCTAssertFalse(mic.stopped)
+        continuous.sendActions(for: .touchUpInside)
+        XCTAssertTrue(mic.stopped)
+        try await Task.sleep(nanoseconds: 160_000_000)
+        XCTAssertEqual(requests.count, first + 2)
+        XCTAssertEqual(field.left, "Hello Version အသစ် Version အသစ်")
+        let normal = panel.process
+        panel.process = { _ in throw ProConnection.Failure.limited }
+        intent.sendActions(for: .touchUpInside)
+        mic.speech()
+        mic.onAudio?(Data(count: 56_000), 0)
+        XCTAssertTrue(mic.stopped)
+        try await Task.sleep(nanoseconds: 60_000_000)
+        XCTAssertEqual(field.left, "Hello Version အသစ် Version အသစ်")
+        panel.process = normal
+        clear.sendActions(for: .touchUpInside)
+        // A revoked session must stop on the next buffer and never upload.
+        let alreadySent = requests.count
+        dictate.sendActions(for: .touchUpInside)
+        mic.speech()
+        permitted = false
+        mic.speech()
+        XCTAssertTrue(mic.stopped)
+        XCTAssertEqual(requests.count, alreadySent)
+        permitted = true
+        dictate.sendActions(for: .touchUpInside)
+        mic.speech()
+        dictate.sendActions(for: .touchUpInside)
+        field.left = "Other text"
+        edit.observe(field.context)
+        field.left = "Hello "
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(field.left, "Hello ")
+        XCTAssertTrue(insert.isHidden)
+        panel.retire()
+        XCTAssertTrue(mic.stopped)
+    }
+}
+
+@MainActor private final class ProTestField: BurmeseEditHost {
+    let id = UUID()
+    var left = "Hello "
+    var window = Int.max
+    var context: HostContext { HostContext(document: id, before: String(left.suffix(window)), after: " World", selection: nil) }
+    var hasText: Bool { true }
+    func insert(_ text: String) { left += text }
+    func mark(_ text: String) { XCTFail() }
+    func unmark() { XCTFail() }
+    func deleteBackward() { if !left.isEmpty { left.removeLast() } }
+    func moveCaret(byUTF16 offset: Int) { XCTFail() }
+}

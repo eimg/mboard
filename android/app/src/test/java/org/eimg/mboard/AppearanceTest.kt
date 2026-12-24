@@ -66,6 +66,11 @@ class AppearanceTest {
             assertEquals("Themes\nNatural Dark", row.text.toString())
             prefs.set("theme", 6)
             assertEquals("Themes\nPhoto", row.text.toString())
+            val pro = screen.window.decorView.descendants().single { v -> v.contentDescription == "MBoard Pro" }
+            prefs.proEnabled = true
+            assertEquals("On", androidx.core.view.ViewCompat.getStateDescription(pro))
+            prefs.keyboardDictation = false
+            assertEquals("Off", androidx.core.view.ViewCompat.getStateDescription(pro))
         }
     }
 

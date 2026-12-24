@@ -511,7 +511,9 @@ internal class Keys(context: Context, private val prefs: Prefs, private val targ
                     setOnClickListener { invoke() }
                 } else context.iconButton(tool.icon, tool.name,
                     if (tool.accent) palette.accent else palette.ink, invoke).apply {
-                    if (tablet) {
+                    if (tool.icon == R.drawable.ic_pro_mic) {
+                        setPadding(context.dp(2), context.dp(4), context.dp(2), context.dp(4))
+                    } else if (tablet) {
                         scaleType = ImageView.ScaleType.FIT_CENTER
                         val inset = context.dp(if (floating == null) 8 else 9)
                         setPadding(inset, inset, inset, inset)

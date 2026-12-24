@@ -5,7 +5,10 @@ import android.os.Build
 import org.eimg.mboard.engine.Caps
 
 internal class Prefs(context: Context) {
-    companion object { const val HISTORY = "clipboardHistory" }
+    companion object {
+        const val HISTORY = "clipboardHistory"
+        const val PRO_ENABLED = "proEnabled"
+    }
     private val app = context.applicationContext
     val data = app.getSharedPreferences("keyboard", Context.MODE_PRIVATE)
     fun flag(key: String, fallback: Boolean = false) = data.getBoolean(key, fallback)
@@ -77,9 +80,15 @@ internal class Prefs(context: Context) {
             else set("hapticPercent", value)
         }
     val haptics by lazy { KeyboardHaptics(app, this) }
+    var proEnabled: Boolean
+        get() = flag(PRO_ENABLED)
+        set(value) = set(PRO_ENABLED, value)
     var keyboardDictation: Boolean
         get() = flag("voice", true)
-        set(value) = set("voice", value)
+        set(value) {
+            if (!value) proEnabled = false
+            set("voice", value)
+        }
     var tapSound: TapSound
         get() = TapSound.entries[choice("tapSound", if (flag("sound")) TapSound.SYSTEM.ordinal else 0,
             TapSound.entries.size)]

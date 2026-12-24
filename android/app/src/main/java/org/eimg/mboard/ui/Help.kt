@@ -199,9 +199,15 @@ class Help : MBoardActivity() {
             "You do not need an account. For privacy questions or requests, email eimg@fairwayweb.com. " +
                 "We use your address and message to handle support requests. GitHub issues are public.")
         step("Typing",
-            "Typing and dictation work offline. MBoard has no ads and does not log keystrokes. " +
+            "Typing and standard dictation work offline. MBoard has no ads and does not log keystrokes. " +
                 "It reads nearby text to compose words and suggest completions. Ordinary fields that disable suggestions or provide autocomplete can still show bundled dictionary suggestions without learned words or personal shortcuts. " +
                 "It skips composition and suggestion reads in password and private fields. If you start dictation in a private text field, MBoard checks context for insertion and Undo.")
+        step("Optional MBoard Pro",
+            "Pro starts off. Enabling it sends an access code and device public key to MBoard in Singapore. " +
+                "Requests are signed with Android Keystore. We keep registration records, code hashes, replay protection and usage counters. " +
+                "Pro sends recorded speech through OpenRouter to Scribe. Intent and Refine send the instruction and active draft for writing. " +
+                "Paste and Use current draft stay local until you request online editing. Pro uses zero data retention routes and does not save audio, drafts or transcripts on our server. " +
+                "Hold the Pro microphone for offline dictation. Disable Pro in MBoard → Pro.")
         step("Data on your device",
             "MBoard stores your settings, shortcuts and recent emoji on this device. Word learning starts off. When enabled, MBoard can remember accepted words by language and which words you use together. " +
                 "You can delete shortcuts, learned words and recent emoji in Keyboard Preferences. " +
@@ -222,7 +228,7 @@ class Help : MBoardActivity() {
                 "MBoard checks nearby text and temporarily remembers replaced text for Undo while the panel is open. " +
                 "Delete entries in MBoard → သိမ်းထားသောစာများ (Saved Text). Copies already inserted in other apps remain there.")
         step("Dictation and voice notes",
-            "MBoard converts speech to text on this device. Tap ∞ to keep recording through silence, screen lock and app switches. Use Pause or Stop to stop capture. " +
+            "Standard dictation and MSpeech convert speech to text on this device. In MSpeech, tap ∞ to keep recording through silence, screen lock and app switches. Use Pause or Stop to stop capture. " +
                 "MSpeech Lite saves notes and original audio on this device by default. In Original Recordings, change how long to keep new recordings, turn saving audio off or delete audio without losing text. Longer notes also use a temporary recovery queue. " +
                 "Keyboard dictation stays out of this history.")
         step("Saved Audio",

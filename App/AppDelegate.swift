@@ -6,6 +6,9 @@ import notify
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        #if DEBUG && !targetEnvironment(simulator)
+        ProEnrollment.prepareDevelopmentPhone()
+        #endif
         _ = VoiceDownloads.shared // Migrate installed voices even if the manager is never opened.
         return true
     }
@@ -174,7 +177,8 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
                                           target: self, action: #selector(openKeyboardPreferences))
         preferences.accessibilityLabel = "Keyboard Preferences"
         preferences.accessibilityIdentifier = "openKeyboardPreferences"
-        navigationItem.rightBarButtonItem = preferences
+        proButton.accessibilityIdentifier = "openPro"
+        navigationItem.rightBarButtonItems = [preferences, proButton]
         view.backgroundColor = .systemGroupedBackground
         tableView.backgroundColor = .clear
         tableView.contentInset.top = 12
@@ -255,6 +259,7 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
     }
 
     @objc private func refreshThemeRow() {
+        proButton.tintColor = ProConnection.enabled ? view.tintColor : .label
         for cell in tableView.visibleCells {
             guard let toggle = cell.accessoryView as? UISwitch, toggle.isEnabled,
                   let path = tableView.indexPath(for: cell) else { continue }
@@ -321,6 +326,15 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
     }
 
     @objc private func endTyping() { view.endEditing(true) }
+
+    private lazy var proButton = UIBarButtonItem(title: "Pro", style: .plain, target: self, action: #selector(openPro))
+
+    @objc private func openPro() {
+        endTyping()
+        let screen = ProSetupController(rootView: ProSetup())
+        screen.title = "MBoard Pro"
+        navigationController?.pushViewController(screen, animated: true)
+    }
 
     @objc private func openKeyboardPreferences() {
         endTyping()
@@ -717,6 +731,10 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         preferences.onDemandDictation = enabled
         do {
             try preferences.save(to: file)
+            if !enabled {
+                ProConnection.enabled = false
+                proButton.tintColor = .label
+            }
             toggle.setOn(enabled, animated: true)
         } catch {
             toggle.setOn(directVoiceEnabled, animated: true)

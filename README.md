@@ -108,6 +108,18 @@ Type in the practice field to finish the introduction. If MBoard has already rep
 
 Tap outside the practice field or drag the list to hide the keyboard. Open **Help & Info** below **ကီးဘုတ် ထည့်သွင်းနည်း** on the MBoard tab or from the MSpeech Lite ellipsis menu for the version, Typing Tips, support, privacy policy and credits. On iPhones running iOS 18 or later, **Help & Info** has separate Back Tap guides for dictation and translation. The MBoard gear opens preferences. The MSpeech Lite ellipsis opens the actions menu.
 
+## MBoard Pro on iOS
+
+To use optional online voice tools in a Pro-enabled build, open **MBoard → Pro**, read the Burmese notices, enter an access code and choose **Enable MBoard Pro**. Allow microphone access and enable Full Access in iOS keyboard settings. Opening Pro Mode does not start recording.
+
+- Tap the toolbar's **Pro** microphone. The center mic dictates and the speaking head turns a spoken instruction into a message. Pause to finish or tap Stop.
+- Tap **∞** to keep dictating through pauses. Pro processes the recording in segments. Tap Stop when you're done.
+- Tap **Paste** beside Close to work on copied text. It stays in the panel until you request an edit or apply it to the field.
+- Check the inserted words, particularly names, negations and numbers. **Refine** adjusts tone, translates or shows the transcript. Use the checkmark to apply a preview.
+- Hold the Pro mic and choose **Offline Dictation** to use the bundled Burmese model. To restore the ordinary toolbar mic, disable Pro from its settings screen.
+
+[How Pro processes recordings and drafts](PRIVACY.md#optional-mboard-pro)
+
 ## Dictate directly in the keyboard
 
 You can dictate Burmese without leaving the app where you are typing. This optional feature is disabled by default and requires your explicit choice to enable it in the MBoard app. Microphone permission and Full Access alone do not enable it. You can leave it off and continue typing normally. The speech model ships inside MBoard; no model download, account or MSpeech installation is needed to use this workflow.
