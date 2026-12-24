@@ -18,7 +18,7 @@ import kotlin.concurrent.thread
 
 class ProSetup : MBoardActivity() {
     private val prefs by lazy { Prefs(this) }
-    private val client = ProClient()
+    private var client: ProClient? = null
     private lateinit var code: EditText
     private lateinit var connect: Button
     private lateinit var status: TextView
@@ -125,6 +125,7 @@ class ProSetup : MBoardActivity() {
             if (dragging) dismissInput()
         }
         update()
+        if (prefs.proEnabled) request(null)
     }
 
     private var dragging = false
@@ -143,7 +144,7 @@ class ProSetup : MBoardActivity() {
         getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(code.windowToken, 0)
     }
 
-    private fun update(message: String = "", connecting: Boolean = false) {
+    private fun update(message: String = "", connecting: Boolean = false, connected: Boolean = false) {
         val enabled = prefs.proEnabled
         voiceModel.text = prefs.data.getString("proVoice", "Scribe v3")
         textModel.text = prefs.data.getString("proText", "DeepSeek V4.1 Flash")
@@ -156,9 +157,10 @@ class ProSetup : MBoardActivity() {
         connect.setTextColor(if (enabled) colors.accent else colors.onAccent)
 
         progress.visibility = if (connecting) View.VISIBLE else View.GONE
-        check.visibility = if (enabled) View.VISIBLE else View.GONE
+        val confirmed = enabled && (message.isEmpty() || connected)
+        check.visibility = if (confirmed) View.VISIBLE else View.GONE
         statusRow.visibility = if (message.isEmpty() && !enabled) View.GONE else View.VISIBLE
-        status.setTextColor(if (connecting || enabled) colors.accent else colors.ink)
+        status.setTextColor(if (connecting || confirmed) colors.accent else colors.ink)
         status.text = message.ifEmpty { if (enabled) "MBoard Pro ဖွင့်ထားပါသည်။" else "" }
         if (message.isNotEmpty()) statusRow.post {
             statusRow.requestRectangleOnScreen(Rect(0, 0, statusRow.width, statusRow.height + dp(12)))
@@ -169,6 +171,8 @@ class ProSetup : MBoardActivity() {
         if (!connect.isEnabled) return
         dismissInput()
         if (prefs.proEnabled) {
+            client?.cancel()
+            client = null
             prefs.proEnabled = false
             return update()
         }
@@ -179,23 +183,38 @@ class ProSetup : MBoardActivity() {
             return
         }
         update("ချိတ်ဆက်နေပါသည်…", connecting = true)
+        request(value)
+    }
+
+    // Revalidate an existing grant without audio or text. A late status
+    // response must never turn Pro back on after the user disables it.
+    private fun request(value: String?) {
+        val call = ProClient()
+        client = call
         thread {
-            val result = runCatching { client.activate(value) }
+            val result = runCatching { if (value == null) call.status() else call.activate(value) }
             runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (isFinishing || isDestroyed || client !== call) return@runOnUiThread
+                client = null
+                if (value == null && !prefs.proEnabled) return@runOnUiThread update()
                 val response = result.getOrNull()
                 if (response == null) {
-                    update(((result.exceptionOrNull() as? ProError) ?: ProError(0)).explanation)
-                } else {
-                    prefs.data.edit()
-                        .putString("proVoice", response.optString("asr").replace("elevenlabs/scribe-v3", "Scribe v3"))
-                        .putString("proText", response.optString("model").replace("deepseek/deepseek-v4.1-flash-1214", "DeepSeek V4.1 Flash"))
-                        .apply()
-                    code.text.clear()
-                    prefs.keyboardDictation = true
-                    prefs.proEnabled = true
-                    update("ချိတ်ဆက်ပြီးပါပြီ။")
+                    val error = result.exceptionOrNull() as? ProError ?: ProError(0)
+                    if (value == null && error.status == 401) prefs.proEnabled = false
+                    update(error.explanation)
+                    return@runOnUiThread
                 }
+                val voice = response.optString("asr")
+                val text = response.optString("model")
+                prefs.data.edit()
+                    .putString("proVoice", if (voice == "elevenlabs/scribe-v3") "Scribe v3" else voice)
+                    .putString("proText", if (text == "deepseek/deepseek-v4.1-flash-1214") "DeepSeek V4.1 Flash" else text)
+                    .apply()
+                if (value == null) return@runOnUiThread update()
+                code.text.clear()
+                prefs.keyboardDictation = true
+                prefs.proEnabled = true
+                update("ချိတ်ဆက်ပြီးပါပြီ။", connected = true)
             }
         }
     }
@@ -208,7 +227,7 @@ class ProSetup : MBoardActivity() {
     }
 
     override fun onDestroy() {
-        client.cancel()
+        client?.cancel()
         super.onDestroy()
     }
 }

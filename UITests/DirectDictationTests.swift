@@ -615,6 +615,9 @@ final class DirectTranslationTests: XCTestCase {
 extension DirectDictationTests {
     @MainActor func testProDraft() async throws {
         let mic = DictationCaptureFixture()
+        let maximum = ProRequest(op: "intent", audio: Data(repeating: 255, count: 960_000),
+                                 draft: String(repeating: "က", count: 5000), cloud: true)
+        XCTAssertLessThanOrEqual(try ProConnection.encoded(maximum).count, 1_400_000)
         let clipped = ProTestField()
         clipped.window = 6
         let longEdit = ProEdit(clipped.context)
@@ -626,6 +629,7 @@ extension DirectDictationTests {
         let edit = ProEdit(field.context)
         var permitted = true
         let panel = ProPanel(current: { permitted && edit.matches(field.context) }, capture: mic, close: {})
+        panel.onContext = { edit.observe($0) }
         defer { panel.retire() }
         func find(_ root: UIView, _ id: String) -> UIButton? {
             if let button = root as? UIButton, button.accessibilityIdentifier == id { return button }
@@ -753,11 +757,23 @@ extension DirectDictationTests {
         mic.speech()
         dictate.sendActions(for: .touchUpInside)
         field.left = "Other text"
-        edit.observe(field.context)
+        try await Task.sleep(nanoseconds: 60_000_000)
+        XCTAssertEqual(requests.count, alreadySent)
+        XCTAssertEqual(field.left, "Other text")
+        field.left = "Hello "
+        // A cursor change must stop capture and cancel a segment already queued to send.
+        continuous.sendActions(for: .touchUpInside)
+        mic.speech()
+        mic.onAudio?(Data(count: 56_000), 0)
+        XCTAssertFalse(mic.stopped)
+        field.left = "Other text"
+        panel.observe(field.context)
+        XCTAssertTrue(mic.stopped)
         field.left = "Hello "
         try await Task.sleep(nanoseconds: 100_000_000)
         XCTAssertEqual(field.left, "Hello ")
         XCTAssertTrue(insert.isHidden)
+        XCTAssertEqual(requests.count, alreadySent)
         panel.retire()
         XCTAssertTrue(mic.stopped)
     }

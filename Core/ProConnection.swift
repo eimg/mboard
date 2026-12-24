@@ -116,11 +116,19 @@ enum ProConnection {
         try await send(request, path: "/v1/activate")
     }
 
+    // A 30-second PCM clip can contain long runs of "/" in Base64. Escaping
+    // these optional slashes can push a valid recording over the request limit.
+    static func encoded<T: Encodable>(_ request: T) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .withoutEscapingSlashes
+        return try encoder.encode(request)
+    }
+
     private static func send<T: Encodable>(_ request: T, path: String) async throws -> ProReply {
         guard let url = URL(string: "https://\(defaultHost)\(path)") else { throw Failure.unavailable }
         try Task.checkCancellation()
         let key = try signingKey()
-        let body = try JSONEncoder().encode(request)
+        let body = try encoded(request)
         let stamp = String(Int(Date().timeIntervalSince1970))
         let nonce = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
         var payload = Data("POST\n\(defaultHost)\n\(path)\n\(stamp)\n\(nonce)\n".utf8)
@@ -135,10 +143,15 @@ enum ProConnection {
         post.setValue(nonce, forHTTPHeaderField: "X-MBoard-Nonce")
         post.setValue(signature.base64EncodedString(), forHTTPHeaderField: "X-MBoard-Signature")
         post.httpBody = body
+        try Task.checkCancellation()
+        if path == "/v1/voice", !enabled { throw Failure.enrollment }
         let (data, response) = try await session.data(for: post)
         try Task.checkCancellation()
         switch (response as? HTTPURLResponse)?.statusCode {
-        case 200: return try JSONDecoder().decode(ProReply.self, from: data)
+        case 200:
+            let reply = try JSONDecoder().decode(ProReply.self, from: data)
+            guard reply.configured == true else { throw Failure.unavailable }
+            return reply
         case 401:
             if path == "/v1/voice" { enabled = false }
             throw Failure.enrollment

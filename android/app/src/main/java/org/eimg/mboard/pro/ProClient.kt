@@ -56,12 +56,16 @@ internal class ProClient {
         connection?.let { active -> kotlin.concurrent.thread { runCatching { active.disconnect() } } }
     }
 
+    fun status() = post("/v1/voice", JSONObject().put("op", "status"))
+
     fun activate(code: String): JSONObject {
         val request = JSONObject().put("op", "challenge").put("code", code.trim().uppercase())
             .put("publicKey", encode(point))
         val challenge = post("/v1/activate", request)
         if (challenge.getBoolean("attest")) throw ProError(409)
-        return post("/v1/activate", request.put("op", "activate").put("challenge", challenge.getString("challenge")))
+        val token = challenge.getString("challenge")
+        check(token.matches(Regex("[a-f0-9]{64}")))
+        return post("/v1/activate", request.put("op", "activate").put("challenge", token))
     }
 
     fun voice(audio: ByteArray, instruction: Boolean, draft: String): JSONObject {

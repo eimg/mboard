@@ -44,19 +44,6 @@ enum ProEnrollment {
             try? ProConnection.publicKey().write(to: folder.appendingPathComponent("pro.pub"),
                                                  options: [.atomic, .completeFileProtection])
         }
-        if args.contains("-CheckProEnrollment") {
-            Task {
-                let file = folder.appendingPathComponent("pro-test-code")
-                defer { try? FileManager.default.removeItem(at: file) }
-                let result: String
-                do {
-                    let code = try String(contentsOf: file, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
-                    let reply = try await activate(code)
-                    result = reply.configured == true ? "ready" : "unavailable"
-                } catch { result = ProConnection.message(error) }
-                try? Data("\(Date()) \(result)".utf8).write(to: folder.appendingPathComponent("pro-check"), options: .atomic)
-            }
-        }
     }
     #endif
 }

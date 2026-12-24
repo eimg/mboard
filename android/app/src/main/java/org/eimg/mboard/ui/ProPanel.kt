@@ -16,7 +16,7 @@ import kotlin.concurrent.thread
 
 @SuppressLint("ViewConstructor")
 internal class ProPanel(
-    context: Context, close: () -> Unit, val edit: ProEdit,
+    context: Context, close: () -> Unit, private val edit: ProEdit,
     private val readDraft: () -> Window?, private val allowed: () -> Boolean
 ) : Tray(context, "Pro Mode", close) {
     private enum class Mode(val icon: Int, val title: String) {
@@ -51,6 +51,14 @@ internal class ProPanel(
     private var request: ProClient? = null
     private val queue = ArrayDeque<ByteArray>()
     private val idle get() = live && recording == null && request == null
+    private val valid get() = live && edit.available && allowed()
+
+    // A host read can synchronously dismiss the panel or restart the field.
+    private fun verified() = live && edit.verified() && valid
+
+    fun selectionChanged(start: Int, end: Int) {
+        if (edit.moved(start, end)) changed()
+    }
 
     init {
         heading.maxLines = 1
@@ -81,7 +89,7 @@ internal class ProPanel(
 
     private fun render(error: String? = null) {
         val empty = draft.isEmpty()
-        val options = idle && (!empty || edit.hasDraft || history.isNotEmpty() || transcript.isNotEmpty())
+        val options = idle && valid && (!empty || edit.hasDraft || history.isNotEmpty() || transcript.isNotEmpty())
         heading.text = when {
             inspecting -> "Transcript"
             empty -> "Pro Mode"
@@ -93,8 +101,8 @@ internal class ProPanel(
         clear.visibility = copy.visibility
         clear.setImageResource(if (inspecting) R.drawable.ic_back else R.drawable.ic_trash)
         clear.contentDescription = if (inspecting) "Back to draft" else "Clear"
-        paste.visibility = if (idle && !inspecting) VISIBLE else GONE
-        insert.visibility = if (idle && !inspecting && !empty && draft != inserted && edit.available) VISIBLE else GONE
+        paste.visibility = if (idle && valid && !inspecting) VISIBLE else GONE
+        insert.visibility = if (idle && !inspecting && !empty && draft != inserted && valid) VISIBLE else GONE
         insert.contentDescription = if (inserted.isEmpty()) "Insert draft" else "Replace draft"
         meter.visibility = if (recording != null) VISIBLE else GONE
         val hint = empty && !inspecting
@@ -122,7 +130,7 @@ internal class ProPanel(
             button.contentDescription = if (active) "Stop recording" else key.title
             button.setColorFilter(if (prominent) palette.onAccent else palette.accent)
             button.background = context.ripple(if (prominent) palette.accent else palette.soft, 28)
-            button.isEnabled = active || (idle && !inspecting && allowed())
+            button.isEnabled = active || (idle && !inspecting && valid)
             button.alpha = if (button.isEnabled) 1f else 0.4f
         }
     }
@@ -136,11 +144,11 @@ internal class ProPanel(
     }
 
     private fun pasteText() {
-        if (!idle || inspecting) return
+        if (!idle || inspecting || !valid) return
         val value = context.explicitPaste(10000)
+        if (value.isNullOrBlank()) return render("စာလုံး ၅၀၀၀ အထိ ကူးထည့်ပါ။")
         val combined = if (draft.isEmpty()) value else draft + "\n" + value
-        if (value.isNullOrBlank() || combined == null || !combined.fitsPro())
-            return render("စာလုံး ၅၀၀၀ အထိ ကူးထည့်ပါ။")
+        if (!combined.fitsPro()) return render("စာလုံး ၅၀၀၀ အထိ ကူးထည့်ပါ။")
         setDraft(combined)
         render()
     }
@@ -162,7 +170,7 @@ internal class ProPanel(
         render()
     }
 
-    private fun changed() = render("စာပြောင်းသွားပါသည်။ မူကြမ်းကို စစ်ဆေးပါ။")
+    private fun changed() = abort("စာပြောင်းသွားပါသည်။ မူကြမ်းကို စစ်ဆေးပါ။")
 
     private fun commit() {
         if (!edit.apply(draft)) return changed()
@@ -213,15 +221,16 @@ internal class ProPanel(
 
     private fun record(key: Mode) {
         recording?.let { it.stop(); return }
-        if (!idle || inspecting || !allowed()) return
+        if (!idle || inspecting) return
+        if (!verified()) return changed()
         mode = key
         meter.progress = 0
         var received = false
         val capture = ProCapture(context.applicationContext, key == Mode.CONTINUOUS,
-            level = { meter.progress = it },
+            level = { if (valid) meter.progress = it else changed() },
             segment = { bytes ->
                 received = true
-                if (!live || !allowed() || queue.size >= 3) {
+                if (!valid || queue.size >= 3) {
                     bytes.fill(0)
                     abort("အသံဖမ်းခြင်း ရပ်ထားပါသည်။ စာကို စစ်ဆေးပါ။")
                 } else {
@@ -246,9 +255,9 @@ internal class ProPanel(
     }
 
     private fun send(audio: ByteArray? = null, style: String? = null) {
-        if (!live || !allowed()) {
+        if (!verified()) {
             audio?.fill(0)
-            return abort("MBoard Pro ကို ပြန်ချိတ်ပါ။")
+            return changed()
         }
         val before = draft
         val instruction = mode == Mode.INTENT
@@ -265,7 +274,7 @@ internal class ProPanel(
             main.post {
                 if (!live || request !== client) return@post
                 request = null
-                if (!allowed()) return@post abort("MBoard Pro ကို ပြန်ချိတ်ပါ။")
+                if (!verified()) return@post changed()
                 response.fold({ result -> receive(result, style != null, instruction) }, { failure ->
                     val error = failure as? ProError ?: ProError(0)
                     if (error.status == 401) Prefs(context).proEnabled = false
@@ -276,11 +285,13 @@ internal class ProPanel(
     }
 
     private fun receive(result: JSONObject, style: Boolean, instruction: Boolean) {
-        val text = result.optString("text").trim()
+        if (!style && mode == Mode.CONTINUOUS && result.opt("raw") == "" &&
+            (recording != null || queue.isNotEmpty())) return drain()
+        val text = (result.opt("text") as? String).orEmpty().trim()
         if (text.isEmpty()) return abort("စကားသံ မကြားရပါ။ ပြန်ပြောကြည့်ပါ။")
         val value = if (!style && !instruction && draft.isNotEmpty()) "$draft $text" else text
         if (!value.fitsPro()) return abort("စာလုံး ၅၀၀၀ ကျော်နေပါသည်။")
-        if (!style) transcript = result.optString("raw")
+        if (!style) transcript = (result.opt("raw") as? String).orEmpty()
         val auto = !style && !imported && draft == inserted
         setDraft(value)
         if (auto) {

@@ -18,8 +18,21 @@ internal class ProEdit(
     val available get() = anchor != null
     val hasDraft get() = anchor?.let { it.atEnd && it.position in 1..10000 } == true
 
-    fun moved(start: Int, end: Int) {
-        if (!writing && (start != end || anchor?.position != start)) anchor = null
+    fun moved(start: Int, end: Int): Boolean {
+        val at = anchor ?: return false
+        if (writing || (start == end && at.position == start)) return false
+        anchor = null
+        return true
+    }
+
+    /** A host can change surrounding text without sending a selection callback. */
+    fun verified(): Boolean {
+        val at = anchor ?: return false
+        if (!current()) return false
+        val nearby = editor.readForExplicitEdit(maxOf(128, at.left.length, at.right.length))
+        if (anchor === at && current() && at.matches(nearby)) return true
+        anchor = null
+        return false
     }
 
     fun importDraft(source: Window?): String? {

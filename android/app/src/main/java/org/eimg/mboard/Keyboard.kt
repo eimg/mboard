@@ -413,7 +413,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             it.selectionChanged(hasSelection)
             return
         }
-        (tray as? ProPanel)?.edit?.moved(newSelStart, newSelEnd)
+        (tray as? ProPanel)?.selectionChanged(newSelStart, newSelEnd)
         anchored?.let {
             if (newSelStart != it.position || newSelEnd != it.position) {
                 if (listening != null) anchored = null else return dismiss()
@@ -881,6 +881,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         savedAudio.reader?.releaseReaderResources() ?: BurmeseVoice.releaseWarmVoice()
         val edit = ProEdit(editor, edits, prefs.spacing, ::current)
         if (!current()) return
+        if (!edit.available) return showVoiceNotice("စာမရွေးဘဲ တစ်ချက်တို့ပါ။")
         showPanel(ProPanel(this, ::dismiss, edit, editor::draft, ::current))
     }
 

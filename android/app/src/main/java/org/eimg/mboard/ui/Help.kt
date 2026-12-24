@@ -205,6 +205,7 @@ class Help : MBoardActivity() {
         step("Optional MBoard Pro",
             "Pro starts off. Enabling it sends an access code and device public key to MBoard in Singapore. " +
                 "Requests are signed with Android Keystore. We keep registration records, code hashes, replay protection and usage counters. " +
+                "A temporary network identifier limits repeated activation attempts in memory. Opening Pro settings while enabled checks your access without audio or text. " +
                 "Pro sends recorded speech through OpenRouter to Scribe. Intent and Refine send the instruction and active draft for writing. " +
                 "Paste and Use current draft stay local until you request online editing. Pro uses zero data retention routes and does not save audio, drafts or transcripts on our server. " +
                 "Hold the Pro microphone for offline dictation. Disable Pro in MBoard → Pro.")

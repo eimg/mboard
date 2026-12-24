@@ -40,12 +40,20 @@ class EditsTest {
         assertTrue(edit.apply("နေ့လယ်"))
         assertTrue(edit.apply("နေ့လယ် 2 PM"))
         assertEquals("Hello နေ့လယ် 2 PM", value)
-        edit.moved(0, 0)
+        assertTrue(edit.verified())
+        assertFalse(edit.moved(start, start))
+        assertTrue(edit.moved(0, 0))
         edit.moved(start, start)
+        assertFalse(edit.verified())
         assertFalse(edit.apply("stale"))
         assertEquals(2, writes)
         val imported = org.eimg.mboard.pro.ProEdit(this, VerifiedEdits(this), true) { true }
         assertEquals(value, imported.importDraft(read(128)))
+        val samePosition = org.eimg.mboard.pro.ProEdit(this, VerifiedEdits(this), true) { true }
+        value = value.replace("Hello", "Other")
+        assertFalse(samePosition.verified())
+        value = value.replace("Other", "Hello")
+        assertFalse(samePosition.verified())
         epoch++
         assertFalse(imported.apply("wrong field"))
         assertEquals(2, writes)

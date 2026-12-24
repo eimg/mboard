@@ -837,8 +837,15 @@ class KeyboardTest {
         assertEquals("Hello မင်္ဂလာပါ", field.text.toString())
         tap("Paste", "Replace draft")
         assertEquals("Hello မင်္ဂလာပါ\nHello မင်္ဂလာပါ", field.text.toString())
-        tap("Clear", "Close panel")
+        tap("Clear", "Paste")
         assertEquals("", field.text.toString())
+        service.onUpdateSelection(0, 0, 1, 1, -1, -1)
+        service.onUpdateSelection(1, 1, 0, 0, -1, -1)
+        for (control in listOf("Continuous dictation", "Pro dictation", "Voice to intent")) {
+            assertFalse(view.descendants().single { it.contentDescription == control }.isEnabled)
+        }
+        assertTrue(view.descendants().none { it.contentDescription == "Insert draft" && it.visibility == View.VISIBLE })
+        tap("Copy", "Close panel")
         start(options = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)
         assertTrue(view.descendants().none { it.contentDescription == "Pro Mode" })
         tap("Burmese dictation")

@@ -9,8 +9,9 @@ import UIKit
     private(set) var writing = false
     init(_ anchor: HostContext) { self.anchor = anchor }
 
-    func observe(_ context: HostContext) {
+    @discardableResult func observe(_ context: HostContext) -> Bool {
         if !writing && !matches(context) { stale = true }
+        return !stale
     }
 
     func matches(_ context: HostContext) -> Bool {
@@ -105,7 +106,7 @@ final class ProPanel: KeyboardToolPanel {
     private let current: () -> Bool
     private let hasDraft: Bool
     private var reading = false
-    var onContext: ((HostContext) -> Void)?
+    var onContext: ((HostContext) -> Bool)?
     var loadDraft: (() async -> TranslationField?)?
     var accept: ((String, TranslationField?) -> Bool)?
     var process: (ProRequest) async throws -> ProReply = { try await ProConnection.call($0) }
@@ -259,11 +260,13 @@ final class ProPanel: KeyboardToolPanel {
     }.withRenderingMode(.alwaysTemplate)
 
     func observe(_ context: HostContext) {
-        if !reading { onContext?(context) }
+        guard !retired, !reading, onContext?(context) == false else { return }
+        abort("Text changed. Reopen Pro Mode.")
     }
 
     func retire() {
         retired = true
+        phrase = UUID()
         pasteRequest.cancel()
         mode = nil
         capture.detach()
@@ -609,7 +612,8 @@ final class ProPanel: KeyboardToolPanel {
         let send = process
         job = Task { [weak self] in
             do {
-                guard self?.valid == true, !Task.isCancelled else { self?.abort("Text changed. Reopen Pro Mode."); return }
+                guard !Task.isCancelled else { return }
+                guard self?.valid == true else { self?.abort("Text changed. Reopen Pro Mode."); return }
                 let reply = try await send(request)
                 guard let self, !Task.isCancelled else { return }
                 job = nil
