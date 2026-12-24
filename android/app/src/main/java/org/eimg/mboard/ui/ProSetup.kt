@@ -65,7 +65,7 @@ class ProSetup : MBoardActivity() {
             item(column().apply {
                 background = tile(colors.card, 18)
                 listOf(
-                    "Pro ဖွင့်လျှင် Access Code နှင့် စက်၏ Public Key ကို အင်တာနက်မှတစ်ဆင့် MBoard သို့ ပို့ပါမည်။",
+                    "Pro ဖွင့်လျှင် Invitation Code၊ စက်၏ Public Key နှင့် အက်ပ်အတည်ပြုချက်ကို အင်တာနက်မှတစ်ဆင့် MBoard သို့ ပို့ပါမည်။",
                     "Pro တွင် ဖမ်းယူသော အသံကို စာပြောင်းရန် OpenRouter မှတစ်ဆင့် ElevenLabs သို့ ပို့ပါမည်။",
                     "စာရေးရန်၊ ပြင်ရန်၊ ဘာသာပြန်ရန် ညွှန်ကြားချက်နှင့် Pro မူကြမ်းကို OpenRouter မှတစ်ဆင့် အောက်ပါ Text Model သို့ ပို့ပါမည်။",
                     "MBoard ဆာဗာတွင် အသံနှင့် စာသားကို မသိမ်းပါ။ Zero Data Retention လမ်းကြောင်းကိုသာ သုံးပါသည်။"
@@ -81,7 +81,7 @@ class ProSetup : MBoardActivity() {
                 textModel = modelRow(R.drawable.ic_edit, "Text Model")
             }, 16)
             code = EditText(context).apply {
-                hint = "Access Code"
+                hint = "Invitation Code"
                 setSingleLine()
                 filters = arrayOf(InputFilter.LengthFilter(48))
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or
@@ -177,7 +177,7 @@ class ProSetup : MBoardActivity() {
             return update()
         }
         val value = code.text.toString().trim()
-        if (value.isEmpty()) return update("Access Code ထည့်ပါ။")
+        if (value.isEmpty()) return update("Invitation Code ထည့်ပါ။")
         if (!canRecord()) {
             requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 1)
             return

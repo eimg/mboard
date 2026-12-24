@@ -28,11 +28,11 @@ private final class VoiceTransport: NSObject, URLSessionTaskDelegate, @unchecked
 
 enum ProConnection {
     static let defaultHost = "mboard-pro.eimaung.com"
-    enum Failure: Error { case enrollment, invalidCode, limited, unavailable, unsupported }
+    enum Failure: Error { case enrollment, invalidCode, busy, limited, unavailable, unsupported }
 
     static func message(_ error: Error) -> String {
         switch error {
-        case Failure.invalidCode: return "Access Code ကို ပြန်စစ်ပါ။"
+        case Failure.invalidCode: return "Invitation Code ကို ပြန်စစ်ပါ။"
         case Failure.enrollment: return "MBoard တွင် Pro ကို ပြန်ဖွင့်ပါ။"
         case Failure.unsupported:
             #if DEBUG
@@ -40,7 +40,8 @@ enum ProConnection {
             #else
             return "ဤစက်ကို အတည်မပြုနိုင်ပါ။"
             #endif
-        case Failure.limited: return "ယာယီအသုံးပြု၍ မရနိုင်သေးပါ။"
+        case Failure.busy: return "လောလောဆယ် မအားသေးပါ။ ခဏနေမှ ပြန်စမ်းပါ။"
+        case Failure.limited: return "အသုံးပြုမှု ကန့်သတ်ချက် ပြည့်သွားပါပြီ။ နောက်မှ ပြန်စမ်းပါ။"
         case is URLError: return "အင်တာနက်အဆက်အသွယ် စစ်ဆေးပေးပါ။"
         default: return "ခဏနေမှ ပြန်ကြိုးစားပါ။"
         }
@@ -156,7 +157,8 @@ enum ProConnection {
             if path == "/v1/voice" { enabled = false }
             throw Failure.enrollment
         case 403: throw Failure.invalidCode
-        case 402, 429: throw Failure.limited
+        case 402: throw Failure.limited
+        case 429, 503: throw Failure.busy
         default: throw Failure.unavailable
         }
     }

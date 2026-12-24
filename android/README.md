@@ -12,9 +12,11 @@ The 0.8.0 candidate uses build 27. The published Android 0.7.2 release uses buil
 
 If you used the built-in Htet Myat voice, download it once after updating. Existing voice downloads and saved audio remain available.
 
-## MBoard Pro pilot
+## MBoard Pro
 
-The 0.8.0 candidate includes optional online tools. On a paired test installation, choose **MBoard → Pro**, enter your access code and tap **Enable Pro**. The code alone cannot enroll a new Android phone. Ordinary typing and the standard microphone continue to work offline.
+The 0.8.0 candidate includes optional online tools. On a supported device, choose **MBoard → Pro**, enter your invitation code and tap **Enable Pro**. The official Play app and the Play-signed direct APK verify automatically using Android hardware key attestation. Pro needs a locked device with verified boot and a supported Google-rooted certificate chain. Unverified builds and unsupported devices cannot enroll. Existing development pins remain restricted to their approved keys. Ordinary typing and the standard microphone continue to work offline.
+
+Run `PolicyTest` to check the challenge binding and `VisualTest.setupAndPalettes` to check that Done cannot activate Pro. Test initial enrollment on a supported device using a Play-signed build. A debug build cannot substitute for release verification.
 
 Tap the Pro mic in a regular text field. Choose **∞** for continuous dictation, the center microphone for a single phrase, or the speaking head to give an instruction. Hold the toolbar microphone for offline Burmese dictation. **Paste** previews text locally. Use **Refine** for tone or translation, then confirm with the checkmark. Close the panel to discard its history.
 

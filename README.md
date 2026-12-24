@@ -110,7 +110,7 @@ Tap outside the practice field or drag the list to hide the keyboard. Open **Hel
 
 ## MBoard Pro on iOS
 
-To use optional online voice tools in a Pro-enabled build, open **MBoard → Pro**, read the Burmese notices, enter an access code and choose **Enable MBoard Pro**. Allow microphone access and enable Full Access in iOS keyboard settings. Opening Pro Mode does not start recording.
+To use optional online voice tools in a Pro-enabled build, open **MBoard → Pro**, read the Burmese notices, enter an invitation code and choose **Enable MBoard Pro**. Allow microphone access and enable Full Access in iOS keyboard settings. Opening Pro Mode does not start recording.
 
 - Tap the toolbar's **Pro** microphone. The center mic dictates and the speaking head turns a spoken instruction into a message. Pause to finish or tap Stop.
 - Tap **∞** to keep dictating through pauses. Pro processes the recording in segments. Tap Stop when you're done.

@@ -4,7 +4,7 @@
 
 Build 27 passed 300 host tests, including 458 recorded typing sequences, plus app and probe lint and APK checks. The unsigned APK and bundle match across 45 assets, 14 native libraries and both baseline profile files. Emulator checks covered typing, suggestions, external editors and offline translation with the English model.
 
-The [preview](preview.html) and release notes are for a future submission. Before rollout, verify signed upgrades from 0.7.2 (22), arrange paired reviewer access to the optional Pro pilot and update [Data safety](DATA-SAFETY.md). Check the public privacy page against this build.
+The [preview](preview.html) and release notes are for a future submission. Before rollout, verify signed upgrades from 0.7.2 (22), check Pro enrollment on a fresh Play install with a privately supplied invitation code and update [Data safety](DATA-SAFETY.md). Check the public privacy page against this build.
 
 ### Android 0.7.2 · Released
 

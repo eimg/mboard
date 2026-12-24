@@ -17,17 +17,15 @@
 
 The unsigned Release build reports 0.8.0 (42) for the app and both extensions. All 228 Swift package tests passed with the four local voice packs. Simulator checks covered WebKit capture callbacks, offline inference, Pro setup and draft handling, Quick Paste and Undo, Emoji Row, regional layouts, translation and recording recovery. The Pro tests use local replies.
 
-Before submission, check an upgrade from build 36, including saved keyboard preferences, voice selection, notes and downloaded models. Emoji Row and Pro should both start off. Verify the distribution profile and production App Attest enrollment on hardware, arrange private review access, and review App Privacy answers for Pro audio, drafts, access codes, device keys, usage metadata and third-party processing. See the [privacy policy](PRIVACY.md#optional-mboard-pro).
+Before submission, check an upgrade from build 36, including saved keyboard preferences, voice selection, notes and downloaded models. Emoji Row and Pro should both start off. Verify the distribution profile and production App Attest enrollment on hardware, arrange private review access, and review App Privacy answers for Pro audio, drafts, invitation codes, device keys, usage metadata and third-party processing. See the [privacy policy](PRIVACY.md#optional-mboard-pro).
 
 ### App Privacy worksheet for Pro
-
-The current field reads **Access Code**. When it changes to **Invite Code**, update the bundled policy, app description, screenshots and private reviewer instructions together. Describe the actual invitation process and any eligibility conditions. Keep working codes out of public materials.
 
 Draft for the next submission. The previous **Data Not Collected** answer does not cover Pro. Include the app, keyboard, MBoard service, AI providers and SDKs in the [App Privacy assessment](https://developer.apple.com/app-store/app-privacy-details/). A feature being optional does not by itself exempt it.
 
 | Data type | Proposed answer and purpose | What to verify |
 | --- | --- | --- |
-| Device ID | Collected, linked to device, App Functionality | The registered public key identifies an installation. It remains associated with the access-code hash after local disable. Check the production App Attest flow. |
+| Device ID | Collected, linked to device, App Functionality | The registered public key identifies an installation. It remains associated with the invitation code hash after local disable. Check the production App Attest flow. |
 | Product Interaction | Collected, linked to device, App Functionality | Per-device request counts outlive a single request. They support access limits and abuse prevention. Distinguish them from aggregate spending. |
 | Audio Data and Other User Content | Include voice clips, spoken instructions, transcripts and free-form drafts in the assessment for App Functionality | Apple excludes data accessible only for the time required to serve a real-time request. Verify downstream handling before relying on this. If retained, disclose the affected types, purposes and actual linkage. |
 
@@ -80,7 +78,7 @@ Write a Burmese greeting and an English reply in the same message. Enable Shan, 
 Speak in Burmese
 Tap the keyboard microphone, speak and pause to insert a phrase. To use voice typing, enable it in MBoard and allow Microphone and Full Access. Standard dictation runs offline with a built-in model.
 
-MBoard Pro is optional and requires an access code. It sends recordings and drafts you choose to process online for dictation, voice instructions and rewriting. Hold the Pro microphone for offline dictation.
+MBoard Pro is optional and requires an invitation code. It sends recordings and drafts you choose to process online for dictation, voice instructions and rewriting. Hold the Pro microphone for offline dictation.
 
 Translate a draft
 Place the cursor at the end of a Burmese draft and tap Translate Draft. Review the English result, copy it, add it below your draft or replace the original when the entire draft is visible.
@@ -106,7 +104,7 @@ Try Burmese handwriting after downloading the model in MBoard. Open လက်ရ
 - Add eight emoji above the toolbar. Hold a hand emoji to choose a skin tone.
 - Open Saved Text beside Paste or use the chevron to return to your shortcuts.
 - Type consecutive syllables more reliably in Shan, Mon, S’gaw Karen and both Pwo Karen layouts.
-- With an access code, try optional online dictation and draft editing in MBoard Pro. Standard dictation still works offline.
+- With an invitation code, try optional online dictation and draft editing in MBoard Pro. Standard dictation still works offline.
 
 ## What’s New in 0.7.2
 
@@ -154,7 +152,7 @@ Shift and Delete are wider. Key vibrations now default to Gentle. Choose Normal 
 
 In Keyboard Preferences, enable **Emoji တန်း (Emoji Row)** below Number Row. Tap an emoji above the toolbar twice and hold a hand emoji to choose a skin tone. Copy a short sample in the practice field. Check that the bookmark remains available beside Paste and that the chevron restores the toolbar.
 
-Pro is optional and off by default. On an eligible device, open MBoard → Pro, enter the separately supplied review code, allow microphone access and enable Full Access. Tap the badged mic in the practice field. Opening the panel leaves the mic idle. Paste sample text locally, choose Refine to process it online and confirm the preview. Hold the Pro microphone for Offline Dictation.
+Pro is optional and off by default. On an eligible device, open MBoard → Pro, enter the invitation code supplied privately in App Review notes, allow microphone access and enable Full Access. Tap the badged mic in the practice field. Opening the panel leaves the mic idle. Paste sample text locally, choose Refine to process it online and confirm the preview. Hold the Pro microphone for Offline Dictation.
 
 On the MBoard tab, open တိုင်းရင်းသားဘာသာစကားများ and enable တအာင်း (Ta’ang). On the Burmese keyboard, tap ႎ or hold it for သ. On devices with haptics, try the strength slider in Keyboard Preferences.
 

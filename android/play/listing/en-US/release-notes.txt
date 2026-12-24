@@ -4,4 +4,4 @@ Use Saved Text beside Quick Paste. Tap the chevron to return to your shortcuts.
 
 Type consecutive syllables more reliably in Shan, Mon, S’gaw Karen and both Pwo Karen layouts. Translate Draft handles editors that report selections late.
 
-The optional online MBoard Pro pilot requires device approval and an access code. Standard dictation still works offline.
+Optional online MBoard Pro requires a supported device and an invitation code. Standard dictation still works offline.

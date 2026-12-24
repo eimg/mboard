@@ -14,7 +14,7 @@ Versions 0.1 and 0.1.1 do not request Full Access. Starting in 0.1.2, you can gr
 
 **Pro is optional and off by default.** You can type, use offline dictation and record MSpeech Lite notes without enabling Pro. Pro uses an internet connection and third-party AI services. It does not require an account.
 
-**Activation.** Enter the code from your invitation in the **Access Code** field. When you tap Enable MBoard Pro, MBoard sends the code you enter and your device’s public key over HTTPS to register this installation. Public builds use Apple App Attest to verify the app. The private signing key stays on your device. Registration can complete before the microphone permission prompt. Enabling Pro requires microphone permission and turns on keyboard dictation. The keyboard also needs Full Access for Pro. Opening Pro settings while enabled checks access and model names without sending speech or drafts.
+**Activation.** Enter the code from your invitation in the **Invitation Code** field. When you tap Enable MBoard Pro, MBoard sends the code you enter and your device’s public key over HTTPS to register this installation. Public builds use Apple App Attest to verify the app. The private signing key stays on your device. Registration can complete before the microphone permission prompt. Enabling Pro requires microphone permission and turns on keyboard dictation. The keyboard also needs Full Access for Pro. Opening Pro settings while enabled checks access and model names without sending speech or drafts.
 
 **What you send.** Opening Pro Mode does not start recording. Paste and Use current draft load text locally. MBoard does not automatically send the contents of the field or clipboard to Pro. Check the full draft before asking Pro to edit it.
 

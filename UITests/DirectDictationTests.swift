@@ -711,8 +711,19 @@ extension DirectDictationTests {
         XCTAssertFalse(insert.isHidden)
         XCTAssertFalse(refine.isHidden)
         XCTAssertEqual(field.left, "Hello ")
+        let send = panel.process
+        panel.process = { _ in throw ProConnection.Failure.busy }
         trigger.sendActions(for: .touchUpInside)
         try await Task.sleep(nanoseconds: 100_000_000)
+        let retry = try XCTUnwrap(find(panel, "proRetry"))
+        XCTAssertFalse(retry.isHidden)
+        XCTAssertEqual(preview.text, "Hello မြန်မာ")
+        XCTAssertEqual(field.left, "Hello ")
+        panel.process = send
+        retry.sendActions(for: .touchUpInside)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertTrue(retry.isHidden)
+        XCTAssertEqual(requests.count, count + 1)
         XCTAssertEqual(requests.last?.draft, "Hello မြန်မာ")
         XCTAssertEqual(field.left, "Hello ")
         insert.sendActions(for: .touchUpInside)

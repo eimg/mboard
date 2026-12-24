@@ -93,6 +93,8 @@ final class ProPanel: KeyboardToolPanel {
     private let mic = UIButton(type: .system), intent = UIButton(type: .system), commit = UIButton(type: .system)
     private let meter = UIImageView(), spinner = UIActivityIndicatorView(style: .medium)
     private let activity = UIStackView()
+    private let retry = UIButton(type: .system)
+    private var retryStyle: String?
     private var footerEdge: NSLayoutConstraint!, centered: NSLayoutConstraint!, below: NSLayoutConstraint!, full: NSLayoutConstraint!
     private let capture: DictationAudioCapture
     private var pcm = Data(), waveform = SpeechWaveform(style: .panel)
@@ -167,7 +169,12 @@ final class ProPanel: KeyboardToolPanel {
         meter.isAccessibilityElement = false
         meter.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         meter.tintColor = .systemRed
-        [meter, spinner, status].forEach { activity.addArrangedSubview($0) }
+        retry.configuration = Self.glass()
+        retry.configuration?.image = UIImage(systemName: "arrow.clockwise")
+        retry.accessibilityLabel = "Retry edit"
+        retry.accessibilityIdentifier = "proRetry"
+        retry.addTarget(self, action: #selector(retryEdit), for: .touchUpInside)
+        [meter, spinner, status, retry].forEach { activity.addArrangedSubview($0) }
         activity.alignment = .center
         activity.spacing = 10
         activity.axis = .horizontal
@@ -327,8 +334,15 @@ final class ProPanel: KeyboardToolPanel {
         }
     }
 
-    private func render(_ message: String? = nil) {
+    @objc private func retryEdit() {
+        guard let retryStyle, idle, valid, !inspecting, !draft.isEmpty else { return }
+        run("style", style: retryStyle)
+    }
+
+    private func render(_ message: String? = nil, retryStyle: String? = nil) {
         pasteRequest.cancel()
+        self.retryStyle = retryStyle
+        retry.isHidden = retryStyle == nil
         let empty = draft.isEmpty
         let canEdit = idle && !inspecting
         let options = !empty || hasDraft || !transcript.isEmpty || !history.isEmpty
@@ -550,7 +564,7 @@ final class ProPanel: KeyboardToolPanel {
         status.text = String(format: "%d:%02d", seconds / 60, seconds % 60)
     }
 
-    private func abort(_ message: String) {
+    private func abort(_ message: String, retryStyle: String? = nil) {
         mode = nil
         phrase = UUID()
         capture.detach()
@@ -558,7 +572,7 @@ final class ProPanel: KeyboardToolPanel {
         job = nil
         queue.removeAll()
         pcm.removeAll()
-        render(message)
+        render(message, retryStyle: retryStyle)
     }
 
     // A single writer preserves utterance order. Bound memory during network stalls.
@@ -640,7 +654,9 @@ final class ProPanel: KeyboardToolPanel {
                 drain()
             } catch {
                 guard let self, !Task.isCancelled else { return }
-                abort(ProConnection.message(error))
+                // Retry only the chosen edit. A new voice request needs a fresh recording.
+                let busy = error as? ProConnection.Failure == .busy
+                abort(ProConnection.message(error), retryStyle: busy && valid ? style : nil)
             }
         }
         render("ခဏစောင့်ပါ...")

@@ -29,13 +29,18 @@ internal class ProPanel(
     private val palette = context.colors
     private val preview = context.label("")
     private val notice = context.label("", 14f, palette.muted)
+    private var retryStyle: String? = null
+    private val retry = context.action("Retry") {
+        if (idle && !inspecting && draft.isNotEmpty()) retryStyle?.let { send(style = it) }
+    }
     private val wave = SpeechWaveform(context, panel = true).apply {
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
     private val activity = context.row().apply {
         gravity = Gravity.CENTER
         addView(wave, LayoutParams(context.dp(108), context.dp(36)).apply { marginEnd = context.dp(10) })
-        addView(notice, -2, -2)
+        addView(retry, -2, -2)
+        addView(notice, LayoutParams(-2, -2).apply { marginStart = context.dp(5) })
     }
     private var draft = ""
     private var inserted = ""
@@ -93,7 +98,9 @@ internal class ProPanel(
         render()
     }
 
-    private fun render(error: String? = null) {
+    private fun render(error: String? = null, retryStyle: String? = null) {
+        this.retryStyle = retryStyle
+        retry.visibility = if (retryStyle == null) GONE else VISIBLE
         val empty = draft.isEmpty()
         val options = idle && valid && (!empty || edit.hasDraft || history.isNotEmpty() || transcript.isNotEmpty())
         heading.text = when {
@@ -112,7 +119,7 @@ internal class ProPanel(
         insert.contentDescription = if (inserted.isEmpty()) "Insert draft" else "Replace draft"
         wave.visibility = if (recording != null) VISIBLE else GONE
         // Center an empty recording. Keep the wave visible below a scrolling draft.
-        val footer = recording != null && !empty
+        val footer = (recording != null || retryStyle != null) && !empty
         if (footer != (activity.parent === this)) {
             (activity.parent as LinearLayout).removeView(activity)
             if (footer) addView(activity, indexOfChild(buttons), LayoutParams(-1, -2))
@@ -291,7 +298,7 @@ internal class ProPanel(
                 response.fold({ result -> receive(result, style != null, instruction) }, { failure ->
                     val error = failure as? ProError ?: ProError(0)
                     if (error.status == 401) Prefs(context).proEnabled = false
-                    abort(error.explanation)
+                    abort(error.explanation, style?.takeIf { error.status == 429 || error.status == 503 })
                 })
             }
         }
@@ -314,9 +321,9 @@ internal class ProPanel(
         drain()
     }
 
-    private fun abort(message: String) {
+    private fun abort(message: String, retryStyle: String? = null) {
         cancel()
-        if (live) render(message)
+        if (live) render(message, retryStyle)
     }
 
     fun cancel() {

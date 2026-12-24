@@ -3,7 +3,7 @@
 ## 0.8.0 · iOS build 42 · Android build 27 · Unreleased
 
 - Turn on **Emoji တန်း (Emoji Row)** below Number Row in Keyboard Preferences for eight shortcuts above the toolbar. Hold an emoji for available variations.
-- **MBoard Pro** adds optional online dictation, voice instructions and draft editing. It starts off and requires an access code. The Android pilot also requires device pairing. Standard dictation and MSpeech Lite still work offline.
+- **MBoard Pro** adds optional online dictation, voice instructions and draft editing. It starts off and requires an invitation code. Android verifies supported installations automatically. Standard dictation and MSpeech Lite still work offline.
 - On Android, Translate Draft waits for editors that report selections late and checks the replacement before offering Undo. On iOS, the Back and Delete controls in the emoji picker are easier to tap.
 - On iOS and Android, a fresh copy brings up **Paste** beside the Saved Text bookmark, even while word suggestions are visible. Tap the left chevron to reveal your shortcuts. After pasting, the right chevron brings back **Undo paste** while the edit is still available.
 - On Android, the Paste button can show a short preview for up to ten seconds when Clipboard history captures a copy while the keyboard is open.

@@ -95,7 +95,7 @@ struct ProSetup: View {
     var body: some View {
         Form {
             Section {
-                notice("globe", "Pro ဖွင့်လျှင် Access Code နှင့် စက်၏ Public Key ကို အင်တာနက်မှတစ်ဆင့် MBoard သို့ ပို့ပါမည်။")
+                notice("globe", "Pro ဖွင့်လျှင် Invitation Code နှင့် စက်၏ Public Key ကို အင်တာနက်မှတစ်ဆင့် MBoard သို့ ပို့ပါမည်။")
                 notice("arrow.up.circle", "Pro တွင် ဖမ်းယူသော အသံကို စာပြောင်းရန် OpenRouter မှတစ်ဆင့် ElevenLabs သို့ ပို့ပါမည်။")
                 notice("text.bubble", "စာရေးရန်၊ ပြင်ရန်၊ ဘာသာပြန်ရန် ညွှန်ကြားချက်နှင့် Pro မူကြမ်းကို OpenRouter မှတစ်ဆင့် အောက်ပါ Text Model သို့ ပို့ပါမည်။")
                 notice("checkmark.shield", "MBoard ဆာဗာတွင် အသံနှင့် စာသားကို မသိမ်းပါ။ Zero Data Retention လမ်းကြောင်းကိုသာ သုံးပါသည်။")
@@ -114,7 +114,7 @@ struct ProSetup: View {
                         message = ""
                     }
                 } else {
-                    TextField("Access Code", text: $code)
+                    TextField("Invitation Code", text: $code)
                         .textInputAutocapitalization(.characters).autocorrectionDisabled()
                         .submitLabel(.done).accessibilityIdentifier("proCode")
                         .disabled(busy).onChange(of: code) { _ in message = "" }

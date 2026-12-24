@@ -5,8 +5,21 @@ import android.text.InputType.*
 import android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
 import org.junit.Assert.*
 import org.junit.Test
+import org.eimg.mboard.pro.ProClient
 
 class PolicyTest {
+    @Test fun enrollmentProofBindsServerChallengeAndInstallation() {
+        // Keep the wire format in sync with the server's Android attestation check.
+        val token = "12".repeat(32)
+        val point = ByteArray(65) { it.toByte() }
+        val digest = ProClient.binding(token, point)
+        assertEquals("d5d0a52d2eac208b2d3905f34d2fb5f0f59df2d44195c2daf16463c40948490e",
+            digest.joinToString("") { "%02x".format(it) })
+        assertFalse(digest.contentEquals(ProClient.binding("21".repeat(32), point)))
+        point[1] = 0
+        assertFalse(digest.contentEquals(ProClient.binding(token, point)))
+    }
+
     @Test fun hostManagedTextAllowsDictionaryOnlyOutsidePrivateAndContactFields() {
         for (variation in listOf(TYPE_TEXT_VARIATION_PERSON_NAME, TYPE_TEXT_VARIATION_POSTAL_ADDRESS,
             TYPE_TEXT_VARIATION_EMAIL_ADDRESS, TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS, TYPE_TEXT_VARIATION_URI,

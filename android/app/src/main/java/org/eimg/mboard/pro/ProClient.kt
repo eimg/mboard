@@ -3,6 +3,7 @@ package org.eimg.mboard.pro
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URL
 import java.security.KeyPair
@@ -17,9 +18,10 @@ import javax.net.ssl.HttpsURLConnection
 internal class ProError(val status: Int) : Exception() {
     val explanation get() = when (status) {
         401 -> "MBoard Pro ကို ပြန်ချိတ်ပါ။ ဖုန်းအချိန်ကို စစ်ဆေးပါ။"
-        403 -> "Access Code ကို စစ်ဆေးပြီး ပြန်စမ်းပါ။"
-        409 -> "ဤဖုန်းကို MBoard Pro နှင့် ချိတ်ဆက်ရန် လိုပါသည်။"
-        429 -> "လောလောဆယ် အသုံးပြုမှု ကန့်သတ်ထားပါသည်။ နောက်မှ ပြန်စမ်းပါ။"
+        403 -> "Invitation Code ကို စစ်ဆေးပြီး ပြန်စမ်းပါ။"
+        422 -> "ဤစက်တွင် MBoard ကို အတည်မပြုနိုင်ပါ။ တရားဝင်ဗားရှင်း ဖြစ်ကြောင်း စစ်ဆေးပါ။"
+        402 -> "အသုံးပြုမှု ကန့်သတ်ချက် ပြည့်သွားပါပြီ။ နောက်မှ ပြန်စမ်းပါ။"
+        429, 503 -> "လောလောဆယ် မအားသေးပါ။ ခဏနေမှ ပြန်စမ်းပါ။"
         else -> "MBoard Pro ကို ဆက်သွယ်၍ မရပါ။ အင်တာနက် စစ်ပြီး ပြန်စမ်းပါ။"
     }
 }
@@ -28,6 +30,9 @@ internal class ProClient {
     companion object {
         private const val HOST = "mboard-pro.eimaung.com"
         private const val ALIAS = "mboard.pro.sign"
+        private val enrollmentLock = Any()
+        internal fun binding(token: String, publicPoint: ByteArray): ByteArray =
+            MessageDigest.getInstance("SHA-256").digest("MBoard Android v1:$token:".toByteArray() + publicPoint)
         private val signingKey by lazy {
             val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
             val entry = store.getEntry(ALIAS, null) as? KeyStore.PrivateKeyEntry
@@ -38,7 +43,7 @@ internal class ProClient {
                     .setDigests(KeyProperties.DIGEST_SHA256).build())
             }.generateKeyPair()
         }
-        // The pilot pairs the uncompressed P-256 public point, never the private key.
+        // The persistent signing key stays in Android Keystore across app updates.
         val point: ByteArray get() = signingKey.public.encoded.let {
             it.copyOfRange(it.size - 65, it.size).also { bytes -> check(bytes[0].toInt() == 4) }
         }
@@ -62,10 +67,45 @@ internal class ProClient {
         val request = JSONObject().put("op", "challenge").put("code", code.trim().uppercase())
             .put("publicKey", encode(point))
         val challenge = post("/v1/activate", request)
-        if (challenge.getBoolean("attest")) throw ProError(409)
         val token = challenge.getString("challenge")
         check(token.matches(Regex("[a-f0-9]{64}")))
+        check(!cancelled)
+        if (challenge.getBoolean("attest")) {
+            try {
+                attest(request, binding(token, point))
+            } catch (_: Exception) {
+                throw ProError(422)
+            }
+        }
         return post("/v1/activate", request.put("op", "activate").put("challenge", token))
+    }
+
+    // A short-lived attested key vouches for this installation's existing signing
+    // key and the server challenge. Never replace a working key during reactivation.
+    private fun attest(request: JSONObject, challenge: ByteArray) {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val alias = "mboard.pro.enroll"
+        synchronized(enrollmentLock) {
+            try {
+                val proofKey = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore").run {
+                    initialize(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_SIGN)
+                        .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
+                        .setDigests(KeyProperties.DIGEST_SHA256)
+                        .setAttestationChallenge(challenge).build())
+                    generateKeyPair()
+                }
+                val chain = checkNotNull(store.getCertificateChain(alias))
+                check(chain.size in 2..8)
+                request.put("androidChain", JSONArray(chain.map { encode(it.encoded) }))
+                request.put("proof", Signature.getInstance("SHA256withECDSA").run {
+                    initSign(proofKey.private)
+                    update(challenge)
+                    encode(sign())
+                })
+            } finally {
+                store.deleteEntry(alias)
+            }
+        }
     }
 
     fun voice(audio: ByteArray, instruction: Boolean, draft: String): JSONObject {

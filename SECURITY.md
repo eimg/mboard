@@ -6,6 +6,6 @@ Include the affected version or commit, the iOS, iPadOS or Android version, the 
 
 ## MBoard Pro
 
-Report unexpected Pro activation, recording after dismissal, uploads without an explicit action, or service access after revocation through the private channel above. Include the platform, build, approximate time with time zone, and which action you chose. Use invented examples. Never send access codes, signed requests, device keys, clipboard contents, or real recordings.
+Report unexpected Pro activation, recording after dismissal, uploads without an explicit action, or service access after revocation through the private channel above. Include the platform, build, approximate time with time zone, and which action you chose. Use invented examples. Never send invitation codes, signed requests, device keys, clipboard contents, or real recordings.
 
 For changes to service access, check signed activation, single-use challenges, authorization before each inference step, expiry, revocation, replay rejection, and rate and spend controls with synthetic inputs in isolation. Verify that a preference or device pairing alone cannot authorize inference. Use simulated provider responses to check that disallowed routes receive no content and failures preserve the local draft. Keep deployment files and credentials outside the client repository.

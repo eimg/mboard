@@ -2,7 +2,7 @@
 
 In Keyboard Preferences, enable **Emoji တန်း (Emoji Row)** below Number Row. Tap an emoji above the toolbar twice and hold a hand emoji to choose a skin tone. Copy a short sample in the practice field. Check that the bookmark remains available beside Paste and that the chevron restores the toolbar.
 
-The optional online Pro pilot starts off. It requires a paired installation, an access code and microphone permission. Arrange paired access separately before review. On a paired device, open MBoard → Pro and enable it. Tap the badged microphone in the practice field. Paste invented text, choose Refine and confirm with the checkmark. Hold the badged microphone for offline dictation.
+Pro starts off. Use a physical Android device with a locked bootloader, verified boot and Google-backed key attestation. Open MBoard → Pro, enter the Invitation Code supplied privately in Play Console, tap Enable Pro and grant microphone permission. The Play-signed app verifies automatically. Tap the badged microphone in the practice field. Paste invented text, choose Refine and confirm with the checkmark. Hold the badged microphone for offline dictation.
 
 On the MBoard tab, open တိုင်းရင်းသားဘာသာစကားများ and enable တအာင်း (Ta’ang). On the Burmese keyboard, tap ႎ or hold it for သ. On devices with haptics, try the strength slider in Keyboard Preferences.
 

@@ -203,8 +203,8 @@ class Help : MBoardActivity() {
                 "It reads nearby text to compose words and suggest completions. Ordinary fields that disable suggestions or provide autocomplete can still show bundled dictionary suggestions without learned words or personal shortcuts. " +
                 "It skips composition and suggestion reads in password and private fields. If you start dictation in a private text field, MBoard checks context for insertion and Undo.")
         step("Optional MBoard Pro",
-            "Pro starts off. It uses the internet and third-party AI. Enter the code from your invitation in the Access Code field. Enabling Pro requires microphone permission, turns on keyboard dictation and sends the code you enter and your device’s public key over HTTPS to MBoard in Singapore. " +
-                "The private key stays in Android Keystore. Opening Pro settings while enabled checks access and model names without audio or drafts.")
+            "Pro starts off. It uses the internet and third-party AI. Enter the code from your invitation in the Invitation Code field. Enabling Pro requires microphone permission, turns on keyboard dictation and sends the code you enter and your device’s public key over HTTPS to MBoard in Singapore. " +
+                "To verify this installation, Android Keystore supplies a one-time hardware proof and certificate chain. MBoard checks the app signature, locked bootloader and verified boot. We discard the proof after checking it. The private key stays in Android Keystore. Opening Pro settings while enabled checks access and model names without audio or drafts.")
         step("What Pro sends",
             "Opening Pro Mode does not record. The microphone and ∞ send audio through MBoard and OpenRouter to ElevenLabs Scribe. Continuous mode sends clips as you speak. " +
                 "Voice to intent also sends the transcript and active draft for writing. Refine sends the draft and your choice, including for translation. " +
