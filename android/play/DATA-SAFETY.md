@@ -1,10 +1,10 @@
 # Android Data safety worksheet
 
-These answers were submitted to Google Play for org.eimg.mboard 0.4.2 (11). The iOS policy applies only to iPhone and iPad. Recheck the answers whenever SDKs, data handling or the publisher’s arrangements change.
+The current answers are staged for org.eimg.mboard 0.8.0 (27). The earlier 0.4.2 (11) declaration is recorded separately below. The iOS policy applies only to iPhone and iPad. Recheck the answers whenever SDKs, data handling or the publisher’s arrangements change.
 
 ## Candidate review
 
-0.8.0 (27) includes MBoard Pro with automatic hardware-backed enrollment on supported Android devices. Before any public rollout, review the optional transfer of audio, drafts, invitation codes and device public keys, third-party processing through OpenRouter, retention of registration and usage metadata, and the corresponding Play disclosures. The historical answers below predate Pro.
+0.8.0 (27) includes MBoard Pro with automatic hardware-backed enrollment on supported Android devices. The current declaration includes Pro. The historical answers below predate it.
 
 In 0.7.2 (22), word learning remains off by default. Enabled regional layouts rank accepted words separately within the same on-device limit. Verify that Clear learned words includes every layout. Check all four optional voice downloads, including Htet Myat, and confirm that previews work without a network connection.
 
@@ -16,22 +16,22 @@ Saved Text persists only entries the user saves. Clipboard history is on by defa
 
 For system voice playback, Android’s configured speech engine receives the passage after the user taps Play. MBoard filters out network-required and uninstalled voices. Verify engine data handling separately from Nara before submission.
 
-### Proposed Play answers for Pro
+### Data safety answers saved in Publishing overview · December 24, 2026
 
-These are additions to the whole-app assessment, pending verification. Pro is optional. It uses HTTPS and has no user account. Treat the following as collected for app functionality in the [Data safety form](https://support.google.com/googleplay/android-developer/answer/10787469?hl=en). Include off-device transfers even when processing is ephemeral.
+These [Play Console answers](https://support.google.com/googleplay/android-developer/answer/10787469?hl=en) await submission. All six types are marked collected and shared, optional and non-ephemeral. Transfers are encrypted in transit. No account creation or external login is supported. The optional deletion badge remains unclaimed.
 
-| Play data type | Pro use | Retention assessment |
-| --- | --- | --- |
-| Voice or sound recordings | Dictation, continuous clips and spoken instructions sent for transcription | MBoard processes them in memory. Verify downstream retention before selecting ephemeral. |
-| Other user-generated content | Transcripts, drafts, pasted or imported text submitted for editing and Refine instructions | Check the full writing route before selecting ephemeral. Assess Messages separately if the release explicitly handles messages. |
-| Device or other IDs | Installation public key, its identifier and associated invitation code hash | Persistent registration. Include fraud prevention, security and compliance. A shared code is not an account login. |
-| App interactions | Per-device activation and request counts, plus service usage metadata | Not ephemeral. Include fraud prevention, security and compliance for rate limiting. Check provider analytics separately. |
+| Type | Purposes for collection and sharing |
+| --- | --- |
+| Voice or sound recordings | App functionality, fraud prevention, security and compliance |
+| Other user-generated content | App functionality, analytics, fraud prevention, security and compliance |
+| Device or other IDs, App interactions | App functionality, analytics, fraud prevention, security and compliance |
+| Approximate location, Diagnostics | Analytics, fraud prevention, security and compliance |
 
-**Sharing.** Review server-to-server transfers through OpenRouter to ElevenLabs and the writing hosts, DigitalOcean and Fireworks AI. Document the basis for any service-provider or user-directed transfer exception. Otherwise disclose sharing for the affected types. The backend sends content to these services without the device key or invitation code. Check how the host uses IP addresses and how the temporary IP-derived activation counters affect existing disclosures.
+**Scope.** Only requested online features send Pro recordings, pasted drafts, transcripts or spoken instructions. The app handles free-form text without accessing a messaging account. The installation key and usage counters support access control, rate limits and suspension. Neither the invitation nor the device key goes to AI providers. The existing device and interaction categories also cover SDKs and downloads.
 
-**Retention.** Check the live account’s logging and data-use settings, [OpenRouter screening and usage metadata](https://openrouter.ai/docs/guides/privacy/data-collection) and [provider caching](https://openrouter.ai/docs/guides/features/zdr). Only mark ephemeral if the entire path keeps the data in memory solely for the specific real-time request. A ZDR route alone does not establish this. Local disable and uninstall leave the registration on the server. Verify how support handles removal requests before claiming a deletion option.
+**Providers.** The answers include onward processing through OpenRouter, ElevenLabs, DigitalOcean and Fireworks AI. They account for [safety screening, possible retention of flagged material and anonymous prompt categorization](https://openrouter.ai/docs/guides/privacy/data-collection) without relying on an exception for ephemeral processing or service providers. MBoard keeps content in memory. The backend requests zero retention and excludes endpoints with safety retention. Verify the [published policy](web/privacy.html) and these answers again if provider settings change.
 
-**Before submission.** Check the [User Data policy](https://support.google.com/googleplay/android-developer/answer/10144311?hl=en) against the activation screen. Explain third-party AI processing and obtain affirmative consent before transfer. Verify that declining leaves offline features usable. Test [Play review access](https://support.google.com/googleplay/android-developer/answer/15748846) from a fresh installation without developer intervention. Verify fresh enrollment on a locked physical device using a Play-signed testing track build. Check the official direct APK independently. The server checks the temporary key certificate chain against Google trust anchors and revocation data. Confirm the certificate proof is discarded after enrollment and the persistent key registration remains covered under Device or other IDs. Supply working, reusable instructions privately in English in Play Console.
+**Review access.** Fresh Play enrollment was verified on a physical device. Keep the reusable invitation in private reviewer instructions only. Retest activation and inspect the [User Data policy](https://support.google.com/googleplay/android-developer/answer/10144311?hl=en) whenever the consent flow changes.
 
 ### Voice notes and recovery
 

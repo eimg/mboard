@@ -11,33 +11,33 @@
 | Released version | 0.7.2 (36), app, keyboard and Live Activity extensions |
 | Support | https://github.com/eimg/mboard/blob/main/SUPPORT.md |
 | Privacy policy | https://github.com/eimg/mboard/blob/main/PRIVACY.md |
-| Privacy answers for the previous build | Data Not Collected, no tracking |
+| App Privacy | [Published responses](https://appstoreconnect.apple.com/apps/6839504034/distribution/privacy), updated December 24, 2026. No tracking. |
 
 ## Candidate · 0.8.0 (42)
 
 The unsigned Release build reports 0.8.0 (42) for the app and both extensions. All 228 Swift package tests passed with the four local voice packs. Simulator checks covered WebKit capture callbacks, offline inference, Pro setup and draft handling, Quick Paste and Undo, Emoji Row, regional layouts, translation and recording recovery. The Pro tests use local replies.
 
-Before submission, check an upgrade from build 36, including saved keyboard preferences, voice selection, notes and downloaded models. Emoji Row and Pro should both start off. Verify the distribution profile and production App Attest enrollment on hardware, arrange private review access, and review App Privacy answers for Pro audio, drafts, invitation codes, device keys, usage metadata and third-party processing. See the [privacy policy](PRIVACY.md#optional-mboard-pro).
+Before submission, check an upgrade from build 36, including saved keyboard preferences, voice selection, notes and downloaded models. Emoji Row and Pro should both start off. Fresh TestFlight enrollment worked on a physical iPhone. Keep review access details in the private App Review notes. See the [privacy policy](PRIVACY.md#optional-mboard-pro).
 
-### App Privacy worksheet for Pro
+### Published App Privacy responses · December 24, 2026
 
-Draft for the next submission. The previous **Data Not Collected** answer does not cover Pro. Include the app, keyboard, MBoard service, AI providers and SDKs in the [App Privacy assessment](https://developer.apple.com/app-store/app-privacy-details/). A feature being optional does not by itself exempt it.
+The [App Privacy assessment](https://developer.apple.com/app-store/app-privacy-details/) covers the app, keyboard, optional MBoard Pro service and third-party SDKs. The [product page](https://appstoreconnect.apple.com/apps/6839504034/distribution/privacy) was updated separately from the release submission.
 
-| Data type | Proposed answer and purpose | What to verify |
+| Data type | Linked to the user | Purposes |
 | --- | --- | --- |
-| Device ID | Collected, linked to device, App Functionality | The registered public key identifies an installation. It remains associated with the invitation code hash after local disable. Check the production App Attest flow. |
-| Product Interaction | Collected, linked to device, App Functionality | Per-device request counts outlive a single request. They support access limits and abuse prevention. Distinguish them from aggregate spending. |
-| Audio Data and Other User Content | Include voice clips, spoken instructions, transcripts and free-form drafts in the assessment for App Functionality | Apple excludes data accessible only for the time required to serve a real-time request. Verify downstream handling before relying on this. If retained, disclose the affected types, purposes and actual linkage. |
+| Device ID, Product Interaction | Yes | App Functionality and Analytics |
+| Audio Data | Yes | App Functionality |
+| Other User Content | Yes | App Functionality and Analytics |
+| Performance Data, Other Data Types | No | App Functionality and Analytics |
+| Other Diagnostic Data | No | Analytics |
 
-Check the use of temporary IP-derived limits and the code hash against the final identifier disclosures. A shared code does not by itself identify an account. No advertising or tracking use is intended for Pro. Reconcile both app and keyboard privacy manifests with the signed archive, SDK reports and App Store Connect answers.
+The answers combine the ML Kit manifest in archive 42 with Pro. The installation key identifies signed requests, including audio and drafts. Linked data includes installation usage and limits. Pro does not send that key or the invitation to inference providers. A shared invitation does not identify an account. MBoard uses no data for tracking.
 
-- Confirm input/output logging and data-use opt-ins are off in the production OpenRouter account. Check [content screening and metadata](https://openrouter.ai/docs/guides/privacy/data-collection) and [in-memory caching](https://openrouter.ai/docs/guides/features/zdr) for both speech and writing. Do not infer an exemption from the ZDR label alone.
-- Before sharing personal data, explain in the activation flow which third-party AI services receive speech and drafts, why, and how to decline or disable Pro. Verify explicit agreement under [Guideline 5.1.2](https://developer.apple.com/app-store/review/guidelines/#data-use-and-sharing). Microphone and Full Access permissions alone do not communicate this choice.
-- Confirm the [published policy](https://github.com/eimg/mboard/blob/main/PRIVACY.md) matches the bundled copy. Verify activation from a fresh distribution install with the backend available. Put reusable access details only in private App Review notes. Explain how users obtain access and whether payment is involved. Review [Guideline 3.1.1](https://developer.apple.com/app-store/review/guidelines/#in-app-purchase) separately if access depends on payment.
+MBoard processes Pro content in memory. The declarations include audio and user content because [OpenRouter screening](https://openrouter.ai/docs/guides/privacy/data-collection) can retain flagged material. OpenRouter also describes anonymous prompt categorization. Recheck logging, [route policies](https://openrouter.ai/docs/guides/features/zdr) and SDK manifests before any provider or SDK change. Keep the provider notices and user choice visible before activation. See [Guideline 5.1.2](https://developer.apple.com/app-store/review/guidelines/#data-use-and-sharing).
 
 ## Before submitting a build with handwriting
 
-Recheck the archive’s combined privacy report, update App Store Connect disclosures for Google ML Kit and publish the matching policy before submission. The SDK declares unlinked device ID, product interaction, performance, other diagnostic data, other user content and other data types. Complete the [physical-device checks](CONTRIBUTING.md#check-burmese-handwriting) first.
+Recheck the archive’s combined privacy report against the published answers whenever the SDK changes. Complete the [physical-device checks](CONTRIBUTING.md#check-burmese-handwriting).
 
 ## Release · 0.7.2 (36)
 
