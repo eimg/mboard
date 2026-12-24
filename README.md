@@ -13,6 +13,8 @@ For automatic updates on Android, use [Google Play](https://play.google.com/stor
 
 MBoard is a native Burmese and English keyboard for iPhone, iPad and Android. Both platforms support offline Burmese voice typing, [continuous voice notes](#mspeech-lite-voice-notes), [Read Aloud](#read-aloud), Saved Text and on-device translation with a downloadable model.
 
+[MBoard Pro’s server source and tests](server/) cover the optional online features on both platforms. See [how Pro handles speech and drafts](PRIVACY.md#optional-mboard-pro).
+
 **MBoard 0.8.0** is in preparation for iOS and Android. The latest released version is 0.7.2. See the [changelog](CHANGELOG.md) for changes by version.
 
 From 0.7.2, choose regional languages on the MBoard tab. In 0.7.0 and 0.7.1, open Keyboard Preferences. Hold the globe to switch layouts. If you used the included Htet Myat voice, download it once after upgrading. All four samples play offline.

@@ -1,0 +1,448 @@
+"""Offline checks using synthetic keys, mocked providers and temporary databases."""
+
+import asyncio
+import base64
+import hashlib
+import json
+import time
+import unittest
+import uuid
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+
+import clients
+import enrollment
+import pilot
+
+
+class PrivatePilot(unittest.TestCase):
+    def setUp(self):
+        key = ec.generate_private_key(ec.SECP256R1())
+        raw = key.public_key().public_bytes(
+            serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint
+        )
+        self.key = key
+        self.point = raw
+        self.state = pilot.app.state
+        self.state.inflight = pilot.InFlight()
+        self.kid = self.sign(b"")["X-MBoard-Key"]
+        self.state.ledger = pilot.Ledger(":memory:")
+        self.addCleanup(self.state.ledger.db.close)
+        self.state.access = pilot.Access(self.state.ledger.db)
+        self.db = self.state.ledger.db
+        self.db.execute("INSERT INTO codes(hash,state) VALUES('fixture','active')")
+        self.db.execute("INSERT INTO devices VALUES(?,?, 'fixture',0)", (self.kid, raw))
+        self.db.commit()
+        self.state.client = AsyncMock()
+        self.state.key = "fixture"
+        self.state.refresh_lock = asyncio.Lock()
+        self.state.fresh = 0
+
+    def sign(self, body, delta=0, path="/v1/voice"):
+        key, raw = self.key, self.point
+        host = pilot.HOST
+        stamp = str(int(time.time()) + delta)
+        nonce = uuid.uuid4().hex
+        sig = key.sign(
+            f"POST\n{host}\n{path}\n{stamp}\n{nonce}\n".encode() + body, ec.ECDSA(hashes.SHA256())
+        )
+        return {
+            "Content-Type": "application/json",
+            "X-MBoard-Key": hashlib.sha256(raw).hexdigest(),
+            "X-MBoard-Nonce": nonce,
+            "X-MBoard-Time": stamp,
+            "X-MBoard-Signature": base64.b64encode(sig).decode(),
+        }
+
+    def post(self, body, headers=None, path="/v1/voice"):
+        async def send():
+            import httpx
+
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=pilot.app), base_url="https://pilot"
+            ) as client:
+                return await client.post(
+                    path,
+                    content=body,
+                    headers=headers if headers is not None else self.sign(body, path=path),
+                )
+
+        return asyncio.run(send())
+
+    def test_bound_request(self):
+        body = b'{"op":"status"}'
+        headers = self.sign(body)
+        for data, h, expected in [
+            (body, {}, 401),
+            (body + b" ", headers, 401),
+            (body, self.sign(body, -95), 401),
+            (body, headers, 200),
+            (body, headers, 409),
+        ]:
+            self.assertEqual(self.post(data, h).status_code, expected)
+        ledger = self.state.ledger
+        ledger.expire(int(time.time()) + 86400)
+        for table in ("used", "counts"):
+            self.assertIsNone(ledger.db.execute(f"SELECT * FROM {table}").fetchone())
+        self.db.execute("DELETE FROM devices")
+        self.db.commit()
+        self.assertEqual(self.post(body).status_code, 401)
+
+    def test_unknown_grant_type_denied(self):
+        self.db.execute("UPDATE devices SET paired=2")
+        self.db.commit()
+        self.assertEqual(self.post(b'{"op":"status"}').status_code, 401)
+
+    def test_memory_only_limits(self):
+        access = self.state.access
+        with patch.object(enrollment.time, "monotonic", return_value=120):
+            for _ in range(120):
+                self.assertTrue(access.throttle("test source"))
+            self.assertFalse(access.throttle("test source"))
+            self.assertTrue(access.throttle("another source"))
+            self.assertNotIn("test source", str(access.sources))
+        with patch.object(enrollment.time, "monotonic", return_value=180):
+            access.expire()
+            self.assertFalse(access.sources)
+            self.assertTrue(access.throttle("test source"))
+        slot = self.state.inflight
+        self.assertTrue(asyncio.run(slot.acquire(self.kid)))
+        self.assertTrue(asyncio.run(slot.acquire(self.kid)))
+        self.assertEqual(
+            self.post(b'{"op":"style","style":"Polite","draft":"test"}').status_code, 429
+        )
+        self.assertEqual(self.post(b'{"op":"status"}').status_code, 200)
+        self.state.client.post.assert_not_awaited()
+        slot.release(self.kid)
+        slot.release(self.kid)
+        self.assertFalse(slot.active)
+
+    def test_stalled_activation_uploads_are_bounded(self):
+        access = self.state.access
+
+        async def stalled():
+            await asyncio.sleep(5)
+            yield b"{"
+
+        def request(peer):
+            return SimpleNamespace(headers={"x-mboard-peer": peer}, stream=stalled)
+
+        async def check():
+            with patch.object(pilot, "ACTIVATION_UPLOAD_SECONDS", 0.05):
+                results = await asyncio.gather(
+                    *(pilot.read_body(request(f"peer {i // 10}"), access) for i in range(50)),
+                    return_exceptions=True,
+                )
+            self.assertEqual(sum(isinstance(r, TimeoutError) for r in results), enrollment.UPLOADS)
+            self.assertEqual(
+                sum(isinstance(r, TimeoutError) for r in results[:10]),
+                enrollment.UPLOADS_PER_SOURCE,
+            )
+            self.assertEqual(results.count(None), 50 - enrollment.UPLOADS)
+
+        asyncio.run(check())
+        self.assertFalse(access.uploads)
+        with patch.object(enrollment, "UPLOADS", 0):
+            denied = self.post(b"{}", path="/v1/activate")
+            self.assertEqual((denied.status_code, denied.headers["connection"]), (429, "close"))
+            self.assertEqual(self.post(b'{"op":"status"}').status_code, 200)
+
+    def test_cleanup_survives_database_lock(self):
+        import sqlite3
+
+        with (
+            patch.object(
+                self.state.ledger, "expire", side_effect=sqlite3.OperationalError("locked")
+            ),
+            patch.object(self.state.access, "expire") as access,
+        ):
+            pilot.purge(self.state)
+            access.assert_called_once()
+        self.assertEqual(self.state.inflight.metrics["cleanup_error"], 1)
+
+    def test_revoke_while_waiting_for_provider(self):
+        async def route(*args, **kwargs):
+            self.db.execute("UPDATE codes SET state='revoked'")
+            self.db.commit()
+            return ["digitalocean"]
+
+        with patch.object(pilot, "eligible", route):
+            self.assertEqual(
+                self.post(b'{"op":"style","style":"Polite","draft":"test"}').status_code, 401
+            )
+        self.state.client.post.assert_not_awaited()
+        self.assertFalse(self.state.inflight.active)
+        self.assertIsNone(self.db.execute("SELECT * FROM budget").fetchone())
+
+    def test_no_unapproved_upload(self):
+        self.assertEqual(self.post(b'{"op":"status","cloud":true}').status_code, 400)
+        data = {"op": "dictate", "audio": base64.b64encode(bytes(6400)).decode()}
+        self.assertEqual(self.post(json.dumps(data).encode()).status_code, 400)
+        data.update(cloud=True)
+        self.assertEqual(self.post(json.dumps(data).encode()).json()["raw"], "")
+        self.state.client.get.assert_not_awaited()
+        self.state.client.post.assert_not_awaited()
+
+    def test_intent_uses_only_pro_services(self):
+        self.state.routes = {(pilot.MODEL, "digitalocean"), (pilot.SPEECH_MODEL, "elevenlabs")}
+        self.state.fresh = time.monotonic() + 60
+
+        def reply(data):
+            return SimpleNamespace(json=lambda: data, raise_for_status=lambda: None)
+
+        answer = "See you at 10."
+        self.state.client.post.side_effect = [
+            reply({"text": "tell them ten"}),
+            reply({"choices": [{"finish_reason": "stop", "message": {"content": answer}}]}),
+        ]
+        data = {
+            "op": "intent",
+            "cloud": True,
+            "audio": base64.b64encode(bytes(6400)).decode(),
+            "draft": "Meet tomorrow",
+        }
+        with patch.object(pilot.speech, "has_signal", return_value=True):
+            result = self.post(json.dumps(data).encode())
+        self.assertEqual(result.json()["text"], answer)
+        calls = self.state.client.post.await_args_list
+        self.assertEqual(
+            [c.kwargs["json"]["model"] for c in calls], [pilot.SPEECH_MODEL, pilot.MODEL]
+        )
+        self.assertNotIn(data["draft"], str(calls[0]))
+        for call in calls:
+            self.assertTrue(call.kwargs["json"]["provider"]["zdr"])
+        self.assertNotIn(data["draft"], str(list(self.db.iterdump())))
+
+    def test_routes_and_reservations(self):
+        route = {
+            "model_id": pilot.MODEL,
+            "tag": "digitalocean",
+            "status": 0,
+            "safety_retention": True,
+        }
+
+        def reply(body):
+            return SimpleNamespace(json=lambda: body, raise_for_status=lambda: None)
+
+        client = self.state.client
+        client.get.return_value = reply({"data": [route]})
+        body = b'{"op":"style","style":"Polite","draft":"test-draft"}'
+        self.assertNotIn("text", self.post(body).json())
+        client.post.assert_not_awaited()
+        route["safety_retention"] = False
+        self.state.fresh = 0
+        client.post.return_value = reply(
+            {"choices": [{"finish_reason": "stop", "message": {"content": "Hello"}}]}
+        )
+        self.assertEqual(self.post(body).json()["text"], "Hello")
+        prefs = client.post.await_args.kwargs["json"]["provider"]
+        self.assertTrue(prefs["zdr"])
+        self.assertEqual(prefs["only"], ["digitalocean"])
+        self.assertEqual(prefs["data_collection"], "deny")
+        self.assertNotIn("test-draft", str(list(self.state.ledger.db.iterdump())))
+        self.assertRaises(pilot.Limit, self.state.ledger.reserve, pilot.DAY, self.kid)
+        with patch.object(pilot, "MONTH", 12000):
+            self.assertEqual(self.post(body).status_code, 402)
+        self.assertEqual(client.post.await_count, 1)
+
+    def test_paired_android_still_needs_a_live_code_and_can_be_unpaired(self):
+        self.db.execute("DELETE FROM devices")
+        self.db.commit()
+        access = self.state.access
+        point = self.point
+        access.developers = {b"other", point}
+
+        def sign(op, **fields):
+            payload = dict(
+                publicKey=base64.b64encode(point).decode(), code="MOCK-ONLY", op=op, **fields
+            )
+            return self.post(json.dumps(payload).encode(), path="/v1/activate")
+
+        self.assertEqual(sign("challenge").status_code, 403)
+        access.db.execute(
+            "INSERT INTO codes(hash,state) VALUES(?, 'active')", (enrollment.digest("MOCK-ONLY"),)
+        )
+        access.db.commit()
+        challenge = sign("challenge").json()
+        self.assertFalse(challenge["attest"])
+        self.assertEqual(sign("activate", challenge="stale").status_code, 403)
+        self.assertEqual(sign("activate", challenge=challenge["challenge"]).status_code, 200)
+        self.assertEqual(self.post(b'{"op":"status"}').status_code, 200)
+        access.developers.remove(point)
+        self.assertEqual(self.post(b'{"op":"status"}').status_code, 401)
+        self.assertTrue(sign("challenge").json()["attest"])
+
+    def test_code_requires_attestation_and_revocation_is_immediate(self):
+        self.db.execute("DELETE FROM devices")
+        self.db.commit()
+        db = self.state.ledger.db
+        code = "MOCK-ONLY"
+        db.execute("INSERT INTO codes(hash,state) VALUES(?, 'active')", (enrollment.digest(code),))
+        db.commit()
+        point = self.point
+
+        def command(op, **fields):
+            data = dict(publicKey=base64.b64encode(point).decode(), code=code, op=op, **fields)
+            return self.post(json.dumps(data).encode(), path="/v1/activate")
+
+        status = b'{"op":"status"}'
+        self.assertEqual(self.post(status).status_code, 401)
+        challenge = command("challenge").json()
+        self.assertTrue(challenge["attest"])
+        self.assertEqual(command("activate", challenge=challenge["challenge"]).status_code, 403)
+        with patch.object(enrollment, "attest", new_callable=AsyncMock) as verify:
+            self.assertEqual(command("activate", challenge=challenge["challenge"]).status_code, 403)
+            nonce = command("challenge").json()["challenge"]
+            self.assertEqual(
+                command("activate", challenge=nonce, keyID="id", proof="proof").status_code, 200
+            )
+            self.assertEqual(verify.await_args.args[1], bytes.fromhex(nonce) + point)
+            self.assertEqual(command("activate", challenge=nonce).status_code, 403)
+        self.assertEqual(self.post(status).status_code, 200)
+        db.execute("UPDATE codes SET state='paused'")
+        db.commit()
+        self.assertEqual(command("challenge").status_code, 403)
+        self.assertEqual(self.post(status).status_code, 200)
+        db.execute("UPDATE codes SET state='revoked'")
+        self.assertEqual(self.post(status).status_code, 401)
+        self.assertNotIn(code, str(list(db.iterdump())))
+
+    def test_attestation_fixture_binds_nonce_and_app(self):
+        from functools import partial
+        from hashlib import sha256
+        from pathlib import Path
+
+        from pyattest.exceptions import PyAttestException
+        from pyattest.testutils.factories.attestation import apple
+
+        nonce = b"sample challenge bound to sample public key"
+        proof, key = apple.get(enrollment.APP_ID, nonce, aaguid=b"appattest" + bytes(7))
+        data = SimpleNamespace(
+            proof=base64.b64encode(proof).decode(),
+            keyID=base64.b64encode(sha256(key).digest()).decode(),
+        )
+        # The fixture's CA must be rejected by the unmodified Apple trust policy.
+        with self.assertRaises(PyAttestException):
+            asyncio.run(enrollment.attest(data, nonce))
+        root = Path(apple.__file__).parents[2] / "fixtures" / "root_cert.pem"
+        factory = partial(enrollment.AppleConfig, root_ca=root.read_bytes())
+        with patch.object(enrollment, "AppleConfig", factory):
+            asyncio.run(enrollment.attest(data, nonce))
+            with self.assertRaises(PyAttestException):
+                asyncio.run(enrollment.attest(data, nonce + b"changed"))
+            with (
+                patch.object(enrollment, "APP_ID", "other.app"),
+                self.assertRaises(PyAttestException),
+            ):
+                asyncio.run(enrollment.attest(data, nonce))
+
+    def test_client_limits_and_day_rollover(self):
+        data = {"op": "dictate", "cloud": True, "audio": base64.b64encode(bytes(6400)).decode()}
+        body = json.dumps(data).encode()
+        now = 1800000055
+        with patch.object(time, "time", return_value=now):
+            for _ in range(pilot.CLIENT_MINUTE):
+                self.assertEqual(self.post(body).status_code, 200)
+            self.assertEqual(self.post(b'{"op":"status"}').status_code, 200)
+            self.assertEqual(self.post(body).status_code, 429)
+        with patch.object(time, "time", return_value=now + 59):
+            self.assertEqual(self.post(body).status_code, 429)
+        with patch.object(time, "time", return_value=now + 60):
+            self.assertEqual(self.post(body).status_code, 200)
+            self.db.execute("UPDATE counts SET n=?", (pilot.CLIENT_DAY,))
+            self.db.commit()
+            self.assertEqual(self.post(body).status_code, 402)
+            self.assertEqual(self.post(b'{"op":"status"}').status_code, 200)
+        with patch.object(time, "time", return_value=now + 86400):
+            self.assertEqual(self.post(body).status_code, 200)
+            self.assertEqual(next(iter(clients.listing(self.db, 1)))[1], 1)
+        self.state.client.post.assert_not_awaited()
+
+    def test_suspension_isolated_and_expires(self):
+        import codes
+
+        old, new = map(enrollment.digest, ["TEST-ONE", "TEST-TWO"])
+        codes.update(self.db, "issue", old)
+        other = "b" * 64
+        with self.db:
+            self.db.execute("UPDATE devices SET code=?", (old,))
+            self.db.execute("INSERT INTO devices VALUES(?,?,?,0)", (other, self.point, old))
+        status = b'{"op":"status"}'
+        clients.change(self.db, "suspend", self.kid[:16], 1)
+        self.assertEqual(self.post(status).status_code, 401)
+        self.assertIsNotNone(self.state.access.lookup(other))
+        self.assertIsNone(self.state.access.allowed(old, self.kid))
+        codes.update(self.db, "rotate", old, new)
+        self.assertIsNone(self.state.access.allowed(new, self.kid))
+        self.assertEqual(self.post(status).status_code, 401)
+        self.assertRaises(PermissionError, self.state.ledger.reserve, 1, self.kid)
+        until = self.db.execute("SELECT until FROM suspensions").fetchone()[0]
+        with patch.object(time, "time", return_value=until):
+            self.assertEqual(self.post(status).status_code, 200)
+            self.state.access.expire()
+        self.assertFalse(self.db.execute("SELECT * FROM suspensions").fetchall())
+        clients.change(self.db, "suspend", self.kid)
+        self.assertEqual(next(iter(clients.listing(self.db, 1)))[-1], "indefinite")
+        body = json.dumps(
+            {
+                "op": "challenge",
+                "publicKey": base64.b64encode(self.point).decode(),
+                "code": "TEST-TWO",
+            }
+        ).encode()
+        self.assertEqual(self.post(body, path="/v1/activate").status_code, 403)
+        clients.change(self.db, "resume", self.kid)
+        self.assertEqual(self.post(status).status_code, 200)
+        self.assertRaises(ValueError, clients.change, self.db, "suspend", "a")
+        self.assertRaises(ValueError, clients.change, self.db, "suspend", "z" * 16)
+        clients.change(self.db, "suspend", self.kid)
+        codes.update(self.db, "revoke", new)
+        self.assertFalse(self.db.execute("SELECT * FROM suspensions").fetchall())
+
+    def test_suspension_between_transcription_and_writing(self):
+        self.state.routes = {(pilot.SPEECH_MODEL, "elevenlabs"), (pilot.MODEL, "digitalocean")}
+        self.state.fresh = time.monotonic() + 60
+
+        def reply(*args, **kwargs):
+            clients.change(self.db, "suspend", self.kid)
+            return SimpleNamespace(
+                json=lambda: {"text": "sample", "usage": {"cost": 0.001}},
+                raise_for_status=lambda: None,
+            )
+
+        self.state.client.post.side_effect = reply
+        data = {"op": "intent", "cloud": True, "audio": base64.b64encode(bytes(6400)).decode()}
+        with patch.object(pilot.speech, "has_signal", return_value=True):
+            self.assertEqual(self.post(json.dumps(data).encode()).status_code, 401)
+        self.assertEqual(self.state.client.post.await_count, 1)
+        self.assertEqual(next(iter(clients.listing(self.db, 1)))[2], 1000)
+        self.assertFalse(self.state.inflight.active)
+
+    def test_client_reservations_and_restart(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as root:
+            path = root + "/test.db"
+            ledger = pilot.Ledger(path)
+            day = ledger.reserve(pilot.CLIENT_USD_MICROS, self.kid)
+            pilot.Access(ledger.db)
+            with ledger.db:
+                ledger.db.execute(
+                    "INSERT INTO devices VALUES(?,?,'test',0)", (self.kid, self.point)
+                )
+            clients.change(ledger.db, "suspend", self.kid)
+            ledger.db.close()
+            ledger = pilot.Ledger(path)
+            self.addCleanup(ledger.db.close)
+            self.assertRaises(PermissionError, ledger.reserve, 1, self.kid)
+            clients.change(ledger.db, "resume", self.kid)
+            self.assertRaises(pilot.Limit, ledger.reserve, 1, self.kid)
+            ledger.reserve(3, "other")
+            ledger.settle(day, pilot.CLIENT_USD_MICROS, 0.05, self.kid)
+            ledger.reserve(100, self.kid)
+            self.assertEqual(ledger.db.execute("SELECT amount FROM budget").fetchone()[0], 50103)
+            ledger.expire(int(time.time()) + 86400)
+            self.assertFalse(ledger.db.execute("SELECT * FROM client_budget").fetchall())

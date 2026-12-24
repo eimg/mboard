@@ -1,0 +1,203 @@
+"""Activation and per-request authorization. Store no codes in clear text."""
+
+import base64
+import hashlib
+import re
+import secrets
+import time
+from typing import Literal
+
+from cryptography.hazmat.primitives.asymmetric import ec
+from pyattest.attestation import Attestation
+from pyattest.configs.apple import AppleConfig
+from pydantic import BaseModel, ConfigDict, Field
+
+import android_attestation as android_proof
+from settings import CONFIG, EXAMPLE
+
+APP_ID = CONFIG.apple_app_id
+
+PAUSED = CONFIG.control_dir / "disabled"
+UPLOADS, UPLOADS_PER_SOURCE = CONFIG.activation_uploads, CONFIG.activation_uploads_per_peer
+
+
+def digest(code):
+    normalized = code.strip().upper()
+    if not re.fullmatch("[A-Z0-9-]{6,48}", normalized):
+        raise ValueError()
+    return hashlib.sha256(normalized.encode()).hexdigest()
+
+
+class Activation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    op: Literal["challenge", "activate"]
+    publicKey: str = Field(max_length=88)
+    code: str = Field(max_length=48)
+    challenge: str = Field(default="", max_length=64)
+    keyID: str = Field(default="", max_length=64)
+    androidChain: list[str] = Field(default_factory=list, max_length=8)
+    proof: str = Field(default="", max_length=48000)
+
+    def public(self, kid):
+        point = base64.b64decode(self.publicKey, validate=True)
+        if len(point) != 65 or hashlib.sha256(point).hexdigest() != kid:
+            raise ValueError()
+        return ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), point)
+
+
+async def attest(data, nonce):
+    config = AppleConfig(base64.b64decode(data.keyID, validate=True), APP_ID, production=True)
+    proof = Attestation(base64.b64decode(data.proof, validate=True), nonce, config)
+    await proof.verify()
+    # Require Apple's specific App Attest trust anchor and format.
+    chain = list(proof.data["certs"].iter_certs(include_root=True))
+    if (
+        chain[0].dump() != config.root_ca.dump()
+        or proof.data["data"]["raw"]["fmt"] != "apple-appattest"
+    ):
+        raise ValueError()
+
+
+class Access:
+    def __init__(self, db):
+        self.db = db
+        self.developers = set()
+        if CONFIG is not EXAMPLE:
+            for name in ("developer.keypoint", "android.keypoint"):
+                path = CONFIG.control_dir / name
+                if path.exists():
+                    self.developers.add(path.read_bytes())
+        self.revocations = android_proof.Revocations()
+        self.challenges = {}
+        self.sources = {}
+        self.salt = secrets.token_bytes(16)
+        self.uploads = {}
+        self.upload_salt = secrets.token_bytes(16)
+        self.window = 0
+        self.starts = 0
+        db.executescript("""
+        CREATE TABLE IF NOT EXISTS codes(
+            hash TEXT PRIMARY KEY, state TEXT NOT NULL CHECK(state IN ('active','paused','revoked')),
+            expires INTEGER, capacity INTEGER);
+        CREATE TABLE IF NOT EXISTS devices(
+            kid TEXT PRIMARY KEY, public BLOB NOT NULL, code TEXT NOT NULL, paired INTEGER NOT NULL);
+        CREATE INDEX IF NOT EXISTS by_code ON devices(code);
+        CREATE TABLE IF NOT EXISTS suspensions(kid TEXT PRIMARY KEY, until INTEGER);
+        CREATE TRIGGER IF NOT EXISTS remove_suspension AFTER DELETE ON devices
+        BEGIN DELETE FROM suspensions WHERE kid=OLD.kid; END;
+        """)
+
+    def lookup(self, kid):
+        row = self.db.execute(
+            """SELECT public,paired FROM devices JOIN codes ON devices.code=codes.hash
+            WHERE kid=? AND NOT EXISTS (
+                SELECT 1 FROM suspensions s WHERE s.kid=devices.kid AND (until IS NULL OR until>?))
+            AND state IN ('active','paused') AND (expires IS NULL OR expires>?)""",
+            (kid, int(time.time()), int(time.time())),
+        ).fetchone()
+        if not row or row[1] not in (0, 1):
+            return None
+        if row[1] == 1 and row[0] not in self.developers:
+            return None
+        return ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), row[0])
+
+    def allowed(self, code, kid):
+        return self.db.execute(
+            """SELECT 1 FROM codes WHERE hash=? AND state='active'
+            AND (expires IS NULL OR expires>?)
+            AND NOT EXISTS (SELECT 1 FROM suspensions WHERE kid=? AND (until IS NULL OR until>?))
+            AND (capacity IS NULL OR capacity>(SELECT COUNT(*) FROM devices WHERE code=? AND kid!=?))""",
+            (code, int(time.time()), kid, int(time.time()), code, kid),
+        ).fetchone()
+
+    def expire(self):
+        with self.db:
+            self.db.execute("DELETE FROM suspensions WHERE until<=?", (int(time.time()),))
+        if int(time.monotonic()) // 60 != self.window:
+            self.sources.clear()
+        self.challenges = {k: v for k, v in self.challenges.items() if v[0] > time.monotonic()}
+
+    def throttle(self, peer):
+        # Caddy overwrites the peer header. Keep only per-minute opaque buckets,
+        # bounded by the global ceiling even if every request is from a new peer.
+        minute = int(time.monotonic()) // 60
+        if minute != self.window:
+            self.starts = 0
+            self.window = minute
+            self.sources.clear()
+            self.salt = secrets.token_bytes(16)
+        if self.starts >= CONFIG.activations_per_minute:
+            return False
+        bucket = hashlib.blake2s(peer.encode(), key=self.salt, digest_size=16).digest()
+        count = self.sources.get(bucket, 0)
+        if count >= CONFIG.activations_per_peer_minute:
+            return False
+        self.sources[bucket] = count + 1
+        self.starts += 1
+        return True
+
+    def begin_upload(self, peer):
+        # Unfinished activation bodies need no invitation. Bound them well below
+        # the worker's connection limit so they cannot block existing users.
+        source = hashlib.blake2s(peer.encode(), key=self.upload_salt, digest_size=16).digest()
+        if (
+            sum(self.uploads.values()) >= UPLOADS
+            or self.uploads.get(source, 0) >= UPLOADS_PER_SOURCE
+        ):
+            return None
+        self.uploads[source] = self.uploads.get(source, 0) + 1
+        return source
+
+    def end_upload(self, source):
+        self.uploads[source] -= 1
+        if not self.uploads[source]:
+            del self.uploads[source]
+
+    async def register(self, kid, data):
+        point = base64.b64decode(data.publicKey, validate=True)
+        code = digest(data.code)
+        if not self.allowed(code, kid):
+            return 403, {}
+        if data.op == "challenge":
+            if data.challenge or data.keyID or data.proof or data.androidChain:
+                return 400, {}
+            # A fresh, signed challenge is required even on reactivation.
+            token = secrets.token_hex(32)
+            self.challenges[kid] = (time.monotonic() + 180, code, token)
+            known = self.db.execute(
+                "SELECT 1 FROM devices WHERE kid=? AND paired=0", (kid,)
+            ).fetchone()
+            return 200, {"challenge": token, "attest": point not in self.developers and not known}
+        item = self.challenges.get(kid)
+        if not item or item[0] <= time.monotonic() or item[1:] != (code, data.challenge):
+            return 403, {}
+        del self.challenges[kid]
+        known = self.db.execute("SELECT 1 FROM devices WHERE kid=? AND paired=0", (kid,)).fetchone()
+        paired = point in self.developers and not known
+        if data.androidChain:
+            if paired or known or not data.proof or data.keyID:
+                return 422, {}
+            try:
+                blocked = await self.revocations.get()
+                android_proof.verify(data, point, blocked)
+            except android_proof.Unavailable:
+                return 503, {}
+            except Exception:  # noqa: BLE001 - Fail closed without logging request or provider data.
+                return 422, {}
+        elif not paired and not known:
+            # Bind Apple's proof to the exact signing key and one-time server nonce.
+            if not data.keyID or not data.proof:
+                return 403, {}
+            await attest(data, bytes.fromhex(data.challenge) + point)
+        if PAUSED.exists() or item[0] <= time.monotonic():
+            return 403, {}
+        with self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            if not self.allowed(code, kid):
+                return 403, {}
+            self.db.execute(
+                """INSERT INTO devices VALUES(?,?,?,?)
+                ON CONFLICT(kid) DO UPDATE SET public=excluded.public, code=excluded.code, paired=excluded.paired""",
+                (kid, point, code, int(paired)),
+            )
+        return 200, {}

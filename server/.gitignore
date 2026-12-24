@@ -1,0 +1,27 @@
+# This directory contains public source only. Keep runtime state outside the checkout.
+__pycache__/
+.venv/
+venv/
+.ruff_cache/
+.pytest_cache/
+*.pyc
+*.log
+.env*
+*.toml
+!config.example.toml
+*.db*
+*.sqlite*
+*.key*
+*.pub
+*.pem
+*.cred
+*.pfx
+*.p12
+*.wav
+*.pcm
+*.m4a
+*.mp3
+*.bak
+state/
+credentials/
+known_hosts

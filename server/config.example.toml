@@ -1,0 +1,28 @@
+# Offline test values. Use a separate file with real identities for your own service.
+host = "keyboard.example.invalid"
+apple_app_id = "EXAMPLETEA.org.example.keyboard"
+android_package = "org.example.keyboard"
+android_signer_sha256 = "0101010101010101010101010101010101010101010101010101010101010101"
+android_min_version = 27
+database = "/example/state/quota.db"
+control_dir = "/example/controls"
+
+# Reservations and spending limits use millionths of a US dollar.
+daily_micros = 5000000
+monthly_micros = 50000000
+client_daily_micros = 250000
+client_per_minute = 20
+client_per_day = 300
+
+# Single-worker capacity and upload limits for the synthetic tests.
+signed_per_minute = 60
+requests_in_flight = 32
+requests_waiting = 32
+queue_seconds = 4
+outstanding_per_client = 2
+activations_per_minute = 1200
+activations_per_peer_minute = 120
+activation_uploads = 24
+activation_uploads_per_peer = 8
+activation_upload_seconds = 10
+voice_upload_seconds = 25

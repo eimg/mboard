@@ -1,5 +1,7 @@
 # Contributing to MBoard
 
+For the optional MBoard Pro backend, follow the [server test guide](server/README.md#run-the-tests). Keep deployment settings outside the public tree.
+
 For Android, follow the [Android build and test guide](android/README.md#build) from `android/`. The instructions below cover the iOS app and keyboard extension.
 
 ## Choose the smallest useful run
