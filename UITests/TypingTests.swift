@@ -3438,17 +3438,22 @@ final class TypingTests: XCTestCase {
         app.buttons["completion.12+7=19"].tap()
         XCTAssertEqual(field.value as? String, "12+7=19")
         app.buttons["Space"].tap()
+        typeEquation("1+2+3=")
+        XCTAssertTrue(app.buttons["completion.6"].exists)
+        XCTAssertTrue(app.buttons["completion.1+2+3=6"].exists)
+        app.buttons["Space"].tap()
+        XCTAssertEqual(field.value as? String, "12+7=19 1+2+3= ")
 
         selectKeyboard("Burmese", in: app)
         typeEquation("၁၂+၇=")
         XCTAssertTrue(app.buttons["completion.၁၂+၇=၁၉"].exists)
         app.buttons["completion.၁၉"].tap()
-        XCTAssertEqual(field.value as? String, "12+7=19 ၁၉")
+        XCTAssertEqual(field.value as? String, "12+7=19 1+2+3= ၁၉")
         app.buttons["Space"].tap()
         typeEquation("၆/၂=")
         XCTAssertTrue(app.buttons["completion.၃"].exists)
         app.buttons["Space"].tap()
-        XCTAssertEqual(field.value as? String, "12+7=19 ၁၉ ၆/၂= ")
+        XCTAssertEqual(field.value as? String, "12+7=19 1+2+3= ၁၉ ၆/၂= ")
         XCTAssertFalse(app.buttons["completion.၃"].exists)
         typeEquation("၁/၃=")
         let fullAnswer = "၀.၃၃၃၃၃၃၃၃၃၃၃၃"
@@ -3464,13 +3469,13 @@ final class TypingTests: XCTestCase {
             XCTAssertGreaterThan(answer.frame.width, field.frame.width / 3)
         }
         answer.tap()
-        XCTAssertEqual(field.value as? String, "12+7=19 ၁၉ ၆/၂= " + fullAnswer)
+        XCTAssertEqual(field.value as? String, "12+7=19 1+2+3= ၁၉ ၆/၂= " + fullAnswer)
         app.buttons["Space"].tap()
         setMenuChoice("Word Suggestions", enabled: false, in: app)
         typeEquation("၁+၁=")
         XCTAssertFalse(app.buttons["completion.၂"].exists)
         XCTAssertFalse(app.buttons["completion.၁+၁=၂"].exists)
-        XCTAssertEqual(field.value as? String, "12+7=19 ၁၉ ၆/၂= " + fullAnswer + " ၁+၁=")
+        XCTAssertEqual(field.value as? String, "12+7=19 1+2+3= ၁၉ ၆/၂= " + fullAnswer + " ၁+၁=")
     }
 
     func testNextWordsInThePracticeField() {

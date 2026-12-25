@@ -43,16 +43,80 @@ internal object Shortcuts {
 
 /** A bounded decimal expression, never code evaluation. */
 internal object Calculator {
-    private const val NUMBER = "([+-]?[0-9၀-၉႐-႙]+(?:\\.[0-9၀-၉႐-႙]+)?)"
-    private val pattern = Regex("(?:^|[\\s(\\[{“‘\"'])(" + NUMBER +
-        "\\h*([+*/×÷-])\\h*" + NUMBER + "\\h*=)\\z")
+    private const val BOUNDARY = "([{\"“‘\"'"
+    private val INTERMEDIATE = MathContext(34, RoundingMode.HALF_EVEN)
     private fun decimal(raw: String): BigDecimal? {
-        if (raw.count { it.isDigit() } > 12) return null
+        if (raw.count { isDigit(it) } > 12) return null
         return ascii(raw).toBigDecimalOrNull()
     }
 
     private fun ascii(value: String) =
         value.map { it.digitToIntOrNull()?.digitToChar() ?: it }.joinToString("")
+
+    private fun isDigit(c: Char) = c in '0'..'9' || c in '၀'..'၉' || c in '႐'..'႙'
+    private fun isHorizontalSpace(c: Char) =
+        c.isWhitespace() && c !in "\r\n\u000b\u000c\u0085\u2028\u2029"
+    private fun isOperator(c: Char) = c in "+-*/×÷"
+    private fun isBoundary(c: Char) = c.isWhitespace() || c in BOUNDARY
+
+    private fun expressionStart(text: String): Int? {
+        if (!text.endsWith("=")) return null
+        var index = text.length - 1
+        fun skipSpaceBack() {
+            while (index > 0 && isHorizontalSpace(text[index - 1])) index--
+        }
+        fun parseNumberBack(): Boolean {
+            var digits = 0
+            var sawDot = false
+            while (index > 0) {
+                val character = text[index - 1]
+                when {
+                    isDigit(character) -> {
+                        digits++
+                        index--
+                    }
+                    character == '.' && !sawDot && digits > 0 -> {
+                        sawDot = true
+                        index--
+                    }
+                    else -> break
+                }
+            }
+            if (digits == 0) return false
+            if (index > 0 && text[index - 1] in "+-") {
+                val beforeSign = text.getOrNull(index - 2)
+                val signed = when {
+                    beforeSign == null -> true
+                    isOperator(beforeSign) || beforeSign in "\r\n\u000b\u000c\u0085\u2028\u2029" -> true
+                    isBoundary(beforeSign) && !isHorizontalSpace(beforeSign) -> true
+                    isHorizontalSpace(beforeSign) -> {
+                        var look = index - 2
+                        while (look > 0 && isHorizontalSpace(text[look - 1])) look--
+                        look == 0 || !isDigit(text[look - 1])
+                    }
+                    else -> false
+                }
+                if (signed) index--
+            }
+            return true
+        }
+        skipSpaceBack()
+        if (!parseNumberBack()) return null
+        var sawOperator = false
+        while (true) {
+            val afterNumber = index
+            skipSpaceBack()
+            if (index == 0 || !isOperator(text[index - 1])) {
+                index = afterNumber
+                break
+            }
+            index--
+            sawOperator = true
+            skipSpaceBack()
+            if (!parseNumberBack()) return null
+        }
+        return if (sawOperator) index else null
+    }
 
     private fun localized(value: String, firstDigit: Char): String {
         val zero = when (firstDigit) {
@@ -82,31 +146,118 @@ internal object Calculator {
         return "…"
     }
 
+    private fun evaluate(expression: String): Pair<String, Char>? {
+        var index = 0
+        fun skipSpace() {
+            while (index < expression.length && isHorizontalSpace(expression[index])) index++
+        }
+        fun parseOperand(): Pair<BigDecimal, Char>? {
+            skipSpace()
+            val start = index
+            if (index < expression.length && expression[index] in "+-") index++
+            var digits = 0
+            var sawDot = false
+            var sawDigitAfterDot = false
+            var firstDigit: Char? = null
+            while (index < expression.length) {
+                val character = expression[index]
+                when {
+                    isDigit(character) -> {
+                        digits++
+                        if (firstDigit == null) firstDigit = character
+                        if (sawDot) sawDigitAfterDot = true
+                        index++
+                    }
+                    character == '.' && !sawDot && digits > 0 -> {
+                        sawDot = true
+                        index++
+                    }
+                    else -> break
+                }
+            }
+            val digit = firstDigit ?: return null
+            if (digits == 0 || digits > 12 || sawDot && !sawDigitAfterDot) return null
+            val value = decimal(expression.substring(start, index)) ?: return null
+            return value to digit
+        }
+
+        val first = parseOperand() ?: return null
+        val values = mutableListOf(first.first)
+        val operators = mutableListOf<Char>()
+        while (true) {
+            skipSpace()
+            if (index >= expression.length) return null
+            if (expression[index] == '=') {
+                index++
+                skipSpace()
+                if (index != expression.length || operators.isEmpty()) return null
+                break
+            }
+            val op = expression[index]
+            if (!isOperator(op)) return null
+            index++
+            val operand = parseOperand() ?: return null
+            operators += op
+            values += operand.first
+        }
+
+        val reduced = mutableListOf(values[0])
+        val pending = mutableListOf<Char>()
+        var divided = false
+        for (i in operators.indices) {
+            val op = operators[i]
+            val value = values[i + 1]
+            when (op) {
+                '*', '×' -> reduced[reduced.lastIndex] *= value
+                '/', '÷' -> {
+                    if (value.signum() == 0) return null
+                    reduced[reduced.lastIndex] = reduced.last().divide(value, INTERMEDIATE)
+                    divided = true
+                }
+                else -> {
+                    pending += op
+                    reduced += value
+                }
+            }
+        }
+        var result = reduced[0]
+        for (i in pending.indices) {
+            result = if (pending[i] == '+') result + reduced[i + 1] else result - reduced[i + 1]
+        }
+        if (divided) result = result.round(MathContext(12, RoundingMode.HALF_EVEN))
+        return result.stripTrailingZeros().toPlainString() to first.second
+    }
+
     fun offers(at: Window): List<Candidate> {
         if (!at.collapsed || !at.left.endsWith("=") || !Shortcuts.rightBoundary(at.right)) return emptyList()
         val window = at.left.takeLast(65)
-        val m = pattern.find(window) ?: return emptyList()
-        val (expression, a, op, b) = m.destructured
-        val prefix = window.dropLast(expression.length)
-        if (expression.length > 64 || prefix.isEmpty() && at.position > window.length) return emptyList()
-        // An operator on a previous line is not part of this calculation.
-        val line = prefix.takeLastWhile { it !in "\r\n\u000b\u000c\u0085\u2028\u2029" }
-        val char = line.trimEnd().lastOrNull()
-        if (char != null && char in "+-−*/×÷^%") return emptyList()
-        if (char?.isDigit() == true && (a.first() in "+-" ||
-                line.last() != '\t' && line.getOrNull(line.lastIndex - 1)?.isDigit() == true &&
-                    a.takeWhile { it.isDigit() }.length == 3)) return emptyList()
-        if (char == null && line == prefix && at.position > window.length) return emptyList()
-        val first = decimal(a) ?: return emptyList()
-        val second = decimal(b) ?: return emptyList()
-        val result = when (op) {
-            "+" -> first + second
-            "-" -> first - second
-            "*", "×" -> first * second
-            else -> if (second.signum() == 0) return emptyList()
-                else first.divide(second, MathContext(12, RoundingMode.HALF_EVEN))
-        }.stripTrailingZeros().toPlainString()
-        val answer = localized(result, a.first { it.isDigit() })
+        val start = expressionStart(window) ?: return emptyList()
+        val expression = window.substring(start)
+        if (expression.length > 64 || !expression.endsWith("=")) return emptyList()
+        if (start == 0 && at.position > window.length) return emptyList()
+        if (start > 0 && !isBoundary(window[start - 1])) return emptyList()
+        // Keep a trailing fragment from standing in for a longer calculation,
+        // and avoid treating the last group of a spaced number as an operand.
+        var prefix = start
+        var sawSpace = false
+        while (prefix > 0) {
+            val previous = window[prefix - 1]
+            if (previous in "\r\n\u000b\u000c\u0085\u2028\u2029") break
+            if (!isHorizontalSpace(previous)) {
+                if (previous in "+-−*/×÷^%") return emptyList()
+                if (sawSpace && isDigit(previous)) {
+                    val unsigned = expression.dropWhile { it in "+-" }
+                    val group = unsigned.takeWhile { isDigit(it) }
+                    if (expression.first() in "+-" || window[start - 1] != '\t' && group.length == 3)
+                        return emptyList()
+                }
+                break
+            }
+            sawSpace = true
+            prefix--
+        }
+        val (result, firstDigit) = evaluate(expression) ?: return emptyList()
+        val answer = localized(result, firstDigit)
         return listOf(Candidate(answer, answer, expression.length, kind = Offer.CALC),
             Candidate(expression + answer, answer, kind = Offer.CALC))
     }

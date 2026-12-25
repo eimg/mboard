@@ -257,7 +257,7 @@ On a physical iPhone, run both MBoard actions with standalone MSpeech absent. Co
 
 ## Check arithmetic suggestions
 
-Run `swift test --filter ArithmeticSuggestionTests` for parsing, digit scripts, rounding and preview formatting. Run `testArithmeticSuggestionsInThePracticeField` on the iPhone simulator to check both tap actions, Space and Word Suggestions off. Use `KeyAlternativeHintTests/testLongArithmeticPreviewsFitNarrowSlotsAndExpandWithMoreRoom` for Burmese digits at different widths.
+Run `swift test --filter ArithmeticSuggestionTests` for parsing, chained operators, precedence, digit scripts, rounding and preview formatting. Run `testArithmeticSuggestionsInThePracticeField` on the iPhone simulator to check both tap actions, Space and Word Suggestions off. Use `KeyAlternativeHintTests/testLongArithmeticPreviewsFitNarrowSlotsAndExpandWithMoreRoom` for Burmese digits at different widths.
 
 ## Maintain English next-word suggestions
 

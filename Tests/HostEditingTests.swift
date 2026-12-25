@@ -916,17 +916,19 @@ final class HostEditingTests: XCTestCase {
     }
 
     @MainActor func testArithmeticAnswerReplacesOnlyTheExpressionAtTheOriginalCaret() throws {
-        let host = EditingHost("စုစုပေါင်း ၁၂+၇=", right: " ကျပ်")
-        let caret = host.context
-        let choices = try XCTUnwrap(ArithmeticSuggestion(at: caret)).completions
-        guard case .arithmeticResult(let match) = choices[1].action else { return XCTFail() }
-        host.moveCaret(byUTF16: -1)
-        XCTAssertFalse(match.replace(at: caret, in: host))
-        XCTAssertEqual(host.deletions, 0)
-        host.moveCaret(byUTF16: 1)
-        XCTAssertTrue(match.replace(at: caret, in: host))
-        XCTAssertTrue(choices[1].confirmed(from: caret, to: host.context))
-        XCTAssertEqual(host.text, "စုစုပေါင်း ၁၉ ကျပ်")
+        for (equation, answer) in [("၁၂+၇=", "၁၉"), ("၁+၂×၃=", "၇")] {
+            let host = EditingHost("စုစုပေါင်း " + equation, right: " ကျပ်")
+            let caret = host.context
+            let choices = try XCTUnwrap(ArithmeticSuggestion(at: caret)).completions
+            guard case .arithmeticResult(let match) = choices[1].action else { return XCTFail(equation) }
+            host.moveCaret(byUTF16: -1)
+            XCTAssertFalse(match.replace(at: caret, in: host), equation)
+            XCTAssertEqual(host.deletions, 0, equation)
+            host.moveCaret(byUTF16: 1)
+            XCTAssertTrue(match.replace(at: caret, in: host), equation)
+            XCTAssertTrue(choices[1].confirmed(from: caret, to: host.context), equation)
+            XCTAssertEqual(host.text, "စုစုပေါင်း " + answer + " ကျပ်", equation)
+        }
     }
 
     @MainActor func testBackspaceWithoutReplacementSkipsUndoContextReads() {

@@ -9,6 +9,7 @@
 - On Android, the Paste button can show a short preview for up to ten seconds when Clipboard history captures a copy while the keyboard is open.
 - On iOS and Android, type adjacent syllables without Space in Shan, S’gaw Karen and both Pwo layouts. In Shan, type **ေ**, **ႄ** and **ြ** before the consonant they belong to. For **သေၵမ်း**, start with **ေ + သ**. In S’gaw Karen, **ပ + ဲ + ြ + တ + ီ** gives **ပဲတြီ**.
 - In Mon on iOS and Android, type **ပ + ါ + ေ + ရ + ာ** to get **ပါရော** without pressing Space. The next **ေ** can also start a syllable after a stack or medial.
+- On iOS and Android, arithmetic suggestions evaluate a full typed equation such as **1+2*3=**. Multiplication and division come before addition and subtraction.
 
 ## 0.7.2 · iOS build 36 · Android build 22
 

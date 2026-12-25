@@ -16,7 +16,12 @@ final class ArithmeticSuggestionTests: XCTestCase {
             ("10/4=", "2.5"), ("1/3=", "0.333333333333"), ("၀/၇=", "၀"),
             ("၁၂\u{00A0}+\u{202F}၇ =", "၁၉"),
             ("999999999999*999999999999=", "999999999998000000000001"),
-            ("0.00000000001/100000000000=", "0.0000000000000000000001")
+            ("0.00000000001/100000000000=", "0.0000000000000000000001"),
+            ("1+2+3=", "6"), ("1+2*3=", "7"), ("1 + 2 * 3=", "7"), ("1 +2*3=", "7"),
+            ("1 +\u{00A0}2 * 3=", "7"), ("1\u{202F}+2*3=", "7"),
+            ("2*3+4=", "10"), ("10-2-3=", "5"), ("8/2*2=", "8"), ("2+3*4-1=", "13"),
+            ("1/2+1/2=", "1"), ("၁၂+၇+၃=", "၂၂"), ("၁ + ၂ × ၃=", "၇"),
+            ("2*-3=", "-6"), ("1+1/2=", "1.5"), ("2/3+1/3=", "1"), ("10-2*3=", "4")
         ] {
             let calculation = ArithmeticSuggestion(at: caret("Lunch is " + input, after: ", today"))
             XCTAssertEqual(calculation?.completions.map(\.title), [input + answer, answer], input)
@@ -24,9 +29,8 @@ final class ArithmeticSuggestionTests: XCTestCase {
     }
 
     func testRequiresACompleteStandaloneCalculationAtTheCaret() {
-        for input in ["12+7", "7=", "1+=", "1/၀=", "1+2*3=", "1 + 2 * 3=", "1 +2*3=", "1^2+3=",
-                      "1 +\u{00A0}2 * 3=", "1\u{202F}+2*3=", "1 − 2+3=",
-                      "12\u{202F}345+2=", "၁ ၀၀၀.၅+၂=",
+        for input in ["12+7", "7=", "1+=", "1/၀=", "1+2/0=", "1^2+3=", "1 − 2+3=",
+                      "12\u{202F}345+2=", "၁ ၀၀၀.၅+၂=", "(1+2)*3=",
                       "abc12+7=", "1.2.3+4=", "1,000+2=", "12+7= ", "၁၂+၇==",
                       String(repeating: "1", count: 75) + "+2=", "1234567890123+2="] {
             XCTAssertNil(ArithmeticSuggestion(at: caret(input)), input)
@@ -36,6 +40,7 @@ final class ArithmeticSuggestionTests: XCTestCase {
         XCTAssertNil(ArithmeticSuggestion(at: HostContext(document: nil, before: "12+7=", after: nil, selection: nil)))
         XCTAssertEqual(ArithmeticSuggestion(at: caret("Lunch (“၁၂+၇=", after: "”)"))?.answer, "၁၉")
         XCTAssertEqual(ArithmeticSuggestion(at: caret("12+7= ၆/၂="))?.answer, "၃")
+        XCTAssertEqual(ArithmeticSuggestion(at: caret("12+7=19 1+2+3="))?.answer, "6")
         XCTAssertEqual(ArithmeticSuggestion(at: caret("1 +\n2*3="))?.answer, "6")
     }
 

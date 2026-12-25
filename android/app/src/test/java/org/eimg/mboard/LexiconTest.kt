@@ -129,11 +129,27 @@ class LexiconTest {
         assertEquals("0.333333333333", result("1/3="))
         assertEquals("6", result("1 +\n2*3="))
         assertEquals("6", result("1 +\n  2*3="))
-        for (s in listOf("9÷0=", "1234567890123+5=", "2+3*4=", "2 + 3 - 4=",
-                "12 345+2=", "91.2.5+5=", "ab3+1=", "3*=", "2^8=")) {
+        assertEquals("14", result("2+3*4="))
+        assertEquals("1", result("2 + 3 - 4="))
+        assertEquals("7", result("1+2*3="))
+        assertEquals("7", result("1 +2*3="))
+        assertEquals("13", result("2+3*4-1="))
+        assertEquals("8", result("8/2*2="))
+        assertEquals("၂၂", result("၁၂+၇+၃="))
+        assertEquals("၇", result("၁ + ၂ × ၃="))
+        assertEquals("-6", result("2*-3="))
+        assertEquals("1.5", result("1+1/2="))
+        assertEquals("1", result("2/3+1/3="))
+        assertEquals("4", result("10-2*3="))
+        assertEquals("6", result("12+7=19 1+2+3="))
+        for (s in listOf("9÷0=", "1234567890123+5=", "1+2/0=", "1 − 2+3=",
+                "12 345+2=", "91.2.5+5=", "ab3+1=", "3*=", "2^8=", "(1+2)*3=")) {
             assertNull(s, result(s))
         }
         assertEquals("2+2=4", Calculator.offers(at("2+2=")).last().title)
+        val chained = Calculator.offers(at("စုစုပေါင်း 1+2*3="))
+        assertEquals(6, chained.first().before)
+        assertEquals("1+2*3=7", chained.last().title)
     }
 
     @Test fun shortcutBoundariesAndSavedCase() {
