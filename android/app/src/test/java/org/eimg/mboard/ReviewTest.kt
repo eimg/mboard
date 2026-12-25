@@ -362,6 +362,13 @@ class ReviewTest {
         translate()
         settle { shows("Thank you.") }
         assertEquals(translated to "English", pro.styles.single())
+        choose("Translate to မြန်မာ, choose language", "Hindi")
+        pro.reply("धन्यवाद")
+        translate()
+        settle { shows("धन्यवाद") }
+        assertEquals("Thank you." to "Hindi", pro.styles.last())
+        button("Undo").performClick()
+        settle { shows("Thank you.") }
         pro.fail(503)
         choose("Refine and more", "Natural")
         settle { shows("Retry") }
@@ -369,13 +376,13 @@ class ReviewTest {
         pro.reply("Thanks!")
         button("Retry").performClick()
         settle { shows("Thanks!") }
-        assertEquals(3, pro.styles.size)
+        assertEquals(4, pro.styles.size)
         assertEquals("Thank you." to "English", pro.styles.last())
         choose("Refine and more", "Restore original draft")
         assertTrue(shows(translated))
         button("Undo").performClick()
         assertTrue(shows("Thanks!"))
-        assertEquals(3, pro.styles.size)
+        assertEquals(4, pro.styles.size)
         pro.reply("Thanks!")
         choose("Refine and more", "Shorter")
         settle { shows("စာအပြောင်းအလဲ မရှိပါ။") }
@@ -399,7 +406,7 @@ class ReviewTest {
         assertEquals(1, routes.size)
         assertTrue(pro.styles.isEmpty() && pro.captures.isEmpty())
         // Undo can bring back a language that only the other mode supports.
-        choose("Translate to English, choose language", "French")
+        choose("Translate to English, choose language", "Swedish")
         button("Clear").performClick()
         button("Offline Mode").performClick()
         button("Undo").performClick()

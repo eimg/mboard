@@ -1036,10 +1036,16 @@ final class WorkspacePanel: KeyboardToolPanel {
 }
 
 extension WorkspacePanel {
-    private static let proTargets: [TranslationTarget: String] = [
-        .english: "English", .thai: "Thai", .japanese: "Japanese", .korean: "Korean",
-        CopiedTextLanguage.burmese: "မြန်မာ"
-    ]
+    private static let proTargets: [TranslationTarget: String] = {
+        var names: [TranslationTarget: String] = [
+            .english: "English", .thai: "Thai", .japanese: "Japanese", .korean: "Korean",
+            CopiedTextLanguage.burmese: "မြန်မာ"
+        ]
+        for language in CopiedTextLanguage.proMore {
+            names[language] = language.name
+        }
+        return names
+    }()
 
     private func detectDirection() {
         translated = false
@@ -1069,11 +1075,12 @@ extension WorkspacePanel {
         translate.accessibilityLabel = translating ? "Stop translation" : "Translate to \(title)" + (online ? " online" : "")
         guard languages.isEnabled else { languages.menu = nil; return }
         let main = CopiedTextLanguage.main
-        let more = online ? [] : CopiedTextLanguage.additionalLanguages(in: catalog)
+        let more = online ? CopiedTextLanguage.proMore : CopiedTextLanguage.additionalLanguages(in: catalog)
         func items(source: Bool) -> [UIMenuElement] {
             func option(_ value: TranslationTarget) -> UIAction {
                 let selected = value == (source ? input : target)
-                let supported = online || value == my || catalog.primary.contains(value) || catalog.more.contains(value)
+                let supported = (online && Self.proTargets[value] != nil) || value == my
+                    || catalog.primary.contains(value) || catalog.more.contains(value)
                 let disabled = !supported || (!source && !online && value == input)
                 let code = (source ? "source." : "language.") + value.rawValue
                 let action = UIAction(title: name(value), identifier: .init(code),

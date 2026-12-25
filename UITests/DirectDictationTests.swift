@@ -895,6 +895,10 @@ extension DirectDictationTests {
         XCTAssertTrue(picker.showsMenuAsPrimaryAction)
         let targets = menu.children.compactMap { $0 as? UIAction }
         XCTAssertEqual(targets.map { $0.identifier.rawValue }, ["my", "en", "th", "ja", "ko"].map { "language." + $0 })
+        let more = try XCTUnwrap(menu.children.compactMap { $0 as? UIMenu }.first { $0.title == "More Languages" })
+        let extras = more.children.compactMap { $0 as? UIAction }.map(\.identifier.rawValue)
+        XCTAssertTrue(extras.contains("language.zh-Hans"))
+        XCTAssertTrue(extras.contains("language.hi"))
         picker.sendAction(targets[2])
         XCTAssertTrue(picker.accessibilityValue?.hasSuffix("Thai") == true)
         let currentTargets = try XCTUnwrap(picker.menu).children.compactMap { $0 as? UIAction }

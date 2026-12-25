@@ -80,8 +80,12 @@ internal object Languages {
         }
     }
 
-    fun name(code: String): String = if (code == "my") "မြန်မာ"
-        else Locale.forLanguageTag(code).getDisplayLanguage(Locale.ENGLISH)
+    fun name(code: String): String = when (code) {
+        "my" -> "မြန်မာ"
+        "zh-Hans" -> "Simplified Chinese"
+        "zh-Hant" -> "Traditional Chinese"
+        else -> Locale.forLanguageTag(code).getDisplayLanguage(Locale.ENGLISH)
+    }
 
     fun title(code: String): String {
         val locale = Locale.forLanguageTag(code)

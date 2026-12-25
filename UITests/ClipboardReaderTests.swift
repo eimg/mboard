@@ -122,6 +122,9 @@ final class ClipboardReaderTests: XCTestCase {
         let catalog = TranslationLanguages(supported: [my, .english, .thai, .chinese])
         XCTAssertEqual(CopiedTextLanguage.additionalLanguages(in: catalog), [.chinese])
         XCTAssertTrue(CopiedTextLanguage.additionalLanguages(in: .init(supported: [])).isEmpty)
+        XCTAssertTrue(CopiedTextLanguage.proMore.contains(.chinese))
+        XCTAssertTrue(CopiedTextLanguage.proMore.contains(TranslationTarget(rawValue: "hi")))
+        XCTAssertFalse(CopiedTextLanguage.proMore.contains(where: CopiedTextLanguage.main.contains))
     }
 
     func testDetectsMessageLanguageIndependentlyOfReplyTarget() {

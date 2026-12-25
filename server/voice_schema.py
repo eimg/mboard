@@ -15,6 +15,22 @@ STYLES = {
     "Korean": "Translate into natural Korean. Keep names and product names intact.",
     "English": "Write idiomatic English, preserving product names.",
     "မြန်မာ": "Write idiomatic Burmese, preserving product names.",
+    "Simplified Chinese": "Translate into natural Simplified Chinese. Keep names and product names intact.",
+    "Traditional Chinese": "Translate into natural Traditional Chinese. Keep names and product names intact.",
+    "Hindi": "Translate into natural Hindi. Keep names and product names intact.",
+    "Indonesian": "Translate into natural Indonesian. Keep names and product names intact.",
+    "Vietnamese": "Translate into natural Vietnamese. Keep names and product names intact.",
+    "Arabic": "Translate into natural Arabic. Keep names and product names intact.",
+    "French": "Translate into natural French. Keep names and product names intact.",
+    "German": "Translate into natural German. Keep names and product names intact.",
+    "Spanish": "Translate into natural Spanish. Keep names and product names intact.",
+    "Italian": "Translate into natural Italian. Keep names and product names intact.",
+    "Portuguese": "Translate into natural Portuguese. Keep names and product names intact.",
+    "Russian": "Translate into natural Russian. Keep names and product names intact.",
+    "Dutch": "Translate into natural Dutch. Keep names and product names intact.",
+    "Polish": "Translate into natural Polish. Keep names and product names intact.",
+    "Turkish": "Translate into natural Turkish. Keep names and product names intact.",
+    "Ukrainian": "Translate into natural Ukrainian. Keep names and product names intact.",
 }
 SYSTEM = """You are the writing layer of a Burmese-English keyboard. Return only the final text that the speaker can insert. No labels, explanations, markdown fences, or surrounding quotes.
 Preserve meaning, uncertainty, dates, names, numbers, negation, and commitments. Do not invent a recipient, timeline, apology, claim, or signature. Match the speaker's mix of Unicode Burmese and English. Keep English technical terms in Latin script. Use natural Burmese word spacing, not spaces between every syllable. Use ။ and ၊ for Burmese where appropriate, and standard punctuation for English. Use no emoji unless requested.

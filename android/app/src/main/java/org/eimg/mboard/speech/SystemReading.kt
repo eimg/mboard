@@ -101,7 +101,11 @@ internal class SystemReading(private val text: String, private val language: Str
         const val INTERRUPTED = "Playback interrupted."
 
         fun offline(voices: Collection<Voice>, language: String): Voice? {
-            val locale = Locale.forLanguageTag(if (language == "zh") "zh-CN" else language)
+            val locale = Locale.forLanguageTag(when (language) {
+                "zh", "zh-Hans" -> "zh-CN"
+                "zh-Hant" -> "zh-TW"
+                else -> language
+            })
             return voices.filter {
                 it.locale.language == locale.language && (locale.country.isEmpty() || locale.country == it.locale.country) &&
                     !it.isNetworkConnectionRequired && TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty() &&

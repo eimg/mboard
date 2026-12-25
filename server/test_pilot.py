@@ -178,6 +178,32 @@ class PrivatePilot(unittest.TestCase):
         self.assertFalse(self.state.inflight.active)
         self.assertIsNone(self.db.execute("SELECT * FROM budget").fetchone())
 
+    def test_style_allowlist_accepts_extra_languages(self):
+        self.assertEqual(
+            self.post(b'{"op":"style","style":"Klingon","draft":"test"}').status_code, 400
+        )
+        self.state.client.post.assert_not_awaited()
+        route = {
+            "model_id": pilot.MODEL,
+            "tag": "digitalocean",
+            "status": 0,
+            "safety_retention": False,
+        }
+
+        def reply(body):
+            return SimpleNamespace(json=lambda: body, raise_for_status=lambda: None)
+
+        self.state.routes = {(pilot.MODEL, "digitalocean")}
+        self.state.fresh = time.monotonic() + 60
+        self.state.client.get.return_value = reply({"data": [route]})
+        self.state.client.post.return_value = reply(
+            {"choices": [{"finish_reason": "stop", "message": {"content": "नमस्ते"}}]}
+        )
+        result = self.post(b'{"op":"style","style":"Hindi","draft":"hello"}')
+        self.assertEqual(result.json()["text"], "\u0928\u092e\u0938\u094d\u0924\u0947")
+        prompt = self.state.client.post.await_args.kwargs["json"]["messages"][0]["content"]
+        self.assertIn("Translate into natural Hindi.", prompt)
+
     def test_no_unapproved_upload(self):
         self.assertEqual(self.post(b'{"op":"status","cloud":true}').status_code, 400)
         data = {"op": "dictate", "audio": base64.b64encode(bytes(6400)).decode()}

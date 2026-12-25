@@ -7,6 +7,18 @@ enum CopiedTextLanguage {
 
     static let main: [TranslationTarget] = [burmese, .english, .thai, .japanese, .korean]
 
+    /// Shared Pro extras. These do not depend on Apple language packs.
+    static let proMore: [TranslationTarget] = [
+        .chinese, TranslationTarget(rawValue: "zh-Hant"),
+        TranslationTarget(rawValue: "hi"), TranslationTarget(rawValue: "id"),
+        TranslationTarget(rawValue: "vi"), TranslationTarget(rawValue: "ar"),
+        TranslationTarget(rawValue: "fr"), TranslationTarget(rawValue: "de"),
+        TranslationTarget(rawValue: "es"), TranslationTarget(rawValue: "it"),
+        TranslationTarget(rawValue: "pt"), TranslationTarget(rawValue: "ru"),
+        TranslationTarget(rawValue: "nl"), TranslationTarget(rawValue: "pl"),
+        TranslationTarget(rawValue: "tr"), TranslationTarget(rawValue: "uk"),
+    ].sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+
     static func additionalLanguages(in catalog: TranslationLanguages) -> [TranslationTarget] {
         catalog.more.filter { !main.contains($0) }
     }

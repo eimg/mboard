@@ -323,9 +323,18 @@ internal class WorkspacePanel(
     }
 
     /** A target chosen in one mode, or restored by Undo, may not exist in the other. */
-    private fun Preview.supported() = when {
-        if (online) target in PRO_STYLES else guessed || target != input -> this
-        else -> copy(target = if (input == "my") "en" else "my")
+    private fun Preview.supported(): Preview {
+        val mapped = when {
+            online && target == "zh" -> copy(target = "zh-Hans")
+            online && input == "zh" -> copy(input = "zh-Hans")
+            !online && target in CHINESE_SCRIPTS -> copy(target = "zh")
+            !online && input in CHINESE_SCRIPTS -> copy(input = "zh")
+            else -> this
+        }
+        return when {
+            if (online) mapped.target in PRO_STYLES else mapped.guessed || mapped.target != mapped.input -> mapped
+            else -> mapped.copy(target = if (mapped.input == "my") "en" else "my")
+        }
     }
 
     private fun lock(message: String) {
@@ -342,8 +351,13 @@ internal class WorkspacePanel(
 
     private fun Preview.directed(): Preview {
         val burmese = text.none { it.isLetter() } || (text.any { it.isMyanmarWord() } && !Passage.toBurmese(text))
-        val script = SystemReading.detect(text)?.substringBefore('-')
-        val outgoing = Languages.preferred(context).language.takeIf { !online || it in PRO_STYLES } ?: "en"
+        val script = SystemReading.detect(text)?.let { if (online && it.startsWith("zh")) "zh-Hans" else it.substringBefore('-') }
+        val preferred = Languages.preferred(context).language
+        val outgoing = when {
+            online && preferred == "zh" -> "zh-Hans"
+            !online || preferred in PRO_STYLES -> preferred
+            else -> "en"
+        }
         return copy(input = if (burmese) "my" else script ?: "en", target = if (burmese) outgoing else "my",
             guessed = !burmese && script == null, translated = false)
     }
@@ -447,7 +461,7 @@ internal class WorkspacePanel(
 
     private fun languageMenu() {
         if (!editable || state.text.isBlank()) return
-        val others = if (online) emptyList() else Languages.choices.filterNot { it in PRO_STYLES }
+        val others = if (online) PRO_MORE.keys else Languages.choices.filterNot { it in PRO_MAIN }
         menu(language) { option ->
             fun Menu.languages(codes: Collection<String>, source: Boolean) = codes.forEach { code ->
                 option(Languages.name(code)) { choose(code, source) }.apply {
@@ -456,11 +470,11 @@ internal class WorkspacePanel(
                     isEnabled = source || online || state.guessed || code != state.input
                 }
             }
-            languages(PRO_STYLES.keys, source = false)
+            languages(PRO_MAIN.keys, source = false)
+            addSubMenu("More Languages").languages(others, source = false)
             if (!online) {
-                addSubMenu("More Languages").languages(others, source = false)
                 addSubMenu(if (state.guessed) "From (automatic)" else "From ${Languages.name(state.input)}")
-                    .languages(PRO_STYLES.keys + others, source = true)
+                    .languages(PRO_MAIN.keys + others, source = true)
             }
         }
     }
@@ -733,7 +747,8 @@ internal class WorkspacePanel(
             when {
                 text.isEmpty() || !fits(text) -> abort("ခဏနေမှ ပြန်ကြိုးစားပါ။")
                 target != null -> {
-                    if (state.input == "my" && target != "my") Languages.remember(context, Direction(false, target))
+                    if (state.input == "my" && target != "my")
+                        Languages.remember(context, Direction(false, if (target in CHINESE_SCRIPTS) "zh" else target))
                     if (state.input == target) refined(text, state.transcript) else translated(text, state.input, target)
                 }
                 else -> refined(text, state.transcript)
@@ -1011,7 +1026,11 @@ internal class WorkspacePanel(
             button.background = context.ripple(if (recording) palette.accent else palette.soft, 32)
             button.available(if (recording) capture?.finishing == false else canEdit)
         }
-        languageTag.text = state.target.uppercase(Locale.US)
+        languageTag.text = when (state.target) {
+            "zh-Hans" -> "ZH 简"
+            "zh-Hant" -> "ZH 繁"
+            else -> state.target.uppercase(Locale.US)
+        }
         language.contentDescription = "Translate to ${Languages.name(state.target)}, choose language"
         translate.contentDescription = if (translating) "Stop translation"
             else "Translate to ${Languages.name(state.target)}" + if (online) ", Pro online" else ""
@@ -1121,6 +1140,14 @@ internal class WorkspacePanel(
         const val UNCHANGED = "စာအပြောင်းအလဲ မရှိပါ။"
         const val PRO_LIMIT = "Pro တွင် စာလုံး ၅၀၀၀ အထိ အသုံးပြုနိုင်ပါသည်။"
         /** The main languages, in menu order, with the service's name for each. */
-        val PRO_STYLES = linkedMapOf("my" to "မြန်မာ", "en" to "English", "th" to "Thai", "ja" to "Japanese", "ko" to "Korean")
+        val PRO_MAIN = linkedMapOf("my" to "မြန်မာ", "en" to "English", "th" to "Thai", "ja" to "Japanese", "ko" to "Korean")
+        val PRO_MORE = linkedMapOf(
+            "ar" to "Arabic", "nl" to "Dutch", "fr" to "French", "de" to "German", "hi" to "Hindi",
+            "id" to "Indonesian", "it" to "Italian", "pl" to "Polish", "pt" to "Portuguese", "ru" to "Russian",
+            "zh-Hans" to "Simplified Chinese", "es" to "Spanish", "zh-Hant" to "Traditional Chinese",
+            "tr" to "Turkish", "uk" to "Ukrainian", "vi" to "Vietnamese",
+        )
+        val PRO_STYLES = PRO_MAIN + PRO_MORE
+        val CHINESE_SCRIPTS = setOf("zh-Hans", "zh-Hant")
     }
 }
