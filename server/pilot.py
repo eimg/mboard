@@ -23,7 +23,7 @@ from starlette.requests import ClientDisconnect
 
 import intent
 import speech
-from enrollment import PAUSED, Access, Activation, digest
+from enrollment import PAUSED, RECOVERY_SEATS, Access, Activation, Grant, digest
 from settings import CONFIG
 from voice_schema import MODEL, SPEECH_MODEL, STYLES, SYSTEM, TASKS, Payload
 
@@ -32,6 +32,7 @@ HOST = CONFIG.host
 ROUTES = {SPEECH_MODEL: ("elevenlabs",), MODEL: ("digitalocean", "fireworks")}
 # USD, in millionths. Keep the reservation on ambiguous provider failures.
 DAY, MONTH = CONFIG.daily_micros, CONFIG.monthly_micros
+RECOVERY_DAY, RECOVERY_CLIENT = 500_000, 100_000
 CLIENT_MINUTE, CLIENT_DAY, CLIENT_USD_MICROS = (
     CONFIG.client_per_minute,
     CONFIG.client_per_day,
@@ -53,6 +54,8 @@ class Ledger:
         CREATE TABLE IF NOT EXISTS counts(key TEXT PRIMARY KEY, minute INTEGER, burst INTEGER, day TEXT, n INTEGER);
         CREATE INDEX IF NOT EXISTS expiry ON used(expires);
         CREATE TABLE IF NOT EXISTS budget(day TEXT PRIMARY KEY, amount INTEGER);
+        CREATE TABLE IF NOT EXISTS unlocked_budget(day TEXT PRIMARY KEY, amount INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS recovery_budget(day TEXT PRIMARY KEY, amount INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS suspensions(kid TEXT PRIMARY KEY, until INTEGER);
         CREATE TABLE IF NOT EXISTS recent(kid TEXT, at INTEGER);
         CREATE INDEX IF NOT EXISTS by_request ON recent(kid,at);
@@ -68,6 +71,8 @@ class Ledger:
             db.execute("DELETE FROM used WHERE expires < ?", (now,))
             db.execute("DELETE FROM counts WHERE day != ?", (day,))
             db.execute("DELETE FROM budget WHERE day < ?", (day[:7] + "-01",))
+            db.execute("DELETE FROM unlocked_budget WHERE day < ?", (day[:7] + "-01",))
+            db.execute("DELETE FROM recovery_budget WHERE day < ?", (day[:7] + "-01",))
 
     def admit(self, kid, stamp, nonce, now, paid):
         day = datetime.fromtimestamp(now, UTC).date().isoformat()
@@ -103,16 +108,38 @@ class Ledger:
         day = datetime.now(UTC).date().isoformat()
         with self.db as db:
             db.execute("BEGIN IMMEDIATE")
-            if db.execute(
-                "SELECT 1 FROM suspensions WHERE kid=? AND (until IS NULL OR until>?)",
+            grant = db.execute(
+                """SELECT paired FROM devices WHERE kid=? AND NOT EXISTS (
+                    SELECT 1 FROM suspensions s WHERE s.kid=devices.kid
+                    AND (until IS NULL OR until>?))""",
                 (kid, int(time.time())),
-            ).fetchone():
+            ).fetchone()
+            if not grant or grant[0] not in tuple(Grant):
                 raise PermissionError()
+            cohort = Grant(grant[0])
+            client_limit = CLIENT_USD_MICROS
+            if cohort == Grant.RECOVERY:
+                client_limit = min(client_limit, RECOVERY_CLIENT)
+                db.execute("INSERT OR IGNORE INTO recovery_budget VALUES (?,0)", (day,))
+                if not db.execute(
+                    """UPDATE recovery_budget SET amount=amount+?
+                    WHERE day=? AND amount+?<=?""",
+                    (amount, day, amount, RECOVERY_DAY),
+                ).rowcount:
+                    raise Limit()
+            elif cohort == Grant.UNLOCKED:
+                db.execute("INSERT OR IGNORE INTO unlocked_budget VALUES (?,0)", (day,))
+                if not db.execute(
+                    """UPDATE unlocked_budget SET amount=amount+?
+                    WHERE day=? AND amount+?<=?""",
+                    (amount, day, amount, CONFIG.unlocked_daily_micros),
+                ).rowcount:
+                    raise Limit()
             row = db.execute(
                 "SELECT amount FROM client_budget WHERE kid=? AND day=?", (kid, day)
             ).fetchone()
             used = row[0] if row else 0
-            if used + amount > CLIENT_USD_MICROS:
+            if used + amount > client_limit:
                 raise Limit()
             db.execute(
                 "INSERT OR REPLACE INTO client_budget VALUES(?,?,?)", (kid, day, used + amount)
@@ -125,9 +152,11 @@ class Ledger:
             if today + amount > DAY or month + amount > MONTH:
                 raise Limit()
             db.execute("UPDATE budget SET amount=amount+? WHERE day=?", (amount, day))
-        return day
+        # A grant may change while the provider is processing this request.
+        return day, cohort
 
-    def settle(self, day, amount, cost, kid):
+    def settle(self, reservation, amount, cost, kid):
+        day, cohort = reservation
         if type(cost) not in (int, float) or not 0 <= cost <= 1_000_000 or not math.isfinite(cost):
             return
         charge = math.ceil(cost * 1_000_000)
@@ -137,6 +166,14 @@ class Ledger:
                 (charge - amount, kid, day),
             )
             db.execute("UPDATE budget SET amount=amount+? WHERE day=?", (charge - amount, day))
+            if cohort == Grant.RECOVERY:
+                db.execute(
+                    "UPDATE recovery_budget SET amount=amount+? WHERE day=?", (charge - amount, day)
+                )
+            elif cohort == Grant.UNLOCKED:
+                db.execute(
+                    "UPDATE unlocked_budget SET amount=amount+? WHERE day=?", (charge - amount, day)
+                )
 
 
 class Limit(Exception):
@@ -281,7 +318,7 @@ async def invoke(state, body, authorized):
         pref["max_price"] = {"prompt": 0.16, "completion": 0.65, "request": 0}
     reserve = 2000 if audio else 12_000
     kid = authorized()
-    day = state.ledger.reserve(reserve, kid)
+    reservation = state.ledger.reserve(reserve, kid)
     res = await state.client.post(
         ROOT + ("audio/transcriptions" if audio else "chat/completions"),
         json={**body, "provider": pref},
@@ -289,7 +326,7 @@ async def invoke(state, body, authorized):
     )
     res.raise_for_status()
     resp = res.json()
-    state.ledger.settle(day, reserve, (resp.get("usage") or {}).get("cost"), kid)
+    state.ledger.settle(reservation, reserve, (resp.get("usage") or {}).get("cost"), kid)
     if audio:
         text = resp["text"]
     else:
@@ -372,6 +409,12 @@ async def stats(request: Request):
         COALESCE(SUM(amount),0) FROM budget WHERE day LIKE ?""",
         (day, day[:7] + "%"),
     ).fetchone()
+    redeemed, pending = db.execute(
+        """SELECT count(redeemed), count(*) FILTER (
+        WHERE redeemed IS NULL AND state!='revoked' AND expires>?)
+        FROM recovery JOIN codes ON code=hash""",
+        (int(time.time()),),
+    ).fetchone()
     return {
         "since": slots.since,
         "running": slots.running,
@@ -382,6 +425,30 @@ async def stats(request: Request):
         "queue_capacity": slots.backlog,
         "queue_seconds": slots.wait,
         "counts": slots.metrics,
+        "android_proofs": state.access.android_proofs,
+        "recovery": {
+            "seats": RECOVERY_SEATS,
+            "redeemed": redeemed,
+            "pending": pending,
+            "registrations": db.execute(
+                "SELECT count(*) FROM devices WHERE paired=?", (Grant.RECOVERY,)
+            ).fetchone()[0],
+            "daily_usd": db.execute(
+                "SELECT coalesce(sum(amount),0) FROM recovery_budget WHERE day=?", (day,)
+            ).fetchone()[0]
+            / 1e6,
+            "day_limit": RECOVERY_DAY / 1e6,
+            "client_limit": min(RECOVERY_CLIENT, CLIENT_USD_MICROS) / 1e6,
+            "events": state.access.recovery_events,
+        },
+        "unlocked_registrations": db.execute(
+            "SELECT count(*) FROM devices WHERE paired=?", (Grant.UNLOCKED,)
+        ).fetchone()[0],
+        "unlocked_daily_usd": db.execute(
+            "SELECT coalesce(sum(amount),0) FROM unlocked_budget WHERE day=?", (day,)
+        ).fetchone()[0]
+        / 1e6,
+        "unlocked_day_limit": CONFIG.unlocked_daily_micros / 1e6,
         "daily_usd": today / 1e6,
         "monthly_usd": month / 1e6,
         "day_limit": DAY / 1e6,
@@ -487,7 +554,10 @@ async def handle(request: Request):
     out = {"configured": True, "asr": SPEECH_MODEL, "model": MODEL}
     if registering:
         try:
-            if not state.access.allowed(digest(activation.code), kid):
+            invitation = digest(activation.code)
+            if not state.access.allowed(invitation, kid):
+                if state.access.recovery(invitation):
+                    state.access.recovery_events["denied"] += 1
                 return reject(403)
             # Reject reused signed challenges before permitting any enrollment.
             result = state.ledger.admit(kid, stamp, nonce, int(time.time()), False)
@@ -504,8 +574,16 @@ async def handle(request: Request):
         del body
     except ValueError:
         return reject(400)
+
+    def recovery_event(event):
+        if state.ledger.db.execute(
+            "SELECT 1 FROM devices WHERE kid=? AND paired=?", (kid, Grant.RECOVERY)
+        ).fetchone():
+            state.access.recovery_events[event] += 1
+
     result = state.ledger.admit(kid, stamp, nonce, int(time.time()), data.op != "status")
     if result != 200:
+        recovery_event({429: "throttle", 402: "limit", 409: "replay"}[result])
         if result in (402, 429):
             state.inflight.metrics["client_limit"] += 1
         return reject(result, 60)
@@ -520,6 +598,7 @@ async def handle(request: Request):
     if data.op == "status":
         return out if state.access.lookup(kid) else reject(401)
     if not await state.inflight.acquire(kid):
+        recovery_event("throttle")
         return reject(429)
     try:
         authorized()
@@ -547,6 +626,7 @@ async def handle(request: Request):
             authorized()
             return dict(out, text=text, writingMS=round((time.monotonic() - t) * 1000))
     except Limit:
+        recovery_event("limit")
         return reject(402)
     except PermissionError:
         return reject(401)

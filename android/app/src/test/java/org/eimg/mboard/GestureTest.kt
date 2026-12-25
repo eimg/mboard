@@ -142,6 +142,13 @@ class GestureTest {
         assertEquals(listOf("သ"), visible)
         taAng.touch(ACTION_UP)
         assertEquals("သ", text.last())
+        // With Pali stacks enabled, the Ta’ang vowel is in the upper row.
+        val vowel = key(layout.rows()[2][7], left = 252)
+        vowel.touch(ACTION_DOWN)
+        waitFor(420)
+        vowel.touch(ACTION_MOVE, -32, -74)
+        vowel.touch(ACTION_UP, -32, -74)
+        assertEquals("ဴ", text.last())
         for ((label, expected, x) in listOf(Triple("မ", "မ္ဖ", 125), Triple("ဝ", "၂", 125),
                 Triple("တ", "တွ", 175), Triple("န", "န္ထ", 175), Triple("ႎ", "ဿ", 75))) {
             val letter = layout.rows().flatten().single { it.label == label }

@@ -4,11 +4,12 @@ This is the Python backend for optional online voice typing and writing in MBoar
 
 ## Run the tests
 
-From this directory, with [uv](https://docs.astral.sh/uv/) and Python 3.12 on macOS or Linux, run the following commands in a shell without deployment settings.
+From this directory, with [uv](https://docs.astral.sh/uv/), Python 3.12 and JDK 21 on macOS or Linux, run the following commands in a shell without deployment settings. The Gradle wrapper builds only the server helper.
 
 ```sh
 uv venv --python 3.12
 uv pip install -r requirements.txt
+../android/gradlew -p verifier --no-daemon installDist
 .venv/bin/python -B -m unittest
 ```
 
@@ -23,9 +24,27 @@ For an optional one-minute load check, run `.venv/bin/python -B load_check.py`. 
 - [voice_schema.py](voice_schema.py) defines request types, allowed styles and models. [speech.py](speech.py) prepares audio in memory. [intent.py](intent.py) composes messages from spoken instructions and checks for repeated instructions.
 - [codes.py](codes.py) manages invitations. [clients.py](clients.py) lists installation usage and suspends or resumes one registration. Both are local commands. No HTTP administration API is needed.
 
+## Android authorization
+
+Four-certificate chains with an expired intermediate require a positive verdict from [Google's Android Key Attestation verifier v0.4](https://github.com/android/keyattestation/releases/tag/v0.4) and its factory provisioning classification. The helper uses the current time, pinned server root, revocation list, challenge and strict app identity. The backend checks the leaf lifetime, certificate signatures, attested key and proof before invoking Java. Ordinary chains continue through the existing verifier. Missing or busy helpers and timeouts deny enrollment with a temporary service error.
+
+Standard registration requires locked, verified boot. Set `unlocked_daily_micros` to a positive shared UTC-day budget to authorize a separate grant for signed unlocked, unverified (ORANGE) reports. Zero or omission disables both enrollment and use of this grant. All other combinations are denied. The Android OS supplies the package and signing certificate claims, so they carry less assurance on unlocked phones. Both classes require the same hardware proof, chain, revocation, app identity, version, challenge and invitation checks for initial registration. The separate grant requires another proof on reactivation.
+
+The existing `devices.paired` column records standard (0), approved development (1), unlocked (2) or recovery (3) access. The additional budget counts every provider reservation inside the global and per-installation limits. Settlement uses the grant at reservation time. Revocation, suspension, rotation and UTC resets apply as usual for unlocked grants. Loopback stats expose `unlocked_registrations`, `unlocked_daily_usd` and `unlocked_day_limit`.
+
+## Recovery invitations
+
+Use recovery only after privately reviewing a support case. Run `codes.py recovery` with stdout redirected to a new owner-only file. The operator command generates a random 128-bit invitation and stores its digest. Never paste the invitation into command arguments, reports or logs. Deliver it privately to one recipient. The first successful claimant can use a custom client because this flow cannot establish app identity or platform. Ordinary invitations still require the usual checks.
+
+The recipient enters the code in the existing invitation field within 24 hours. Both activation steps require signed requests. The server requests no platform proof for this invitation and consumes it on successful activation under a write lock. One installation key can reconnect after the deadline. A new key needs a fresh invitation. A recovery grant cannot replace another grant, or qualify as a prior standard proof. Use `codes.py revoke` to withdraw access. Recovery codes cannot rotate or transfer. Pausing only prevents activation.
+
+The pilot allows ten redemptions total, including reserved slots for pending codes. An unused code releases its reservation upon expiry or revocation. Consumed slots stay counted even after revocation. Paid requests also reserve against $0.10 per installation and $0.50 for the recovery group per UTC day. Actual provider costs replace estimated holds when reported. Status requests are free. Loopback `recovery` stats expose seats, pending and redeemed invitations, current registrations, daily spending, limits and aggregate events. Monitoring does not determine grant lifetime.
+
 ## Deployment boundary
 
 [config.example.toml](config.example.toml) contains synthetic identities and illustrative limits. Keep the real configuration, proxy, service unit and provisioning scripts outside the public repository. The example alone cannot start the service.
+
+Install a Java 21 runtime on the worker's PATH. Build the verifier as above and deploy the complete `verifier/build/install/mboard-verifier/lib` directory at that relative path beside `android_attestation.py`. Replace the whole library directory on updates. Keep the code and jars read-only to the service account. The helper reads one proof from a private pipe and returns a fixed verdict. One subprocess at a time is allowed, with a six-second timeout.
 
 1. Use a dedicated unprivileged account. Set `MBOARD_CONFIG` to an absolute path to a private TOML file based on the example. Supply your signed request hostname, Apple App ID, Android package, minimum version and SHA-256 digest of the app signing certificate. The hostname must match the one the clients sign. Review spending limits, provider prices and capacity before accepting traffic.
 2. Give the service write access to the directory containing its SQLite database. Restrict the controls directory to operator writes. An empty `disabled` file there pauses requests. Leave development key files absent for attestation-only operation.
@@ -43,6 +62,12 @@ For an isolated deployment with these controls in place, a minimal worker comman
 The worker initializes the database on first start. Run the operator commands with the same configuration and database permissions. Supply invitation codes through standard input from a protected file. Use `codes.py issue`, `pause`, `resume`, `rotate` or `revoke`. Rotation reads the old and new codes on separate lines and transfers grants. Revocation removes the associated grants. Use `clients.py --help` for installation controls.
 
 ## Privacy and reporting
+
+The loopback-only `/internal/stats` response includes `android_proofs`. These counters reset on restart. Each submitted Android proof contributes one outcome. `verified` and `unlocked` count accepted proofs before the final grant check. `verified_factory` and `unlocked_factory` count successes on the Google verifier path separately. `verifier_unavailable` indicates an operational problem. Other labels group errors by cause, including certificate validation, revocation, boot state and app identity. Certificate path labels are diagnostic hints from the verifier.
+
+Package rejections distinguish an absent package entry (`package_missing`), an empty name (`package_empty`), multiple entries (`package_multiple`) and Android's `UnknownPackage` version 1 placeholder (`package_unknown`). For another package, `package_other_expected_signer`, `package_other_signer`, `package_other_no_signer` and `package_other_multiple_signers` describe its signer set. All remain rejections. No raw names, digests, exception text, certificates or device identifiers appear in these counters.
+
+Count attempts separately from installations. Retries count again, challenge requests do not submit proofs, and existing registrations may reactivate without a new proof. If Android Keystore cannot generate a proof, the app can show the same message as a server 422 without sending a second request.
 
 Audio, prompts, drafts and responses are handled in memory. The service requests zero-retention routes and filters out providers reporting safety retention. Registration, replay protection, suspension, usage and budget records live in SQLite. Check the [privacy policy](../PRIVACY.md#optional-mboard-pro) for retention details, including the provider’s exception for flagged content. Account settings and infrastructure also affect data handling.
 

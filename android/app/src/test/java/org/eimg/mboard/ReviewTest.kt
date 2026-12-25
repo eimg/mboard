@@ -317,6 +317,33 @@ class ReviewTest {
         assertEquals(translated, field.text.toString())
     }
 
+    @Test fun switchingModeStaysInTheSessionAndNeverSendsOffline() {
+        begin(online = true)
+        button("Continuous dictation")
+        button("Pro Mode").performClick()
+        assertTrue(shows("Offline Mode") && shows("Thank you."))
+        assertTrue(find("Continuous dictation") == null && find("Refine and more") == null)
+        button("Dictate").performClick()
+        assertFalse("Recording keeps its mode", button("Offline Mode").isEnabled)
+        phrase.last()(VoiceUpdate.Result(""))
+        translate()
+        respond()
+        assertEquals(1, routes.size)
+        assertTrue(pro.styles.isEmpty() && pro.captures.isEmpty())
+        // Undo can bring back a language that only the other mode supports.
+        choose("Translate to English, choose language", "French")
+        button("Clear").performClick()
+        button("Offline Mode").performClick()
+        button("Undo").performClick()
+        assertTrue(shows("Pro Mode") && shows(translated))
+        pro.reply("Thanks.")
+        translate()
+        settle { shows("Thanks.") }
+        assertEquals(translated to "English", pro.styles.single())
+        begin()
+        assertTrue("With Pro off the label is plain text", shows("Offline Mode") && find("Offline Mode") == null)
+    }
+
     @Test fun proStopsBeforeSendingAndDropsRepliesWhenTheFieldChanges() {
         begin(online = true)
         verified = false

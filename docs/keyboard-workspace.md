@@ -2,13 +2,13 @@
 
 This describes the iOS and Android keyboards. [Android differences](#android-differences) lists where the two diverge.
 
-The keyboard has two entry points. Tap the **microphone** to type a phrase directly. Open **Translate & Listen** to review text before applying it. Both work in the same place with Pro on or off. The only processing setting is in **MBoard → Pro**.
+The keyboard has two entry points. Tap the **microphone** to type a phrase directly. Open **Language Tools** to review text before applying it. Both work in the same place with Pro on or off. The only processing setting is in **MBoard → Pro**.
 
 ## Voice typing
 
-A tap on the toolbar mic starts capture. Offline shows partial text while you speak. Small teal dots on the main keyboard mark online dictation and translation. Pro shows a waveform during recording. It waits for the finished phrase before returning text. Both insert once at a verified, unchanged caret and offer Undo after a verified insertion. Moving the caret cancels online work. Offline retains its existing recovery action. Hold the marked mic until **Offline** appears, then release and speak. Hold and release the marked **Translate & Listen** icon for a whole offline workspace session. Slide off before release to cancel. Both shortcuts leave Pro enabled for the next tap. The left chevron dismisses the current strip. Recording continues and new results appear automatically.
+A tap on the toolbar mic starts capture. Offline shows partial text while you speak. Small teal dots on the main keyboard mark online dictation and translation. Pro shows a waveform during recording. It waits for the finished phrase before returning text. Both insert once at a verified, unchanged caret and offer Undo after a verified insertion. Moving the caret cancels online work. Offline retains its existing recovery action. Hold the marked mic until **Offline** appears, then release and speak. To work offline in **Language Tools**, tap **Pro Mode** under the panel’s toolbar. Holding its icon customizes the toolbar, as with any other shortcut. Slide off before release to cancel. Both shortcuts leave Pro enabled for the next tap. The left chevron dismisses the current strip. Recording continues and new results appear automatically.
 
-## Translate & Listen
+## Language Tools
 
 Opening the workspace loads a verified draft locally. The caption under the toolbar shows **Offline Mode** or **Pro Mode** with a green dot beside Pro. Paste replaces the preview. The panel mic appends a phrase to the preview. Neither action edits the field. Tap the speaker to hear the visible text with on-device voices. Hold the speaker for playback controls without starting playback. The bottom row offers Back, voice, speed, Play or Pause and Save Audio when supported. Copy stays available. Back or the highlighted speaker stops playback and restores editing.
 
@@ -29,12 +29,12 @@ The top toolbar keeps Close, Paste, Undo, Copy, the speaker, the wand or restore
 
 ## Session boundaries
 
-The keyboard chooses the processing mode when the workspace opens. Changing Pro in the app requires leaving the keyboard. Reopening starts a fresh session. Closing or losing the verified context cancels capture, queued requests and playback. Ignore late results and never resubmit automatically. Already sent requests may finish remotely.
+The workspace opens in Pro Mode when Pro is on. Opening sends nothing. Tap the mode label to use Offline for that session, and again to return to Pro. The switch keeps the preview and Undo history, and is dimmed while recording, processing or listening. If the target language is unavailable in the new mode, use Burmese, or English for Burmese text. The next session follows the Pro setting. With Pro off, the label is plain text. Changing Pro in the app requires leaving the keyboard. Reopening starts a fresh session. Closing or losing the verified context cancels capture, queued requests and playback. Ignore late results and never resubmit automatically. Already sent requests may finish remotely.
 
 ## Android differences
 
 - Panel controls use the keyboard theme and native Android menus. TalkBack reads full language names.
-- Mark the online mic and Translate & Listen with the same teal dots and add “Pro online” to their labels. Hold and release works as on iOS. TalkBack’s long-press action starts the offline session directly.
+- Mark the online mic and Language Tools with the same teal dots and add “Pro online” to their labels. Hold and release on the mic works as on iOS. TalkBack’s long-press action starts offline dictation directly.
 - Offline Translate accepts up to 2,000 written units. The preview holds up to 5,000 for listening, pasting and Pro.
 - Add Below and Replace both offer a single Undo after a verified edit.
 - With the caret inside the text, show the complete field for listening and copying and hide edits. Moving the caret closes the session.

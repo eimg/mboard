@@ -45,7 +45,7 @@ class RegionalLanguages : MBoardActivity() {
                 }
                 for (language in RegionalLanguage.entries) toggle(language.code, language.preference)
                 toggle("paO", settingText("ပအိုဝ်ႏ", "မြန်မာကီးဘုတ်တွင် ꩻ နှင့် ႏ ထည့်ရန်"))
-                toggle("taAng", settingText("တအာင်း", "မြန်မာကီးဘုတ်တွင် ႎ၊ ◌ႇ၊ ◌ႈ နှင့် ◌ႏ ထည့်ရန်"))
+                toggle("taAng", settingText("တအာင်း", "မြန်မာကီးဘုတ်တွင် ႎ၊ ◌ဴ၊ ◌ႇ၊ ◌ႈ နှင့် ◌ႏ ထည့်ရန်"))
             }
         }
     }

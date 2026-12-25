@@ -1,19 +1,40 @@
-"""Operator CLI. Read invitation codes only from standard input."""
+"""Operator CLI. Read ordinary codes on stdin. Generate recovery codes privately."""
 
+import secrets
 import sqlite3
 import sys
+import time
 
-from enrollment import digest
+from enrollment import RECOVERY_SEATS, digest
 from settings import CONFIG
 
 
 def update(db, action, code, replacement=None):
     with db:
         db.execute("BEGIN IMMEDIATE")
+        if action == "recovery":
+            now = int(time.time())
+            # Reserve a pilot seat at issue time, including paused invitations.
+            # Expired/revoked unused codes release seats. Redemptions are final.
+            taken = db.execute(
+                """SELECT count(*) FROM recovery JOIN codes ON code=hash
+                WHERE redeemed IS NOT NULL OR (state!='revoked' AND expires>?)""",
+                (now,),
+            ).fetchone()[0]
+            if taken >= RECOVERY_SEATS:
+                raise ValueError("Recovery pilot is full")
+            db.execute(
+                "INSERT INTO codes(hash,state,expires,capacity) VALUES(?,'active',?,1)",
+                (code, now + 86400),
+            )
+            db.execute("INSERT INTO recovery(code) VALUES(?)", (code,))
+            return
         if action == "issue":
             db.execute("INSERT INTO codes(hash,state) VALUES(?,'active')", (code,))
             return
         if action == "rotate":
+            if db.execute("SELECT 1 FROM recovery WHERE code=?", (code,)).fetchone():
+                raise ValueError("Recovery codes cannot be transferred")
             if (
                 not replacement
                 or not db.execute(
@@ -36,10 +57,16 @@ def update(db, action, code, replacement=None):
 
 if __name__ == "__main__":
     action = sys.argv[1]
-    code = digest(sys.stdin.readline())
+    if action == "recovery":
+        if sys.stdout.isatty():
+            sys.exit("Redirect the recovery invitation to a new protected file")
+        invitation = "-".join(secrets.token_hex(4).upper() for _ in range(4))
+        code = digest(invitation)
+    else:
+        code = digest(sys.stdin.readline())
     replacement = digest(sys.stdin.readline()) if action == "rotate" else None
     with sqlite3.connect(
         CONFIG.require_deployment().database.as_uri() + "?mode=rw", uri=True
     ) as db:
         update(db, action, code, replacement)
-    print("Updated")
+    print(invitation if action == "recovery" else "Updated")

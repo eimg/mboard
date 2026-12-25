@@ -1,0 +1,19 @@
+plugins { id 'application' }
+
+repositories {
+    exclusiveContent {
+        forRepository { google() }
+        filter {
+            includeGroup 'com.android.keyattestation'
+            includeGroup 'androidx.annotation'
+        }
+    }
+    mavenCentral()
+}
+
+java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }
+application { mainClass = 'FactoryVerifier' }
+dependencies {
+    implementation 'com.android.keyattestation:keyattestation:0.4'
+}
+dependencyLocking { lockAllConfigurations() }

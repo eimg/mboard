@@ -155,7 +155,7 @@ phone("Preferences", "Colors and photos", "Themes",
 phone("Speech", "MSpeech Lite", "SpeechTab",
       "Tap the speaker to listen, the microphone for a quick note or the infinity button to keep recording through pauses. Tap Stop to save the note in history.")
 keys("Review before editing", "WorkspaceTranslated",
-     "Open Translate & Listen at the end of your draft, then tap the translate icon. Tap Paste first to translate copied text without editing the draft.",
+     "Open Language Tools at the end of your draft, then tap the translate icon. Tap Paste first to translate copied text without editing the draft.",
      "Tap Copy, then close the panel.",
      "The original draft stays in place. The translation is on the clipboard.")
 phone("Translation", "Download the model", "Models",

@@ -77,7 +77,7 @@ struct ProSetup: View {
             Section {
                 notice("globe", "Pro ကို ပထမဆုံးဖွင့်လျှင် Invitation Code နှင့် စက်၏ Public Key ကို အင်တာနက်မှတစ်ဆင့် MBoard သို့ ပို့ပါမည်။")
                 notice("arrow.up.circle", "Pro မိုက်ကို နှိပ်လျှင် ချက်ချင်း အသံဖမ်းပါမည်။ စာပြောင်းရန် အသံကို OpenRouter မှတစ်ဆင့် ElevenLabs သို့ ပို့ပါမည်။")
-                notice("text.bubble", "Translate & Listen တွင် ဘာသာပြန်ရန်၊ စာရေးရန်၊ ပြင်ရန် နှိပ်မှသာ ညွှန်ကြားချက်နှင့် မူကြမ်းကို OpenRouter မှတစ်ဆင့် အောက်ပါ Text Model သို့ ပို့ပါမည်။")
+                notice("text.bubble", "Language Tools တွင် ဘာသာပြန်ရန်၊ စာရေးရန်၊ ပြင်ရန် နှိပ်မှသာ ညွှန်ကြားချက်နှင့် မူကြမ်းကို OpenRouter မှတစ်ဆင့် အောက်ပါ Text Model သို့ ပို့ပါမည်။")
                 notice("checkmark.shield", "စာဖတ်ပြရန် အင်တာနက် မသုံးပါ။ MBoard ဆာဗာတွင် အသံနှင့် စာသားကို မသိမ်းပါ။ Zero Data Retention လမ်းကြောင်းကိုသာ သုံးပါသည်။")
             }
             Section {

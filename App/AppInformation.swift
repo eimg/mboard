@@ -273,7 +273,7 @@ private struct BackTapGuide: View {
                 BurmeseGuideStep(heading: "ဘာသာပြန်ရန် ပြင်ဆင်ပါ",
                                  detail: Text("MBoard → Translation တွင် Ready offline ဟု မပြသေးလျှင် English မော်ဒယ်ကို ဒေါင်းလုဒ်လုပ်ပါ။ Shortcut အတွက် Allow Full Access ဖွင့်ပါ။ မိုက်ခရိုဖုန်း မလိုပါ။"))
                 BurmeseGuideStep(heading: "ဘာသာစကား ရွေးပါ",
-                                 detail: Text("ကီးဘုတ်ရှိ Translate & Listen တွင် နောက်ဆုံး ရွေးခဲ့သည့် ဘာသာစကားကို သုံးပါသည်။ ဘာသာပြန်ချက်အပေါ်ရှိ ဘာသာစကားကို နှိပ်၍ ပြောင်းနိုင်သည်။"))
+                                 detail: Text("ကီးဘုတ်ရှိ Language Tools တွင် နောက်ဆုံး ရွေးခဲ့သည့် ဘာသာစကားကို သုံးပါသည်။ ဘာသာပြန်ချက်အပေါ်ရှိ ဘာသာစကားကို နှိပ်၍ ပြောင်းနိုင်သည်။"))
             }
             BurmeseGuideStep(heading: "MSpeech Shortcut သုံးနေသူများအတွက်",
                              detail: Text("Shortcuts App တွင် သိမ်းထားသော Shortcut ၏ … ကို နှိပ်ပါ။ MSpeech Action ကို ဖယ်ပြီး ထိုနေရာတွင် MBoard → \(action.rawValue) ကို ထည့်၍ သိမ်းပါ။ Shortcut အသစ် ထပ်လုပ်ရန် မလိုပါ။"))

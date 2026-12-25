@@ -74,7 +74,7 @@ The release dependency reports for codes 10 and 11 match. The AAB and dependency
 ## Release checks
 
 - After any dependency change, recheck the signed manifest and runtime dependency report. Check current GitHub and Google terms for use, retention, deletion and derived data. Record the final purpose, sharing and optionality selections.
-- Test in a fresh profile with synthetic text. Observe destinations and timing separately for first open, typing, voice, English pack download, Paste in Translate & Listen and an additional language. Verify consent and microphone explanations in both entry points. Review whether separate disclosure and consent are needed for any unexpected collection before release.
+- Test in a fresh profile with synthetic text. Observe destinations and timing separately for first open, typing, voice, English pack download, Paste in Language Tools and an additional language. Verify consent and microphone explanations in both entry points. Review whether separate disclosure and consent are needed for any unexpected collection before release.
 - Publish the [updated policy source](web/privacy.html) to the Android site on the gh-pages branch. Compare the [public policy](https://eimg.github.io/mboard/android/privacy.html) and [support page](https://eimg.github.io/mboard/android/) over signed-out HTTPS with this release and the in-app privacy text in Help.kt.
 
 ## Sources

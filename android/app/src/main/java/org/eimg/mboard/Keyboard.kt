@@ -613,8 +613,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
     private fun shortcut(action: ToolbarAction) = Tool("", action.title, icon = action.icon,
         // Recording keeps the microphone. Only Hide can interrupt it.
         enabled = listening == null || action == ToolbarAction.HIDE, online = online(action),
-        hold = if (online(action)) Tool.Hold("Use Offline", release = "Offline") { openWorkspace(offline = true) }
-            else Tool.Hold("Customize Toolbar") { customize(action) }) {
+        hold = Tool.Hold("Customize Toolbar") { customize(action) }) {
         if (active && allowed(action)) when (action) {
             ToolbarAction.SAVED -> savedText()
             ToolbarAction.HIDE -> requestHideSelf(0)
@@ -632,7 +631,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         if (!active) return
         with(showPanel(Tray(this, "MBoard", ::dismiss), keepUndo = true)) {
             if (rules.assist) option(R.drawable.ic_language, getString(R.string.translate_title),
-                "ဘာသာပြန်ရန်၊ စာကို နားထောင်ရန်") { openWorkspace() }
+                "ပြော၊ ဘာသာပြန်၊ နားထောင်") { openWorkspace() }
             if (rules.canInsertText) option(R.drawable.ic_saved_text, "Saved Text", "သိမ်းထားသောစာများ") { savedText() }
             if (rules.assist) option(R.drawable.ic_handwriting, getString(R.string.handwriting_title), action = ::handwriting)
             val floating = surface?.floating
@@ -762,9 +761,9 @@ internal class Keyboard : InputMethodService(), TouchTarget {
     }
 
     /** Copied text and the current draft share one panel. Only a verified draft can be replaced. */
-    private fun openWorkspace(offline: Boolean = false) {
+    private fun openWorkspace() {
         if (!active || !rules.assist) return
-        val online = !offline && proAllowed()
+        val online = proAllowed()
         session.finish()
         if (!active || !rules.assist || !editor.usable) return
         val epoch = editor.epoch

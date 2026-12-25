@@ -3,7 +3,7 @@ package org.eimg.mboard.engine
 /** Port of MBoard Core/BurmeseComposition.swift (MIT). All keys are BMP. */
 internal object Burmese {
     private const val E = "\u200Cေ"
-    private const val MARKS = "ျြွှိီုူဲံ့ေ်"
+    private const val MARKS = "ျြွှိီဴုူဲံ့ေ်"
     private fun Char.base() = this in 'က'..'ဪ' || this in "ဿႎ" || this in 'ၐ'..'ၕ'
     // A pretyped ေ follows the next consonant after either kinzi or Sanskrit repha.
     private fun String.hasPrebaseVowelAfterPrefix() = endsWith("င်္ေ") || endsWith("ရ်္ေ")
@@ -103,7 +103,7 @@ internal object Burmese {
             "ဉစ္" -> if (c == 'စ') "ဥစ္" else segment
             "ဥ့" -> if (c == '်') "ဉ့" else segment
             "၄င်" -> if (c == 'း') return "၎င်း" else segment
-            "၀" -> if (c in "ါာိီုူေဲံျြွှ") "ဝ" else segment
+            "၀" -> if (c in "ါာိီုူေဲဴံျြွှ") "ဝ" else segment
             "၀င", "၀မ", "၀န", "၀တ", "၀က", "၀ယ" -> if (c == '်') "ဝ" + segment.last() else segment
             else -> segment
         }
@@ -127,9 +127,9 @@ internal object Burmese {
         // Replacements cannot cross a base or a closed spelling.
         val conflicts = when (c) {
             in 'ျ'..'ှ' -> c.toString()
-            'ိ', 'ီ' -> "ိီဲ်"
+            'ိ', 'ီ', 'ဴ' -> "ိီဴဲ်"
             'ု', 'ူ' -> "ုူ"
-            'ဲ', '်' -> "ိီဲံ်"
+            'ဲ', '်' -> "ိီဴဲံ်"
             'ံ' -> "ဲံ်"
             else -> ""
         }
@@ -138,11 +138,11 @@ internal object Burmese {
             if (out[i] in conflicts) out.deleteCharAt(i)
         }
         val follows = when (c) {
-            'ျ' -> "ြွှေိီုူဲံ့ါာ"
-            'ြ' -> "ွှေိီုူဲံ့ါာ"
-            'ွ' -> "ှေိီုူဲံ့ါာ"
-            'ှ' -> "ေိီုူဲံ့ါာ်"
-            'ိ', 'ီ' -> "ုူံ့"
+            'ျ' -> "ြွှေိီဴုူဲံ့ါာ"
+            'ြ' -> "ွှေိီဴုူဲံ့ါာ"
+            'ွ' -> "ှေိီဴုူဲံ့ါာ"
+            'ှ' -> "ေိီဴုူဲံ့ါာ်"
+            'ိ', 'ီ', 'ဴ' -> "ုူံ့"
             'ု', 'ူ' -> "ဲံ့"
             'ဲ', 'ံ' -> "့"
             '့' -> "်"

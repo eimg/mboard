@@ -203,6 +203,41 @@ final class DirectTranslationTests: XCTestCase {
         XCTAssertEqual(offer.remaining(for: 4, at: now), 60)
     }
 
+    @MainActor func testSwitchingModeKeepsThePreviewAndSendsNothing() async throws {
+        let field = ProTestField(), mic = DictationCaptureFixture()
+        let panel = WorkspacePanel(online: true, fullAccess: true, microphone: true, canInsert: true,
+                                   current: { true }, capture: mic, close: {})
+        defer { panel.retire() }
+        var requests = 0
+        panel.process = { _ in requests += 1; return ProReply(text: "Revised text") }
+        panel.begin(TranslationField(anchor: field.context))
+        func control(_ name: String) throws -> UIControl {
+            try XCTUnwrap(descendants(panel).first { $0.accessibilityIdentifier == name } as? UIControl)
+        }
+        let mode = try control("workspaceMode"), continuous = try control("proContinuous")
+        let refine = try XCTUnwrap(control("proRefine") as? UIButton)
+        let preview = try XCTUnwrap(descendants(panel).first { $0.accessibilityIdentifier == "proPreview" } as? UILabel)
+        let text = preview.text
+        XCTAssertEqual(mode.accessibilityLabel, "Pro Mode")
+        let stale = try XCTUnwrap(refine.menu?.children.first as? UIAction)
+        mode.sendActions(for: .touchUpInside)
+        XCTAssertEqual(mode.accessibilityLabel, "Offline Mode")
+        XCTAssertEqual(preview.text, text)
+        XCTAssertTrue(continuous.isHidden)
+        XCTAssertNil(refine.menu)
+        XCTAssertFalse(try control("workspaceTranslate").accessibilityLabel?.contains("online") == true)
+        // A Pro menu left open from before the switch must not send the draft.
+        refine.sendAction(stale)
+        await Task.yield()
+        XCTAssertEqual(requests, 0)
+        mode.sendActions(for: .touchUpInside)
+        XCTAssertFalse(continuous.isHidden)
+        continuous.sendActions(for: .touchUpInside)
+        XCTAssertFalse(mode.isUserInteractionEnabled, "Recording keeps its mode.")
+        mode.sendActions(for: .touchUpInside)
+        XCTAssertEqual(mode.accessibilityLabel, "Pro Mode")
+    }
+
     @MainActor func testPreviewActionsStayBoundToTheReviewedText() async throws {
         let field = ProTestField()
         let panel = WorkspacePanel(online: true, fullAccess: true, microphone: false, canInsert: true,

@@ -580,7 +580,7 @@ enum ToolbarAction: String, CaseIterable {
         switch self {
         case .saved: ("Saved Text", "bookmark", "toolbarSavedText")
         case .hide: ("Hide Keyboard", "keyboard.chevron.compact.down", "hideKeyboard")
-        case .translate: ("Translate & Listen", "LanguageBubble", "toolbarTranslate")
+        case .translate: ("Language Tools", "LanguageBubble", "toolbarTranslate")
         case .handwriting: (InkModel.title, "pencil.tip", "toolbarHandwriting")
         case .emoji: ("Emoji", "face.smiling", "toolbarEmoji")
         case .themes: ("Themes", "paintpalette", "toolbarThemes")

@@ -150,8 +150,14 @@ final class KeyboardViewController: UIInputViewController {
     private lazy var tabletMenuWidth = menuButton.widthAnchor.constraint(equalTo: toolbar.widthAnchor, multiplier: 1.0 / 9)
     private lazy var compactMenuWidth = menuButton.widthAnchor.constraint(equalToConstant: ToolbarAction.compactWidth)
     private let speechButton = UIButton(type: .system)
-    private lazy var micHold = toolbarHold(offlineShortcut: true)
-    private var offlineHold: (button: UIButton, anchor: HostContext, hint: UILabel)?
+    private lazy var micHold: UILongPressGestureRecognizer = {
+        let hold = UILongPressGestureRecognizer(target: self, action: #selector(holdMic(_:)))
+        // Finger drift inside the button must not fail the hold and send an online tap.
+        // Check the actual button bounds when the gesture fires and on release.
+        hold.allowableMovement = .greatestFiniteMagnitude
+        return hold
+    }()
+    private var offlineHold: (anchor: HostContext, hint: UILabel)?
     private let micOnlineDot = UIView()
     private let translateOnlineDot = UIView()
 
@@ -636,7 +642,7 @@ final class KeyboardViewController: UIInputViewController {
             button.accessibilityIdentifier = action.details.id
             setCustomizeAction(action, on: button)
             button.addAction(UIAction { [weak self] _ in self?.performToolbarAction(action) }, for: .touchUpInside)
-            button.addGestureRecognizer(toolbarHold(offlineShortcut: action == .translate))
+            button.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(holdTool(_:))))
             button.isHidden = true
             if action == .translate { addOnlineDot(translateOnlineDot, to: button, offset: 14) }
             actionButtons[action] = button
@@ -1106,7 +1112,7 @@ final class KeyboardViewController: UIInputViewController {
             let translate = UIAction(title: ToolbarAction.translate.details.title, image: ToolbarAction.translate.image) { [weak self] _ in
                 self?.openWorkspace()
             }
-            translate.subtitle = "ဘာသာပြန်ရန်၊ စာကို နားထောင်ရန်"
+            translate.subtitle = "ပြော၊ ဘာသာပြန်၊ နားထောင်"
             sections.append(UIMenu(options: .displayInline, children: [translate]))
         }
         if allowsSavedText {
@@ -1261,11 +1267,11 @@ final class KeyboardViewController: UIInputViewController {
         (toolPanel as? SavedTextPanel)?.undoID = nil
     }
 
-    private func openWorkspace(offline: Bool = false) {
+    private func openWorkspace() {
         guard availableToolDocument != nil, translationEligible else { return }
-        if !offline { playKeyFeedback() }
-        // Keep the user's choice through the asynchronous whole-field scan.
-        let online = !offline && workspaceOnline
+        playKeyFeedback()
+        // Keep one mode through the asynchronous whole-field scan.
+        let online = workspaceOnline
         dismissQuickPaste()
         clearTranslation()
         finishComposition()
@@ -1286,10 +1292,13 @@ final class KeyboardViewController: UIInputViewController {
         reloadKeyboardAccessPreferences()
         let access = hasFullAccess
         guard !online || workspaceOnline else { return }
+        weak var opened: WorkspacePanel?
         let current = { [weak self] in
             guard let self, self.toolDocument == document, self.translationContextEligible,
                   anchor.matchesWorkspace(self.editHost.context), !access || self.hasFullAccess else { return false }
-            return !online || (self.permitsDictation && self.directVoiceEnabled && ProConnection.enabled)
+            // Only a session that is still using Pro depends on it.
+            return opened?.online == false || !online
+                || (self.permitsDictation && self.directVoiceEnabled && ProConnection.enabled)
         }
         let panel = WorkspacePanel(online: online, fullAccess: access,
                                    microphone: permitsDictation && directVoiceEnabled,
@@ -1297,6 +1306,7 @@ final class KeyboardViewController: UIInputViewController {
                                    current: current, close: { [weak self] in self?.closeTool() })
         // As in EmojiPicker, keep the clear space around toolbar icons tappable
         // when the typing surface underneath is hidden.
+        opened = panel
         panel.backgroundColor = touchSurface.backgroundColor
         panel.parentController = self
         panel.prepareSpeech = { [weak self] in
@@ -3078,30 +3088,21 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
 
-    private func toolbarHold(offlineShortcut: Bool) -> UILongPressGestureRecognizer {
-        let hold = UILongPressGestureRecognizer(target: self, action: #selector(holdTool(_:)))
-        // Finger drift inside a button must not fail the hold and send an online tap.
-        // Check the actual button bounds when the gesture fires and on release.
-        if offlineShortcut { hold.allowableMovement = .greatestFiniteMagnitude }
-        return hold
+    @objc private func holdTool(_ gesture: UILongPressGestureRecognizer) {
+        guard gesture.state == .began, let button = gesture.view as? UIButton, button.isEnabled, !button.isHidden,
+              let action = actionButtons.first(where: { $0.value === button })?.key else { return }
+        customizeToolbar(action)
     }
 
-    @objc private func holdTool(_ gesture: UILongPressGestureRecognizer) {
-        guard let button = gesture.view as? UIButton else { return }
+    @objc private func holdMic(_ gesture: UILongPressGestureRecognizer) {
+        let button = speechButton
         switch gesture.state {
         case .began:
             guard button.isEnabled, !button.isHidden, offlineHold == nil,
-                  button.bounds.contains(gesture.location(in: button)) else { return }
-            if button !== speechButton {
-                guard let action = actionButtons.first(where: { $0.value === button })?.key else { return }
-                guard action == .translate, workspaceOnline else {
-                    customizeToolbar(action)
-                    return
-                }
-            }
-            guard availableToolDocument != nil, workspaceOnline else { return }
-            // The recognizer cancels touchUpInside. Only release inside this
-            // button may start capture or open the offline workspace.
+                  button.bounds.contains(gesture.location(in: button)),
+                  availableToolDocument != nil, workspaceOnline else { return }
+            // The recognizer cancels touchUpInside. Only release inside the
+            // button may start capture.
             let hint = UILabel()
             hint.text = "Offline"
             hint.font = .preferredFont(forTextStyle: .footnote)
@@ -3117,15 +3118,15 @@ final class KeyboardViewController: UIInputViewController {
                 hint.widthAnchor.constraint(greaterThanOrEqualToConstant: 76),
                 hint.heightAnchor.constraint(greaterThanOrEqualToConstant: 26)
             ])
-            offlineHold = (button, editHost.context, hint)
+            offlineHold = (editHost.context, hint)
             if hapticMode != .off, KeyboardHaptics.isSupported { keyFeedback.play(hapticStrength) }
         case .changed, .ended, .cancelled, .failed:
-            guard let hold = offlineHold, hold.button === button else { return }
+            guard let hold = offlineHold else { return }
             let inside = button.bounds.contains(gesture.location(in: button))
             if gesture.state == .changed && inside { return }
             cancelOfflineHold()
             guard gesture.state == .ended, inside, hold.anchor.matchesWorkspace(editHost.context) else { return }
-            activateOffline(button)
+            dictateOffline()
         default: break
         }
     }
@@ -3135,21 +3136,10 @@ final class KeyboardViewController: UIInputViewController {
         offlineHold = nil
     }
 
-    private func activateOffline(_ button: UIButton) {
-        guard button.isEnabled, !button.isHidden, availableToolDocument != nil else { return }
-        if button === speechButton, displayedSpeechAction == .localStart {
-            tapDictation(offline: true)
-        } else if button === actionButtons[.translate] {
-            openWorkspace(offline: true)
-        }
-    }
-
-    private func offlineAction(_ title: String, for button: UIButton) -> UIAccessibilityCustomAction {
-        UIAccessibilityCustomAction(name: title) { [weak self, weak button] _ in
-            guard let self, let button else { return false }
-            activateOffline(button)
-            return true
-        }
+    private func dictateOffline() {
+        guard speechButton.isEnabled, !speechButton.isHidden, availableToolDocument != nil,
+              displayedSpeechAction == .localStart else { return }
+        tapDictation(offline: true)
     }
 
     private func setCustomizeAction(_ action: ToolbarAction, on button: UIButton) {
@@ -3180,7 +3170,6 @@ final class KeyboardViewController: UIInputViewController {
             for action in visibleActions where !actions.contains(action) {
                 guard let button = actionButtons[action] else { continue }
                 if button.isTracking { button.cancelTracking(with: nil) }
-                if offlineHold?.button === button { cancelOfflineHold() }
                 actionWidths[action]?.isActive = false
                 button.isHidden = true
             }
@@ -4070,18 +4059,15 @@ private extension KeyboardViewController {
                 micHold.isEnabled = proMic
                 micOnlineDot.isHidden = !proMic
                 speechButton.accessibilityHint = proMic ? "Hold and release for offline dictation." : nil
-                speechButton.accessibilityCustomActions = proMic ? [offlineAction("Offline Dictation", for: speechButton)] : nil
+                speechButton.accessibilityCustomActions = proMic ? [UIAccessibilityCustomAction(name: "Offline Dictation") { [weak self] _ in
+                    self?.dictateOffline()
+                    return true
+                }] : nil
             }
             let online = permitsLocalTextActions && workspaceOnline
             if let button = actionButtons[.translate], translateOnlineDot.isHidden == online {
                 translateOnlineDot.isHidden = !online
-                button.accessibilityValue = online ? "Online translation" : nil
-                if online {
-                    button.accessibilityHint = "Hold and release to use offline."
-                    button.accessibilityCustomActions = [offlineAction("Use Offline", for: button)]
-                } else {
-                    setCustomizeAction(.translate, on: button)
-                }
+                button.accessibilityValue = online ? "Pro online" : nil
             }
         }
         if reservation != pendingShortcutReservation { pendingShortcutReservation = nil }

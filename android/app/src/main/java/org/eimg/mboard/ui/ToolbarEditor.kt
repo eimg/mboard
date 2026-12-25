@@ -13,7 +13,7 @@ import org.eimg.mboard.R
 internal enum class ToolbarAction(val title: String, val icon: Int) {
     SAVED("Saved Text", R.drawable.ic_saved_text),
     HIDE("Hide keyboard", R.drawable.ic_hide_keyboard),
-    TRANSLATE("Translate & Listen", R.drawable.ic_language),
+    TRANSLATE("Language Tools", R.drawable.ic_language),
     INK("လက်ရေး", R.drawable.ic_handwriting),
     EMOJI("Emoji", R.drawable.ic_smile),
     EDIT("Text editing", R.drawable.ic_edit),

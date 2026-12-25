@@ -2187,7 +2187,7 @@ final class TypingTests: XCTestCase {
         return companion
     }
 
-    func testProToolbarHoldsUseOfflineOnce() throws {
+    func testProToolbarHoldAndModeSwitch() throws {
         let app = XCUIApplication()
         _ = try prepareDirectDictation(in: app)
         let folder = try XCTUnwrap(ProcessInfo.processInfo.environment["MBOARD_PREFERENCES_TEST_GROUP"])
@@ -2202,26 +2202,22 @@ final class TypingTests: XCTestCase {
         let translate = app.buttons["toolbarTranslate"]
         let close = app.buttons["cancelTranslation"]
         let continuous = app.buttons["proContinuous"]
-        let mode = app.staticTexts["workspaceMode"]
+        let mode = app.buttons["workspaceMode"]
         func checkPro() {
             if app.buttons["expandToolbar"].exists { app.buttons["expandToolbar"].tap() }
             XCTAssertTrue(translate.waitForExistence(timeout: 4))
-            XCTAssertEqual(translate.value as? String, "Online translation")
+            XCTAssertEqual(translate.value as? String, "Pro online")
             XCTAssertEqual(mic.label, "Dictate with Pro online")
         }
         checkPro()
-        // A drag away cancels before either action starts.
+        // A drag away cancels before recording starts.
         mic.press(forDuration: 0.8, thenDragTo: field)
         checkPro()
-        translate.press(forDuration: 0.8, thenDragTo: field)
-        XCTAssertFalse(close.exists)
-        checkPro()
+        // Pro must not take the hold that every shortcut uses for customizing.
         translate.press(forDuration: 0.8)
-        XCTAssertTrue(close.waitForExistence(timeout: 4))
-        XCTAssertEqual(mode.label, "Offline Mode")
-        XCTAssertFalse(continuous.exists)
-        XCTAssertTrue(app.buttons["proDictate"].isHittable)
-        close.tap()
+        XCTAssertTrue(app.buttons["toolbarSlot.0"].waitForExistence(timeout: 4))
+        XCTAssertFalse(mode.exists)
+        app.buttons["Close toolbar editor"].tap()
         checkPro()
         mic.press(forDuration: 0.8)
         expectation(for: NSPredicate(format: "label == %@", "Finish dictation"), evaluatedWith: mic)
@@ -2234,13 +2230,15 @@ final class TypingTests: XCTestCase {
         let draft = try XCTUnwrap(field.value as? String)
         XCTAssertFalse(draft.isEmpty)
         checkPro()
-        // The asynchronous draft scan must preserve the offline choice.
-        translate.press(forDuration: 0.8)
-        XCTAssertTrue(close.waitForExistence(timeout: 6))
+        translate.tap()
+        XCTAssertTrue(continuous.waitForExistence(timeout: 6))
+        XCTAssertEqual(mode.label, "Pro Mode")
+        mode.tap()
         XCTAssertEqual(app.staticTexts["proPreview"].label, draft)
         XCTAssertEqual(mode.label, "Offline Mode")
         XCTAssertFalse(continuous.exists)
         XCTAssertFalse(app.buttons["workspaceTranslate"].label.contains("online"))
+        XCTAssertTrue(app.buttons["proDictate"].isHittable)
         close.tap()
         checkPro()
         translate.tap()
@@ -3270,9 +3268,17 @@ final class TypingTests: XCTestCase {
         }
         let delay = selectLongPressDelay("short", in: app)
         defer { selectLongPressDelay(delay, in: app) }
-        for text in ["ေ", "ႎ", "ႏ"] { app.buttons["key." + text].tap() }
+        for text in ["ေ", "ႎ"] { app.buttons["key." + text].tap() }
+        app.buttons["Shift"].tap()
+        app.buttons["key.ႏ"].tap()
         XCTAssertEqual(field.value as? String, "ႎေႏ")
         app.buttons["Delete"].firstMatch.tap()
+        for (key, tone) in [("ည", "ႇ"), ("ယ", "ႈ"), ("း", "ႏ")] {
+            XCTAssertEqual(field.value as? String, "ႎေ")
+            app.buttons["key." + key].press(forDuration: 0.3)
+            XCTAssertEqual(field.value as? String, "ႎေ" + tone)
+            app.buttons["Delete"].firstMatch.tap()
+        }
         XCTAssertEqual(field.value as? String, "ႎေ")
         app.buttons["Space"].tap()
         for text in ["သ", "ူ", "သ", "ည", "်"] {
@@ -3282,7 +3288,8 @@ final class TypingTests: XCTestCase {
         XCTAssertEqual(field.value as? String, "ႎေ သူသည်")
         app.buttons["key.ႎ"].press(forDuration: 0.3)
         XCTAssertEqual(field.value as? String, "ႎေ သူသည်သ")
-        for text in ["ႏ", "ꩻ"] { app.buttons["key." + text].press(forDuration: 1.1) }
+        app.buttons["key.ဋ"].tap()
+        app.buttons["key.ꩻ"].press(forDuration: 1.1)
         XCTAssertEqual(field.value as? String, "ႎေ သူသည်သဋ၏")
     }
 
@@ -3293,10 +3300,12 @@ final class TypingTests: XCTestCase {
         let field = app.textViews["practice"]
         field.tap()
         selectKeyboard("Burmese", in: app)
+        let taAng = setBurmeseOption("taAng", enabled: false, in: app)
         let previous = setBurmeseOption("paO", enabled: true, in: app)
         defer {
             if app.buttons["Back to Keyboard"].exists { app.buttons["Back to Keyboard"].tap() }
             setBurmeseOption("paO", enabled: previous, in: app)
+            if taAng { setBurmeseOption("taAng", enabled: true, in: app) }
         }
         for text in ["ပ", "အ", "ိ", "ု", "ဝ", "်", "ႏ"] { app.buttons["key." + text].tap() }
         XCTAssertEqual(field.value as? String, "ပအိုဝ်ႏ")
@@ -3997,7 +4006,7 @@ final class TypingTests: XCTestCase {
         selectKeyboard("Burmese", in: app)
         let translate = app.buttons["toolbarTranslate"]
         XCTAssertTrue(translate.isHittable)
-        menuChoice("Translate & Listen", in: app).tap()
+        menuChoice("Language Tools", in: app).tap()
         XCTAssertTrue(app.buttons["workspaceListen"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["workspaceTranslate"].exists)
         XCTAssertFalse(app.buttons["proInsert"].exists)

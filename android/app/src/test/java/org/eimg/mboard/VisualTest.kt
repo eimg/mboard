@@ -756,7 +756,7 @@ class VisualTest {
         keys.descendants().first { it.contentDescription == "Keyboard tools" }.performClick()
         capture("Tools", keys, 720, keys.boardHeight)
         capture("ToolsNarrow", keys, 640, keys.boardHeight)
-        for (subtitle in listOf("ဘာသာပြန်ရန်၊ စာကို နားထောင်ရန်")) {
+        for (subtitle in listOf("ပြော၊ ဘာသာပြန်၊ နားထောင်")) {
             val label = keys.descendants().filterIsInstance<TextView>().single { it.text == subtitle }
             assertEquals(0, label.layout.getEllipsisCount(0))
             assertTrue(label.layout.height <= label.height)
@@ -798,7 +798,7 @@ class VisualTest {
         service.onStartInput(pad, false)
         service.onStartInputView(pad, false)
         capture("Digits", keys, 720, keys.boardHeight)
-        assertFalse(keys.descendants().any { it.contentDescription == "Translate & Listen" })
+        assertFalse(keys.descendants().any { it.contentDescription == "Language Tools" })
         val secret = EditorInfo().apply {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
             imeOptions = EditorInfo.IME_ACTION_GO

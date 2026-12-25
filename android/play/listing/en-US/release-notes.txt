@@ -2,6 +2,6 @@ Turn on Emoji Row in Keyboard Preferences to put eight emoji above the toolbar.
 
 Use Saved Text beside Quick Paste. Tap the chevron to return to your shortcuts.
 
-Type consecutive syllables more reliably in Shan, Mon, S’gaw Karen and both Pwo Karen layouts. Translate & Listen brings drafts, copied text and playback together.
+Type consecutive syllables more reliably in Shan, Mon, S’gaw Karen and both Pwo Karen layouts. Language Tools brings drafts, copied text and playback together.
 
 Optional online MBoard Pro requires a supported device and an invitation code. Standard dictation still works offline.

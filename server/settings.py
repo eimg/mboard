@@ -17,6 +17,7 @@ class Settings(BaseModel):
     database: Path
     control_dir: Path
     daily_micros: PositiveInt
+    unlocked_daily_micros: int = Field(default=0, ge=0, strict=True)
     monthly_micros: PositiveInt
     client_daily_micros: PositiveInt
     client_per_minute: PositiveInt

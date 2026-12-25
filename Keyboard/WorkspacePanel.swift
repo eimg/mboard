@@ -20,6 +20,11 @@ extension HostContext {
     }
 }
 
+/// The session's mode. It switches between Pro and Offline only when Pro is on.
+private final class WorkspaceModeSwitch: UIControl {
+    override var isHighlighted: Bool { didSet { alpha = isHighlighted ? 0.5 : 1 } }
+}
+
 final class WorkspacePanel: KeyboardToolPanel {
     private let undoButton = UIButton(type: .system)
     private let pasteRequest = PreviewPaste()
@@ -64,12 +69,15 @@ final class WorkspacePanel: KeyboardToolPanel {
     private var applyRow: UIView?
     private var voice: ReadAloud?
     private var stageID = UUID()
-    private let online: Bool, fullAccess: Bool, microphone: Bool, canInsert: Bool
+    private let pro: Bool, fullAccess: Bool, microphone: Bool, canInsert: Bool
+    // Opening sends nothing, so a Pro session can go offline before any request.
+    private(set) var online: Bool
     private let dismiss: () -> Void
     private var local: LocalDictation?
     private var captured: TranslationField?
     private var pasted = false
-    private let modeRow = UIStackView()
+    private let modeSwitch = WorkspaceModeSwitch(), modeRow = UIStackView()
+    private let modeDot = UIView(), modeCaption = UILabel(), modeArrows = UIImageView()
     private let count = UILabel()
     weak var parentController: UIViewController?
     var prepareSpeech: () async -> Void = {}
@@ -112,13 +120,14 @@ final class WorkspacePanel: KeyboardToolPanel {
          current: @escaping () -> Bool, capture: DictationAudioCapture? = nil,
          close: @escaping () -> Void) {
         self.current = current
+        self.pro = online
         self.online = online
         self.fullAccess = fullAccess
         self.microphone = microphone
         self.canInsert = canInsert
         self.dismiss = close
         self.capture = capture ?? WebAudioCapture()
-        super.init(title: "Translate & Listen", closeLabel: "Close Translate & Listen", standardHeader: false, close: close)
+        super.init(title: "Language Tools", closeLabel: "Close Language Tools", standardHeader: false, close: close)
         accessibilityIdentifier = "workspacePanel"
         pasteConfiguration = UIPasteConfiguration(forAccepting: NSString.self)
         pasteButton.accessibilityIdentifier = "proPaste"
@@ -137,12 +146,11 @@ final class WorkspacePanel: KeyboardToolPanel {
         toolbar.distribution = .fillEqually
         toolbar.semanticContentAttribute = .forceLeftToRight
         for (button, id, label, symbol, action) in [
-            (leading, "cancelTranslation", "Close Translate & Listen", "xmark", nil as Selector?),
+            (leading, "cancelTranslation", "Close Language Tools", "xmark", nil as Selector?),
             (undoButton, "workspaceUndo", "Undo", "arrow.uturn.backward", #selector(undo)),
             (copyButton, "proCopy", "Copy", "square.on.square", #selector(copyDraft)),
             (clear, "proClear", "Clear", "trash", #selector(resetDraft)),
-            (refine, "proRefine", online ? "Refine and more" : "Use current draft",
-             online ? "wand.and.stars" : "doc.text", online ? nil : #selector(restoreDraft)),
+            (refine, "proRefine", "Use current draft", "doc.text", #selector(restoreDraft)),
             (speaker, "workspaceListen", "Read Aloud", "speaker.wave.2", #selector(listen)),
             (translate, "workspaceTranslate", "Translate", "translate", #selector(translateDraft)),
             (commit, "proInsert", "Insert", "checkmark", #selector(insert))
@@ -212,27 +220,25 @@ final class WorkspacePanel: KeyboardToolPanel {
         separator.backgroundColor = .separator
         separator.translatesAutoresizingMaskIntoConstraints = false
         translationGroup.addSubview(separator)
-        refine.showsMenuAsPrimaryAction = online
         refine.preferredMenuElementOrder = .fixed
-        let modeCaption = UILabel()
-        modeCaption.text = online ? "Pro Mode" : "Offline Mode"
-        modeCaption.accessibilityIdentifier = "workspaceMode"
         modeCaption.font = UIFontMetrics(forTextStyle: .caption2).scaledFont(
             for: .systemFont(ofSize: 11, weight: .medium), maximumPointSize: 15)
         modeCaption.textColor = .secondaryLabel
+        modeDot.backgroundColor = UIColor.systemGreen.withAlphaComponent(0.72)
+        modeDot.layer.cornerRadius = 2.5
+        modeArrows.image = UIImage(systemName: "chevron.up.chevron.down",
+            withConfiguration: UIImage.SymbolConfiguration(pointSize: 9, weight: .semibold))
+        modeArrows.tintColor = .secondaryLabel
+        modeArrows.isHidden = !pro
+        [modeDot, modeCaption, modeArrows].forEach { modeRow.addArrangedSubview($0) }
         modeRow.alignment = .center
         modeRow.spacing = 5
-        if online {
-            let dot = UIView()
-            dot.backgroundColor = UIColor.systemGreen.withAlphaComponent(0.72)
-            dot.layer.cornerRadius = 2.5
-            modeRow.addArrangedSubview(dot)
-            NSLayoutConstraint.activate([
-                dot.widthAnchor.constraint(equalToConstant: 5),
-                dot.heightAnchor.constraint(equalToConstant: 5)
-            ])
-        }
-        modeRow.addArrangedSubview(modeCaption)
+        modeRow.isUserInteractionEnabled = false
+        modeRow.translatesAutoresizingMaskIntoConstraints = false
+        modeSwitch.addSubview(modeRow)
+        modeSwitch.isAccessibilityElement = true
+        modeSwitch.accessibilityIdentifier = "workspaceMode"
+        modeSwitch.addTarget(self, action: #selector(switchMode), for: .touchUpInside)
         count.font = modeCaption.font
         count.adjustsFontSizeToFitWidth = true
         count.minimumScaleFactor = 0.65
@@ -272,16 +278,15 @@ final class WorkspacePanel: KeyboardToolPanel {
                                      (mic, "Dictate", #selector(dictate)), (intent, "Intent", #selector(instruct))] {
             button.accessibilityIdentifier = "pro" + id
             button.addTarget(self, action: action, for: .touchUpInside)
-            if microphone && (online || button === mic) { voiceKeys.append(button) }
+            if microphone && (pro || button === mic) { controls.addSubview(button) }
         }
         controls.addSubview(translationGroup)
-        voiceKeys.forEach { controls.addSubview($0) }
         controls.addSubview(commit)
         translationGroup.isHidden = true
         commit.isHidden = true
         let topRule = UIView()
         topRule.backgroundColor = .separator
-        for view in [toolbar, topRule, modeRow, scroll, activity, controls] {
+        for view in [toolbar, topRule, scroll, activity, controls, modeSwitch] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
@@ -300,6 +305,13 @@ final class WorkspacePanel: KeyboardToolPanel {
             topRule.topAnchor.constraint(equalTo: toolbar.bottomAnchor),
             modeRow.centerXAnchor.constraint(equalTo: centerXAnchor),
             modeRow.topAnchor.constraint(equalTo: topRule.bottomAnchor, constant: 4),
+            modeDot.widthAnchor.constraint(equalToConstant: 5),
+            modeDot.heightAnchor.constraint(equalToConstant: 5),
+            // Extend the tap area over the preview margin, clear of the toolbar buttons.
+            modeSwitch.topAnchor.constraint(equalTo: topRule.bottomAnchor),
+            modeSwitch.heightAnchor.constraint(equalToConstant: 40),
+            modeSwitch.leadingAnchor.constraint(equalTo: modeRow.leadingAnchor, constant: -20),
+            modeSwitch.trailingAnchor.constraint(equalTo: modeRow.trailingAnchor, constant: 20),
             count.centerYAnchor.constraint(equalTo: modeRow.centerYAnchor),
             count.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
             count.leadingAnchor.constraint(greaterThanOrEqualTo: modeRow.trailingAnchor, constant: 6),
@@ -318,6 +330,7 @@ final class WorkspacePanel: KeyboardToolPanel {
             controls.centerXAnchor.constraint(equalTo: centerXAnchor),
             controls.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -9)
         ])
+        applyMode()
         render()
     }
     required init?(coder: NSCoder) { fatalError("Programmatic view") }
@@ -364,14 +377,7 @@ final class WorkspacePanel: KeyboardToolPanel {
         draft = field?.source ?? ""
         detectDirection()
         render(notice)
-        if !online, #available(iOS 18, *) {
-            lookup = Task { [weak self] in
-                let available = await TranslationLanguages.load()
-                guard let self, !Task.isCancelled, valid else { return }
-                catalog = available
-                updateLanguages()
-            }
-        }
+        loadLanguages()
         timeout = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] timer in
             MainActor.assumeIsolated {
                 guard let self, !self.retired else { timer.invalidate(); return }
@@ -379,6 +385,50 @@ final class WorkspacePanel: KeyboardToolPanel {
                 else if self.voice?.active == true || self.installing { self.deadline = Date().addingTimeInterval(180) }
             }
         }
+    }
+
+    private func loadLanguages() {
+        guard !online, lookup == nil, #available(iOS 18, *) else { return }
+        lookup = Task { [weak self] in
+            let available = await TranslationLanguages.load()
+            guard let self, !Task.isCancelled, valid else { return }
+            catalog = available
+            updateLanguages()
+        }
+    }
+
+    /// Keeps the preview and its history. The toolbar and the Pro setting are unchanged.
+    @objc private func switchMode() {
+        guard pro, idle, valid, !inspecting else { return }
+        online.toggle()
+        guard valid else { online = false; render(); return }
+        applyMode()
+        limitTarget()
+        loadLanguages()
+        render()
+        UIAccessibility.post(notification: .announcement, argument: modeCaption.text)
+    }
+
+    private func applyMode() {
+        modeCaption.text = online ? "Pro Mode" : "Offline Mode"
+        modeDot.isHidden = !online
+        modeSwitch.accessibilityLabel = modeCaption.text
+        modeSwitch.accessibilityHint = !pro ? nil : online ? "Switches this session to Offline." : "Switches this session to Pro."
+        refine.accessibilityLabel = online ? "Refine and more" : "Use current draft"
+        refine.configuration?.image = UIImage(systemName: online ? "wand.and.stars" : "doc.text")
+        refine.showsMenuAsPrimaryAction = online
+        if !online { refine.menu = nil }
+        voiceKeys = !microphone ? [] : online ? [continuous, mic, intent] : [mic]
+        for button in [continuous, intent] { button.isHidden = !online }
+        layoutActions()
+    }
+
+    // Leave the switch readable but inactive while working or listening.
+    private func updateModeSwitch() {
+        let available = pro && idle && !inspecting
+        modeSwitch.isUserInteractionEnabled = available
+        modeSwitch.accessibilityTraits = !pro ? .staticText : available ? .button : [.button, .notEnabled]
+        modeArrows.alpha = available ? 1 : 0.35
     }
 
     func observe(_ context: HostContext) {
@@ -474,6 +524,7 @@ final class WorkspacePanel: KeyboardToolPanel {
         let empty = draft.isEmpty
         let canEdit = idle && !inspecting
         let canRestore = captured != nil && source == nil
+        updateModeSwitch()
         refine.isEnabled = canEdit && (canRestore || (online && (!empty || !transcript.isEmpty)))
         pasteButton.target = canEdit && fullAccess ? self : nil
         undoButton.isEnabled = canEdit && !history.isEmpty
@@ -673,6 +724,7 @@ final class WorkspacePanel: KeyboardToolPanel {
         input = last.input
         target = last.target
         translated = last.translated
+        limitTarget()
         render()
     }
 
@@ -797,7 +849,7 @@ final class WorkspacePanel: KeyboardToolPanel {
             return
         }
         if mode == kind { finish(); return }
-        guard idle, !inspecting, valid else { render("Text changed. Reopen Translate & Listen."); return }
+        guard idle, !inspecting, valid else { render("Text changed. Reopen Language Tools."); return }
         guard online else { if kind == "dictate" { recordOffline() }; return }
         if kind == "intent" && draft.unicodeScalars.count > 5000 { render("Pro accepts up to 5,000 characters."); return }
         totalBytes = 0
@@ -873,7 +925,7 @@ final class WorkspacePanel: KeyboardToolPanel {
     private func drain() {
         guard job == nil else { return }
         if !queue.isEmpty {
-            guard valid else { abort("Text changed. Reopen Translate & Listen."); return }
+            guard valid else { abort("Text changed. Reopen Language Tools."); return }
             run("dictate", audio: queue.removeFirst())
         } else if mode != nil {
             render("နားထောင်နေပါသည်…")
@@ -903,7 +955,7 @@ final class WorkspacePanel: KeyboardToolPanel {
     private func run(_ op: String, audio: Data? = nil, style: String? = nil) {
         guard online, stage == nil else { return }
         guard op == "dictate" || draft.unicodeScalars.count <= 5000 else { render("Pro accepts up to 5,000 characters."); return }
-        guard valid, job == nil, (mode == nil || mode == "continuous"), !inspecting else { render("Text changed. Reopen Translate & Listen."); return }
+        guard valid, job == nil, (mode == nil || mode == "continuous"), !inspecting else { render("Text changed. Reopen Language Tools."); return }
         // The generic Natural preset asks for Burmese. For translated text, use
         // the service's idiomatic wording preset in the known output language.
         let natural = style == "Natural" && translated && input != CopiedTextLanguage.burmese
@@ -915,13 +967,13 @@ final class WorkspacePanel: KeyboardToolPanel {
         job = Task { [weak self] in
             do {
                 guard !Task.isCancelled else { return }
-                guard self?.valid == true else { self?.abort("Text changed. Reopen Translate & Listen."); return }
+                guard self?.valid == true else { self?.abort("Text changed. Reopen Language Tools."); return }
                 let reply = try await send(request)
                 guard let self, !Task.isCancelled else { return }
                 job = nil
                 // An editor can change without notifying the keyboard. Keep the
                 // previous preview, transcript and Undo history in that case.
-                guard valid else { abort("Text changed. Reopen Translate & Listen."); return }
+                guard valid else { abort("Text changed. Reopen Language Tools."); return }
                 guard let text = reply.text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                     if reply.raw?.isEmpty == true && (mode == "continuous" || !queue.isEmpty) { drain() }
                     else { abort(reply.raw?.isEmpty == true ? "အသံမကြားရပါ။" : "ခဏနေမှ ပြန်ကြိုးစားပါ။") }
@@ -964,6 +1016,12 @@ extension WorkspacePanel {
         target = input == CopiedTextLanguage.burmese
             ? (online && Self.proTargets[preferred] == nil ? .english : preferred)
             : CopiedTextLanguage.burmese
+    }
+
+    /// A target chosen in one mode, or restored by Undo, may not exist in the other.
+    private func limitTarget() {
+        let unsupported = online ? Self.proTargets[target] == nil : target == input
+        if unsupported { target = input == CopiedTextLanguage.burmese ? .english : CopiedTextLanguage.burmese }
     }
 
     private func updateLanguages() {
@@ -1146,10 +1204,11 @@ extension WorkspacePanel {
     private func cover(with view: UIView) {
         dismissApply()
         pasteRequest.cancel()
-        subviews.forEach { $0.isHidden = $0 !== modeRow }
+        subviews.forEach { $0.isHidden = $0 !== modeSwitch }
         view.translatesAutoresizingMaskIntoConstraints = false
         addSubview(view)
-        bringSubviewToFront(modeRow)
+        bringSubviewToFront(modeSwitch)
+        updateModeSwitch()
         NSLayoutConstraint.activate([
             view.leadingAnchor.constraint(equalTo: leadingAnchor), view.trailingAnchor.constraint(equalTo: trailingAnchor),
             view.topAnchor.constraint(equalTo: topAnchor), view.bottomAnchor.constraint(equalTo: bottomAnchor)

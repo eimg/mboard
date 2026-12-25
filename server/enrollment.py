@@ -1,10 +1,13 @@
 """Activation and per-request authorization. Store no codes in clear text."""
 
+import asyncio
 import base64
 import hashlib
 import re
 import secrets
 import time
+from collections import Counter
+from enum import IntEnum
 from typing import Literal
 
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -19,6 +22,15 @@ APP_ID = CONFIG.apple_app_id
 
 PAUSED = CONFIG.control_dir / "disabled"
 UPLOADS, UPLOADS_PER_SOURCE = CONFIG.activation_uploads, CONFIG.activation_uploads_per_peer
+RECOVERY_SEATS = 10
+
+
+class Grant(IntEnum):
+    # Stored in the original devices.paired column. Older workers deny unknown values.
+    STANDARD = 0
+    DEVELOPMENT = 1
+    UNLOCKED = 2
+    RECOVERY = 3
 
 
 def digest(code):
@@ -68,6 +80,8 @@ class Access:
                 if path.exists():
                     self.developers.add(path.read_bytes())
         self.revocations = android_proof.Revocations()
+        self.android_proofs = Counter()
+        self.recovery_events = Counter()
         self.challenges = {}
         self.sources = {}
         self.salt = secrets.token_bytes(16)
@@ -81,6 +95,8 @@ class Access:
             expires INTEGER, capacity INTEGER);
         CREATE TABLE IF NOT EXISTS devices(
             kid TEXT PRIMARY KEY, public BLOB NOT NULL, code TEXT NOT NULL, paired INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS recovery(
+            code TEXT PRIMARY KEY, redeemed INTEGER);
         CREATE INDEX IF NOT EXISTS by_code ON devices(code);
         CREATE TABLE IF NOT EXISTS suspensions(kid TEXT PRIMARY KEY, until INTEGER);
         CREATE TRIGGER IF NOT EXISTS remove_suspension AFTER DELETE ON devices
@@ -95,13 +111,30 @@ class Access:
             AND state IN ('active','paused') AND (expires IS NULL OR expires>?)""",
             (kid, int(time.time()), int(time.time())),
         ).fetchone()
-        if not row or row[1] not in (0, 1):
+        if not row or row[1] not in tuple(Grant):
             return None
-        if row[1] == 1 and row[0] not in self.developers:
+        if row[1] == Grant.DEVELOPMENT and row[0] not in self.developers:
+            return None
+        if row[1] == Grant.UNLOCKED and not CONFIG.unlocked_daily_micros:
             return None
         return ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), row[0])
 
+    def recovery(self, code):
+        return self.db.execute("SELECT redeemed FROM recovery WHERE code=?", (code,)).fetchone()
+
     def allowed(self, code, kid):
+        recovery = self.recovery(code)
+        if recovery:
+            # A consumed invitation can only reconnect its original, still-current
+            # grant. Switching codes, upgrading or revoking never frees it for reuse.
+            existing = self.db.execute(
+                "SELECT code,paired FROM devices WHERE kid=?", (kid,)
+            ).fetchone()
+            if recovery[0] is None:
+                if existing:
+                    return None
+            elif existing != (code, Grant.RECOVERY):
+                return None
         return self.db.execute(
             """SELECT 1 FROM codes WHERE hash=? AND state='active'
             AND (expires IS NULL OR expires>?)
@@ -158,12 +191,16 @@ class Access:
         code = digest(data.code)
         if not self.allowed(code, kid):
             return 403, {}
+        recovery = self.recovery(code)
         if data.op == "challenge":
             if data.challenge or data.keyID or data.proof or data.androidChain:
                 return 400, {}
             # A fresh, signed challenge is required even on reactivation.
             token = secrets.token_hex(32)
             self.challenges[kid] = (time.monotonic() + 180, code, token)
+            if recovery:
+                self.recovery_events["challenge"] += 1
+                return 200, {"challenge": token, "attest": False}
             known = self.db.execute(
                 "SELECT 1 FROM devices WHERE kid=? AND paired=0", (kid,)
             ).fetchone()
@@ -173,17 +210,36 @@ class Access:
             return 403, {}
         del self.challenges[kid]
         known = self.db.execute("SELECT 1 FROM devices WHERE kid=? AND paired=0", (kid,)).fetchone()
+        # Only standard grants can reuse a previous proof. A returning
+        # unlocked installation must attest on each new activation.
         paired = point in self.developers and not known
-        if data.androidChain:
+        grant = Grant.DEVELOPMENT if paired else Grant.STANDARD
+        if recovery:
+            if data.proof or data.keyID or data.androidChain:
+                return 403, {}
+            grant = Grant.RECOVERY
+        elif data.androidChain:
             if paired or known or not data.proof or data.keyID:
+                self.android_proofs["unexpected_fields"] += 1
                 return 422, {}
             try:
                 blocked = await self.revocations.get()
-                android_proof.verify(data, point, blocked)
-            except android_proof.Unavailable:
+                boot, factory = await asyncio.to_thread(android_proof.verify, data, point, blocked)
+            except android_proof.VerifierUnavailable:
+                self.android_proofs["verifier_unavailable"] += 1
                 return 503, {}
-            except Exception:  # noqa: BLE001 - Fail closed without logging request or provider data.
+            except android_proof.Unavailable:
+                self.android_proofs["revocations_unavailable"] += 1
+                return 503, {}
+            except Exception as exc:  # noqa: BLE001 - Fail closed without logging request data.
+                self.android_proofs[android_proof.failure_reason(exc)] += 1
                 return 422, {}
+            if boot is android_proof.BootState.UNLOCKED and CONFIG.unlocked_daily_micros:
+                grant = Grant.UNLOCKED
+            elif boot is not android_proof.BootState.VERIFIED:
+                self.android_proofs["boot_denied"] += 1
+                return 422, {}
+            self.android_proofs[boot.value + ("_factory" if factory else "")] += 1
         elif not paired and not known:
             # Bind Apple's proof to the exact signing key and one-time server nonce.
             if not data.keyID or not data.proof:
@@ -195,9 +251,18 @@ class Access:
             self.db.execute("BEGIN IMMEDIATE")
             if not self.allowed(code, kid):
                 return 403, {}
+            if recovery and recovery[0] is None:
+                # First successful signed activation consumes the code atomically.
+                # Only the redemption deadline expires, not the resulting grant.
+                if not self.db.execute(
+                    "UPDATE recovery SET redeemed=? WHERE code=? AND redeemed IS NULL",
+                    (int(time.time()), code),
+                ).rowcount:
+                    return 403, {}
+                self.db.execute("UPDATE codes SET expires=NULL WHERE hash=?", (code,))
             self.db.execute(
                 """INSERT INTO devices VALUES(?,?,?,?)
                 ON CONFLICT(kid) DO UPDATE SET public=excluded.public, code=excluded.code, paired=excluded.paired""",
-                (kid, point, code, int(paired)),
+                (kid, point, code, grant),
             )
         return 200, {}

@@ -119,7 +119,7 @@ class Smoke : Instrumentation() {
         check(root.findAccessibilityNodeInfosByText(mic).any { it.isEnabled == allowDictation }) {
             "Expected microphone state: $mic"
         }
-        for (name in listOf("Emoji", "Undo", "Burmese dictation", "Translate & Listen", "Saved Text", "Quick Paste"))
+        for (name in listOf("Emoji", "Undo", "Burmese dictation", "Language Tools", "Saved Text", "Quick Paste"))
             check(root.findAccessibilityNodeInfosByText(name).isEmpty()) { "Private field action $name" }
     }
 
@@ -215,15 +215,15 @@ class Smoke : Instrumentation() {
         tap("Close panel")
         tap("Undo")
         awaitResult("Paste cleared") { editor("prose")?.isShowingHintText == true }
-        tap("Translate & Listen", longPress = true)
+        tap("Language Tools", longPress = true)
         tap("Remove button")
         tap("Close panel")
-        awaitResult("Translate removed") { onToolbar("Saved Text") && !onToolbar("Translate & Listen") }
+        awaitResult("Translate removed") { onToolbar("Saved Text") && !onToolbar("Language Tools") }
         tap("Keyboard tools")
         tap("Customize Toolbar")
         tap("Reset to Default")
         tap("Close panel")
-        awaitResult("Translate restored") { onToolbar("Translate & Listen") }
+        awaitResult("Translate restored") { onToolbar("Language Tools") }
         val store = SavedText(targetContext)
         val sample = listOf(Snippet("ကခ", "Test reply"))
         check(store.save(emptyList(), sample))
@@ -1002,7 +1002,7 @@ class Smoke : Instrumentation() {
                 }
                 if (suite == "review") {
                     tap("Keyboard tools")
-                    tap("Translate & Listen")
+                    tap("Language Tools")
                     tap("Translate to မြန်မာ")
                     tap("Apply changes")
                     tap("Add below")
@@ -1010,7 +1010,7 @@ class Smoke : Instrumentation() {
                     tap("Undo")
                     expect("Thank you.")
                     tap("Keyboard tools")
-                    tap("Translate & Listen")
+                    tap("Language Tools")
                     tap("Translate to မြန်မာ")
                     tap("Apply changes")
                     tap("Replace")
@@ -1027,7 +1027,7 @@ class Smoke : Instrumentation() {
                         activity.field.setSelection(source.length)
                     }
                     tap("Keyboard tools")
-                    tap("Translate & Listen")
+                    tap("Language Tools")
                     tap("Translate to Japanese")
                     tap("Show English")
                     awaitResult("English preview") {
@@ -1129,7 +1129,7 @@ class Smoke : Instrumentation() {
                 }
                 if (suite == "assist") {
                     tap("Keyboard tools")
-                    tap("Translate & Listen")
+                    tap("Language Tools")
                     awaitResult("Empty workspace") {
                         uiAutomation.windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
                             ?.root?.findAccessibilityNodeInfosByText("Offline Mode")?.isNotEmpty() == true
@@ -1141,7 +1141,7 @@ class Smoke : Instrumentation() {
                     for (c in "3+4=") tap(c.toString())
                     expect("3+4=")
                     tap("Show toolbar")
-                    tap("Translate & Listen")
+                    tap("Language Tools")
                     tap("Read Aloud", longPress = true)
                     tap("Back to editing")
                     tap("Close panel")
@@ -1251,9 +1251,15 @@ class Smoke : Instrumentation() {
                 if (suite == "smoke") {
                     tap("ေ")
                     tap("ႎ")
+                    tap("Shift")
                     tap("ႏ")
                     expect("B ခႎေႏ A")
                     tap("Delete")
+                    for ((key, tone) in listOf("ည" to "ႇ", "ယ" to "ႈ", "း" to "ႏ")) {
+                        tap(key, longPress = true)
+                        expect("B ခႎေ${tone} A")
+                        tap("Delete")
+                    }
                     expect("B ခႎေ A")
                     tap("Shift")
                     tap("သ")

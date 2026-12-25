@@ -288,7 +288,7 @@ struct BurmeseComposition {
             text = "၎င်း"
             return
         case "၀":
-            if text == "၀", "ါာိီုူေဲံျြွှ".unicodeScalars.contains(scalar) {
+            if text == "၀", "ါာိီုူေဲဴံျြွှ".unicodeScalars.contains(scalar) {
                 text = "ဝ"
             } else if scalar == "်", text.unicodeScalars.count == 2,
                       let final = text.unicodeScalars.last, "ငမနတကယ".unicodeScalars.contains(final) {
@@ -377,14 +377,14 @@ struct BurmeseComposition {
     }
 
     // Only the marks in the current editable run can replace one another.
-    private static let editableMarks = "ျြွှိီုူဲံ့ေ်".unicodeScalars
+    private static let editableMarks = "ျြွှိီဴုူဲံ့ေ်".unicodeScalars
 
     private static func replacedMarks(for incoming: Unicode.Scalar) -> String.UnicodeScalarView? {
         switch incoming {
         case "ျ", "ြ", "ွ", "ှ": return String(incoming).unicodeScalars
-        case "ိ", "ီ": return "ိီဲ်".unicodeScalars
+        case "ိ", "ီ", "ဴ": return "ိီဴဲ်".unicodeScalars
         case "ု", "ူ": return "ုူ".unicodeScalars
-        case "ဲ", "်": return "ိီဲံ်".unicodeScalars
+        case "ဲ", "်": return "ိီဴဲံ်".unicodeScalars
         case "ံ": return "ဲံ်".unicodeScalars
         default: return nil
         }
@@ -392,11 +392,11 @@ struct BurmeseComposition {
 
     private static func movesBefore(_ incoming: Unicode.Scalar, _ previous: Unicode.Scalar) -> Bool {
         switch incoming {
-        case "ျ": return "ြွှေိီုူဲံ့ါာ".unicodeScalars.contains(previous)
-        case "ြ": return "ွှေိီုူဲံ့ါာ".unicodeScalars.contains(previous)
-        case "ွ": return "ှေိီုူဲံ့ါာ".unicodeScalars.contains(previous)
-        case "ှ": return "ေိီုူဲံ့ါာ်".unicodeScalars.contains(previous)
-        case "ိ", "ီ": return "ုူံ့".unicodeScalars.contains(previous)
+        case "ျ": return "ြွှေိီဴုူဲံ့ါာ".unicodeScalars.contains(previous)
+        case "ြ": return "ွှေိီဴုူဲံ့ါာ".unicodeScalars.contains(previous)
+        case "ွ": return "ှေိီဴုူဲံ့ါာ".unicodeScalars.contains(previous)
+        case "ှ": return "ေိီဴုူဲံ့ါာ်".unicodeScalars.contains(previous)
+        case "ိ", "ီ", "ဴ": return "ုူံ့".unicodeScalars.contains(previous)
         case "ု", "ူ": return "ဲံ့".unicodeScalars.contains(previous)
         case "ဲ", "ံ": return previous == "့"
         case "့": return previous == "်"

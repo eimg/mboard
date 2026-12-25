@@ -174,7 +174,7 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
                 return (Choice(id: "paO", title: "ပအိုဝ်ႏ", example: "မြန်မာကီးဘုတ်တွင် ꩻ နှင့် ႏ ထည့်ရန်"),
                         activeChoices.paO)
             case .taAng:
-                return (Choice(id: "taAng", title: "တအာင်း", example: "မြန်မာကီးဘုတ်တွင် ႎ၊ ◌ႇ၊ ◌ႈ နှင့် ◌ႏ ထည့်ရန်"),
+                return (Choice(id: "taAng", title: "တအာင်း", example: "မြန်မာကီးဘုတ်တွင် ႎ၊ ◌ဴ၊ ◌ႇ၊ ◌ႈ နှင့် ◌ႏ ထည့်ရန်"),
                         activeChoices.taAng)
             }
         case .aaCorrection:

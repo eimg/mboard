@@ -9,6 +9,8 @@ control_dir = "/example/controls"
 
 # Reservations and spending limits use millionths of a US dollar.
 daily_micros = 5000000
+# Zero disables the separate unlocked Android grant.
+unlocked_daily_micros = 0
 monthly_micros = 50000000
 client_daily_micros = 250000
 client_per_minute = 20

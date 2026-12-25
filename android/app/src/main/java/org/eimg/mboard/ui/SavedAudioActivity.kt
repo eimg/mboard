@@ -128,7 +128,7 @@ class SavedAudioActivity : MBoardActivity() {
             if (page > 0) body.item(action("Newer readings") { showPage(page - 1, filter) })
             if (items.isEmpty()) {
                 body.title("No saved audio yet")
-                body.note("In Translate & Listen, hold the speaker and tap Save Audio. Keep MBoard open to prepare the audio offline.")
+                body.note("In Language Tools, hold the speaker and tap Save Audio. Keep MBoard open to prepare the audio offline.")
             }
             var last: LocalDate? = null
             for (entry in visible) {

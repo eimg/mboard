@@ -649,8 +649,10 @@ final class CoreTests: XCTestCase {
             for pali in [false, true] {
                 let standard = KeyboardLayout.letters(.burmese, shift: false, paliSanskrit: pali, paO: paO)
                 let rows = KeyboardLayout.letters(.burmese, shift: false, paliSanskrit: pali, paO: paO, taAng: true)
-                XCTAssertEqual(rows[0].filter { $0.text == "ႏ" }.count, 1)
-                XCTAssertEqual(rows[0][2].alternatives.first, "ဋ")
+                XCTAssertEqual(rows[0][2].text, "ဋ")
+                XCTAssertEqual(rows[0][2].alternatives.first, "ဋ္ဌ")
+                XCTAssertFalse(rows.joined().contains { $0.text == "ႏ" })
+                XCTAssertEqual(rows.joined().flatMap(\.alternatives).filter { $0 == "ႏ" }.count, 1)
                 XCTAssertEqual(rows[0][9].text, paO ? "ꩻ" : "၏")
                 XCTAssertEqual(rows[1][8].text, "ႎ")
                 XCTAssertEqual(rows[1][8].alternatives, ["သ"] + standard[1][8].alternatives)
@@ -659,7 +661,14 @@ final class CoreTests: XCTestCase {
                     XCTAssertEqual(key.alternatives[key.defaultIndex], upper.text, key.text)
                 }
                 XCTAssertEqual(rows[2][5].alternatives, standard[2][5].alternatives + ["ႇ"])
-                XCTAssertEqual(rows[2][9].alternatives, standard[2][9].alternatives + ["ႈ"])
+                XCTAssertEqual(rows[2][7].alternatives, standard[2][7].alternatives + ["ဴ"])
+                XCTAssertEqual(rows[2][9].alternatives, ["ႏ"] + standard[2][9].alternatives + ["ႈ"])
+                XCTAssertEqual(rows[3][5].alternatives, ["ႇ"] + standard[3][5].alternatives)
+                XCTAssertEqual(rows[3][7].alternatives, ["ႈ"] + standard[3][7].alternatives)
+                if paO {
+                    XCTAssertEqual(rows[0][6].alternatives, standard[0][6].alternatives)
+                    XCTAssertEqual(rows[0][7].alternatives, standard[0][7].alternatives)
+                }
             }
         }
         XCTAssertEqual(KeyboardLayout.letters(.burmese, shift: true, taAng: true)[1][8].text, "သ")
@@ -667,6 +676,8 @@ final class CoreTests: XCTestCase {
             XCTAssertTrue(BurmeseComposition.canCompose(tone))
             XCTAssertEqual(run(["ေ", "ႎ", tone]), ("ႎေ" + tone).unicodeScalars.map(\.value))
         }
+        XCTAssertEqual(run(["က", "ု", "ဴ", "ျ"]), "ကျဴု".unicodeScalars.map(\.value))
+        XCTAssertEqual(run(["က", "ဲ", "ဴ", "ေ", "ႎ"]), "ကဴႎေ".unicodeScalars.map(\.value))
     }
 
     func testPaOTopRowAndShortcuts() {

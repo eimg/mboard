@@ -14,6 +14,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
 import clients
+import codes
 import enrollment
 import pilot
 
@@ -92,7 +93,7 @@ class PrivatePilot(unittest.TestCase):
         self.assertEqual(self.post(body).status_code, 401)
 
     def test_unknown_grant_type_denied(self):
-        self.db.execute("UPDATE devices SET paired=2")
+        self.db.execute("UPDATE devices SET paired=99")
         self.db.commit()
         self.assertEqual(self.post(b'{"op":"status"}').status_code, 401)
 
@@ -275,6 +276,109 @@ class PrivatePilot(unittest.TestCase):
         self.assertEqual(self.post(b'{"op":"status"}').status_code, 401)
         self.assertTrue(sign("challenge").json()["attest"])
 
+    def test_recovery_redemption_and_reactivation(self):
+        db = self.db
+        text = "TEST-RECOVERY"
+        code = enrollment.digest(text)
+        codes.update(db, "recovery", code)
+        codes.update(db, "issue", enrollment.digest("NORMAL-CODE"))
+        other = ec.generate_private_key(ec.SECP256R1())
+
+        def command(op, key=self.key, invitation=text, **fields):
+            point = key.public_key().public_bytes(
+                serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint
+            )
+            data = dict(
+                publicKey=base64.b64encode(point).decode(), code=invitation, op=op, **fields
+            )
+            with patch.object(self, "key", key), patch.object(self, "point", point):
+                return self.post(json.dumps(data).encode(), path="/v1/activate")
+
+        self.assertEqual(command("challenge").status_code, 403)  # Don't downgrade a real grant.
+        with db:
+            db.execute("DELETE FROM devices")
+        rival = command("challenge", other).json()["challenge"]
+        response = command("challenge").json()
+        self.assertFalse(response["attest"])
+        nonce = response["challenge"]
+        self.assertEqual(command("activate", challenge="stale").status_code, 403)
+        self.assertEqual(command("activate", challenge=nonce).status_code, 200)
+        self.assertEqual(command("activate", challenge=nonce).status_code, 403)
+        self.assertEqual(command("activate", other, challenge=rival).status_code, 403)
+        self.assertEqual(command("challenge", other).status_code, 403)
+        self.assertEqual(
+            db.execute("SELECT paired FROM devices").fetchone(), (enrollment.Grant.RECOVERY,)
+        )
+        self.assertNotIn(text, str(list(db.iterdump())))
+        self.assertRaises(
+            ValueError, codes.update, db, "rotate", code, enrollment.digest("BAD-ROTATE")
+        )
+        self.state.access = pilot.Access(db)
+        with patch.object(time, "time", return_value=time.time() + 86401):
+            self.assertEqual(self.post(b'{"op":"status"}').status_code, 200)
+            retry = command("challenge").json()["challenge"]
+            self.assertEqual(command("activate", challenge=retry).status_code, 200)
+            normal = command("challenge", invitation="NORMAL-CODE").json()
+            self.assertTrue(normal["attest"])
+            self.assertEqual(
+                command(
+                    "activate", invitation="NORMAL-CODE", challenge=normal["challenge"]
+                ).status_code,
+                403,
+            )
+        clients.change(db, "suspend", self.kid)
+        self.assertEqual(command("challenge").status_code, 403)
+        self.assertEqual(self.post(b'{"op":"status"}').status_code, 401)
+        clients.change(db, "resume", self.kid)
+        codes.update(db, "revoke", code)
+        self.assertEqual(self.post(b'{"op":"status"}').status_code, 401)
+        self.assertEqual(command("challenge", other).status_code, 403)
+
+    def test_recovery_capacity_and_expiration(self):
+        db = self.db
+        first = enrollment.digest("TEST-FIRST")
+        with patch.object(time, "time", return_value=1000):
+            codes.update(db, "recovery", first)
+            self.assertTrue(self.state.access.allowed(first, "new"))
+            for i in range(9):
+                codes.update(db, "recovery", enrollment.digest(f"TEST-OTHER-{i}"))
+            codes.update(db, "pause", first)
+            self.assertRaises(ValueError, codes.update, db, "recovery", "extra")
+            codes.update(db, "resume", first)
+        with patch.object(time, "time", return_value=1000 + 86400):
+            self.assertIsNone(self.state.access.allowed(first, "new"))
+            codes.update(db, "recovery", "extra")
+
+    def test_recovery_reservations(self):
+        ledger = self.state.ledger
+        self.state.routes = {(pilot.MODEL, "fireworks")}
+        self.state.fresh = time.monotonic() + 60
+        with self.db:
+            self.db.execute("UPDATE devices SET paired=3")
+            self.db.executemany(
+                "INSERT INTO devices VALUES(?,X'00','test',3)", [(str(i),) for i in range(5)]
+            )
+        hold = ledger.reserve(100000, self.kid)
+        self.assertRaises(pilot.Limit, ledger.reserve, 1, self.kid)
+        self.assertEqual(
+            self.post(b'{"op":"style","style":"Polite","draft":"test"}').status_code, 402
+        )
+        self.state.client.post.assert_not_awaited()
+        self.assertEqual(self.state.access.recovery_events["limit"], 1)
+        for i in range(4):
+            ledger.reserve(100000, str(i))
+        self.assertRaises(pilot.Limit, ledger.reserve, 1, "4")
+        with self.db:
+            self.db.execute("UPDATE devices SET paired=0 WHERE kid=?", (self.kid,))
+        ledger.settle(hold, 100000, 0.01, self.kid)
+        ledger.reserve(90000, "4")
+        self.assertEqual(
+            self.db.execute("SELECT amount FROM recovery_budget").fetchone(), (500000,)
+        )
+        self.assertIsNone(self.db.execute("SELECT amount FROM unlocked_budget").fetchone())
+        self.assertRaises(pilot.Limit, ledger.reserve, 1, "4")
+        self.assertEqual(self.post(b'{"op":"status"}').status_code, 200)
+
     def test_code_requires_attestation_and_revocation_is_immediate(self):
         self.db.execute("DELETE FROM devices")
         self.db.commit()
@@ -362,8 +466,6 @@ class PrivatePilot(unittest.TestCase):
         self.state.client.post.assert_not_awaited()
 
     def test_suspension_isolated_and_expires(self):
-        import codes
-
         old, new = map(enrollment.digest, ["TEST-ONE", "TEST-TWO"])
         codes.update(self.db, "issue", old)
         other = "b" * 64
@@ -427,12 +529,13 @@ class PrivatePilot(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             path = root + "/test.db"
             ledger = pilot.Ledger(path)
-            day = ledger.reserve(pilot.CLIENT_USD_MICROS, self.kid)
             pilot.Access(ledger.db)
             with ledger.db:
                 ledger.db.execute(
                     "INSERT INTO devices VALUES(?,?,'test',0)", (self.kid, self.point)
                 )
+                ledger.db.execute("INSERT INTO devices VALUES('other',?,'test',0)", (self.point,))
+            day = ledger.reserve(pilot.CLIENT_USD_MICROS, self.kid)
             clients.change(ledger.db, "suspend", self.kid)
             ledger.db.close()
             ledger = pilot.Ledger(path)

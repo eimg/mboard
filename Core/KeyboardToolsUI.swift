@@ -32,7 +32,8 @@ struct GlyphMetrics {
 enum KeyLabelFit {
     private static let repertoire = (KeyboardLayout.base.flatMap { $0 }
         + KeyboardLayout.shifted.flatMap { $0 } + KeyboardLayout.topShift + ["ႎ"]
-        + KeyboardLayout.paOTones.values.map { LetterKey.label(for: $0) }).joined(separator: " ")
+        + Set(KeyboardLayout.paOTones.values).union(KeyboardLayout.taAngTones.values)
+            .map { LetterKey.label(for: $0) }).joined(separator: " ")
     private static var references: [CGFloat: GlyphMetrics] = [:]
 
     static func reference(_ font: UIFont) -> GlyphMetrics {

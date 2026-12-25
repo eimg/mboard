@@ -72,8 +72,9 @@ final class KeyAlternativeHintTests: XCTestCase {
         let popup = KeyPopup()
         let rows = KeyboardLayout.letters(.burmese, shift: false, paliSanskrit: true, paO: true, taAng: true)
         for (row, col, expected) in [(0, 1, "၂"), (0, 7, "၈"), (1, 3, "မ္ဖ"), (1, 6, "က္လ"),
-                                     (1, 1, "တွ"), (1, 2, "န္ထ"), (0, 6, "့ႏ"), (0, 7, "ုဲ"), (0, 9, "၀"), (0, 2, "ဋ"),
+                                     (1, 1, "တွ"), (1, 2, "န္ထ"), (0, 6, "့ႏ"), (0, 7, "ုဲ"), (0, 9, "၀"), (0, 2, "ဋ္ဌ"),
                                      (0, 6, "ရ်္"), (3, 3, "ၙ"), (2, 2, "ိုက်"), (2, 5, "ႇ"), (2, 9, "ႈ"),
+                                     (2, 7, "ဴ"), (2, 9, "ဏ္ဌ"), (3, 5, "ဉ"), (3, 7, "ဧ"),
                                      (1, 8, "ဿ"), (1, 8, "သ္တ")] {
             let letter = rows[row][col]
             let key = KeyButton(title: letter.text)
@@ -244,7 +245,8 @@ final class KeyAlternativeHintTests: XCTestCase {
             + KeyboardLayout.letters(.english, shift: false).flatMap { $0 }
             + KeyboardLayout.letters(.english, shift: true).flatMap { $0 }
             + KeyboardLayout.numberKeys(.burmese, punctuation: false)
-            + KeyboardLayout.letters(.burmese, shift: false, paO: true, taAng: true).flatMap { $0 }.filter { ["ႏ", "ꩻ", "ႎ"].contains($0.text) }
+            + KeyboardLayout.letters(.burmese, shift: false, paO: true).flatMap { $0 }.filter { ["ႏ", "ꩻ"].contains($0.text) }
+            + KeyboardLayout.letters(.burmese, shift: false, taAng: true).flatMap { $0 }.filter { ["ႎ", "ည", "ယ", "း"].contains($0.text) }
             + [KeyboardLayout.period, KeyboardLayout.burmesePeriod(), KeyboardLayout.burmesePeriod(regional: .shan)]
         for (width, height, scale, percent) in [(CGFloat(25), CGFloat(41), CGFloat(1), 100),
                                                  (39, 43, 1, 100), (70, 24, 1, 100), (95, 60, 1.3, 100),

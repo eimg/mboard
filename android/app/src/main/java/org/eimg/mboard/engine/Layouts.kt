@@ -79,11 +79,12 @@ internal object Layouts {
         "ဗ ှ ီ ္ ွ ံ ဲ ဒ ဓ ဏ္ဌ", "ဇ ဌ ဃ ဠ ဎ ဉ ဦ ဧ"
     ).map { it.split(' ') }
     private val topShift = "ဍ္ဎ ကျပ် ဋ္ဌ င်္ ေါ ဩ ၒ ၔ ၐ".split(" ")
-    // Include shifted compounds when sizing the base layer so switching Shift cannot move its baseline.
     // Keep the original top-row keys on a short hold of the corresponding tone.
     private val paOTones = mapOf("ဋ" to "ႏ", "၏" to "ꩻ")
+    private val taAngTones = mapOf("ည" to "ႇ", "ယ" to "ႈ", "း" to "ႏ")
     private val paOShortcuts = mapOf("ရ" to "့ႏ", "ဂ" to "ုဲ")
-    val burmeseLegends = (base.flatten() + upper.flatten() + topShift + paOTones.values + "ႎ").distinct()
+    // Include shifted compounds when sizing the base layer so switching Shift cannot move its baseline.
+    val burmeseLegends = (base.flatten() + upper.flatten() + topShift + paOTones.values + taAngTones.values + "ႎ").distinct()
 
     // Slide choices follow the default alternate. Keep the order in sync with KeyboardLegends.
     private val additionalHolds = mapOf(
@@ -165,12 +166,15 @@ internal object Layouts {
     private fun burmese(shift: Boolean, numbers: Boolean, paliSanskrit: Boolean, paO: Boolean, taAng: Boolean) = base.mapIndexed { row, keys ->
         keys.mapIndexed letter@{ column, text ->
             val shifted = if (row == 0 && numbers) topShift.getOrNull(column) ?: text else upper[row][column]
-            val tone = if (paO || (taAng && text == "ဋ")) paOTones[text] else null
+            // Ta’ang puts ႏ on ◌း even when Pa’O is also enabled.
+            val tone = if (paO && !(taAng && text == "ဋ")) paOTones[text] else null
+            val taAngTone = if (taAng) taAngTones[text] else null
             val taAngLetter = taAng && text == "သ"
-            if (shift) return@letter Key(if (taAngLetter) text else shifted)
+            if (shift) return@letter Key(if (taAngLetter) text else taAngTone ?: shifted)
             val label = if (taAngLetter) "ႎ" else tone ?: text
             Key(label, buildList {
                 if (tone != null || taAngLetter) add(text)
+                if (taAngTone != null) add(taAngTone)
                 // Shift preserves ကျပ် and kinzi even when the brief hold differs.
                 when {
                     text == "ဝ" -> { add("ွ"); add("ကျပ်") }
@@ -181,6 +185,7 @@ internal object Layouts {
                 val holds = if (paliSanskrit) additionalHolds else everydayHolds
                 addAll(holds[text].orEmpty())
                 if (paO) paOShortcuts[text]?.let { add(it) }
+                if (taAng && text == "ု") add("ဴ")
                 if (taAng && text == "့") add("ႇ")
                 if (taAng && text == "း") add("ႈ")
                 if (row == 0 && !numbers) add(shifted)

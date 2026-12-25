@@ -129,6 +129,7 @@ enum KeyboardLayout {
     }
     // Keep the original top-row keys on a short hold of the corresponding tone.
     static let paOTones = ["ဋ": "ႏ", "၏": "ꩻ"]
+    static let taAngTones = ["ည": "ႇ", "ယ": "ႈ", "း": "ႏ"]
     private static let paOShortcuts = ["ရ": "့ႏ", "ဂ": "ုဲ"]
 
     // First choice is the short hold. Keep in sync with Android Layouts.
@@ -182,16 +183,20 @@ enum KeyboardLayout {
         return base.enumerated().map { row, letters in
             letters.enumerated().map { col, letter in
                 let taAngLetter = taAng && letter == "သ"
+                let taAngTone = taAng ? taAngTones[letter] : nil
                 if shift {
                     if taAngLetter { return LetterKey(letter) }
                     if row == 0 && numberRow { return LetterKey(topShift[col]) }
-                    return LetterKey(shifted[row][col])
+                    return LetterKey(taAngTone ?? shifted[row][col])
                 }
                 let existing = row == 0 ? topHolds[col] : [shifted[row][col]]
                 var choices = existing + (holds[letter] ?? [])
-                let tone = paO || (taAng && letter == "ဋ") ? paOTones[letter] : nil
+                // Ta’ang puts ႏ on ◌း even when Pa’O is also enabled.
+                let tone = paO && !(taAng && letter == "ဋ") ? paOTones[letter] : nil
                 if tone != nil || taAngLetter { choices.insert(letter, at: 0) }
+                if let taAngTone { choices.insert(taAngTone, at: 0) }
                 if paO, let shortcut = paOShortcuts[letter] { choices.append(shortcut) }
+                if taAng && letter == "ု" { choices.append("ဴ") }
                 if taAng && letter == "့" { choices.append("ႇ") }
                 if taAng && letter == "း" { choices.append("ႈ") }
                 if row == 0 && !numberRow { choices.append(shifted[0][col]) }

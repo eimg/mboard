@@ -766,7 +766,7 @@ class KeyboardTest {
         assertTrue(prefs.autoReplace)
         tap("Keyboard tools")
         assertTrue(view.descendants().none { it is android.widget.Switch ||
-            it.contentDescription in listOf("Set up dictation", "Burmese dictation", "Translate & Listen") })
+            it.contentDescription in listOf("Set up dictation", "Burmese dictation", "Language Tools") })
     }
 
     @Test fun clearingWordsRequiresConfirmationAndKeepsShortcuts() {
@@ -910,7 +910,7 @@ class KeyboardTest {
         assertEquals("", next.text.toString())
     }
 
-    @Test fun holdingAMarkedShortcutUsesOfflineOnlyWhenReleasedInside() {
+    @Test fun holdingTheMarkedMicUsesOfflineOnlyWhenReleasedInside() {
         val pro = online("online")
         val offline = voice()
         val field = start(text = "draft")
@@ -929,10 +929,10 @@ class KeyboardTest {
             touch(MotionEvent.ACTION_UP, if (slide) -40f else button.width / 2f)
             shadowOf(android.os.Looper.getMainLooper()).idle()
         }
-        hold("Translate & Listen, Pro online", slide = true)
-        assertFalse((view as Keys).showingPanel)
-        hold("Translate & Listen, Pro online", slide = false)
-        assertTrue(view.descendants().filterIsInstance<TextView>().any { it.text.toString() == "Offline Mode" })
+        // Pro must not take the hold that every other shortcut uses for customizing.
+        val tools = view.descendants().single { it.contentDescription?.toString() == "Language Tools, Pro online" }
+        assertTrue(tools.performLongClick())
+        assertTrue(has("Remove button"))
         tap("Close panel")
         layoutKeyboard()
         hold("Dictation, Pro online", slide = true)
@@ -949,7 +949,7 @@ class KeyboardTest {
         val field = start()
         val clipboard = activity.getSystemService(ClipboardManager::class.java)
         clipboard.setPrimaryClip(ClipData.newPlainText("", "Hello မင်္ဂလာပါ"))
-        tap("Translate & Listen, Pro online")
+        tap("Language Tools, Pro online")
         assertFalse(view.descendants().filterIsInstance<TextView>().any { it.text.toString() == "Hello မင်္ဂလာပါ" })
         tap("Paste")
         assertEquals("", field.text.toString())
@@ -958,7 +958,7 @@ class KeyboardTest {
         assertFalse((view as Keys).showingPanel)
         tap("Undo")
         assertEquals("", field.text.toString())
-        tap("Translate & Listen, Pro online", "Paste")
+        tap("Language Tools, Pro online", "Paste")
         service.onUpdateSelection(0, 0, 1, 1, -1, -1)
         assertFalse("Moving the caret closes the session", (view as Keys).showingPanel)
         assertTrue(offline.isEmpty() && pro.segments.isEmpty())
@@ -1000,7 +1000,7 @@ class KeyboardTest {
                     override fun performEditorAction(actionCode: Int): Boolean = error("Unexpected submission")
                 }
             }
-            assertFalse(view.descendants().any { it.contentDescription == "Translate & Listen" })
+            assertFalse(view.descendants().any { it.contentDescription == "Language Tools" })
             tap("Burmese dictation")
             callbacks.last()(VoiceUpdate.Result("ရန်ကုန်"))
             assertEquals("ရန်ကုန်", field.text.toString())
@@ -1046,7 +1046,7 @@ class KeyboardTest {
         assertEquals(0, reads)
         assertTrue(callbacks.isEmpty())
         assertFalse(view.descendants().any { it.contentDescription == "Saved Text" })
-        assertFalse(view.descendants().any { it.contentDescription == "Translate & Listen" })
+        assertFalse(view.descendants().any { it.contentDescription == "Language Tools" })
         tap("Burmese dictation", "Finish dictation")
         callbacks.single()(VoiceUpdate.Result("ရန်ကုန်"))
         assertTrue(reads > 0)
@@ -1089,17 +1089,17 @@ class KeyboardTest {
         fun item(name: String) = view.descendants().single { it.contentDescription == name }
         val toolbar = item("Keyboard tools").parent as ViewGroup
         assertSame(item("Show toolbar"), toolbar.getChildAt(toolbar.childCount - 2))
-        assertFalse(view.descendants().any { it.contentDescription == "Translate & Listen" })
+        assertFalse(view.descendants().any { it.contentDescription == "Language Tools" })
         callbacks.last()(VoiceUpdate.Draft("မင်္ဂလာ"))
         val draft = view.descendants().filterIsInstance<android.widget.TextView>().single { it.text == "မင်္ဂလာ" }
         assertSame(toolbar, draft.parent)
         val microphone = toolbar.getChildAt(toolbar.childCount - 1)
         assertTrue(microphone.isAttachedToWindow)
         tap("Show toolbar")
-        assertFalse(item("Translate & Listen").isEnabled)
+        assertFalse(item("Language Tools").isEnabled)
         assertNull(draft.parent)
         assertSame(microphone, toolbar.getChildAt(toolbar.childCount - 1))
-        assertFalse(item("Translate & Listen").performClick() && board.showingPanel)
+        assertFalse(item("Language Tools").performClick() && board.showingPanel)
         assertEquals("", field.text.toString())
         callbacks.last()(VoiceUpdate.Reading)
         callbacks.last()(VoiceUpdate.Draft("late"))
@@ -1302,20 +1302,20 @@ class KeyboardTest {
         assertTrue(has("Insert dictation"))
         tap("Show toolbar")
         assertFalse(has("Insert dictation"))
-        assertTrue(has("Translate & Listen"))
+        assertTrue(has("Language Tools"))
         assertEquals(typed, field.text.toString())
     }
 
     @Test fun workspaceOpensEmptyAndOffersNoEditFromInsideTheText() {
         val field = start()
-        tap("Keyboard tools", "Translate & Listen")
+        tap("Keyboard tools", "Language Tools")
         assertFalse(view.descendants().single { it.contentDescription == "Copy" }.isEnabled)
         tap("Close panel", "Switch to English", "A")
         assertEquals("A", field.text.toString())
         val middle = start(text = "ကျေးဇူးတင်ပါတယ်။")
         middle.setSelection(3)
         service.onUpdateSelection(16, 16, 3, 3, -1, -1)
-        tap("Translate & Listen")
+        tap("Language Tools")
         assertTrue(view.descendants().filterIsInstance<TextView>().any { it.text.toString() == middle.text.toString() })
         assertFalse(has("Apply changes") || has("Insert"))
         tap("Close panel")
@@ -1336,7 +1336,7 @@ class KeyboardTest {
             }
         }
         val field = start(text = "ကျေးဇူးတင်ပါတယ်။", wrap = wrap)
-        tap("Translate & Listen")
+        tap("Language Tools")
         translate()
         tap("Apply changes")
         return field
@@ -1433,7 +1433,7 @@ class KeyboardTest {
         tap("Replace", "Close panel")
         assertEquals(field.length(), field.selectionStart)
         assertEquals(field.length(), field.selectionEnd)
-        tap("Translate & Listen")
+        tap("Language Tools")
         translate()
         tap("Apply changes", "Replace")
         // A blocked main thread can deliver the first check long after the tap.
@@ -1441,7 +1441,7 @@ class KeyboardTest {
         clock.idle()
         assertEquals(field.length(), field.selectionStart)
         tap("Close panel")
-        tap("Translate & Listen")
+        tap("Language Tools")
         translate()
         tap("Apply changes", "Replace")
         field.setSelection(1, 2)
@@ -1468,7 +1468,7 @@ class KeyboardTest {
 
     @Test fun missingBaseModelOffersSetupWithoutSharingTheDraft() {
         val field = start(text = "ကျေးဇူးတင်ပါတယ်။")
-        tap("Translate & Listen")
+        tap("Language Tools")
         translate()
         val deadline = System.nanoTime() + 5_000_000_000L
         fun setup() = view.descendants().filterIsInstance<android.widget.Button>()
@@ -1767,9 +1767,14 @@ class KeyboardTest {
             prefs.set("paliSanskrit", true)
             prefs.set("alternates", 1)
             val field = start()
-            tap("ေ", "ႎ", "ႏ")
+            tap("ေ", "ႎ", "Shift", "ႏ")
             assertEquals("ႎေႏ", field.text.toString())
             tap("Delete")
+            for ((key, tone) in listOf("ည" to "ႇ", "ယ" to "ႈ", "း" to "ႏ")) {
+                tap(key, key)
+                assertEquals("ႎေ" + tone, field.text.toString())
+                tap("Delete")
+            }
             for ((key, tone) in listOf("့" to "ႇ", "း" to "ႈ")) {
                 val cap = view.descendants().single { it.contentDescription == key }
                 val action = cap.createAccessibilityNodeInfo().actionList.single { it.label == tone }
@@ -1780,9 +1785,9 @@ class KeyboardTest {
             }
             tap("Space", "Shift", "သ", "ူ", "Shift", "သ", "ည", "်")
             assertEquals("ႎေ သူသည်", field.text.toString())
-            for (key in listOf("ႎ", "ႏ", "ꩻ")) {
-                assertTrue(view.descendants().single { it.contentDescription == key }.performLongClick())
-            }
+            assertTrue(view.descendants().single { it.contentDescription == "ႎ" }.performLongClick())
+            tap("ဋ")
+            assertTrue(view.descendants().single { it.contentDescription == "ꩻ" }.performLongClick())
             assertEquals("ႎေ သူသည်သဋ၏", field.text.toString())
             val cap = view.descendants().single { it.contentDescription == "ႎ" }
             val ssa = cap.createAccessibilityNodeInfo().actionList.single { it.label == "ဿ" }
@@ -2267,12 +2272,12 @@ class KeyboardTest {
         prefs.set("suggest", false)
         val field = start(text = "draft")
         fun item(name: String) = view.descendants().single { it.contentDescription == name }
-        assertTrue(item("Translate & Listen").performLongClick())
+        assertTrue(item("Language Tools").performLongClick())
         val second = item("Slot 2, Hide keyboard")
         val panel = view.descendants().filterIsInstance<ToolbarEditor>().single()
         fun savedChoice() = panel.descendants().single { it.contentDescription == "Saved Text" }
         val saved = savedChoice()
-        tap("Saved Text") // Swap, then keep only Translate & Listen and Hide.
+        tap("Saved Text") // Swap, then keep only Language Tools and Hide.
         assertSame(saved, savedChoice())
         assertSame(second, item("Slot 2, Hide keyboard"))
         assertTrue(saved.isSelected)
@@ -2281,18 +2286,18 @@ class KeyboardTest {
         assertEquals(listOf(ToolbarAction.TRANSLATE, ToolbarAction.HIDE), ToolbarAction.load(prefs, false))
         assertEquals(ToolbarAction.defaults(true), ToolbarAction.load(prefs, true))
         layoutKeyboard()
-        assertTrue(item("Translate & Listen").left < item("Hide keyboard").left)
+        assertTrue(item("Language Tools").left < item("Hide keyboard").left)
         clipboard.setPrimaryClip(ClipData.newPlainText("test", "hi"))
         item("Saved Text")
         tap("Show toolbar")
         item("Hide keyboard")
-        item("Translate & Listen")
+        item("Language Tools")
         clipboard.setPrimaryClip(ClipData.newPlainText("test", "again"))
         tap("Quick Paste", "Show toolbar")
         assertTrue(item("Hide keyboard").performLongClick())
         tap("Close panel", "Undo")
         assertEquals("draft", field.text.toString())
-        assertTrue(item("Translate & Listen").performLongClick())
+        assertTrue(item("Language Tools").performLongClick())
         tap("Remove button")
         tap("Slot 2, Hide keyboard")
         tap("Remove button")
@@ -2478,7 +2483,7 @@ class KeyboardTest {
         val field = start()
         layoutKeyboard(1280, 800)
         fun toolbarItem(name: String) = view.descendants().first { it.contentDescription == name }
-        val anchors = listOf("Keyboard tools", "Saved Text", "Hide keyboard", "Translate & Listen")
+        val anchors = listOf("Keyboard tools", "Saved Text", "Hide keyboard", "Language Tools")
         val slot = toolbarItem("Keyboard tools").width
         assertTrue(slot > 0)
         for (key in anchors + "လက်ရေး") assertTrue(kotlin.math.abs(slot - toolbarItem(key).width) <= 1)
@@ -2492,7 +2497,7 @@ class KeyboardTest {
             layoutKeyboard(width, 800)
             assertEquals(width < 680, has("Show toolbar"))
             assertFalse(has("လက်ရေး"))
-            for (name in listOf("Saved Text", "Hide keyboard", "Translate & Listen"))
+            for (name in listOf("Saved Text", "Hide keyboard", "Language Tools"))
                 assertEquals(name, width >= 680, has(name))
             assertTrue(has("Hello"))
             assertEquals("Hel", field.text.toString())
@@ -2517,7 +2522,7 @@ class KeyboardTest {
         stageVoice(activity, org.eimg.mboard.speech.ReadingVoice.HTET_MYAT)
         val sample = "ကျောင်း မြန်မာ။ Hello world."
         val field = start(text = sample)
-        tap("Translate & Listen")
+        tap("Language Tools")
         playbackControls()
         pickSpeed("1.2×")
         tap("Save Audio")
@@ -2535,7 +2540,7 @@ class KeyboardTest {
 
     @Test fun workspaceCountsStacksRejectsExcessAndPicksTheVoiceLanguage() {
         val field = start(text = "ကျောင်း မြန်မာ။")
-        tap("Translate & Listen")
+        tap("Language Tools")
         fun label(value: String) = view.descendants().filterIsInstance<TextView>().any { it.text.toString() == value }
         playbackControls()
         val setup = view.descendants().filterIsInstance<TextView>().first { it.text.toString() == "Choose a voice" }
@@ -2566,7 +2571,7 @@ class KeyboardTest {
         long.setText("က".repeat(5001))
         long.setSelection(long.length())
         service.onUpdateSelection(0, 0, long.length(), long.length(), -1, -1)
-        tap("Keyboard tools", "Translate & Listen")
+        tap("Keyboard tools", "Language Tools")
         assertTrue(label(org.eimg.mboard.speech.ReadingLimit.KEYBOARD.message))
         assertFalse(view.descendants().single { it.contentDescription == "Read Aloud" }.isEnabled)
     }
@@ -2574,7 +2579,7 @@ class KeyboardTest {
     @Test fun disconnectDuringPreparationStopsSpeechAndLeavesDraftAlone() {
         stageVoice(activity, org.eimg.mboard.speech.ReadingVoice.HTET_MYAT)
         val field = start(text = "မင်္ဂလာပါ။")
-        tap("Translate & Listen", "Read Aloud")
+        tap("Language Tools", "Read Aloud")
         assertTrue(has("Pause"))
         activity.sendBroadcast(android.content.Intent(android.media.AudioManager.ACTION_AUDIO_BECOMING_NOISY))
         shadowOf(android.os.Looper.getMainLooper()).idle()
@@ -2590,22 +2595,22 @@ class KeyboardTest {
         fun labels() = view.descendants().filterIsInstance<TextView>().map { it.text.toString() }.toList()
         val clipboard = activity.getSystemService(android.content.ClipboardManager::class.java)
         clipboard.setPrimaryClip(android.content.ClipData.newPlainText("", "ကျေးဇူးတင်ပါတယ်။"))
-        tap("Translate & Listen")
+        tap("Language Tools")
         assertTrue("မင်္ဂလာပါ။" in labels())
         assertFalse("ကျေးဇူးတင်ပါတယ်။" in labels())
-        tap("Close panel", "Keyboard tools", "Translate & Listen", "Paste")
+        tap("Close panel", "Keyboard tools", "Language Tools", "Paste")
         assertTrue("ကျေးဇူးတင်ပါတယ်။" in labels())
         tap("Close panel")
         assertEquals("မင်္ဂလာပါ။", field.text.toString())
         start(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
         tap("Keyboard tools")
-        assertFalse("Translate & Listen" in labels())
+        assertFalse("Language Tools" in labels())
     }
 
     @Test fun staleTrayCannotReadClipboardOrReopenInANewField() {
         start()
         tap("Keyboard tools")
-        val old = view.descendants().single { it is android.widget.LinearLayout && it.contentDescription == "Translate & Listen" }
+        val old = view.descendants().single { it is android.widget.LinearLayout && it.contentDescription == "Language Tools" }
         service.onFinishInputView(true)
         start()
         old.performClick()

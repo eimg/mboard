@@ -54,11 +54,11 @@ internal class WorkspaceHost(
     val pro: ProService
 )
 
-/** One place to translate, refine, dictate and listen. The processing mode is fixed when it opens. */
+/** One place to translate, refine, dictate and listen. With [pro] on, a session can switch to Offline and back. */
 @SuppressLint("ViewConstructor")
 internal class WorkspacePanel(
-    context: Context, private val online: Boolean, private val leave: () -> Unit, private val host: WorkspaceHost
-) : Tray(context, "Translate & Listen", leave) {
+    context: Context, private val pro: Boolean, private val leave: () -> Unit, private val host: WorkspaceHost
+) : Tray(context, "Language Tools", leave) {
     private data class Preview(
         val text: String = "", val source: WorkspaceDraft? = null, val transcript: String = "",
         val input: String = "my", val target: String = "en",
@@ -84,6 +84,7 @@ internal class WorkspacePanel(
     private val palette = context.colors
     private val warning = if (Color.luminance(palette.card) > .4f) 0xffba1a1a.toInt() else 0xffffb4ab.toInt()
 
+    private var online = pro
     private var state = Preview()
     private val history = ArrayDeque<Preview>()
     private var inspecting = false
@@ -125,6 +126,25 @@ internal class WorkspacePanel(
     }
     private val caution = context.label("", 12f, palette.muted).apply { gravity = Gravity.CENTER }
     private val count = context.label("", 11f, palette.muted).apply { maxLines = 1 }
+    private val modeDot = View(context).apply { background = context.tile(0xff34a853.toInt(), 3).apply { alpha = 184 } }
+    private val modeName = context.label("", 11f, palette.muted, true)
+    private val modeArrows = ImageView(context).apply {
+        setImageResource(R.drawable.ic_switch_mode)
+        setColorFilter(palette.muted)
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+    private val mode = context.row().apply {
+        gravity = Gravity.CENTER
+        addView(modeDot, LayoutParams(context.dp(5), context.dp(5)).apply { marginEnd = context.dp(5) })
+        addView(modeName)
+        if (pro) {
+            addView(modeArrows, LayoutParams(context.dp(12), context.dp(12)).apply { marginStart = context.dp(4) })
+            setPadding(context.dp(20), 0, context.dp(20), 0)
+            background = context.ripple(0, 16)
+            isFocusable = true
+            setOnClickListener { switchMode() }
+        }
+    }
 
     private val paste = context.iconButton(R.drawable.ic_clipboard, "Paste", palette.ink) { pasteText() }
     private val undo = context.iconButton(R.drawable.ic_undo, "Undo", palette.ink) { undo() }
@@ -132,8 +152,9 @@ internal class WorkspacePanel(
     private val speaker = context.iconButton(R.drawable.ic_read_aloud, "Read Aloud", palette.ink) {
         if (row == Row.LISTEN) stopListening() else listen(autoplay = true)
     }
-    private val more = context.iconButton(if (online) R.drawable.ic_wand else R.drawable.ic_draft,
-        if (online) "Refine and more" else "Use current draft", palette.ink) { if (online) refineMenu() else restoreDraft() }
+    private val more = context.iconButton(R.drawable.ic_draft, "Use current draft", palette.ink) {
+        if (online) refineMenu() else restoreDraft()
+    }
     private val clear = context.iconButton(R.drawable.ic_trash, "Clear", warning) { clearDraft() }
 
     private val wave = SpeechWaveform(context, panel = true).apply {
@@ -183,7 +204,7 @@ internal class WorkspacePanel(
         addView(View(context).apply { setBackgroundColor(palette.line) }, context.dp(1), context.dp(24))
         addView(translate, context.dp(46), -1)
     }
-    private val voiceButtons = Voice.entries.filter { host.microphone && (online || it == Voice.MIC) }.associateWith { key ->
+    private val voiceButtons = Voice.entries.filter { host.microphone && (pro || it == Voice.MIC) }.associateWith { key ->
         context.iconButton(key.icon, key.title) { record(key) }
     }
     private val commit = context.iconButton(R.drawable.ic_check, "Insert") { commit() }.apply {
@@ -203,14 +224,9 @@ internal class WorkspacePanel(
         for (button in listOf(closeButton, paste, undo, copy, speaker, more, clear)) header.weighted(button, height = -1)
         closeButton.setColorFilter(palette.ink)
         addView(FrameLayout(context).apply {
-            addView(context.row().apply {
-                if (online) addView(View(context).apply {
-                    background = context.tile(0xff34a853.toInt(), 3).apply { alpha = 184 }
-                }, LayoutParams(context.dp(5), context.dp(5)).apply { marginEnd = context.dp(5) })
-                addView(context.label(if (online) "Pro Mode" else "Offline Mode", 11f, palette.muted, true))
-            }, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+            addView(mode, FrameLayout.LayoutParams(-2, -1, Gravity.CENTER))
             addView(count, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.CENTER_VERTICAL))
-        }, 1, LayoutParams(-1, context.dp(20)))
+        }, 1, LayoutParams(-1, context.dp(if (pro) 32 else 20)))
         body.gravity = Gravity.CENTER
         body.setPadding(context.dp(8), context.dp(2), context.dp(8), context.dp(4))
         scroll.isFillViewport = true
@@ -267,6 +283,23 @@ internal class WorkspacePanel(
     /** The keyboard tried the edit once and could not confirm it. Never offer it again. */
     fun rejected(message: String) {
         if (live) lock(message)
+    }
+
+    /** Opening sends nothing, so a session can go offline before any request. Pro itself stays on. */
+    private fun switchMode() {
+        if (!pro || !editable) return
+        tapFeedback()
+        online = !online
+        state = state.supported()
+        row = Row.EDIT
+        render()
+        mode.announceForAccessibility(modeName.text)
+    }
+
+    /** A target chosen in one mode, or restored by Undo, may not exist in the other. */
+    private fun Preview.supported() = when {
+        if (online) target in PRO_STYLES else guessed || target != input -> this
+        else -> copy(target = if (input == "my") "en" else "my")
     }
 
     private fun lock(message: String) {
@@ -337,7 +370,7 @@ internal class WorkspacePanel(
 
     private fun undo() {
         if (!editable) return
-        state = history.removeLastOrNull() ?: return
+        state = history.removeLastOrNull()?.supported() ?: return
         row = Row.EDIT
         render()
     }
@@ -866,6 +899,17 @@ internal class WorkspacePanel(
         speaker.available(readable && (idle || listening))
         speaker.setColorFilter(if (listening) palette.accent else palette.ink)
         speaker.contentDescription = if (listening) "Stop playback" else "Read Aloud"
+        modeName.text = if (online) "Pro Mode" else "Offline Mode"
+        modeDot.visibility = if (online) VISIBLE else GONE
+        if (pro) {
+            mode.contentDescription = modeName.text
+            ViewCompat.replaceAccessibilityAction(mode, AccessibilityActionCompat.ACTION_CLICK,
+                if (online) "Switch to Offline" else "Switch to Pro", null)
+            mode.isEnabled = canEdit
+            modeArrows.alpha = if (canEdit) 1f else .38f
+        }
+        more.setImageResource(if (online) R.drawable.ic_wand else R.drawable.ic_draft)
+        more.contentDescription = if (online) "Refine and more" else "Use current draft"
         val restorable = host.draft != null && state.source == null
         more.available(canEdit && (restorable || (online && (!empty || state.transcript.isNotEmpty()))))
         clear.available(idle && (inspecting || (!empty && canEdit)))
@@ -940,7 +984,7 @@ internal class WorkspacePanel(
 
     private fun arrange() {
         val key: Any = when (row) {
-            Row.EDIT -> actions
+            Row.EDIT -> actions to online
             Row.WORK -> steps
             else -> row
         }
@@ -964,7 +1008,7 @@ internal class WorkspacePanel(
                     buttons.addView(capsule, context.dp(116), context.dp(48))
                     buttons.addView(View(context), LayoutParams(0, 1, 1f))
                 }
-                voiceButtons.values.forEach { buttons.addView(it, circle()) }
+                for ((key, button) in voiceButtons) if (online || key == Voice.MIC) buttons.addView(button, circle())
                 if (actions == Actions.PENDING) buttons.addView(commit, circle())
             }
             Row.APPLY -> {

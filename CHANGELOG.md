@@ -2,11 +2,12 @@
 
 ## 0.8.0 · iOS build 42 · Android build 27 · Unreleased
 
+- With **တအာင်း** on, use Shift or a short hold on **ည**, **ယ** and **◌း** for **◌ႇ**, **◌ႈ** and **◌ႏ**. **ဋ** returns to the top row even with Pa’O on. Hold **◌ု** and slide to **◌ဴ**.
 - Turn on **Emoji တန်း (Emoji Row)** below Number Row in Keyboard Preferences for eight shortcuts above the toolbar. Hold an emoji for available variations.
 - **MBoard Pro** adds optional online dictation, voice instructions and draft editing. It starts off and requires an invitation code. Android verifies supported installations automatically. Standard dictation and MSpeech Lite still work offline.
-- On iOS and Android, **Translate & Listen** brings translation, copied text, dictation and playback into one keyboard panel, offline or with Pro. It replaces the separate Translate Draft, Read in Burmese and Read Aloud buttons. With Pro on, hold the microphone or **Translate & Listen** and release to use it offline.
+- On iOS and Android, **Language Tools** brings translation, copied text, dictation and playback into one keyboard panel, offline or with Pro. It replaces the separate Translate Draft, Read in Burmese and Read Aloud buttons. With Pro on, hold the microphone and release to dictate offline, or tap **Pro Mode** in the panel to use Offline for that session.
 - On Android, replacing a draft waits for editors that report selections late and checks the replacement before offering Undo. On iOS, the Back and Delete controls in the emoji picker are easier to tap.
-- On iOS and Android, a fresh copy brings up **Paste** beside the Saved Text bookmark, even while word suggestions are visible. Tap the left chevron to reveal your shortcuts. **Undo paste** follows a paste while the edit is still available.
+- On iOS and Android, a fresh copy brings up **Paste** beside the Saved Text bookmark, even while word suggestions are visible. Tap the left chevron to reveal your shortcuts. **Undo** follows a paste while the edit is still available.
 - On Android, the Paste button can show a short preview for up to ten seconds when Clipboard history captures a copy while the keyboard is open.
 - On iOS and Android, type adjacent syllables without Space in Shan, S’gaw Karen and both Pwo layouts. In Shan, type **ေ**, **ႄ** and **ြ** before the consonant they belong to. For **သေၵမ်း**, start with **ေ + သ**. In S’gaw Karen, **ပ + ဲ + ြ + တ + ီ** gives **ပဲတြီ**.
 - In Mon on iOS and Android, type **ပ + ါ + ေ + ရ + ာ** to get **ပါရော** without pressing Space. The next **ေ** can also start a syllable after a stack or medial.

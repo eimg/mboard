@@ -142,7 +142,7 @@ extension TypingTests {
             let before = field.value as? String
             UIPasteboard.general.string = source
             // Quick Paste can collapse the shortcuts after the clipboard changes.
-            menuChoice("Translate & Listen", in: app).tap()
+            menuChoice("Language Tools", in: app).tap()
             let preview = app.staticTexts["proPreview"]
             XCTAssertTrue(preview.waitForExistence(timeout: 6))
             XCTAssertNotEqual(preview.label, source)
