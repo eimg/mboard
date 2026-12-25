@@ -39,7 +39,7 @@ The workspace opens in Pro Mode when Pro is on. Opening sends nothing. Tap the m
 
 ## Android differences
 
-- Panel controls use the keyboard theme and native Android menus. TalkBack reads full language names.
+- Panel controls use the keyboard theme and the same rounded card menus as the globe picker. Submenus open in place with Back. TalkBack reads full language names.
 - Mark the online mic and Language Tools with the same teal dots and add “Pro online” to their labels. Hold and release on the mic works as on iOS. TalkBack’s long-press action starts offline dictation directly.
 - Offline Translate accepts up to 2,000 written units. The preview holds up to 5,000 for listening, pasting and Pro.
 - Add Below and Replace both offer a single Undo after a verified edit.

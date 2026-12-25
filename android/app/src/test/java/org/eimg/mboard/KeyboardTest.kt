@@ -2539,9 +2539,7 @@ class KeyboardTest {
 
     private fun pickSpeed(title: String) {
         tap("Playback speed")
-        val menu = org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu().menu
-        val item = (0 until menu.size()).map(menu::getItem).first { it.title.toString() == title }
-        item.javaClass.getMethod("invoke").apply { isAccessible = true }.invoke(item)
+        check(org.eimg.mboard.ui.ToolMenu.latest?.choose(title) == true) { "Missing $title" }
     }
 
     @Test fun readAloudSaveKeepsDraftAndSettingsWithoutPlayback() {

@@ -7,14 +7,12 @@ import android.os.Handler
 import android.os.Looper
 import android.util.TypedValue
 import android.view.Gravity
-import android.view.Menu
 import android.view.View
 import android.view.accessibility.AccessibilityEvent
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.PopupMenu
 import android.widget.ProgressBar
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
@@ -97,7 +95,7 @@ internal class WorkspacePanel(
     private var retryStyle: String? = null
     private var revision = 0
     private var stage = 0
-    private var popup: PopupMenu? = null
+    private var popup: ToolMenu? = null
 
     private var capture: Capture? = null
     private var client: ProClient? = null
@@ -443,40 +441,37 @@ internal class WorkspacePanel(
 
     // ---- Languages and refinement ----
 
-    private fun menu(anchor: View, build: Menu.(option: Menu.(String, () -> Unit) -> android.view.MenuItem) -> Unit) {
+    private fun menu(anchor: View, items: List<ToolMenu.Item>) {
         tapFeedback()
         popup?.dismiss()
-        // A native menu can outlive the preview that opened it.
+        // A card menu can outlive the preview that opened it.
         val opened = revision
-        PopupMenu(context, anchor).also { popup = it }.apply {
-            menu.build { title, run ->
-                add(title).setOnMenuItemClickListener {
-                    if (live && opened == revision) run()
-                    true
-                }
-            }
-            show()
+        popup = ToolMenu(anchor, palette).also { card ->
+            card.show(items, live = { live && opened == revision }) { it.run?.invoke() }
         }
     }
 
     private fun languageMenu() {
         if (!editable || state.text.isBlank()) return
         val others = if (online) PRO_MORE.keys else Languages.choices.filterNot { it in PRO_MAIN }
-        menu(language) { option ->
-            fun Menu.languages(codes: Collection<String>, source: Boolean) = codes.forEach { code ->
-                option(Languages.name(code)) { choose(code, source) }.apply {
-                    isCheckable = true
-                    isChecked = code == if (source) state.input.takeUnless { state.guessed } else state.target
-                    isEnabled = source || online || state.guessed || code != state.input
-                }
-            }
-            languages(PRO_MAIN.keys, source = false)
-            addSubMenu("More Languages").languages(others, source = false)
-            if (!online) {
-                addSubMenu(if (state.guessed) "From (automatic)" else "From ${Languages.name(state.input)}")
-                    .languages(PRO_MAIN.keys + others, source = true)
-            }
+        fun language(code: String, source: Boolean) = ToolMenu.Item(
+            Languages.name(code),
+            selected = code == if (source) state.input.takeUnless { state.guessed } else state.target,
+            enabled = source || online || state.guessed || code != state.input,
+            run = { choose(code, source) },
+        )
+        val extras = others.map { language(it, source = false) }
+        val items = PRO_MAIN.keys.map { language(it, source = false) } + ToolMenu.Item(
+            "More Languages", selected = extras.any { it.selected }, children = extras
+        ) + if (online) emptyList() else {
+            val sources = (PRO_MAIN.keys + others).map { language(it, source = true) }
+            listOf(ToolMenu.Item(
+                if (state.guessed) "From (automatic)" else "From ${Languages.name(state.input)}",
+                selected = sources.any { it.selected },
+                children = sources,
+            ))
         }
+        menu(language, items)
     }
 
     private fun choose(code: String, source: Boolean) {
@@ -491,12 +486,12 @@ internal class WorkspacePanel(
 
     private fun refineMenu() {
         if (!editable || !more.isEnabled) return
-        menu(more) { option ->
+        menu(more, buildList {
             if (online && state.text.isNotBlank()) for (style in listOf("Natural", "Polite", "Professional", "Friendly", "Shorter"))
-                option(style) { refine(style) }
-            if (online && state.transcript.isNotEmpty()) option("Transcript") { inspecting = true; render() }
-            if (canRestore) option("Restore original draft", ::restoreDraft)
-        }
+                add(ToolMenu.Item(style) { refine(style) })
+            if (online && state.transcript.isNotEmpty()) add(ToolMenu.Item("Transcript") { inspecting = true; render() })
+            if (canRestore) add(ToolMenu.Item("Restore original draft", run = ::restoreDraft))
+        })
     }
 
     private fun translate() {
@@ -875,37 +870,37 @@ internal class WorkspacePanel(
 
     private fun voiceMenu() {
         if (row != Row.LISTEN) return
-        menu(voiceName) { option ->
+        menu(voiceName, buildList {
             fun choose(language: String?, voice: () -> Unit) {
                 chosenVoice = language
                 voice()
                 playback("", false)
                 if (spokenLanguage == null) this@WorkspacePanel.voice?.preview(shown)
             }
-            option("Automatic") { choose(null) { voice?.stop() } }
-            for (choice in voices.installed()) option(choice.title) { choose("my") { voice?.changeVoice(choice) } }.apply {
-                isCheckable = true
-                isChecked = spokenLanguage == null && choice == voices.selected
-            }
-            addSubMenu("System Voices").apply {
-                for (code in Languages.choices) option(Languages.title(code)) { choose(code) { voice?.stop() } }
-            }
-        }
+            add(ToolMenu.Item("Automatic", selected = spokenLanguage == null && voices.selected == null) {
+                choose(null) { voice?.stop() }
+            })
+            for (choice in voices.installed()) add(ToolMenu.Item(
+                choice.title, selected = spokenLanguage == null && choice == voices.selected
+            ) { choose("my") { voice?.changeVoice(choice) } })
+            add(ToolMenu.Item("System Voices", selected = spokenLanguage != null, children = Languages.choices.map { code ->
+                ToolMenu.Item(Languages.title(code), selected = spokenLanguage == code) {
+                    choose(code) { voice?.stop() }
+                }
+            }))
+        })
     }
 
     private fun speedMenu() {
         if (row != Row.LISTEN) return
-        menu(speed) { option ->
-            for (value in listOf(0.8f, 1f, 1.2f)) option(rateLabel(value)) {
+        menu(speed, listOf(0.8f, 1f, 1.2f).map { value ->
+            ToolMenu.Item(rateLabel(value), selected = value == rate) {
                 rate = value
                 voice?.speed = value
                 speed.text = rateLabel(value)
                 save.update(shown, voices.selected, value, spokenLanguage == null)
-            }.apply {
-                isCheckable = true
-                isChecked = value == rate
             }
-        }
+        })
     }
 
     private fun rateLabel(value: Float) = if (value == 1f) "1×" else "$value×"

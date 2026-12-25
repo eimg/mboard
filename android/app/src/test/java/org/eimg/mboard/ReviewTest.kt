@@ -103,6 +103,7 @@ class ReviewTest {
                 }
             }, pro = pro.service)
         panel = WorkspacePanel(activity, online, { closes++ }, host)
+        activity.addContentView(panel, android.widget.FrameLayout.LayoutParams(-1, -2, android.view.Gravity.BOTTOM))
         panel.begin()
         return panel
     }
@@ -121,19 +122,17 @@ class ReviewTest {
     private fun shows(text: String) = panel.descendants().filterIsInstance<TextView>()
         .any { it.visibility == android.view.View.VISIBLE && it.text.toString() == text }
 
-    private fun menuItems(): List<android.view.MenuItem> {
-        fun walk(menu: android.view.Menu): List<android.view.MenuItem> = (0 until menu.size()).flatMap { i ->
-            val item = menu.getItem(i)
-            listOf(item) + (item.subMenu?.let(::walk) ?: emptyList())
-        }
-        return walk(org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu().menu)
-    }
     private fun choose(anchor: String, title: String) {
         button(anchor).performClick()
-        pick(menuItems().first { it.title.toString() == title })
-    }
-    private fun pick(item: android.view.MenuItem) {
-        item.javaClass.getMethod("invoke").apply { isAccessible = true }.invoke(item)
+        val menu = ToolMenu.latest ?: error("No menu")
+        if (!menu.choose(title)) {
+            val opened = menu.choose("More Languages") || menu.choose("System Voices") ||
+                (menu.list?.adapter as? android.widget.ListAdapter)?.let { adapter ->
+                    (0 until adapter.count).map { adapter.getItem(it) as ToolMenu.Item }
+                        .firstOrNull { it.children.isNotEmpty() }?.title?.let(menu::choose)
+                } == true
+            if (!opened || !menu.choose(title)) error("Missing $title")
+        }
     }
 
     /** Pro replies cross a worker thread before the panel sees them. */
@@ -258,16 +257,19 @@ class ReviewTest {
         translate()
         respond()
         button("Draft tools").performClick()
-        val restore = menuItems().single()
+        val stale = ToolMenu.latest ?: error("No menu")
+        val restore = stale.list?.adapter?.let { adapter ->
+            (0 until adapter.count).map { adapter.getItem(it) as ToolMenu.Item }.single()
+        } ?: error("No restore row")
         assertEquals("Restore original draft", restore.title)
-        pick(restore)
+        assertTrue(stale.choose(restore.title))
         assertTrue(shows("Thank you."))
         assertTrue(calls.isEmpty() && inserted.isEmpty())
         button("Undo").performClick()
         assertTrue(shows(translated))
         button("Clear").performClick()
         assertTrue(button("Draft tools").isEnabled)
-        pick(restore)
+        stale.choose(restore.title)
         assertFalse(button("Copy").isEnabled)
         button("Dictate").performClick()
         phrase.last()(VoiceUpdate.Draft("မင်္ဂလာ"))
