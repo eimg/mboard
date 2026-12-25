@@ -85,9 +85,9 @@ struct KeyboardEditUndo {
     var isPaste: Bool { insertion?.pasted == true }
     var isTranslation: Bool { !isPaste && insertion?.originalSelection?.isEmpty == false }
 
-    var accessibilityLabel: String {
-        if isPaste { return "Undo paste" }
-        return isTranslation ? "Undo translation" : "Undo dictation"
+    var accessibilityHint: String {
+        if insertion?.originalSelection?.isEmpty == false { return "Restore the previous text." }
+        return isPaste ? "Remove the pasted text." : "Remove the inserted text."
     }
 
     /// Continuous dictation reopens the microphone before there is another draft.

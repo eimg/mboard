@@ -1099,7 +1099,11 @@ struct SpeechIconStyle: ButtonStyle {
             .font(.system(size: 18, weight: .semibold))
             .foregroundStyle(primary ? .white : Color.accentColor)
             .frame(width: Self.diameter, height: Self.diameter)
+            #if MSPEECH_LITE
             .background(primary ? Color.accentColor : Color(uiColor: .tertiarySystemFill), in: Circle())
+            #else
+            .playbackSurface(primary: primary)
+            #endif
             .contentShape(Rectangle())
             .opacity(enabled ? (configuration.isPressed ? 0.6 : 1) : 0.4)
     }
@@ -1157,231 +1161,112 @@ struct SaveAudioButton: View {
 }
 
 #if !MSPEECH_LITE
-private struct VoiceSetupCard: View {
-    @ScaledMetric(relativeTo: .subheadline) private var leading: CGFloat = 8
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: leading * 1.5) {
-            Label {
-                Text("အသံ Model ဒေါင်းလုဒ်လုပ်ပါ")
-            } icon: {
-                Image(systemName: "speaker.wave.2.fill").foregroundStyle(.blue)
-            }
-            .font(.callout.weight(.semibold))
-            Text(ReadAloud.voiceSetup).font(.subheadline)
-        }
-        .lineSpacing(leading)
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 2 * leading)
-        .background(.blue.opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("voiceSetup")
-    }
-}
-
-struct SpeechPanel: View {
-    @ScaledMetric(relativeTo: .subheadline) private var compactSize: CGFloat = 14
-    @ScaledMetric(relativeTo: .subheadline) private var setupGap: CGFloat = 24
-    @State private var pasteRequest = PreviewPaste()
-    @State private var pasted = false
-    @State var text: String
-    @ObservedObject var voice: ReadAloud
-    let fullAccess: Bool
-    let current: () -> Bool
-    let prepare: () async -> Void
-    let requestExpansion: () -> Void
-
-    @ViewBuilder private func heading(_ idle: String) -> some View {
-        if voice.isPreparing {
-            SpeechPreparationLabel()
+private extension View {
+    @ViewBuilder func playbackSurface(primary: Bool = false) -> some View {
+        if #available(iOS 26, *) {
+            glassEffect(primary ? .regular.tint(.accentColor).interactive() : .regular.interactive(), in: .capsule)
         } else {
-            Text(voice.active ? voice.status : idle)
-                .padding(.vertical, voice.active ? 6 : 0)
+            background(primary ? Color.accentColor : Color(uiColor: .tertiarySystemFill), in: Capsule())
         }
-    }
-
-    var body: some View {
-        let limit: ReadingLimit = pasted ? .keyboard : .draft
-        let count = limit.count(text) ?? 0
-        let compact = count > 48 || text.split(whereSeparator: \.isNewline).count >= 3
-        let systemCode = voice.systemCode(text)
-        let needsVoice = voice.selected == nil && systemCode == nil
-        VStack(spacing: 0) {
-            VStack(spacing: needsVoice ? 4 : 1) {
-                let title = systemCode.map(SystemReading.name) ?? voice.selected?.name ?? "အသံရွေးရန်"
-                    Menu {
-                        voice.languageOptions()
-                        ForEach(voice.choices) { choice in
-                            Button {
-                                if current() { voice.choose(choice, text: text, current: current, prepare: prepare) }
-                            } label: {
-                                if choice.name == title { Label(choice.name, systemImage: "checkmark") }
-                                else { Text(choice.name) }
-                            }
-                        }
-                    } label: {
-                        HStack(spacing: 4) {
-                            heading(title)
-                            Image(systemName: "chevron.down").font(.caption)
-                        }.font(.headline).lineLimit(1).minimumScaleFactor(0.7)
-                    }.accessibilityLabel("Voice, " + title)
-                        .accessibilityValue(voice.status)
-                        .accessibilityIdentifier("speechVoice")
-                Text(verbatim: count.formatted() + " / " + limit.units.formatted())
-                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                    .accessibilityIdentifier("speechCount")
-            }
-            .padding(.horizontal, 80)
-            .frame(maxWidth: .infinity, minHeight: TranslationButton.headerButtonSize)
-            .overlay(alignment: .trailing) {
-                paste.padding(.trailing, TranslationButton.headerSideInset)
-            }
-            ScrollView {
-                VStack(alignment: .leading, spacing: needsVoice ? setupGap : 8) {
-                    if !voice.active && !voice.status.isEmpty && voice.status != ReadAloud.voiceSetup {
-                        Text(voice.status).font(.subheadline).foregroundStyle(.secondary)
-                            .accessibilityIdentifier("speechNotice")
-                    }
-                    if needsVoice {
-                        VoiceSetupCard().onAppear(perform: requestExpansion)
-                    }
-                    if !text.isEmpty {
-                        Text(verbatim: text)
-                            .font(compact ? .system(size: compactSize) : .body)
-                            .lineSpacing(compact ? 3 : 5)
-                    } else if needsVoice && voice.status.isEmpty {
-                        pasteHint
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, 6).padding(.bottom, 18)
-            }
-            .id(!voice.active && !voice.status.isEmpty ? voice.status : text)
-            .mask(LinearGradient(stops: [.init(color: .black, location: 0.91),
-                                         .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
-            .overlay {
-                if text.isEmpty && voice.status.isEmpty && !needsVoice {
-                    pasteHint
-                }
-            }
-            .padding(.horizontal, 20).padding(.vertical, 10)
-            SpeechControls(text: text, voice: voice, current: current, prepare: prepare,
-                           limit: limit, writable: fullAccess, needsVoice: needsVoice)
-        }
-        .onAppear { voice.preview(text, current: current, prepare: prepare) }
-        .padding(.top, TranslationButton.headerTopInset).padding(.bottom, 10)
-    }
-
-    private var pasteHint: some View {
-        Text("အသံထွက်ဖတ်ရန် စာကူးထည့်ပါ။")
-            .font(.subheadline).foregroundStyle(.secondary)
-            .multilineTextAlignment(.center).lineSpacing(6)
-            .frame(maxWidth: .infinity)
-    }
-
-    private var paste: some View {
-        Group {
-            if fullAccess {
-                PasteButton(supportedContentTypes: [.plainText]) { providers in
-                    guard current() else { return }
-                    pasteRequest.load(providers) { value in
-                        guard current() else { return }
-                        guard let value, !value.utf8.contains(0), value.contains(where: { !$0.isWhitespace }) else {
-                            voice.stop("No readable text to paste")
-                            return
-                        }
-                        guard ReadingLimit.keyboard.count(value) != nil else {
-                            voice.stop(ReadingLimit.keyboard.message)
-                            return
-                        }
-                        voice.stop()
-                        pasted = true
-                        text = value
-                        voice.preview(value, current: current, prepare: prepare)
-                    }
-                }
-                .onDisappear { pasteRequest.cancel() }
-            } else {
-                Button { voice.stop("Paste requires Allow Full Access.") } label: {
-                    Label("Paste", systemImage: "doc.on.clipboard")
-                }.buttonStyle(.bordered)
-            }
-        }
-        .buttonBorderShape(.capsule).labelStyle(.iconOnly).controlSize(.large)
-        .accessibilityLabel("Paste").accessibilityIdentifier("speechPaste")
     }
 }
 
+/// Playback occupies the action row. The workspace owns the text and toolbar.
 struct SpeechControls: View {
     let text: String
-    var playTitle = "Read Aloud"
     @ObservedObject var voice: ReadAloud
     let current: () -> Bool
     let prepare: () async -> Void
-
-    var limit: ReadingLimit = .draft
-    var writable = true
-    var needsVoice = false
+    let limit: ReadingLimit
+    let writable: Bool
+    let back: () -> Void
+    let notice: (String?) -> Void
     @State private var saveError: String?
     @State private var saved: SavedAudio?
 
     var body: some View {
-        if let saveError {
-            Text(saveError).font(.footnote).foregroundStyle(.secondary).accessibilityIdentifier("saveAudioError")
-                .task {
-                    try? await Task.sleep(for: .seconds(4))
-                    if !Task.isCancelled { self.saveError = nil }
-                }
-        }
-        GeometryReader { area in
-            let row = Metrics(width: area.size.width)
-            HStack(spacing: row.gap) {
-                Picker("Playback speed", selection: $voice.rate) {
-                    ForEach([Float(0.8), 1, 1.2], id: \.self) { speed in
-                        Text(String(format: "%g×", speed)).tag(speed)
+        let code = voice.systemCode(text)
+        let needsVoice = voice.selected == nil && code == nil
+        let title = code.map(SystemReading.name) ?? voice.selected?.name ?? "အသံရွေးရန်"
+        let message = saveError ?? (needsVoice ? ReadAloud.voiceSetup :
+            (!voice.active && !voice.status.isEmpty ? voice.status : nil))
+        HStack(spacing: 8) {
+            Button(action: back) {
+                Label("Back to editing", systemImage: "chevron.left")
+            }.buttonStyle(SpeechIconStyle()).accessibilityIdentifier("workspaceBack")
+            Menu {
+                voice.languageOptions()
+                ForEach(voice.choices) { choice in
+                    Button {
+                        if current() { voice.choose(choice, text: text, current: current, prepare: prepare) }
+                    } label: {
+                        if choice.name == title { Label(choice.name, systemImage: "checkmark") }
+                        else { Text(choice.name) }
                     }
                 }
-                .pickerStyle(.segmented)
-                .controlSize(row.speedWidth < 165 ? .regular : .large)
-                .frame(width: row.speedWidth)
-                .accessibilityIdentifier("speechSpeed")
-                Spacer(minLength: 0)
-                if voice.active {
-                    Button { voice.togglePause() } label: {
-                        Label(voice.paused ? "Resume" : "Pause", systemImage: voice.paused ? "play.fill" : "pause.fill")
-                    }.buttonStyle(SpeechIconStyle(primary: true)).accessibilityIdentifier("speechPause")
-                    Button { voice.stop() } label: {
-                        Label("Stop", systemImage: "stop.fill")
-                    }.buttonStyle(SpeechIconStyle()).accessibilityIdentifier("speechStop")
-                } else {
-                    Button { voice.start(text, limit: limit, current: current, prepare: prepare) } label: {
-                        Label(playTitle, systemImage: "play.fill")
-                    }.buttonStyle(SpeechIconStyle(primary: true)).accessibilityIdentifier("speechPlay")
-                        .disabled(needsVoice || text.allSatisfy(\.isWhitespace))
+            } label: {
+                HStack(spacing: 4) {
+                    if voice.isPreparing {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Text(title).lineLimit(1).minimumScaleFactor(0.7)
+                    }
+                    Image(systemName: "chevron.down").font(.caption2.bold())
                 }
-                if voice.systemCode(text) == nil, let selected = voice.selected {
-                    SaveAudioButton(text: text, voice: selected, speed: voice.rate, limit: limit, writable: writable,
-                                    current: current, error: $saveError, saved: $saved)
-                }
+                .font(.subheadline.weight(.medium))
+                .padding(.horizontal, 6)
+                .frame(minWidth: 44, maxWidth: .infinity, minHeight: 44)
+                .playbackSurface()
             }
-            .padding(.horizontal, row.inset)
-            .frame(maxHeight: .infinity)
+            .accessibilityLabel("Voice, " + title)
+            .accessibilityValue(voice.status)
+            .accessibilityIdentifier("speechVoice")
+            Menu {
+                ForEach([Float(0.8), 1, 1.2], id: \.self) { speed in
+                    Button { if current() { voice.rate = speed } } label: {
+                        let label = String(format: "%g×", speed)
+                        if speed == voice.rate { Label(label, systemImage: "checkmark") }
+                        else { Text(label) }
+                    }
+                }
+            } label: {
+                Text(String(format: "%g×", voice.rate))
+                    .font(.subheadline.weight(.medium).monospacedDigit())
+                    .lineLimit(1).minimumScaleFactor(0.65)
+                    .frame(width: 52, height: 44)
+                    .playbackSurface()
+            }
+            .accessibilityLabel("Playback speed")
+            .accessibilityValue(String(format: "%g×", voice.rate))
+            .accessibilityIdentifier("speechSpeed")
+            if voice.active {
+                Button { voice.togglePause() } label: {
+                    Label(voice.paused ? "Resume" : "Pause", systemImage: voice.paused ? "play.fill" : "pause.fill")
+                }.buttonStyle(SpeechIconStyle(primary: true)).accessibilityIdentifier("speechPause")
+            } else {
+                Button { voice.start(text, limit: limit, current: current, prepare: prepare) } label: {
+                    Label("Read Aloud", systemImage: "play.fill")
+                }.buttonStyle(SpeechIconStyle(primary: true)).accessibilityIdentifier("speechPlay")
+                    .disabled(needsVoice || text.allSatisfy(\.isWhitespace))
+            }
+            if code == nil, let selected = voice.selected {
+                SaveAudioButton(text: text, voice: selected, speed: voice.rate, limit: limit, writable: writable,
+                                current: current, error: $saveError, saved: $saved)
+            }
         }
-        .frame(maxWidth: UIDevice.current.userInterfaceIdiom == .pad ? 512 : .infinity)
+        .buttonStyle(.plain)
+        .foregroundStyle(.primary)
+        .frame(maxWidth: 460)
         .frame(height: 48)
-        .onDisappear { voice.close() }
-    }
-
-    // Reserve Stop's space even before Play so speed and Save stay put.
-    struct Metrics {
-        let gap, inset, speedWidth: CGFloat
-
-        init(width: CGFloat) {
-            gap = min(12, max(4, ((width - 280) / 8).rounded(.down)))
-            inset = max(8, gap)
-            speedWidth = min(178, max(0, width - 2 * inset - 4 * gap - 3 * SpeechIconStyle.diameter))
+        .onAppear {
+            notice(message)
+            if !voice.active { voice.preview(text, current: current, prepare: prepare) }
+        }
+        .onChange(of: message) { notice($0) }
+        .task(id: saveError) {
+            guard saveError != nil else { return }
+            try? await Task.sleep(for: .seconds(4))
+            if !Task.isCancelled { saveError = nil }
         }
     }
 }

@@ -194,10 +194,10 @@
 		D31A000000000000000000AC /* TranslationPack.swift in Sources */ = {isa = PBXBuildFile; fileRef = D314000000000000000000AC /* TranslationPack.swift */; };
 		D31B00000000000000000008 /* DirectTranslation.swift in Sources */ = {isa = PBXBuildFile; fileRef = D31400000000000000000008 /* DirectTranslation.swift */; };
 		D31B000000000000000000AF /* KeyboardTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = D314000000000000000000AF /* KeyboardTools.swift */; };
-		D31B000000000000000000F8 /* ClipboardReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = D314000000000000000000F8 /* ClipboardReader.swift */; };
+		D31B000000000000000000F8 /* WorkspaceTranslation.swift in Sources */ = {isa = PBXBuildFile; fileRef = D314000000000000000000F8 /* WorkspaceTranslation.swift */; };
 		D31C00000000000000000008 /* DirectTranslation.swift in Sources */ = {isa = PBXBuildFile; fileRef = D31400000000000000000008 /* DirectTranslation.swift */; };
 		D31C000000000000000000AF /* KeyboardTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = D314000000000000000000AF /* KeyboardTools.swift */; };
-		D31C000000000000000000F8 /* ClipboardReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = D314000000000000000000F8 /* ClipboardReader.swift */; };
+		D31C000000000000000000F8 /* WorkspaceTranslation.swift in Sources */ = {isa = PBXBuildFile; fileRef = D314000000000000000000F8 /* WorkspaceTranslation.swift */; };
 		AC1900000000000000000001 /* ReadingVoice.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC1900000000000000000000; };
 		AC1900000000000000000002 /* ReadingVoice.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC1900000000000000000000; };
 		AC1900000000000000000003 /* ReadingVoice.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC1900000000000000000000; };
@@ -221,9 +221,9 @@
 		BA5E00000000000000000021 /* InkModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA5E00000000000000000002 /* InkModel.swift */; };
 		BA5E00000000000000000022 /* InkModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA5E00000000000000000002 /* InkModel.swift */; };
 		BA5E00000000000000000031 /* HandwritingPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA5E00000000000000000003 /* HandwritingPanel.swift */; };
-		BCAF02000000000000000000 /* ProPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCAF02000000000000000001 /* ProPanel.swift */; };
+		BCAF02000000000000000000 /* WorkspacePanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCAF02000000000000000001 /* WorkspacePanel.swift */; };
 		BA5E00000000000000000032 /* HandwritingPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA5E00000000000000000003 /* HandwritingPanel.swift */; };
-		BCAF02000000000000000002 /* ProPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCAF02000000000000000001 /* ProPanel.swift */; };
+		BCAF02000000000000000002 /* WorkspacePanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCAF02000000000000000001 /* WorkspacePanel.swift */; };
 		BA5E00000000000000000040 /* HandwritingSetup.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA5E00000000000000000004 /* HandwritingSetup.swift */; };
 		BA5E00000000000000000062 /* HandwritingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA5E00000000000000000006 /* HandwritingTests.swift */; };
 /* End PBXBuildFile section */
@@ -411,7 +411,7 @@
 		D314000000000000000000AC /* TranslationPack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Core/TranslationPack.swift"; sourceTree = "<group>"; };
 		D31400000000000000000008 /* DirectTranslation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Keyboard/DirectTranslation.swift"; sourceTree = "<group>"; };
 		D314000000000000000000AF /* KeyboardTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Keyboard/KeyboardTools.swift"; sourceTree = "<group>"; };
-		D314000000000000000000F8 /* ClipboardReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Keyboard/ClipboardReader.swift"; sourceTree = "<group>"; };
+		D314000000000000000000F8 /* WorkspaceTranslation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Keyboard/WorkspaceTranslation.swift"; sourceTree = "<group>"; };
 		AC1900000000000000000000 /* ReadingVoice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Core/ReadingVoice.swift"; sourceTree = "<group>"; };
 		AC1900000000000000000010 /* VoiceInstallation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Core/VoiceInstallation.swift"; sourceTree = "<group>"; };
 		AC1900000000000000000020 /* VoiceDownloads.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/VoiceDownloads.swift"; sourceTree = "<group>"; };
@@ -429,7 +429,7 @@
 		BA5E00000000000000000001 /* HandwritingStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Core/HandwritingStore.swift"; sourceTree = SOURCE_ROOT; };
 		BA5E00000000000000000002 /* InkModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Handwriting/InkModel.swift"; sourceTree = SOURCE_ROOT; };
 		BA5E00000000000000000003 /* HandwritingPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Keyboard/HandwritingPanel.swift"; sourceTree = SOURCE_ROOT; };
-		BCAF02000000000000000001 /* ProPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Keyboard/ProPanel.swift"; sourceTree = SOURCE_ROOT; };
+		BCAF02000000000000000001 /* WorkspacePanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Keyboard/WorkspacePanel.swift"; sourceTree = SOURCE_ROOT; };
 		BA5E00000000000000000004 /* HandwritingSetup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/HandwritingSetup.swift"; sourceTree = SOURCE_ROOT; };
 		BA5E00000000000000000005 /* Ink.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Handwriting/Ink.xcconfig"; sourceTree = SOURCE_ROOT; };
 		BA5E00000000000000000006 /* HandwritingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UITests/HandwritingTests.swift"; sourceTree = SOURCE_ROOT; };
@@ -567,7 +567,7 @@
 				BA5E00000000000000000001 /* HandwritingStore.swift */,
 				BA5E00000000000000000002 /* InkModel.swift */,
 				BA5E00000000000000000003 /* HandwritingPanel.swift */,
-				BCAF02000000000000000001 /* ProPanel.swift */,
+				BCAF02000000000000000001 /* WorkspacePanel.swift */,
 				BA5E00000000000000000004 /* HandwritingSetup.swift */,
 				BA5E00000000000000000005 /* Ink.xcconfig */,
 				1FA000000000000000000001 /* Engine.m */,
@@ -575,7 +575,7 @@
 				1FA000000000000000000004 /* Exports.txt */,
 				BA5E00000000000000000006 /* HandwritingTests.swift */,
 				D314000000000000000000AF /* KeyboardTools.swift */,
-				D314000000000000000000F8 /* ClipboardReader.swift */,
+				D314000000000000000000F8 /* WorkspaceTranslation.swift */,
 				EE8800000000000000000003 /* NaraMini.txt */,
 				EE8800000000000000000090 /* PwoKeyboards.txt */,
 				EE8800000000000000000002 /* nara */,
@@ -1050,12 +1050,12 @@
 				BA5E00000000000000000022 /* InkModel.swift in Sources */,
 				BA5E00000000000000000032 /* HandwritingPanel.swift in Sources */,
 				B3D300000000000000000003 /* SpeechWaveform.swift in Sources */,
-				BCAF02000000000000000002 /* ProPanel.swift in Sources */,
+				BCAF02000000000000000002 /* WorkspacePanel.swift in Sources */,
 				BA5E00000000000000000062 /* HandwritingTests.swift in Sources */,
 				D31C000000000000000000AF /* KeyboardTools.swift in Sources */,
 				AC1900000000000000000003 /* ReadingVoice.swift in Sources */,
 				EE8900000000000000000001 /* ReadAloud.swift in Sources */,
-				D31C000000000000000000F8 /* ClipboardReader.swift in Sources */,
+				D31C000000000000000000F8 /* WorkspaceTranslation.swift in Sources */,
 				B88844A35137077259C7338C /* TranslationBridge.swift in Sources */,
 				D1C710000000000000000002 /* DirectDictationResult.swift in Sources */,
 				D1C720000000000000000002 /* KeyboardEditUndo.swift in Sources */,
@@ -1167,13 +1167,13 @@
 				BA5E00000000000000000011 /* HandwritingStore.swift in Sources */,
 				BA5E00000000000000000021 /* InkModel.swift in Sources */,
 				BA5E00000000000000000031 /* HandwritingPanel.swift in Sources */,
-				BCAF02000000000000000000 /* ProPanel.swift in Sources */,
+				BCAF02000000000000000000 /* WorkspacePanel.swift in Sources */,
 				D31B000000000000000000AF /* KeyboardTools.swift in Sources */,
 				EE8900000000000000000000 /* ReadAloud.swift in Sources */,
 				E91A00000000000000000007 /* Nara.mm in Sources */,
 				E91A00000000000000000008 /* NativeSpeechRenderer.swift in Sources */,
 				E91A0000000000000000000B /* KeyboardVoiceCache.swift in Sources */,
-				D31B000000000000000000F8 /* ClipboardReader.swift in Sources */,
+				D31B000000000000000000F8 /* WorkspaceTranslation.swift in Sources */,
 				C0F498E225F98B4C00CFA851 /* TranslationBridge.swift in Sources */,
 				D1C710000000000000000001 /* DirectDictationResult.swift in Sources */,
 				D1C720000000000000000001 /* KeyboardEditUndo.swift in Sources */,

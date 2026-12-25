@@ -10,10 +10,10 @@ struct EnglishPass {
     private(set) var attempt = 0
 
     @MainActor
-    static func translate(_ source: String, directory: URL, using translator: OfflineTranslator = .shared,
+    static func translate(_ source: String, directory: URL, using translator: OfflineTranslator = .shared, direction: OfflineTranslator.Target = .english,
                           progress: Progress? = nil, current: () -> Bool, releaseMemory: () async -> Void) async throws -> String {
         do {
-            return try await translator.translate(source, directory: directory, progress: progress)
+            return try await translator.translate(source, directory: directory, target: direction, progress: progress)
         } catch OfflineTranslator.Failure.memory {
             // The actor has unwound the first pass. Give UIKit and WebKit a
             // chance to drop detached resources before checking the same limits.
@@ -21,7 +21,7 @@ struct EnglishPass {
             await releaseMemory()
             try await Task.sleep(for: .milliseconds(150))
             guard current() else { throw CancellationError() }
-            return try await translator.translate(source, directory: directory, progress: progress)
+            return try await translator.translate(source, directory: directory, target: direction, progress: progress)
         }
     }
 
@@ -223,9 +223,24 @@ enum KeyboardPanelLayout {
     }
 }
 
-/// The toolbar and translation shortcuts present this native review panel.
+extension TranslationButton {
+    static func editActions(canReplace: Bool, confirm: @escaping (TranslationAction) -> Void) -> (UIButton, UIButton) {
+        let replace = TranslationButton.make("အစားထိုးပါ", identifier: "replaceTranslation", style: .review(.replace))
+        replace.isEnabled = canReplace
+        replace.accessibilityHint = canReplace
+            ? "Replaces the original. Undo may be unavailable."
+            : "The editor did not show the entire original at once."
+        replace.addAction(UIAction { _ in confirm(.replace) }, for: .touchUpInside)
+        let append = TranslationButton.make("အောက်မှာထည့်ပါ", identifier: "appendTranslation", style: .review(.append))
+        append.accessibilityHint = "Keeps the original and adds the preview below it."
+        append.addAction(UIAction { _ in confirm(.append) }, for: .touchUpInside)
+        return (replace, append)
+    }
+}
+
+/// Standalone translation shortcuts keep their own native review panel.
 final class TranslationReviewPanel: UIStackView {
-    let preview = TranslationResultScroll()
+    let preview: TranslationResultScroll
     let header = UIView()
     var confirm: ((TranslationAction) -> Void)?
     private let copyButton = UIButton(type: .system)
@@ -237,18 +252,13 @@ final class TranslationReviewPanel: UIStackView {
     private let columnTitles = UIStackView()
 
     init(canReplace: Bool, original: String? = nil, hasLanguagePicker: Bool = false) {
+        preview = TranslationResultScroll()
         super.init(frame: .zero)
         axis = .vertical
         spacing = 6
-        let replace = TranslationButton.make("အစားထိုးပါ", identifier: "replaceTranslation", style: .review(.replace))
-        replace.isEnabled = canReplace
-        replace.accessibilityHint = canReplace
-            ? "Replaces the original. Undo may be unavailable."
-            : "The editor did not show the entire original at once."
-        replace.addAction(UIAction { [weak self] _ in self?.confirm?(.replace) }, for: .touchUpInside)
-        let append = TranslationButton.make("အောက်မှာထည့်ပါ", identifier: "appendTranslation", style: .review(.append))
-        append.accessibilityHint = "Keeps the original and adds the translation below it."
-        append.addAction(UIAction { [weak self] _ in self?.confirm?(.append) }, for: .touchUpInside)
+        let (replace, append) = TranslationButton.editActions(canReplace: canReplace) { [weak self] in
+            self?.confirm?($0)
+        }
         header.translatesAutoresizingMaskIntoConstraints = false
         addSubview(header)
         NSLayoutConstraint.activate([
@@ -276,7 +286,8 @@ final class TranslationReviewPanel: UIStackView {
         copyNotice.font = .preferredFont(forTextStyle: .footnote)
         copyNotice.textAlignment = .center
         copyNotice.numberOfLines = 0
-        let footer = UIStackView(arrangedSubviews: [copyNotice, KeyboardPanelLayout.actionRow(actions, maximum: 480)])
+        let footer = UIStackView(arrangedSubviews: [copyNotice])
+        footer.addArrangedSubview(KeyboardPanelLayout.actionRow(actions, maximum: 480))
         footer.axis = .vertical
         footer.spacing = spacing
         // Keep the keyboard backdrop continuous through the system globe row.
@@ -371,35 +382,12 @@ final class TranslationReviewPanel: UIStackView {
 final class TranslationResultScroll: UIScrollView {
     let label = UILabel()
     var requestExpansion: (() -> Bool)?
-    private var originalLabel: UILabel?
-    private var divider: UIView?
-
-    static let originalInset: CGFloat = 10
-    private var isReader = false
     private var isCenteredMessage = false
 
     convenience init(centeredMessage: String) {
         self.init(frame: .zero)
         isCenteredMessage = true
         result = centeredMessage
-    }
-
-    convenience init(frame: CGRect, readerOriginal original: String?) {
-        self.init(frame: frame)
-        isReader = true
-        guard let original else { return }
-        let line = UIView()
-        line.backgroundColor = .separator
-        line.accessibilityIdentifier = "readerDivider"
-        addSubview(line)
-        divider = line
-        let source = UILabel()
-        source.text = original
-        source.textColor = .secondaryLabel
-        source.numberOfLines = 0
-        source.accessibilityIdentifier = "readerOriginal"
-        addSubview(source)
-        originalLabel = source
     }
 
     private var spinner: UIActivityIndicatorView?
@@ -463,11 +451,7 @@ final class TranslationResultScroll: UIScrollView {
         measuredCategory = category
         let available = CGSize(width: bounds.width - 2 * horizontalPadding, height: .greatestFiniteMagnitude)
         let readingHeight = bounds.height
-        let padding: CGFloat = isReader || spinner == nil ? 10 : 14
-        // Keep a one-line reader status in the same space as a short result.
-        let inlineWidth = isReader ? (spinner.map { $0.bounds.width + 8 } ?? 0) : 0
-        let passageSize = CGSize(width: max(1, available.width - inlineWidth), height: available.height)
-        var passageWidth = passageSize.width
+        let padding: CGFloat = spinner == nil ? 10 : 14
         func measure(_ style: UIFont.TextStyle, alignment: NSTextAlignment, in label: UILabel) -> CGFloat {
             let text = label.text ?? ""
             let myanmar = TranslationTypography.containsMyanmar(text)
@@ -479,27 +463,12 @@ final class TranslationResultScroll: UIScrollView {
                     .font: font, .foregroundColor: label.textColor ?? UIColor.label,
                     .paragraphStyle: TranslationTypography.paragraph(font, alignment: alignment)
                 ])
-            } else if label === originalLabel {
-                let paragraph = NSMutableParagraphStyle()
-                paragraph.alignment = .natural
-                paragraph.lineSpacing = ceil(font.pointSize * 0.2)
-                label.attributedText = NSAttributedString(string: text, attributes: [
-                    .font: font, .foregroundColor: UIColor.secondaryLabel, .paragraphStyle: paragraph
-                ])
             } else {
                 label.text = text
             }
-            let size = label.sizeThatFits(label === originalLabel ? available : passageSize)
-            if inlineWidth > 0, label === self.label {
-                passageWidth = min(ceil(size.width), passageSize.width)
-            }
-            return ceil(size.height)
+            return ceil(label.sizeThatFits(available).height)
         }
         func measurePassage(_ label: UILabel, style: UIFont.TextStyle) -> CGFloat {
-            if isReader {
-                let isStatus = spinner != nil && label === self.label
-                return measure(style, alignment: isStatus ? .center : .natural, in: label)
-            }
             let height = measure(style, alignment: .center, in: label)
             if !isCenteredMessage, spinner == nil,
                label.text?.contains(where: { $0.isNewline }) == true || height > ceil(label.font.lineHeight * 2.5) {
@@ -507,32 +476,18 @@ final class TranslationResultScroll: UIScrollView {
             }
             return height
         }
-        let originalHeight = originalLabel.map { measurePassage($0, style: .subheadline) } ?? 0
-        // Myanmar marks sit low in the line box. Give the upper passage
-        // more space so the rule looks centered between the visible glyphs.
-        let aboveRule: CGFloat = originalLabel != nil && TranslationTypography.containsMyanmar(label.text ?? "") ? 17 : 13
-        let ruleHeight = 1 / traitCollection.displayScale
-        let gap = originalLabel == nil ? 0 : aboveRule + ruleHeight + Self.originalInset
-        var height = measurePassage(label, style: isReader || spinner == nil ? .body : .callout)
-        if spinner == nil, height + gap + originalHeight + 2 * padding > readingHeight {
+        var height = measurePassage(label, style: spinner == nil ? .body : .callout)
+        if spinner == nil, height + 2 * padding > readingHeight {
             height = measurePassage(label, style: .subheadline)
         }
-        let indicatorHeight = isReader ? 0 : (spinner.map { $0.bounds.height + 8 } ?? 0)
-        let block = height + indicatorHeight + gap + originalHeight
+        let indicatorHeight = spinner.map { $0.bounds.height + 8 } ?? 0
+        let block = height + indicatorHeight
         contentSize = CGSize(width: bounds.width, height: max(readingHeight, block + 2 * padding))
         let top = (contentSize.height - block) / 2
-        // Center the inline spinner and status as one group. Reader passages
-        // keep the full width, including the original below the divider.
-        let leading = (bounds.width - inlineWidth - passageWidth) / 2
-        label.frame = CGRect(x: leading + inlineWidth, y: top + indicatorHeight, width: passageWidth, height: height)
+        label.frame = CGRect(x: horizontalPadding, y: top + indicatorHeight, width: available.width, height: height)
         if let spinner {
-            spinner.center = isReader
-                ? CGPoint(x: leading + spinner.bounds.width / 2, y: label.frame.midY)
-                : CGPoint(x: bounds.width / 2, y: top + spinner.bounds.height / 2)
+            spinner.center = CGPoint(x: bounds.width / 2, y: top + spinner.bounds.height / 2)
         }
-        divider?.frame = CGRect(x: horizontalPadding, y: label.frame.maxY + aboveRule,
-                                width: available.width, height: ruleHeight)
-        originalLabel?.frame = CGRect(x: horizontalPadding, y: label.frame.maxY + gap, width: available.width, height: originalHeight)
         guard contentSize.height > readingHeight else { return }
         // Measure a line in the final layout, including script-specific spacing
         // and fallback fonts. A single extra line can stay scrollable.
@@ -633,6 +588,9 @@ struct DirectTranslationView: View {
     let releaseMemory: () async -> Void
     let requestExpansion: () -> Bool
     let apply: (String, TranslationAction) -> Void
+    var workspaceTarget: TranslationTarget? = nil
+    var englishInput = false
+    var completed: ((String, TranslationTarget) -> Void)? = nil
     @State private var target = TranslationTarget.preferred()
     // Keep only the last nonempty language list in this keyboard process.
     // Refresh after inference and recheck the actual pair on selection.
@@ -654,7 +612,9 @@ struct DirectTranslationView: View {
 
     private var languageTitle: some View {
         Group {
-            if needsModel {
+            if let workspaceTarget {
+                Text(workspaceTarget.name).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
+            } else if needsModel {
                 Text("Translation").font(.headline)
             } else if #available(iOS 18, *) {
                 let waitingForChoices = !catalogLoaded && target == .english
@@ -797,7 +757,15 @@ struct DirectTranslationView: View {
             .padding(.top, TranslationButton.headerTopInset)
         }
         .task(id: pass.attempt) {
-            guard !needsModel, pass.text == nil, pass.failure == nil, let model = TranslationModel.shared else { return }
+            guard pass.text == nil, pass.failure == nil else { return }
+            if let workspaceTarget { target = workspaceTarget }
+            if englishInput {
+                needsModel = false
+                pass.text = source
+                wait = AppleTranslationWait()
+                return
+            }
+            guard !needsModel, let model = TranslationModel.shared else { return }
             do {
                 let text = try await EnglishPass.translate(source, directory: model.directory, progress: progress,
                                                            current: current, releaseMemory: releaseMemory)
@@ -903,7 +871,8 @@ struct DirectTranslationView: View {
         result = text
         if language != .english { languages.installed.insert(language) }
         if remember { UserDefaults.standard.set(language.rawValue, forKey: TranslationTarget.lastUsedKey) }
-        UIAccessibility.post(notification: .announcement, argument: text)
+        if let completed { completed(text, language) }
+        else { UIAccessibility.post(notification: .announcement, argument: text) }
     }
 
     private func finishPreparation() {
@@ -935,7 +904,9 @@ struct DirectTranslationView: View {
                 guard status != .unsupported else {
                     wait = nil
                     finishPreparation()
-                    error = "This language is unavailable. Choose another language above."
+                    error = workspaceTarget == nil
+                        ? "This language is unavailable. Choose another language above."
+                        : "This language is unavailable. Go back to choose another language."
                     return
                 }
                 if status == .supported {

@@ -331,7 +331,7 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
 
     @objc private func openPro() {
         endTyping()
-        let screen = ProSetupController(rootView: ProSetup())
+        let screen = UIHostingController(rootView: ProSetup())
         screen.title = "MBoard Pro"
         navigationController?.pushViewController(screen, animated: true)
     }

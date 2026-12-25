@@ -1,0 +1,32 @@
+# One iOS keyboard workspace for Offline and Pro
+
+The keyboard has two entry points. Tap the **microphone** to type a phrase directly. Open **Translate & Listen** to review text before applying it. Both work in the same place with Pro on or off. The only processing setting is in **MBoard → Pro**.
+
+## Voice typing
+
+A tap on the toolbar mic starts capture. Offline shows partial text while you speak. Small teal dots on the main keyboard mark online dictation and translation. Pro shows a waveform during recording. It waits for the finished phrase before returning text. Both insert once at a verified, unchanged caret and offer Undo after a verified insertion. Moving the caret cancels online work. Offline retains its existing recovery action. Hold the Pro mic for a single offline phrase. The left chevron dismisses the current strip. Recording continues and new results appear automatically.
+
+## Translate & Listen
+
+Opening the workspace loads a verified draft locally. Paste replaces the preview. The panel mic appends a phrase to the preview. Neither action edits the field. Tap the speaker to hear the visible text with on-device voices. Hold the speaker for playback controls without starting playback. The bottom row offers Back, voice, speed, Play or Pause and Save Audio when supported. Copy stays available. Back or the highlighted speaker stops playback and restores editing.
+
+The language button suggests Burmese for foreign text and the last supported foreign target for Burmese, initially English. The left side of the capsule shows a short target tag such as MY or EN and a chevron. The picker and VoiceOver use full names. Tap it to open the native menu. Burmese, English, Thai, Japanese and Korean appear first. Offline, **More Languages** lists other supported languages when available, and **From** corrects the detected source. Pro infers the source and supports the five main targets. Only the blue translation icon starts translation. Close discards the session. A translation or voice failure leaves a way back to the source.
+
+Translation updates the same preview. The speaker uses the output language, and the capsule suggests the reverse direction when available. Translate again, choose a Pro writing style or give a spoken instruction to work on the visible text. Undo steps through changes with their language settings, including the empty preview within the ten-step history. A verified Insert or Replace offers a single Undo on the main keyboard. Add Below has no Undo.
+
+The checkmark inserts an independent preview directly. For changes to a verified draft it opens **Back**, **Add Below** and **Replace** in the bottom row. Back resumes editing without changing the preview or the field.
+
+| Source | Available edits |
+| --- | --- |
+| Verified field | Copy directly or tap the checkmark to choose Add Below or Replace. Replacement requires the complete original at the end of the field on both reads. |
+| Empty field | Dictate or paste. Insert the preview or translated result at the verified caret. |
+| Pasted over a reply | Copy or Insert. Tap Undo immediately after Paste to restore the reply, or choose Use current draft. Pasted text never authorizes replacing the reply. |
+| Selection or incomplete field | Leave the selection alone. Allow local preview, listening and translation from an explicit source. Hide unsafe edits. |
+
+The top toolbar keeps Close, Paste, Undo, Copy, the speaker, the wand or restore button, and Clear in that order. The Pro wand opens a native menu of writing styles, the transcript when available and Use current draft. Offline, the document icon restores a captured draft. The top controls stay in place and dim when unavailable. An empty preview centers the available voice controls. Text adds the translation capsule, and the checkmark appears when an insertion or a change is ready to review. Stop stays where you tapped to record, even as text arrives. These controls use Liquid Glass on iOS 26 and later. Pro retains continuous capture and spoken instructions. Ordinary dictation sends only audio. A translation, refinement or spoken instruction can send the visible draft. Opening the panel, pasting, choosing a language and listening never send it.
+
+## Session boundaries
+
+The keyboard chooses the processing mode when the workspace opens. Changing Pro in the app requires leaving the keyboard. Reopening starts a fresh session. Closing or losing the verified context cancels capture, queued requests and playback. Ignore late results and never resubmit automatically. Already sent requests may finish remotely.
+
+See the [iOS specification](../PROJECT_SPEC.md) for setup, limits, language packs, microphone ownership and editing safeguards. Shortcuts and MSpeech Lite retain their own offline workflows.

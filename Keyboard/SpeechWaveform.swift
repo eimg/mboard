@@ -1,49 +1,61 @@
 import UIKit
 
-/// Recent microphone levels, sized for either the toolbar or the Pro panel.
+/// A scrolling display meter. Its gain and decay never affect captured audio.
 struct SpeechWaveform {
     enum Style { case toolbar, panel }
-    private let scale: CGFloat
+    private let size: CGSize
     private let interval: TimeInterval
-    private var levels: [Int]
+    private var levels: [CGFloat]
     private var phraseID: UUID?
     private var lastSampleTime: TimeInterval = 0
 
     init(style: Style = .toolbar) {
-        scale = style == .panel ? 2 : 1
-        interval = style == .panel ? 0.09 : 0.15
-        levels = Array(repeating: 0, count: style == .panel ? 27 : 13)
+        size = style == .panel ? CGSize(width: 132, height: 42) : CGSize(width: 32, height: 24)
+        interval = style == .panel ? 0.08 : 0.1
+        levels = Array(repeating: 0, count: style == .panel ? 29 : 13)
+    }
+
+    mutating func image(phrase: UUID?, rms: Float) -> UIImage {
+        // Expand conversational levels and leave the noise floor quiet.
+        let fraction = rms > 0 ? min(1, max(0, (20 * log10(rms) + 55) / 37)) : 0
+        return draw(phrase: phrase, sample: CGFloat(pow(fraction, 0.8)))
     }
 
     mutating func image(phrase: UUID?, level: Int) -> UIImage {
+        // MSpeech publishes levels on an eight-step scale.
+        draw(phrase: phrase, sample: min(1, CGFloat(max(0, level)) / 6))
+    }
+
+    private mutating func draw(phrase: UUID?, sample: CGFloat) -> UIImage {
         let now = ProcessInfo.processInfo.systemUptime
-        let sample = min(8, max(0, level))
         if phrase != phraseID || lastSampleTime == 0 {
             phraseID = phrase
-            levels = Array(repeating: sample, count: levels.count)
+            levels = Array(repeating: 0, count: levels.count)
             lastSampleTime = now
-        } else {
-            // State updates are irregular. Fill elapsed intervals with the last
-            // observed level so extra UI refreshes cannot speed up the trace.
-            let steps = min(levels.count, Int((now - lastSampleTime) / interval))
-            if steps > 0 {
-                let previous = levels[levels.count - 1]
-                levels.removeFirst(steps)
-                levels.append(contentsOf: repeatElement(previous, count: steps))
-                lastSampleTime = now
-            }
-            levels[levels.count - 1] = sample
         }
-        let size = CGSize(width: CGFloat(levels.count * 2) * scale, height: 18 * scale)
+        // Keep short peaks within each interval. Extra UI updates must not
+        // speed up the trace or erase a peak before it scrolls into view.
+        let elapsed = Int((now - lastSampleTime) / interval)
+        let steps = min(levels.count, elapsed)
+        let last = levels.count - 1
+        if steps > 0 {
+            let previous = levels[last]
+            levels.removeFirst(steps)
+            levels.append(contentsOf: repeatElement(previous, count: steps))
+            levels[last] *= 0.58
+            lastSampleTime += Double(elapsed) * interval
+        }
+        levels[last] = max(levels[last], (sample * 24).rounded() / 24)
         return UIGraphicsImageRenderer(size: size).image { _ in
+            let pitch = size.width / CGFloat(levels.count)
             let trace = UIBezierPath()
-            trace.lineWidth = 0.9 * scale
+            trace.lineWidth = pitch * 0.62
             trace.lineCapStyle = .round
             for (index, value) in levels.enumerated() {
-                let position = CGFloat(index) / CGFloat(levels.count - 1)
-                let taper = 0.45 + 0.55 * sin(.pi * position)
-                let halfHeight = (0.25 + CGFloat(value) * taper) * scale
-                let x = CGFloat(index * 2 + 1) * scale
+                let position = CGFloat(index) / CGFloat(last)
+                let taper = 0.84 + 0.16 * sin(.pi * position)
+                let halfHeight = 0.4 + value * taper * (size.height / 2 - trace.lineWidth / 2 - 0.5)
+                let x = (CGFloat(index) + 0.5) * pitch
                 trace.move(to: CGPoint(x: x, y: size.height / 2 - halfHeight))
                 trace.addLine(to: CGPoint(x: x, y: size.height / 2 + halfHeight))
             }

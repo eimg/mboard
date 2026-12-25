@@ -142,7 +142,7 @@ struct TranslationSetup: View {
                 if let error = download.error { Text(error).foregroundStyle(.red) }
             } footer: {
                 if download.ready {
-                    Text("MBoard and MSpeech share this offline model. Use Translate Draft for your writing or Read in Burmese for copied text. Copied text and Shortcuts require Allow Full Access.")
+                    Text("MBoard and MSpeech share this offline model. Open Translate & Listen for drafts or copied text. With Pro on, Translate uses the online service. Copied text and Shortcuts require Allow Full Access.")
                 } else {
                     Text("Download from GitHub. The installed model uses 424 MB. Your drafts and notes stay on this device.")
                 }
@@ -173,17 +173,17 @@ struct ToolbarTranslationGuide: View {
         let symbol = UIImage(systemName: "translate") == nil ? "character.bubble" : "translate"
         let icon = Text(Image(systemName: symbol)).accessibilityLabel("")
         List {
-            BurmeseGuideStep(heading: "ပထမဆုံး အသုံးပြုရန်",
+            BurmeseGuideStep(heading: "အင်တာနက်မလိုဘဲ အသုံးပြုရန်",
                              detail: Text("MBoard → Translation တွင် Download Model (266 MB) ကို နှိပ်ပါ။ ပြီးလျှင် မြန်မာနှင့် အင်္ဂလိပ် နှစ်ဘာသာကို အင်တာနက်မလိုဘဲ ဘာသာပြန်နိုင်ပါသည်။"))
             BurmeseGuideStep(heading: "ရေးထားသောစာကို ဘာသာပြန်ရန်",
-                             detail: Text("စာမရွေးဘဲ စာအဆုံးတွင် တစ်ချက်တို့ပါ။ ကီးဘုတ်ပေါ်ရှိ \(icon) Translate Draft ကို နှိပ်ပါ။ စာရိုက်ကွက်ထဲရှိ စာအားလုံးကို ဘာသာပြန်ပေးပါမည်။"))
+                             detail: Text("စာမရွေးဘဲ စာအဆုံးတွင် တစ်ချက်တို့ပါ။ ကီးဘုတ်ပေါ်ရှိ \(icon) Translate & Listen ကို ဖွင့်ပါ။ ဘာသာစကားကို စစ်ပြီး ညာဘက်ရှိ အပြာရောင် \(icon) ပုံကို နှိပ်ပါ။ Pro ဖွင့်ထားလျှင် အင်တာနက်သုံးပါမည်။"))
             BurmeseGuideStep(heading: "မူရင်းစာ မပျောက်စေရန်",
-                             detail: Text("ဘာသာပြန်ချက်ကို စစ်ဆေးပါ။ မူရင်းစာပါ ထားလိုလျှင် “အောက်မှာထည့်ပါ” ကို နှိပ်ပါ။ “အစားထိုးပါ” ကို နှိပ်ပြီးလျှင် Undo ပေါ်လာမှသာ မူရင်းစာကို ပြန်ယူနိုင်ပါသည်။"))
+                             detail: Text("ဘာသာပြန်ချက်ကို စစ်ဆေးပြီး အမှန်ခြစ်ပုံကို နှိပ်ပါ။ မူရင်းစာပါ ထားလိုလျှင် “အောက်မှာထည့်ပါ” ကို နှိပ်ပါ။ “အစားထိုးပါ” ကို နှိပ်ပြီးလျှင် Undo ပေါ်လာမှသာ မူရင်းစာကို ပြန်ယူနိုင်ပါသည်။"))
             BurmeseGuideStep(heading: "ကူးထားသောစာကို မြန်မာလို ဖတ်ရန်",
-                             detail: Text("MBoard အတွက် Allow Full Access ကို ဖွင့်ပါ။ စာကို Copy လုပ်ပြီး ကီးဘုတ်ပေါ်ရှိ MBoard လိုဂိုမှ Read in Burmese ကို ရွေးပါ။ ဘာသာပြန်ချက်ကို နားထောင်ရန် “အသံထွက်ဖတ်ပြပါ” ကို နှိပ်ပါ။"))
+                             detail: Text("MBoard အတွက် Allow Full Access ကို ဖွင့်ပါ။ စာကို Copy လုပ်ပြီး Translate & Listen တွင် Paste ကို နှိပ်ပါ။ မြန်မာကို ရွေးပြီး အပြာရောင် \(icon) ပုံကို နှိပ်ပါ။ နားထောင်ရန် စပီကာပုံကို နှိပ်ပါ။"))
             if #available(iOS 18, *) {
                 BurmeseGuideStep(heading: "ဘာသာစကား ပြောင်းရန်",
-                                 detail: Text("ဘာသာပြန်ချက်အပေါ်ရှိ ဘာသာစကားအမည်ကို နှိပ်ပြီး ရွေးပါ။ လိုအပ်လျှင် Apple ၏ လမ်းညွှန်ချက်အတိုင်း ဘာသာစကားဖိုင်ကို ရယူပါ။"))
+                                 detail: Text("ဘယ်ဘက်ရှိ ဘာသာစကားအတိုကောက်ကို နှိပ်ပြီး ရွေးပါ။ အခြားဘာသာစကားများအတွက် More Languages ကို နှိပ်ပါ။ ဘာသာပြန်ရန် ညာဘက်ရှိ \(icon) ပုံကို နှိပ်ပါ။ လိုအပ်လျှင် Apple ၏ လမ်းညွှန်ချက်အတိုင်း ဘာသာစကားဖိုင်ကို ရယူပါ။"))
             }
             BurmeseGuideStep(heading: "MSpeech Lite မှတ်စုများ",
                              detail: Text("မှတ်စုဘေးရှိ Translate ကို နှိပ်ပါ။ ဘာသာပြန်ချက်ကို မှတ်စုနှင့်အတူ အလိုအလျောက် သိမ်းပေးပါသည်။ ပြန်ဖျောက်ရန် Translate ကို ထပ်နှိပ်ပါ။"))

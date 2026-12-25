@@ -53,7 +53,7 @@ final class TypingTests: XCTestCase {
         let notice = app.buttons["အောက်တွင်ထည့်သွင်းလိုက်ပါပြီ"]
         XCTAssertTrue(notice.waitForExistence(timeout: 5))
         XCTAssertFalse(notice.isEnabled)
-        XCTAssertFalse(app.buttons["Undo translation"].exists)
+        XCTAssertFalse(app.buttons["Undo"].exists)
         XCTAssertTrue(app.buttons["Space"].isHittable)
     }
 
@@ -61,6 +61,23 @@ final class TypingTests: XCTestCase {
         let from = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.66))
         let to = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.32))
         from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.2)
+    }
+
+    func translateDraft(in app: XCUIApplication) {
+        app.buttons["toolbarTranslate"].tap()
+        let translate = app.buttons["workspaceTranslate"]
+        XCTAssertTrue(translate.waitForExistence(timeout: 20))
+        XCTAssertTrue(translate.isEnabled)
+        XCTAssertTrue(app.buttons["workspaceListen"].isHittable)
+        translate.tap()
+    }
+
+    private func openPlayback(in app: XCUIApplication) {
+        app.buttons["toolbarTranslate"].tap()
+        let listen = app.buttons["workspaceListen"]
+        XCTAssertTrue(listen.waitForExistence(timeout: 8))
+        listen.press(forDuration: 0.8)
+        app.buttons["Playback controls"].firstMatch.tap()
     }
 
     private func checkLongDraft(_ size: Int, extraSentence: Bool = false) throws {
@@ -82,33 +99,28 @@ final class TypingTests: XCTestCase {
         selectKeyboard("Burmese", in: app)
         XCTAssertEqual(field.value as? String, sample.source)
         let typingTop = app.buttons["toolbarTranslate"].frame.minY
-        var progressTop: CGFloat = 0
         let start = Date()
-        app.buttons["toolbarTranslate"].tap()
+        translateDraft(in: app)
         if size == 500 {
             XCTAssertTrue(app.staticTexts["translationProgress"].waitForExistence(timeout: 15))
             let close = app.buttons["cancelTranslation"]
-            progressTop = close.frame.minY
             XCTAssertGreaterThanOrEqual(close.frame.height, 44)
             XCTAssertLessThan(close.frame.maxY, app.staticTexts["translationProgress"].frame.minY)
-            XCTAssertFalse(app.buttons["copyTranslation"].exists)
+            XCTAssertFalse(app.buttons["proCopy"].exists)
         }
         let preview = app.staticTexts["translationPreview"]
         XCTAssertTrue(preview.waitForExistence(timeout: 75), app.debugDescription)
         print("Long draft", size, "preview seconds", Date().timeIntervalSince(start))
         XCTAssertEqual(preview.label, sample.english)
+        app.buttons["proInsert"].tap()
         if size == 500 {
             let close = app.buttons["cancelTranslation"].frame
             let action = app.buttons["appendTranslation"].frame
-            let initialHeight = action.maxY + 8 - (progressTop - 12)
-            if app.frame.height > app.frame.width, app.frame.height >= 640, initialHeight <= 315 {
-                XCTAssertEqual(progressTop - close.minY, 345 - initialHeight, accuracy: 2)
-            }
             let scroll = app.scrollViews.containing(.staticText, identifier: "translationPreview").firstMatch
             let start = preview.frame.minY
             scrollTranslation(scroll)
             XCTAssertLessThan(preview.frame.minY, start)
-            XCTAssertTrue(app.buttons["copyTranslation"].isHittable)
+            XCTAssertTrue(app.buttons["proCopy"].isHittable)
             XCTAssertTrue(app.buttons["cancelTranslation"].isHittable)
             XCTAssertEqual(app.buttons["cancelTranslation"].frame.minY, close.minY, accuracy: 1)
             XCTAssertEqual(app.buttons["appendTranslation"].frame.minY, action.minY, accuracy: 1)
@@ -164,14 +176,14 @@ final class TypingTests: XCTestCase {
         let preview = app.staticTexts["translationPreview"]
         let typingTop = translate.frame.minY
         for _ in 0..<3 {
-            translate.tap()
+            translateDraft(in: app)
             XCTAssertTrue(app.staticTexts["translationProgress"].waitForExistence(timeout: 15))
             XCTAssertFalse(preview.exists)
             app.buttons["cancelTranslation"].tap()
             XCTAssertTrue(translate.waitForExistence(timeout: 5))
             XCTAssertEqual(field.value as? String, sample.source)
         }
-        translate.tap()
+        translateDraft(in: app)
         XCTAssertTrue(preview.waitForExistence(timeout: 75), app.debugDescription)
         XCTAssertEqual(preview.label, sample.english)
         app.buttons["cancelTranslation"].tap()
@@ -268,9 +280,10 @@ final class TypingTests: XCTestCase {
         field.tap()
         selectKeyboard("Burmese", in: app)
         XCTAssertEqual(field.value as? String, sample)
-        app.buttons["toolbarTranslate"].tap()
+        if size > 2_000 { app.buttons["toolbarTranslate"].tap() }
+        else { translateDraft(in: app) }
         if size > 2_000 {
-            XCTAssertTrue(app.buttons["စာလုံးရေ ၂၀၀၀ အထိသာရပါသည်"].waitForExistence(timeout: 8))
+            XCTAssertTrue(app.staticTexts[ReadingLimit.draft.message].waitForExistence(timeout: 8))
             XCTAssertFalse(app.buttons["replaceTranslation"].exists)
             XCTAssertFalse(app.buttons["appendTranslation"].exists)
             XCTAssertEqual(field.value as? String, sample)
@@ -282,6 +295,7 @@ final class TypingTests: XCTestCase {
         XCTAssertFalse(output.isEmpty)
         XCTAssertNotEqual(output, sample)
         XCTAssertEqual(field.value as? String, sample)
+        app.buttons["proInsert"].tap()
         XCTAssertTrue(app.buttons["replaceTranslation"].exists)
         app.buttons["appendTranslation"].tap()
         let added = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", sample + "\n\n" + output), object: field)
@@ -315,7 +329,9 @@ final class TypingTests: XCTestCase {
         field.tap()
         selectKeyboard("Burmese", in: app)
         XCTAssertEqual(field.value as? String, draft)
-        app.buttons["toolbarTranslate"].tap()
+        translateDraft(in: app)
+        XCTAssertTrue(app.staticTexts["translationPreview"].waitForExistence(timeout: 75))
+        app.buttons["proInsert"].tap()
         let expected = app.buttons["appendTranslation"]
         let failed = app.buttons["စာကိုဖတ်လို့မရပါ၊ ပြန်စမ်းကြည့်ပါ"]
         let deadline = Date().addingTimeInterval(75)
@@ -345,7 +361,9 @@ final class TypingTests: XCTestCase {
         field.tap()
         selectKeyboard("Burmese", in: app)
         app.buttons["toolbarTranslate"].tap()
-        XCTAssertTrue(app.buttons["Select မလုပ်ဘဲ တစ်ချက်တို့ပြီး ပြန်စမ်းပါ"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["workspaceListen"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["workspaceTranslate"].exists)
+        XCTAssertFalse(app.buttons["proInsert"].exists)
         XCTAssertFalse(app.buttons["replaceTranslation"].exists)
         XCTAssertFalse(app.buttons["appendTranslation"].exists)
         XCTAssertEqual(field.value as? String, sample)
@@ -392,7 +410,7 @@ final class TypingTests: XCTestCase {
         continueAfterFailure = false
         XCUIApplication().launch()
         let (safari, field) = try openSafariDraft(original)
-        safari.buttons["toolbarTranslate"].tap()
+        translateDraft(in: safari)
         let preview = safari.staticTexts["translationPreview"]
         let failed = safari.buttons["စာကိုဖတ်လို့မရပါ၊ ပြန်စမ်းကြည့်ပါ"]
         let end = Date().addingTimeInterval(75)
@@ -400,6 +418,7 @@ final class TypingTests: XCTestCase {
         XCTAssertFalse(failed.exists)
         XCTAssertTrue(preview.exists, safari.debugDescription)
         XCTAssertEqual(field.value as? String, original)
+        safari.buttons["proInsert"].tap()
         return (safari, field, preview)
     }
 
@@ -412,17 +431,18 @@ final class TypingTests: XCTestCase {
         let undo = safari.buttons["speechPreview"]
         XCTAssertTrue(undo.waitForExistence(timeout: 5))
         XCTAssertEqual(field.value as? String, output)
-        XCTAssertEqual(undo.label, "Undo translation")
+        XCTAssertEqual(undo.label, "Undo")
         undo.tap()
         XCTAssertEqual(field.value as? String, original)
         let restricted = safari.textViews["Limited draft"]
         restricted.tap()
-        safari.buttons["toolbarTranslate"].tap()
+        translateDraft(in: safari)
         XCTAssertTrue(preview.waitForExistence(timeout: 15))
+        safari.buttons["proInsert"].tap()
         safari.buttons["replaceTranslation"].tap()
         XCTAssertTrue(safari.buttons["အစားထိုး၍ မရပါ။ မူရင်းစာကို စစ်ဆေးပါ"].waitForExistence(timeout: 5))
         XCTAssertEqual(restricted.value as? String, original)
-        XCTAssertFalse(safari.buttons["Undo translation"].exists)
+        XCTAssertFalse(safari.buttons["Undo"].exists)
     }
 
     func testLongDraft2000InSafari() throws {
@@ -434,7 +454,7 @@ final class TypingTests: XCTestCase {
         let added = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", original + "\n\n" + output), object: field)
         wait(for: [added], timeout: 25)
         XCTAssertEqual(field.value as? String, original + "\n\n" + output)
-        XCTAssertFalse(safari.buttons["Undo translation"].exists)
+        XCTAssertFalse(safari.buttons["Undo"].exists)
     }
 
     /// Opt-in capture of the shipping typing and emoji UI with invented sample text.
@@ -526,12 +546,12 @@ final class TypingTests: XCTestCase {
         XCTAssertEqual(field.value as? String, "နေကောင်းလား")
         let expand = app.buttons["expandToolbar"]
         if expand.waitForExistence(timeout: 1.5) { expand.tap() }
-        app.buttons["toolbarTranslate"].tap()
+        translateDraft(in: app)
         XCTAssertTrue(app.staticTexts["translationPreview"].waitForExistence(timeout: 15))
-        XCTAssertTrue(app.buttons["readTranslation"].exists)
+        XCTAssertTrue(app.buttons["workspaceListen"].exists)
         if #available(iOS 18, *) {
             let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"),
-                                                   object: app.buttons["translationLanguage"])
+                                                   object: app.buttons["workspaceListen"])
             wait(for: [ready], timeout: 15)
         }
         captureStoreImage(app, "05-translation")
@@ -1168,23 +1188,33 @@ final class TypingTests: XCTestCase {
         let field = app.textViews["practice"]
         field.tap()
         selectKeyboard("Burmese", in: app)
-        let play = app.buttons["speechPlay"]
-        func openReader() throws {
-            if app.buttons["expandToolbar"].exists { app.buttons["expandToolbar"].tap() }
-            app.buttons["toolbarReadAloud"].tap()
-            XCTAssertTrue(play.waitForExistence(timeout: 6))
-            try XCTSkipIf(app.buttons["saveAudio"].exists, "Use a simulator without downloaded voices")
-            XCTAssertTrue(app.staticTexts["voiceSetup"].exists)
-            XCTAssertFalse(play.isEnabled)
-        }
-        try openReader()
-        XCTAssertTrue(app.buttons["speechPaste"].isEnabled)
-        XCTAssertTrue(app.buttons["speechVoice"].isEnabled)
-        app.buttons["cancelTranslation"].tap()
+        app.buttons["toolbarTranslate"].tap()
+        let listen = app.buttons["workspaceListen"]
+        XCTAssertTrue(listen.waitForExistence(timeout: 6))
+        XCTAssertFalse(listen.isEnabled)
+        // The host must forward taps in the clear space around the Close glyph.
+        let close = app.buttons["cancelTranslation"]
+        close.coordinate(withNormalizedOffset: CGVector(dx: 0.17, dy: 0.18)).tap()
+        XCTAssertTrue(app.buttons["key.က"].waitForExistence(timeout: 3))
         app.buttons["key.က"].tap()
         let draft = try XCTUnwrap(field.value as? String)
-        try openReader()
-        XCTAssertTrue(app.staticTexts[draft].exists)
+        if app.buttons["expandToolbar"].exists { app.buttons["expandToolbar"].tap() }
+        app.buttons["toolbarTranslate"].tap()
+        XCTAssertTrue(listen.waitForExistence(timeout: 6))
+        listen.tap()
+        let play = app.buttons["speechPlay"]
+        XCTAssertTrue(play.waitForExistence(timeout: 6))
+        try XCTSkipIf(app.buttons["saveAudio"].exists, "Use a simulator without downloaded voices")
+        XCTAssertTrue(app.staticTexts["voiceSetup"].exists)
+        XCTAssertEqual(app.staticTexts["proPreview"].label, draft)
+        XCTAssertTrue(app.buttons["proCopy"].isHittable)
+        XCTAssertFalse(app.buttons["workspaceTranslate"].exists)
+        XCTAssertTrue(app.buttons["speechSpeed"].isHittable)
+        XCTAssertFalse(play.isEnabled)
+        XCTAssertTrue(app.buttons["speechVoice"].isEnabled)
+        app.buttons["workspaceBack"].tap()
+        XCTAssertEqual(app.staticTexts["proPreview"].label, draft)
+        XCTAssertTrue(app.buttons["workspaceTranslate"].isHittable)
         app.buttons["cancelTranslation"].tap()
         XCTAssertEqual(field.value as? String, draft)
     }
@@ -1213,7 +1243,7 @@ final class TypingTests: XCTestCase {
         field.tap()
         selectKeyboard("English", in: app)
         if app.buttons["expandToolbar"].exists { app.buttons["expandToolbar"].tap() }
-        app.buttons["toolbarReadAloud"].tap()
+        openPlayback(in: app)
         let menu = app.buttons["speechVoice"]
         XCTAssertTrue(menu.waitForExistence(timeout: 5))
         XCTAssertTrue(menu.label.contains("Shoon"))
@@ -1244,22 +1274,23 @@ final class TypingTests: XCTestCase {
         UIPasteboard.general.string = copied
         defer { UIPasteboard.general.items = [] }
         if app.buttons["expandToolbar"].exists { app.buttons["expandToolbar"].tap() }
-        app.buttons["toolbarReadAloud"].tap()
+        app.buttons["toolbarTranslate"].tap()
         XCTAssertTrue(app.staticTexts[draft].waitForExistence(timeout: 6))
         XCTAssertFalse(app.staticTexts[copied].exists)
-        app.buttons["speechPaste"].tap()
+        app.buttons["proPaste"].tap()
         XCTAssertTrue(app.staticTexts[copied].waitForExistence(timeout: 6), app.debugDescription)
-        app.buttons["speechPlay"].tap()
+        app.buttons["workspaceListen"].tap()
         waitForReading(app, timeout: 35)
         XCTAssertTrue(app.buttons["speechPlay"].waitForExistence(timeout: 15))
+        app.buttons["workspaceBack"].tap()
         let longPaste = String(repeating: "မြန်", count: 5_000)
         UIPasteboard.general.string = longPaste
-        app.buttons["speechPaste"].tap()
-        let count = app.staticTexts["speechCount"]
+        app.buttons["proPaste"].tap()
+        let count = app.staticTexts["workspaceCount"]
         wait(for: [expectation(for: NSPredicate(format: "label == '5,000 / 5,000'"), evaluatedWith: count)], timeout: 8)
         UIPasteboard.general.string = longPaste + "က"
-        app.buttons["speechPaste"].tap()
-        XCTAssertTrue(app.staticTexts["speechNotice"].waitForExistence(timeout: 5))
+        app.buttons["proPaste"].tap()
+        XCTAssertTrue(app.staticTexts["proStatus"].waitForExistence(timeout: 5))
         XCTAssertEqual(count.label, "5,000 / 5,000")
         app.buttons["cancelTranslation"].tap()
         XCTAssertEqual(field.value as? String, draft)
@@ -1276,7 +1307,7 @@ final class TypingTests: XCTestCase {
         field.tap()
         selectKeyboard("English", in: app)
         if app.buttons["expandToolbar"].exists { app.buttons["expandToolbar"].tap() }
-        app.buttons["toolbarReadAloud"].tap()
+        openPlayback(in: app)
         let save = app.buttons["saveAudio"]
         XCTAssertTrue(save.waitForExistence(timeout: 8))
         save.tap()
@@ -1314,12 +1345,13 @@ final class TypingTests: XCTestCase {
         field.tap()
         selectKeyboard("Burmese", in: app)
         if app.buttons["expandToolbar"].exists { app.buttons["expandToolbar"].tap() }
-        app.buttons["toolbarReadAloud"].tap()
+        openPlayback(in: app)
         XCTAssertTrue(app.buttons["speechPlay"].waitForExistence(timeout: 8))
         XCTAssertFalse(app.buttons["saveAudio"].exists)
         app.buttons["speechPlay"].tap()
         waitForReading(app, timeout: 20)
-        app.buttons["speechStop"].tap()
+        app.buttons["workspaceListen"].tap()
+        XCTAssertTrue(app.buttons["workspaceTranslate"].waitForExistence(timeout: 4))
         app.buttons["cancelTranslation"].tap()
         XCTAssertEqual(field.value as? String, text)
     }
@@ -1335,10 +1367,11 @@ final class TypingTests: XCTestCase {
         field.tap()
         selectKeyboard("Burmese", in: app)
         if app.buttons["expandToolbar"].exists { app.buttons["expandToolbar"].tap() }
-        app.buttons["toolbarReadAloud"].tap()
+        openPlayback(in: app)
         let play = app.buttons["speechPlay"]
         XCTAssertTrue(play.waitForExistence(timeout: 8))
-        XCTAssertEqual(app.staticTexts["speechCount"].label, "76 / 2,000")
+        XCTAssertFalse(app.staticTexts["workspaceCount"].exists)
+        XCTAssertEqual(app.staticTexts["proPreview"].label, text)
         let save = app.buttons["saveAudio"]
         let idleSave = save.frame
         XCTAssertEqual(play.label, "Read Aloud")
@@ -1348,16 +1381,23 @@ final class TypingTests: XCTestCase {
         play.tap()
         // A prepared sentence can start before XCTest sees the spinner.
         waitForReading(app, timeout: 40)
-        let pause = app.buttons["speechPause"], stop = app.buttons["speechStop"]
+        let pause = app.buttons["speechPause"], back = app.buttons["workspaceBack"]
         XCTAssertEqual(pause.label, "Pause")
-        XCTAssertEqual(stop.label, "Stop")
-        for button in [pause, stop, save] {
+        XCTAssertTrue(app.buttons["workspaceListen"].isHittable)
+        for button in [pause, back, save] {
             XCTAssertGreaterThanOrEqual(button.frame.width, 44)
             XCTAssertEqual(button.frame.height, button.frame.width, accuracy: 1)
         }
-        XCTAssertLessThan(pause.frame.maxX, stop.frame.minX)
-        XCTAssertLessThan(stop.frame.maxX, save.frame.minX)
+        XCTAssertLessThan(back.frame.maxX, pause.frame.minX)
+        XCTAssertLessThan(pause.frame.maxX, save.frame.minX)
         XCTAssertEqual(idleSave.midX, save.frame.midX, accuracy: 1)
+        pause.tap()
+        XCTAssertEqual(pause.label, "Resume")
+        let speed = app.buttons["speechSpeed"]
+        speed.tap()
+        app.buttons["1.2×"].firstMatch.tap()
+        XCTAssertEqual(speed.value as? String, "1.2×")
+        pause.tap()
         XCTAssertTrue(play.waitForExistence(timeout: 60))
         XCTAssertFalse(app.staticTexts["Couldn’t play speech. Try again."].exists)
         app.buttons["cancelTranslation"].tap()
@@ -1376,7 +1416,7 @@ final class TypingTests: XCTestCase {
         let translate = app.buttons["toolbarTranslate"]
         let draft = field.value as? String
         let wide = UIDevice.current.userInterfaceIdiom == .pad && app.frame.width >= 680
-        let count = wide ? 5 : 4
+        let count = wide ? 4 : 3
         func resetToolbar() {
             let reset = app.buttons["Reset to Default"]
             for _ in 0..<3 where !reset.isHittable {
@@ -1474,25 +1514,22 @@ final class TypingTests: XCTestCase {
         paste.tap()
         let undo = app.buttons["speechPreview"]
         XCTAssertTrue(undo.waitForExistence(timeout: 5), app.debugDescription)
-        XCTAssertEqual(undo.label, "Undo paste")
+        XCTAssertEqual(undo.label, "Undo")
         XCTAssertEqual(field.value as? String, sample)
         XCTAssertFalse(saved.exists)
         XCTAssertLessThanOrEqual(undo.frame.maxX, chevron.frame.minX)
         chevron.tap()
         XCTAssertTrue(hide.isHittable)
         XCTAssertTrue(saved.isHittable)
-        XCTAssertEqual(chevron.label, "Show Undo")
-        chevron.tap()
-        XCTAssertTrue(undo.isHittable)
-        chevron.tap()
-        app.buttons["toolbarReadAloud"].press(forDuration: 0.8)
+        XCTAssertFalse(chevron.exists)
+        XCTAssertFalse(undo.exists)
+        app.buttons["toolbarTranslate"].press(forDuration: 0.8)
         let closeEditor = app.buttons["Close toolbar editor"]
         XCTAssertTrue(closeEditor.waitForExistence(timeout: 3))
         closeEditor.tap()
-        if chevron.label == "Show Undo" { chevron.tap() }
-        XCTAssertTrue(undo.waitForExistence(timeout: 3))
-        XCTAssertEqual(undo.label, "Undo paste")
-        undo.tap()
+        XCTAssertFalse(undo.exists)
+        XCTAssertEqual(field.value as? String, sample)
+        for _ in sample { app.buttons["Delete"].tap() }
         XCTAssertTrue(saved.waitForExistence(timeout: 4))
         XCTAssertFalse(paste.exists)
         XCTAssertEqual(field.value as? String, "")
@@ -1523,11 +1560,10 @@ final class TypingTests: XCTestCase {
         if undo.label == "Paste unavailable" {
             XCTAssertEqual(field.value as? String, draft)
             XCTAssertTrue(chevron.isHittable)
-            XCTAssertFalse(app.buttons["toolbarReadAloud"].exists)
             chevron.tap()
             XCTAssertTrue(saved.waitForExistence(timeout: 5))
         } else {
-            XCTAssertEqual(undo.label, "Undo paste")
+            XCTAssertEqual(undo.label, "Undo")
             XCTAssertEqual(field.value as? String, draft + external)
             undo.tap()
             XCTAssertEqual(field.value as? String, draft)
@@ -1770,7 +1806,11 @@ final class TypingTests: XCTestCase {
                 let choices = app.descendants(matching: .any).matching(
                     NSPredicate(format: "label BEGINSWITH 'MBoard,' OR (label == 'MBoard' AND elementType == %d)",
                                 XCUIElement.ElementType.button.rawValue))
-                let picker = choices.allElementsBoundByIndex.first { !$0.isSelected && $0.isHittable }
+                // The input switcher can preselect its last cell under the globe.
+                // Only exclude the selected app tab behind the switcher.
+                let picker = choices.allElementsBoundByIndex.first {
+                    ($0.elementType == .cell || !$0.isSelected) && $0.isHittable
+                }
                 picker?.tap()
             }
         }
@@ -1817,7 +1857,6 @@ final class TypingTests: XCTestCase {
         XCTAssertEqual(notice.label, "Allow Full Access ဖွင့်ပါ။")
         XCTAssertFalse(notice.isEnabled)
         XCTAssertTrue(app.buttons["expandToolbar"].isHittable)
-        XCTAssertFalse(app.buttons["toolbarReadAloud"].exists)
         XCTAssertFalse(app.buttons["toolbarTranslate"].exists)
         XCTAssertTrue(space.isHittable)
         XCTAssertEqual(space.frame, originalFrame)
@@ -2145,6 +2184,41 @@ final class TypingTests: XCTestCase {
         return companion
     }
 
+    func testWorkspaceDictationWaitsForInsert() throws {
+        let app = XCUIApplication()
+        _ = try prepareDirectDictation(in: app)
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("Burmese", in: app)
+        if app.buttons["expandToolbar"].exists { app.buttons["expandToolbar"].tap() }
+        app.buttons["toolbarTranslate"].tap()
+        let mic = app.buttons["proDictate"]
+        XCTAssertTrue(mic.waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["workspaceTranslate"].exists)
+        XCTAssertFalse(app.buttons["proInsert"].exists)
+        let start = mic.frame
+        mic.tap()
+        expectation(for: NSPredicate(format: "label == %@", "Stop recording"), evaluatedWith: mic)
+        waitForExpectations(timeout: 8)
+        XCTAssertTrue(mic.frame.contains(CGPoint(x: start.midX, y: start.midY)))
+        mic.tap()
+        let insert = app.buttons["proInsert"]
+        XCTAssertTrue(insert.waitForExistence(timeout: 12))
+        expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: insert)
+        waitForExpectations(timeout: 12)
+        let text = app.staticTexts["proPreview"].label
+        XCTAssertFalse(text.isEmpty)
+        XCTAssertEqual(field.value as? String ?? "", "")
+        insert.tap()
+        expectation(for: NSPredicate(format: "value == %@", text), evaluatedWith: field)
+        waitForExpectations(timeout: 5)
+        let undo = app.buttons["speechPreview"]
+        XCTAssertEqual(undo.label, "Undo")
+        undo.tap()
+        XCTAssertEqual(field.value as? String ?? "", "")
+    }
+
     func testDirectDictationInAddressBar() throws {
         let app = XCUIApplication()
         _ = try prepareDirectDictation(in: app)
@@ -2161,7 +2235,7 @@ final class TypingTests: XCTestCase {
         waitForExpectations(timeout: 8)
         mic.tap()
         let undo = app.buttons["speechPreview"]
-        expectation(for: NSPredicate(format: "label == %@", "Undo dictation"), evaluatedWith: undo)
+        expectation(for: NSPredicate(format: "label == %@", "Undo"), evaluatedWith: undo)
         waitForExpectations(timeout: 10)
         XCTAssertFalse((field.value as? String ?? "").isEmpty)
         undo.tap()
@@ -2184,11 +2258,10 @@ final class TypingTests: XCTestCase {
         mic.tap()
         waitForMic("Finish dictation") // Exercises real WebKit getUserMedia before substituting inference audio.
         XCTAssertFalse(app.buttons["hideKeyboard"].exists)
-        XCTAssertEqual(mic.frame.width, 36, accuracy: 1)
+        XCTAssertGreaterThanOrEqual(mic.frame.width, 44)
         let chevron = app.buttons["expandToolbar"]
         let preview = app.buttons["speechPreview"]
         XCTAssertEqual(chevron.label, "Show toolbar")
-        XCTAssertFalse(app.buttons["toolbarReadAloud"].exists)
         XCTAssertFalse(app.buttons["toolbarTranslate"].exists)
         XCTAssertLessThanOrEqual(preview.frame.maxX, chevron.frame.minX)
         XCTAssertLessThanOrEqual(chevron.frame.maxX, mic.frame.minX)
@@ -2196,10 +2269,8 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue(app.buttons["hideKeyboard"].isHittable)
         XCTAssertFalse(app.buttons["toolbarSavedText"].isEnabled)
         XCTAssertTrue(app.buttons["toolbarTranslate"].exists)
-        XCTAssertEqual(chevron.label, "Show dictation")
-        XCTAssertEqual(mic.label, "Finish dictation")
-        chevron.tap()
-        XCTAssertTrue(preview.isHittable)
+        XCTAssertFalse(chevron.exists)
+        XCTAssertFalse(preview.exists)
         XCTAssertEqual(mic.label, "Finish dictation")
         app.buttons.matching(NSPredicate(format: "identifier IN %@", ["key.a", "key.A"])).firstMatch.tap()
         let typed = field.value as? String ?? ""
@@ -2222,18 +2293,18 @@ final class TypingTests: XCTestCase {
         let recovered = field.value as? String ?? ""
         XCTAssertTrue(recovered.contains(typed), "Explicit insertion preserves the existing text at the current caret.")
         XCTAssertGreaterThan(recovered.count, typed.count)
-        XCTAssertEqual(insert.label, "Undo dictation", "The consumed phrase offers Undo instead of another insertion.")
+        XCTAssertEqual(insert.label, "Undo", "The consumed phrase offers Undo instead of another insertion.")
         XCTAssertFalse(app.buttons["hideKeyboard"].exists)
         chevron.tap()
         XCTAssertTrue(app.buttons["hideKeyboard"].isHittable)
-        XCTAssertEqual(chevron.label, "Show Undo")
+        XCTAssertFalse(chevron.exists)
         waitForMic("Dictate with MBoard")
         mic.tap()
         waitForMic("Finish dictation")
         mic.tap()
         expectation(for: NSPredicate(format: "value != %@", recovered), evaluatedWith: field)
         waitForExpectations(timeout: 10)
-        XCTAssertEqual(insert.label, "Undo dictation", "An unchanged caret receives automatic insertion with Undo.")
+        XCTAssertEqual(insert.label, "Undo", "An unchanged caret receives automatic insertion with Undo.")
         if let companion {
             // A live companion takes precedence while the interrupted direct phrase remains recoverable.
             let beforeHandoff = field.value as? String ?? ""
@@ -2395,7 +2466,7 @@ final class TypingTests: XCTestCase {
             try peer.publish(.init(session: session, phrase: command.id, phase: .finished,
                                    preview: "", expires: Date().addingTimeInterval(14)))
         }
-        let undo = app.buttons["Undo dictation"]
+        let undo = app.buttons["Undo"]
         try finishPhrase("မြန်မာစာ")
         XCTAssertTrue(undo.waitForExistence(timeout: 5))
         XCTAssertEqual(field.value as? String, prefix + "မြန်မာစာ")
@@ -2440,7 +2511,7 @@ final class TypingTests: XCTestCase {
         defer { peer.clear() }
 
         let session = UUID()
-        let undo = app.buttons["Undo dictation"]
+        let undo = app.buttons["Undo"]
         let mic = app.buttons["speechMic"]
         func listen() throws -> DictationBridge.State {
             let state = DictationBridge.State(session: session, phrase: UUID(), phase: .listening,
@@ -2534,7 +2605,7 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue(app.buttons["Try again"].waitForExistence(timeout: 4))
         chevron.tap()
         try publish(.failed, text: "Try again")
-        XCTAssertEqual(chevron.label, "Show dictation")
+        XCTAssertFalse(chevron.exists)
         XCTAssertTrue(app.buttons["hideKeyboard"].isHittable)
         try publish(.ready)
         XCTAssertTrue(chevron.waitForNonExistence(timeout: 4))
@@ -3524,13 +3595,13 @@ final class TypingTests: XCTestCase {
             field.tap()
             selectKeyboard("Burmese", in: app)
             XCTAssertEqual(field.value as? String, original)
-            app.buttons["toolbarTranslate"].tap()
-            let copy = app.buttons["copyTranslation"]
-            XCTAssertTrue(copy.waitForExistence(timeout: 15), app.debugDescription)
-            XCTAssertEqual(copy.label, "Copy translation")
+            translateDraft(in: app)
+            XCTAssertTrue(app.staticTexts["translationPreview"].waitForExistence(timeout: 15))
+            let copy = app.buttons["proCopy"]
+            XCTAssertTrue(copy.isHittable)
             let before = UIPasteboard.general.changeCount
             copy.tap()
-            XCTAssertEqual(copy.label, "Translation copied")
+            XCTAssertEqual(copy.label, "Copied")
             XCTAssertNotEqual(UIPasteboard.general.changeCount, before)
             XCTAssertEqual(field.value as? String, original)
             XCTAssertEqual(app.staticTexts["translationPreview"].label, expected)
@@ -3557,14 +3628,16 @@ final class TypingTests: XCTestCase {
         let translate = app.buttons["toolbarTranslate"]
         let preview = app.staticTexts["translationPreview"]
         translate.tap()
+        if app.buttons["workspaceTranslate"].waitForExistence(timeout: 6), app.buttons["workspaceTranslate"].isEnabled { app.buttons["workspaceTranslate"].tap() }
         // UIKit can report an empty proxy after deleting the next sentence.
         // A refusal must preserve the draft and allow a fresh caret to recover.
-        if app.buttons["စာကိုဖတ်လို့မရပါ၊ ပြန်စမ်းကြည့်ပါ"].waitForExistence(timeout: 2) {
+        if app.staticTexts["proStatus"].waitForExistence(timeout: 2) {
+            app.buttons["cancelTranslation"].tap()
             print("Empty proxy after Delete. Repositioning the caret.")
             XCTAssertEqual(field.value as? String, source)
             XCTAssertFalse(app.buttons["replaceTranslation"].exists)
             field.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
-            translate.tap()
+            translateDraft(in: app)
         }
         XCTAssertTrue(preview.waitForExistence(timeout: 12), app.debugDescription)
         XCTAssertEqual(preview.label, "I won't go to work today.")
@@ -3609,7 +3682,7 @@ final class TypingTests: XCTestCase {
             Thread.sleep(forTimeInterval: 1)
             XCTAssertTrue(translate.isEnabled)
             if idle { idleBeforeTranslation(translate, defaultSeconds: 65) }
-            translate.tap()
+            translateDraft(in: host)
             let preview = host.staticTexts["translationPreview"]
             XCTAssertTrue(preview.waitForExistence(timeout: 12))
             XCTAssertEqual(preview.label, "Have you finished eating yet?")
@@ -3643,7 +3716,7 @@ final class TypingTests: XCTestCase {
         selectKeyboard("Burmese", in: app)
         let translate = app.buttons["toolbarTranslate"]
         func translatedWord() -> String {
-            translate.tap()
+            translateDraft(in: app)
             let preview = app.staticTexts["translationPreview"]
             XCTAssertTrue(preview.waitForExistence(timeout: 12))
             let result = preview.label
@@ -3690,7 +3763,7 @@ final class TypingTests: XCTestCase {
         let retry = app.buttons["retryTranslation"]
         for cycle in 1...cycles {
             let start = Date()
-            translate.tap()
+            translateDraft(in: app)
             while !preview.exists && Date().timeIntervalSince(start) < 12 {
                 XCTAssertFalse(failed.exists, "Draft read failed on cycle \(cycle)")
                 XCTAssertFalse(retry.exists, "Translation failed on cycle \(cycle)\n" + app.debugDescription)
@@ -3701,8 +3774,9 @@ final class TypingTests: XCTestCase {
             XCTAssertEqual(preview.label, english)
             XCTAssertEqual(field.value as? String, source)
             if cycle.isMultiple(of: 3) {
+                app.buttons["proInsert"].tap()
                 app.buttons["replaceTranslation"].tap()
-                let undo = app.buttons["Undo translation"]
+                let undo = app.buttons["Undo"]
                 if !undo.exists { XCTAssertTrue(undo.waitForExistence(timeout: 5)) }
                 XCTAssertEqual(field.value as? String, english)
                 undo.tap()
@@ -3721,9 +3795,10 @@ final class TypingTests: XCTestCase {
                   "preview seconds", elapsed, "end", Date().timeIntervalSince1970)
         }
         idleBeforeTranslation(translate, defaultSeconds: 0)
-        translate.tap()
+        translateDraft(in: app)
         XCTAssertTrue(preview.waitForExistence(timeout: 12))
         XCTAssertEqual(preview.label, english)
+        app.buttons["proInsert"].tap()
         app.buttons["appendTranslation"].tap()
         checkAddedNotice(app)
         key.tap()
@@ -3754,55 +3829,51 @@ final class TypingTests: XCTestCase {
             XCTAssertTrue(button.isHittable)
         }
         showTranslationButton()
-        let typingTop = button.frame.minY
         button.tap()
+        let picker = app.buttons["translationLanguage"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["proInsert"].exists)
+        picker.tap()
+        visibleMenuItem("From ", in: app).tap()
+        visibleMenuItem("မြန်မာ", in: app).tap()
+        picker.tap()
+        visibleMenuItem("English", in: app).tap()
+        XCTAssertTrue(app.buttons["workspaceTranslate"].isHittable)
+        XCTAssertFalse(app.staticTexts["translationPreview"].exists)
+        app.buttons["workspaceTranslate"].tap()
         let preview = app.staticTexts["translationPreview"]
         XCTAssertTrue(preview.waitForExistence(timeout: 12), app.debugDescription)
         let output = preview.label
         XCTAssertFalse(output.isEmpty)
         XCTAssertNotEqual(output, original)
         XCTAssertEqual(field.value as? String, original)
-        let language = app.buttons["translationLanguage"]
-        if #available(iOS 18, *) {
-            let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: language)
-            wait(for: [ready], timeout: 15)
-            XCTAssertTrue(language.isHittable)
+        XCTAssertTrue(app.buttons["workspaceListen"].isHittable)
+        XCTAssertTrue(app.buttons["proCopy"].isHittable)
+        XCTAssertTrue(app.buttons["workspaceUndo"].isEnabled)
+        XCTAssertTrue((picker.value as? String)?.hasPrefix("English to ") == true)
+        XCTAssertFalse(app.buttons["replaceTranslation"].exists)
+        let apply = app.buttons["proInsert"]
+        apply.tap()
+        for id in ["workspaceBack", "appendTranslation", "replaceTranslation"] {
+            let key = app.buttons[id]
+            XCTAssertTrue(key.isHittable)
+            XCTAssertGreaterThanOrEqual(key.frame.height, 44)
         }
-        let cancel = app.buttons["cancelTranslation"].frame
-        let replace = app.buttons["replaceTranslation"].frame
-        XCTAssertEqual(cancel.minY - 12, typingTop - KeyboardSizing.topInset, accuracy: 2)
-        XCTAssertGreaterThanOrEqual(cancel.height, 44)
-        let append = app.buttons["appendTranslation"].frame
-        XCTAssertEqual(append.width, replace.width, accuracy: 1)
-        let copy = app.buttons["copyTranslation"].frame
-        XCTAssertGreaterThanOrEqual(copy.width, 44)
-        XCTAssertGreaterThanOrEqual(copy.height, 44)
-        XCTAssertGreaterThan(copy.midX, append.midX)
-        XCTAssertEqual(copy.midY, cancel.midY, accuracy: 1)
-        XCTAssertEqual(app.frame.maxX - copy.maxX, cancel.minX, accuracy: 1)
-        if UIDevice.current.userInterfaceIdiom == .pad && app.frame.width >= 680 {
-            XCTAssertEqual(append.maxX - replace.minX, 480, accuracy: 1)
-        } else {
-            XCTAssertGreaterThan(append.width + replace.width, app.frame.width * 0.8)
-        }
-        XCTAssertGreaterThanOrEqual(cancel.width, 44)
-        XCTAssertLessThan(cancel.maxY, preview.frame.minY)
-        XCTAssertLessThan(cancel.midX, replace.midX)
-        if #available(iOS 18, *) {
-            XCTAssertEqual(cancel.midY, language.frame.midY, accuracy: 2)
-            XCTAssertEqual(language.frame.midX, app.frame.midX, accuracy: 2)
-        }
-        XCTAssertTrue(app.buttons["replaceTranslation"].isEnabled)
-        app.buttons["cancelTranslation"].tap()
+        XCTAssertEqual(preview.label, output)
+        app.buttons["workspaceBack"].tap()
+        XCTAssertTrue(app.buttons["workspaceTranslate"].isHittable)
         XCTAssertEqual(field.value as? String, original)
-        showTranslationButton()
-        button.tap()
+        app.buttons["workspaceUndo"].tap()
+        XCTAssertEqual(app.staticTexts["proPreview"].label, original)
+        XCTAssertFalse(app.buttons["proInsert"].exists)
+        app.buttons["workspaceTranslate"].tap()
         XCTAssertTrue(preview.waitForExistence(timeout: 12))
+        apply.tap()
         app.buttons["replaceTranslation"].tap()
         let undo = app.buttons["speechPreview"]
         XCTAssertTrue(undo.waitForExistence(timeout: 5))
         XCTAssertEqual(field.value as? String, output)
-        XCTAssertEqual(undo.label, "Undo translation")
+        XCTAssertEqual(undo.label, "Undo")
         XCTAssertFalse(app.buttons["အောက်တွင်ထည့်သွင်းလိုက်ပါပြီ"].exists)
         undo.tap()
         XCTAssertEqual(field.value as? String, original)
@@ -3823,7 +3894,7 @@ final class TypingTests: XCTestCase {
         field.tap()
         selectKeyboard("Burmese", in: app)
         app.buttons["key.က"].tap()
-        app.buttons["toolbarTranslate"].tap()
+        translateDraft(in: app)
         let setup = app.buttons["requestTranslationSetup"]
         XCTAssertTrue(setup.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["replaceTranslation"].exists)
@@ -3853,14 +3924,11 @@ final class TypingTests: XCTestCase {
         selectKeyboard("Burmese", in: app)
         let translate = app.buttons["toolbarTranslate"]
         XCTAssertTrue(translate.isHittable)
-        let action = menuChoice("Translate Draft", in: app)
-        XCTAssertTrue(action.label.contains("ရေးထားသောစာ → အခြားဘာသာစကား"))
-        action.tap()
-        XCTAssertTrue(app.buttons["speechPreview"].waitForExistence(timeout: 3))
-        XCTAssertFalse(translate.exists)
-        app.buttons["expandToolbar"].tap()
-        XCTAssertTrue(translate.isHittable)
-        XCTAssertFalse(app.buttons["cancelTranslation"].exists)
+        menuChoice("Translate & Listen", in: app).tap()
+        XCTAssertTrue(app.buttons["workspaceListen"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["workspaceTranslate"].exists)
+        XCTAssertFalse(app.buttons["proInsert"].exists)
+        app.buttons["cancelTranslation"].tap()
         app.buttons["key.က"].tap()
         XCTAssertEqual(app.textViews["practice"].value as? String, "က")
     }
@@ -3954,7 +4022,7 @@ final class TypingTests: XCTestCase {
         XCTAssertEqual(field.value as? String, original)
         try await preview()
         app.buttons["replaceTranslation"].tap()
-        let undo = app.buttons["Undo translation"]
+        let undo = app.buttons["Undo"]
         XCTAssertTrue(undo.waitForExistence(timeout: 3))
         XCTAssertEqual(field.value as? String, "blue")
         undo.tap()
@@ -4115,17 +4183,22 @@ final class TypingTests: XCTestCase {
 
 extension TypingTests {
     func testProSetup() {
+        continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-lastMBoardTab", "keyboard"]
+        app.launchArguments = ["-lastMBoardTab", "keyboard", "-pro.enrolled", "NO"]
         app.launch()
         let pro = app.buttons["openPro"].firstMatch
         XCTAssertTrue(pro.waitForExistence(timeout: 10))
         pro.tap()
+        let toggle = app.switches["togglePro"].firstMatch
         let code = app.textFields["proCode"].firstMatch
         let enable = app.buttons["enablePro"].firstMatch
-        if !code.waitForExistence(timeout: 3) || !code.isHittable || !enable.exists { app.swipeUp() }
+        let cancel = app.buttons["cancelPro"].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertEqual(toggle.value as? String, "0")
+        XCTAssertFalse(code.exists)
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
         XCTAssertTrue(code.waitForExistence(timeout: 5))
-        XCTAssertTrue(enable.waitForExistence(timeout: 4))
         XCTAssertFalse(enable.isEnabled)
         // The extension can expose its controls without a system keyboard container.
         func waitForKeyboard(visible: Bool) {
@@ -4134,15 +4207,31 @@ extension TypingTests {
             }
             wait(for: [XCTNSPredicateExpectation(predicate: state, object: app)], timeout: 8)
         }
-        code.tap()
         waitForKeyboard(visible: true)
         code.typeText("SAMPLE")
         XCTAssertTrue(enable.isEnabled)
-        app.staticTexts["Voice Model"].firstMatch.tap()
+        app.staticTexts["proInvitationTitle"].firstMatch.tap()
         waitForKeyboard(visible: false)
         code.tap()
         waitForKeyboard(visible: true)
-        app.swipeDown()
+        code.swipeUp()
         waitForKeyboard(visible: false)
+        cancel.tap()
+        XCTAssertTrue(code.waitForNonExistence(timeout: 4))
+        XCTAssertEqual(toggle.value as? String, "0")
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        XCTAssertTrue(code.waitForExistence(timeout: 4))
+        XCTAssertFalse(enable.isEnabled, "Discard the invitation when the sheet closes.")
+        cancel.tap()
+        XCTAssertTrue(code.waitForNonExistence(timeout: 4))
+
+        // A registered, disabled installation starts on the same switch.
+        app.launchArguments = ["-lastMBoardTab", "keyboard", "-pro.enrolled", "YES"]
+        app.launch()
+        XCTAssertTrue(pro.waitForExistence(timeout: 10))
+        pro.tap()
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertEqual(toggle.value as? String, "0")
+        XCTAssertFalse(code.exists)
     }
 }

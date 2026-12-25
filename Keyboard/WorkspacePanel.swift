@@ -1,0 +1,1169 @@
+import UIKit
+import SwiftUI
+
+extension HostContext {
+    // A normalized equivalent can still mean that the host changed the text.
+    func matchesWorkspace(_ other: HostContext) -> Bool {
+        document != nil && document == other.document
+            && (selection ?? "").utf8.elementsEqual((other.selection ?? "").utf8)
+            && (before ?? "").utf8.elementsEqual((other.before ?? "").utf8)
+            && (after ?? "").utf8.elementsEqual((other.after ?? "").utf8)
+    }
+
+    @MainActor func insertPreview(_ text: String, in host: BurmeseEditHost) -> HostContext? {
+        guard !text.isEmpty, matchesWorkspace(host.context), selection?.isEmpty != false else { return nil }
+        host.insert(text)
+        let result = host.context
+        guard !matchesWorkspace(result),
+              result.matchesCaret(in: self, before: (before ?? "") + text, after: after ?? "") else { return nil }
+        return result
+    }
+}
+
+final class WorkspacePanel: KeyboardToolPanel {
+    private let undoButton = UIButton(type: .system)
+    private let pasteRequest = PreviewPaste()
+    private let pasteButton: UIPasteControl = {
+        let config = UIPasteControl.Configuration()
+        config.displayMode = .iconOnly
+        config.cornerStyle = .capsule
+        config.baseForegroundColor = .label
+        config.baseBackgroundColor = .systemGray5
+        return UIPasteControl(configuration: config)
+    }()
+    private let preview = UILabel(), status = UILabel(), scroll = UIScrollView()
+    private let refine = UIButton(type: .system), clear = UIButton(type: .system), copyButton = UIButton(type: .system)
+    private let continuous = UIButton(type: .system)
+    private let translate = UIButton(type: .system), languages = UIButton(type: .system)
+    private let speaker = UIButton(type: .system)
+    // UIKit can keep a presented menu alive after the preview has changed.
+    private var menuRevision = UUID()
+    private func playbackMenu() -> UIMenu {
+        UIMenu(children: [
+            UIAction(title: "Playback controls", image: UIImage(systemName: "slider.horizontal.3")) { [weak self, menuRevision] _ in
+                guard let self, self.menuRevision == menuRevision, idle else { return }
+                read(inspecting ? transcript : draft, language: playbackLanguage, autoplay: false)
+            }
+        ])
+    }
+    private let languageTitle = UILabel()
+    private let translationGroup = UIStackView()
+    private let controls = UIView()
+    private var voiceKeys: [UIButton] = []
+    private enum Actions { case empty, draft, pending }
+    private var actions = Actions.empty
+    private var listening = false
+    private var input: TranslationTarget = .english
+    private var target = CopiedTextLanguage.burmese
+    private var catalog = TranslationLanguages(supported: [])
+    private var lookup: Task<Void, Never>?
+    private var timeout: Timer?
+    private var deadline = Date.distantFuture
+    private var installing = false
+    private var stage: UIViewController?
+    private var applyRow: UIView?
+    private var voice: ReadAloud?
+    private var stageID = UUID()
+    private let online: Bool, fullAccess: Bool, microphone: Bool, canInsert: Bool
+    private let dismiss: () -> Void
+    private var local: LocalDictation?
+    private var captured: TranslationField?
+    private var pasted = false
+    private let count = UILabel()
+    weak var parentController: UIViewController?
+    var prepareSpeech: () async -> Void = {}
+    var insertText: ((String) -> Void)?
+    var applyField: ((String, TranslationField, TranslationAction) -> Void)?
+
+    private var queue: [Data] = []
+    private var totalBytes = 0
+    private let mic = UIButton(type: .system), intent = UIButton(type: .system), commit = UIButton(type: .system)
+    private let meter = UIImageView(), spinner = UIActivityIndicatorView(style: .medium)
+    private let activity = UIStackView()
+    private let retry = UIButton(type: .system)
+    private var retryStyle: String?
+    private var footerEdge: NSLayoutConstraint!, centered: NSLayoutConstraint!, below: NSLayoutConstraint!, full: NSLayoutConstraint!
+    private let capture: DictationAudioCapture
+    private var pcm = Data(), waveform = SpeechWaveform(style: .panel)
+    private var spoken = 0, silence = 0
+    private var phrase = UUID()
+    private var mode: String?
+    private struct Snapshot {
+        let draft: String
+        let source: TranslationField?
+        let pasted: Bool
+        let transcript: String
+        let input, target: TranslationTarget
+        let translated: Bool
+    }
+    private var draft = "", history = [Snapshot]()
+    private var source: TranslationField?
+    // Translation supplies the exact language, even for short ambiguous replies.
+    private var translated = false
+    private var playbackLanguage: TranslationTarget? { translated && !inspecting ? input : nil }
+    private var transcript = "", inspecting = false, retired = false
+    private var job: Task<Void, Never>?, feedback: Task<Void, Never>?
+    private let current: () -> Bool
+    var onContext: ((HostContext) -> Bool)?
+    var process: (ProRequest) async throws -> ProReply = { try await ProConnection.call($0) }
+
+    init(online: Bool, fullAccess: Bool, microphone: Bool, canInsert: Bool,
+         current: @escaping () -> Bool, capture: DictationAudioCapture? = nil,
+         close: @escaping () -> Void) {
+        self.current = current
+        self.online = online
+        self.fullAccess = fullAccess
+        self.microphone = microphone
+        self.canInsert = canInsert
+        self.dismiss = close
+        self.capture = capture ?? WebAudioCapture()
+        super.init(title: "Translate & Listen", closeLabel: "Close Translate & Listen", standardHeader: false, close: close)
+        accessibilityIdentifier = "workspacePanel"
+        pasteConfiguration = UIPasteConfiguration(forAccepting: NSString.self)
+        pasteButton.accessibilityIdentifier = "proPaste"
+        pasteButton.accessibilityLabel = "Paste into preview"
+        // Keep the native paste affordance compact within the taller hit row.
+        let pasteSlot = UIView()
+        pasteButton.translatesAutoresizingMaskIntoConstraints = false
+        pasteSlot.addSubview(pasteButton)
+        NSLayoutConstraint.activate([
+            pasteButton.centerXAnchor.constraint(equalTo: pasteSlot.centerXAnchor),
+            pasteButton.centerYAnchor.constraint(equalTo: pasteSlot.centerYAnchor),
+            pasteButton.widthAnchor.constraint(equalToConstant: 44),
+            pasteButton.heightAnchor.constraint(equalToConstant: 44)
+        ])
+        let toolbar = UIStackView(arrangedSubviews: [leading, pasteSlot, undoButton, copyButton, speaker, refine, clear])
+        toolbar.distribution = .fillEqually
+        toolbar.semanticContentAttribute = .forceLeftToRight
+        for (button, id, label, symbol, action) in [
+            (leading, "cancelTranslation", "Close Translate & Listen", "xmark", nil as Selector?),
+            (undoButton, "workspaceUndo", "Undo", "arrow.uturn.backward", #selector(undo)),
+            (copyButton, "proCopy", "Copy", "square.on.square", #selector(copyDraft)),
+            (clear, "proClear", "Clear", "trash", #selector(resetDraft)),
+            (refine, "proRefine", online ? "Refine and more" : "Use current draft",
+             online ? "wand.and.stars" : "doc.text", online ? nil : #selector(restoreDraft)),
+            (speaker, "workspaceListen", "Read Aloud", "speaker.wave.2", #selector(listen)),
+            (translate, "workspaceTranslate", "Translate", "translate", #selector(translateDraft)),
+            (commit, "proInsert", "Insert", "checkmark", #selector(insert))
+        ] {
+            var config = button === commit ? Self.glass() : UIButton.Configuration.plain()
+            config.baseForegroundColor = button === translate ? .systemBlue : button === commit ? .systemGreen : .label
+            config.contentInsets = .zero
+            let pointSize: CGFloat = button === commit ? 22 : 18
+            config.preferredSymbolConfigurationForImage = .init(pointSize: pointSize, weight: button === commit ? .bold : .regular, scale: .medium)
+            config.image = UIImage(systemName: symbol) ?? UIImage(systemName: "character.bubble")
+            if button === commit {
+                config.image = config.image?.withTintColor(.systemGreen, renderingMode: .alwaysOriginal)
+            }
+            button.configuration = config
+            button.accessibilityIdentifier = id
+            button.accessibilityLabel = label
+            if let action { button.addTarget(self, action: action, for: .touchUpInside) }
+        }
+        // Keep the tag on one line and reserve space for the chevron.
+        languages.configuration = .plain()
+        languages.accessibilityIdentifier = "translationLanguage"
+        languages.accessibilityLabel = "Choose language"
+        languages.showsMenuAsPrimaryAction = true
+        languages.preferredMenuElementOrder = .fixed
+        languageTitle.font = .systemFont(ofSize: 16, weight: .medium)
+        languageTitle.adjustsFontSizeToFitWidth = true
+        languageTitle.minimumScaleFactor = 0.68
+        languageTitle.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let chevron = UIImageView(image: UIImage(systemName: "chevron.down",
+            withConfiguration: UIImage.SymbolConfiguration(pointSize: 11, weight: .semibold)))
+        chevron.tintColor = .secondaryLabel
+        chevron.setContentCompressionResistancePriority(.required, for: .horizontal)
+        let caption = UIStackView(arrangedSubviews: [languageTitle, chevron])
+        caption.alignment = .center
+        caption.spacing = 4
+        caption.isUserInteractionEnabled = false
+        caption.translatesAutoresizingMaskIntoConstraints = false
+        languages.addSubview(caption)
+        languages.configurationUpdateHandler = { button in
+            caption.alpha = !button.isEnabled ? 0.3 : button.isHighlighted ? 0.5 : 1
+        }
+        NSLayoutConstraint.activate([
+            caption.centerXAnchor.constraint(equalTo: languages.centerXAnchor),
+            caption.centerYAnchor.constraint(equalTo: languages.centerYAnchor),
+            caption.widthAnchor.constraint(lessThanOrEqualTo: languages.widthAnchor, constant: -10)
+        ])
+        translationGroup.semanticContentAttribute = .forceLeftToRight
+        if #available(iOS 26, *) {
+            let glass = UIVisualEffectView(effect: UIGlassEffect())
+            glass.cornerConfiguration = .capsule()
+            glass.isUserInteractionEnabled = false
+            glass.translatesAutoresizingMaskIntoConstraints = false
+            translationGroup.insertSubview(glass, at: 0)
+            NSLayoutConstraint.activate([
+                glass.leadingAnchor.constraint(equalTo: translationGroup.leadingAnchor),
+                glass.trailingAnchor.constraint(equalTo: translationGroup.trailingAnchor),
+                glass.topAnchor.constraint(equalTo: translationGroup.topAnchor),
+                glass.bottomAnchor.constraint(equalTo: translationGroup.bottomAnchor)
+            ])
+        } else {
+            translationGroup.backgroundColor = .secondarySystemGroupedBackground
+            translationGroup.layer.cornerRadius = 23
+        }
+        translationGroup.addArrangedSubview(languages)
+        translationGroup.addArrangedSubview(translate)
+        let separator = UIView()
+        separator.backgroundColor = .separator
+        separator.translatesAutoresizingMaskIntoConstraints = false
+        translationGroup.addSubview(separator)
+        refine.showsMenuAsPrimaryAction = online
+        refine.preferredMenuElementOrder = .fixed
+        count.font = .preferredFont(forTextStyle: .caption2)
+        count.textColor = .secondaryLabel
+        count.textAlignment = .center
+        count.accessibilityIdentifier = "workspaceCount"
+        count.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(count)
+        preview.numberOfLines = 0
+        preview.textAlignment = .center
+        preview.adjustsFontForContentSizeCategory = true
+        preview.accessibilityIdentifier = "proPreview"
+        scroll.addSubview(preview)
+        scroll.contentInsetAdjustmentBehavior = .never
+        scroll.showsVerticalScrollIndicator = true
+        status.font = .preferredFont(forTextStyle: .footnote)
+        status.textColor = .secondaryLabel
+        status.numberOfLines = 2
+        status.textAlignment = .center
+        status.accessibilityIdentifier = "proStatus"
+        status.setContentCompressionResistancePriority(.required, for: .vertical)
+        meter.contentMode = .scaleAspectFit
+        meter.isAccessibilityElement = false
+        meter.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        meter.tintColor = .systemRed
+        retry.configuration = Self.glass()
+        retry.configuration?.image = UIImage(systemName: "arrow.clockwise")
+        retry.accessibilityLabel = "Retry edit"
+        retry.accessibilityIdentifier = "proRetry"
+        retry.addTarget(self, action: #selector(retryEdit), for: .touchUpInside)
+        [meter, spinner, status, retry].forEach { activity.addArrangedSubview($0) }
+        activity.alignment = .center
+        activity.spacing = 10
+        activity.axis = .horizontal
+        spinner.hidesWhenStopped = true
+        for (button, id, action) in [(continuous, "Continuous", #selector(keepListening)),
+                                     (mic, "Dictate", #selector(dictate)), (intent, "Intent", #selector(instruct))] {
+            button.accessibilityIdentifier = "pro" + id
+            button.addTarget(self, action: action, for: .touchUpInside)
+            if microphone && (online || button === mic) { voiceKeys.append(button) }
+        }
+        controls.addSubview(translationGroup)
+        voiceKeys.forEach { controls.addSubview($0) }
+        controls.addSubview(commit)
+        translationGroup.isHidden = true
+        commit.isHidden = true
+        let topRule = UIView()
+        topRule.backgroundColor = .separator
+        for view in [toolbar, topRule, scroll, activity, controls] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(view)
+        }
+        footerEdge = activity.bottomAnchor.constraint(equalTo: controls.topAnchor, constant: -8)
+        below = activity.topAnchor.constraint(equalTo: scroll.bottomAnchor, constant: 5)
+        full = scroll.bottomAnchor.constraint(equalTo: controls.topAnchor, constant: -8)
+        centered = activity.centerYAnchor.constraint(equalTo: scroll.centerYAnchor)
+        NSLayoutConstraint.activate([
+            toolbar.leadingAnchor.constraint(equalTo: leadingAnchor),
+            toolbar.trailingAnchor.constraint(equalTo: trailingAnchor),
+            toolbar.heightAnchor.constraint(equalToConstant: 56),
+            toolbar.topAnchor.constraint(equalTo: topAnchor),
+            topRule.leadingAnchor.constraint(equalTo: toolbar.leadingAnchor, constant: 8),
+            topRule.trailingAnchor.constraint(equalTo: toolbar.trailingAnchor, constant: -8),
+            topRule.heightAnchor.constraint(equalToConstant: 0.5),
+            topRule.topAnchor.constraint(equalTo: toolbar.bottomAnchor),
+            count.centerXAnchor.constraint(equalTo: centerXAnchor),
+            count.topAnchor.constraint(equalTo: topRule.bottomAnchor, constant: 2),
+            scroll.topAnchor.constraint(equalTo: count.bottomAnchor, constant: 2),
+            scroll.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 22),
+            scroll.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -22),
+            activity.centerXAnchor.constraint(equalTo: centerXAnchor),
+            activity.widthAnchor.constraint(lessThanOrEqualTo: scroll.widthAnchor),
+            separator.widthAnchor.constraint(equalToConstant: 0.5),
+            separator.centerYAnchor.constraint(equalTo: translationGroup.centerYAnchor),
+            separator.heightAnchor.constraint(equalToConstant: 24),
+            separator.centerXAnchor.constraint(equalTo: translate.leftAnchor),
+            translate.widthAnchor.constraint(equalTo: translationGroup.heightAnchor),
+            controls.heightAnchor.constraint(equalToConstant: microphone ? 56 : 48),
+            controls.widthAnchor.constraint(equalTo: widthAnchor, constant: -16),
+            controls.centerXAnchor.constraint(equalTo: centerXAnchor),
+            controls.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -9)
+        ])
+        render()
+    }
+    required init?(coder: NSCoder) { fatalError("Programmatic view") }
+
+    private static func glass(prominent: Bool = false) -> UIButton.Configuration {
+        var c: UIButton.Configuration
+        if #available(iOS 26, *) { c = prominent ? .prominentGlass() : .glass() }
+        else { c = prominent ? .filled() : .tinted() }
+        c.cornerStyle = .capsule
+        c.contentInsets = .zero
+        return c
+    }
+
+    // A side profile with speech waves. Keep the symbol monochrome for tinted glass.
+    private static let speakingHead = UIGraphicsImageRenderer(size: CGSize(width: 30, height: 28)).image { _ in
+        let head = UIBezierPath()
+        head.move(to: CGPoint(x: 4, y: 25))
+        head.addCurve(to: CGPoint(x: 1, y: 11), controlPoint1: CGPoint(x: 7, y: 18), controlPoint2: CGPoint(x: 1, y: 18))
+        head.addCurve(to: CGPoint(x: 10, y: 2), controlPoint1: CGPoint(x: 1, y: 5.5), controlPoint2: CGPoint(x: 5, y: 2))
+        head.addCurve(to: CGPoint(x: 18.5, y: 10), controlPoint1: CGPoint(x: 15, y: 2), controlPoint2: CGPoint(x: 18.5, y: 5))
+        head.addLine(to: CGPoint(x: 21, y: 14))
+        head.addQuadCurve(to: CGPoint(x: 20.2, y: 15.2), controlPoint: CGPoint(x: 21.6, y: 15.2))
+        for point in [(18.6,15.2),(18.4,16.6),(15.7,17.6),(18.2,18.2),(18.1,20.3)] {
+            head.addLine(to: CGPoint(x: point.0, y: point.1))
+        }
+        head.addQuadCurve(to: CGPoint(x: 16, y: 22), controlPoint: CGPoint(x: 18, y: 22))
+        head.addLine(to: CGPoint(x: 13, y: 22))
+        head.addLine(to: CGPoint(x: 13, y: 25))
+        head.close()
+        head.fill()
+        for (x, y) in [(26.0,12.4),(28.4,17.4),(26,22.4)] {
+            let line = UIBezierPath()
+            line.move(to: CGPoint(x: 22.3, y: 17.4 + (y - 17.4) * 0.51))
+            line.addLine(to: CGPoint(x: x, y: y))
+            line.lineWidth = 2.1
+            line.lineCapStyle = .round
+            line.stroke()
+        }
+    }.withRenderingMode(.alwaysTemplate)
+
+    func begin(_ field: TranslationField?, notice: String? = nil) {
+        captured = field
+        source = field
+        draft = field?.source ?? ""
+        detectDirection()
+        render(notice)
+        if !online, #available(iOS 18, *) {
+            lookup = Task { [weak self] in
+                let available = await TranslationLanguages.load()
+                guard let self, !Task.isCancelled, valid else { return }
+                catalog = available
+                updateLanguages()
+            }
+        }
+        timeout = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] timer in
+            MainActor.assumeIsolated {
+                guard let self, !self.retired else { timer.invalidate(); return }
+                if !self.valid || (!self.installing && self.voice?.active != true && self.mode == nil && Date() >= self.deadline) { self.dismiss() }
+                else if self.voice?.active == true || self.installing { self.deadline = Date().addingTimeInterval(180) }
+            }
+        }
+    }
+
+    func observe(_ context: HostContext) {
+        guard !retired, onContext?(context) == false else { return }
+        retire()
+        dismiss()
+    }
+
+    func retire() {
+        retired = true
+        timeout?.invalidate()
+        lookup?.cancel()
+        local?.tearDown()
+        local = nil
+        captured = nil
+        clearStage()
+        dismissApply()
+        phrase = UUID()
+        pasteRequest.cancel()
+        mode = nil
+        capture.detach()
+        job?.cancel()
+        job = nil
+        feedback?.cancel()
+        queue.removeAll()
+        pcm.removeAll()
+        history.removeAll()
+        draft = ""
+        transcript = ""
+        source = nil
+        preview.text = ""
+    }
+
+    private var valid: Bool { !retired && current() }
+    private var idle: Bool { mode == nil && job == nil && stage == nil }
+    private var pending: Bool { !draft.isEmpty && !draft.utf8.elementsEqual((source?.source ?? "").utf8) }
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        layoutActions()
+        // Measure the entire multiline label at the viewport width before centering
+        // short replies. Long replies need enough scroll range for the last marks.
+        let width = scroll.bounds.width - 8
+        guard width > 0 else { return }
+        let height = ceil(preview.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)
+        let extent = max(scroll.bounds.height, height + 12)
+        preview.frame = CGRect(x: 4, y: floor((extent - height) / 2), width: width, height: height)
+        scroll.contentSize = CGSize(width: scroll.bounds.width, height: extent)
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory,
+           let content = preview.text, !retired {
+            updatePreview(content)
+        }
+    }
+
+    private func updatePreview(_ content: String) {
+        setNeedsLayout()
+        let hint = draft.isEmpty && !inspecting && local == nil
+        let font = UIFontMetrics(forTextStyle: .body).scaledFont(
+            for: .systemFont(ofSize: hint ? 15 : 19), maximumPointSize: 30, compatibleWith: traitCollection)
+        if preview.text != content {
+            scroll.setContentOffset(.zero, animated: false)
+            if feedback != nil { resetCopyFeedback() }
+        }
+        preview.font = font
+        preview.textColor = hint ? .secondaryLabel : .label
+        // Only the display needs extra space for stacked marks. Copy and insertion stay plain.
+        if TranslationTypography.containsMyanmar(content) {
+            preview.attributedText = NSAttributedString(string: content, attributes: [
+                .font: font, .foregroundColor: hint ? UIColor.secondaryLabel : UIColor.label,
+                .paragraphStyle: TranslationTypography.paragraph(font, alignment: .center)
+            ])
+        } else {
+            preview.attributedText = nil
+            preview.text = content
+        }
+    }
+
+    @objc private func retryEdit() {
+        guard let retryStyle, idle, valid, !inspecting, !draft.isEmpty else { return }
+        run("style", style: retryStyle)
+    }
+
+    private func render(_ message: String? = nil, retryStyle: String? = nil) {
+        dismissApply()
+        pasteRequest.cancel()
+        menuRevision = UUID()
+        deadline = Date().addingTimeInterval(900)
+        self.retryStyle = retryStyle
+        retry.isHidden = retryStyle == nil
+        let empty = draft.isEmpty
+        let canEdit = idle && !inspecting
+        let canRestore = captured != nil && source == nil
+        refine.isEnabled = canEdit && (canRestore || (online && (!empty || !transcript.isEmpty)))
+        pasteButton.target = canEdit && fullAccess ? self : nil
+        undoButton.isEnabled = canEdit && !history.isEmpty
+        if online { refine.menu = refine.isEnabled ? refinementMenu() : nil }
+        speaker.isEnabled = (idle || listening) && (!empty || inspecting)
+        speaker.menu = idle && speaker.isEnabled ? playbackMenu() : nil
+        speaker.configuration?.baseForegroundColor = listening ? .systemBlue : .label
+        speaker.configuration?.image = UIImage(systemName: listening ? "speaker.wave.2.fill" : "speaker.wave.2")
+        speaker.accessibilityLabel = listening ? "Stop playback and return to editing" : "Read Aloud"
+        translate.isEnabled = !empty && canEdit
+        languages.isEnabled = translate.isEnabled
+        updateLanguages()
+        copyButton.isEnabled = speaker.isEnabled
+        clear.isEnabled = idle && (!empty || inspecting)
+        clear.configuration?.baseForegroundColor = inspecting ? .label : .systemRed.withAlphaComponent(0.8)
+        clear.accessibilityLabel = inspecting ? "Back to draft" : "Clear"
+        clear.configuration?.image = UIImage(systemName: inspecting ? "arrow.uturn.backward" : "trash")
+        let hint = !fullAccess ? "စာအရင်ရေးပါ။ စာကူးထည့်ရန် Allow Full Access ဖွင့်ပါ။" :
+            microphone ? "မိုက်ကိုနှိပ်ပြီး ပြောပါ သို့မဟုတ် စာကူးထည့်ပါ။" : "စာကူးထည့်ပါ။"
+        let content = inspecting ? transcript : empty ? (message == nil ? hint : "") : draft
+        let limit: ReadingLimit = pasted || pending ? .keyboard : .draft
+        count.text = nil
+        if !empty, idle || listening, let units = limit.count(content), units >= limit.units * 9 / 10 {
+            count.text = units.formatted() + " / " + limit.units.formatted()
+        }
+        preview.accessibilityIdentifier = translated && !inspecting ? "translationPreview" : "proPreview"
+        updatePreview(content)
+        showStatus(message)
+        meter.isHidden = mode == nil || UIAccessibility.isReduceMotionEnabled
+        if job == nil { spinner.stopAnimating() } else { spinner.startAnimating() }
+        for (button, key) in [(continuous, "continuous"), (mic, "dictate"), (intent, "intent")] {
+            let recording = mode == key
+            var config = Self.glass(prominent: recording)
+            config.baseForegroundColor = recording ? .white : button === mic ? .systemBlue : .label
+            if recording { config.baseBackgroundColor = .systemRed }
+            config.preferredSymbolConfigurationForImage = .init(pointSize: 21, weight: .medium)
+            config.image = recording ? UIImage(systemName: "stop.fill") :
+                (button === continuous ? UIImage(systemName: "infinity") :
+                    button === mic ? UIImage(systemName: "mic.fill")?.withTintColor(.systemBlue, renderingMode: .alwaysOriginal) : Self.speakingHead)
+            button.configuration = config
+            let label = button === continuous ? "Continuous dictation" : button === mic ? "Dictate" :
+                (empty ? "Speak an instruction" : "Refine by voice")
+            button.accessibilityLabel = recording ? "Stop recording" : label + (online ? " with Pro online" : "")
+            button.isEnabled = canEdit || recording
+        }
+        commit.accessibilityLabel = source != nil ? "Apply changes" : "Insert"
+        commit.isEnabled = canEdit && pending && valid && (source != nil || canInsert)
+        // A partial transcript or a completed segment in continuous mode must
+        // never move Stop. Commit a new arrangement only when editing resumes.
+        if canEdit {
+            updateActions(empty ? .empty : commit.isEnabled ? .pending : .draft)
+        }
+    }
+
+    private func showStatus(_ message: String?) {
+        status.text = message
+        status.accessibilityIdentifier = message == ReadAloud.voiceSetup ? "voiceSetup" : "proStatus"
+        status.numberOfLines = listening ? 3 : 2
+        status.adjustsFontSizeToFitWidth = listening
+        status.minimumScaleFactor = 0.75
+        activity.isHidden = message == nil
+        let footer = message != nil && (!draft.isEmpty || local != nil || listening)
+        NSLayoutConstraint.deactivate([below, centered, full, footerEdge])
+        NSLayoutConstraint.activate(footer ? [below, footerEdge] : [centered, full])
+        setNeedsLayout()
+    }
+
+    private func updateActions(_ next: Actions) {
+        guard actions != next else { return }
+        actions = next
+        let animate = window != nil && controls.bounds.width > 0 && !UIAccessibility.isReduceMotionEnabled
+        let changes = {
+            self.layoutActions()
+            self.translationGroup.alpha = next == .empty ? 0 : 1
+            self.commit.alpha = next == .pending ? 1 : 0
+        }
+        let finish = { [weak self] in
+            guard let self, actions == next else { return }
+            translationGroup.isHidden = next == .empty
+            commit.isHidden = next != .pending
+        }
+        guard animate else { changes(); finish(); return }
+        if next != .empty && translationGroup.isHidden {
+            translationGroup.alpha = 0
+            translationGroup.isHidden = false
+        }
+        if next == .pending && commit.isHidden {
+            commit.alpha = 0
+            commit.isHidden = false
+        }
+        UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .curveEaseInOut],
+                       animations: changes, completion: { _ in finish() })
+    }
+
+    private func layoutActions() {
+        let bounds = controls.bounds
+        guard bounds.width > 0 else { return }
+        let keys = actions == .pending ? voiceKeys + [commit] : voiceKeys
+        let count = CGFloat(keys.count)
+        let gap: CGFloat = 8
+        let width = min(bounds.width, 420)
+        // At 320 points four circular buttons still leave a 96-point capsule.
+        let size = count == 0 ? 48 : min(48, max(44, floor((width - 96) / count) - gap))
+        let capsule = min(116, width - count * (size + gap))
+        let inset = min(6, max(0, (width - capsule - count * (size + gap)) / 2))
+        let mid = bounds.midX
+        let left = count == 0 ? mid - capsule / 2 : mid - width / 2 + inset
+        translationGroup.frame = CGRect(x: left, y: bounds.midY - size / 2, width: capsule, height: size)
+        // Fade Insert in at the trailing edge, without flying in from a zero frame.
+        if actions != .pending && commit.isHidden {
+            commit.frame = CGRect(x: mid + width / 2 - inset - size, y: bounds.midY - size / 2,
+                                  width: size, height: size)
+        }
+        let empty = actions == .empty
+        let micExtra: CGFloat = empty && microphone ? 8 : 0
+        let keysWidth = count * size + max(0, count - 1) * gap + micExtra
+        var x = empty ? mid - keysWidth / 2 : mid + width / 2 - inset - keysWidth
+        for key in keys {
+            let diameter = key === mic ? size + micExtra : size
+            key.frame = CGRect(x: x, y: bounds.midY - diameter / 2, width: diameter, height: diameter)
+            x += diameter + gap
+        }
+    }
+
+    @objc private func restoreDraft() {
+        guard let captured, valid, idle else { return }
+        setSource(captured.source, field: captured)
+    }
+
+    private func inspect(_ show: Bool) { inspecting = show; render() }
+
+    // Clipboard content stays in the preview until a separate edit or insert action.
+    override func paste(itemProviders: [NSItemProvider]) {
+        guard fullAccess, valid, idle, !inspecting else { return }
+        pasteRequest.load(itemProviders) { [weak self] text in
+            guard let self, valid, idle, !inspecting else { return }
+            guard let text, !text.utf8.contains(0), text.contains(where: { !$0.isWhitespace }) else {
+                render("No readable text to paste.")
+                return
+            }
+            guard ReadingLimit.keyboard.count(text) != nil else { render(ReadingLimit.keyboard.message); return }
+            setSource(text, field: nil)
+        }
+    }
+
+    private func setSource(_ text: String, field: TranslationField?) {
+        rememberDraft()
+        source = field
+        draft = text
+        pasted = field == nil && !text.isEmpty
+        transcript = ""
+        detectDirection()
+        render()
+    }
+
+    @objc private func copyDraft() {
+        let text = inspecting ? transcript : draft
+        guard valid, !text.isEmpty, idle || listening else { return }
+        pasteRequest.cancel()
+        let clipboard = UIPasteboard.general
+        let before = clipboard.changeCount
+        clipboard.string = text
+        guard clipboard.changeCount != before else {
+            render("Couldn’t copy the preview. Try again.")
+            return
+        }
+        feedback?.cancel()
+        copyButton.configuration?.image = UIImage(systemName: "checkmark")
+        copyButton.accessibilityLabel = "Copied"
+        UIAccessibility.post(notification: .announcement, argument: "Copied")
+        feedback = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.3))
+            guard !Task.isCancelled else { return }
+            self?.resetCopyFeedback()
+        }
+    }
+
+    private func resetCopyFeedback() {
+        feedback?.cancel()
+        feedback = nil
+        copyButton.configuration?.image = UIImage(systemName: "square.on.square")
+        copyButton.accessibilityLabel = "Copy"
+    }
+
+    @objc private func resetDraft() {
+        guard idle else { return }
+        if inspecting { inspect(false); return }
+        setSource("", field: nil)
+    }
+
+    @objc private func undo() {
+        guard idle, valid, let last = history.popLast() else { return }
+        draft = last.draft
+        source = last.source
+        pasted = last.pasted
+        transcript = last.transcript
+        input = last.input
+        target = last.target
+        translated = last.translated
+        render()
+    }
+
+    @objc private func insert() {
+        guard valid, idle, !inspecting, pending, applyRow == nil else { return }
+        pasteRequest.cancel()
+        guard let source else {
+            if canInsert { insertText?(draft) }
+            return
+        }
+
+        // Replace only the bottom row. Any edit to the preview retires this choice.
+        let back = UIButton(type: .system)
+        back.configuration = Self.glass()
+        back.configuration?.image = UIImage(systemName: "chevron.left")
+        back.accessibilityLabel = "Back to editing"
+        back.accessibilityIdentifier = "workspaceBack"
+        back.addAction(UIAction { [weak self] _ in
+            self?.dismissApply()
+            UIAccessibility.post(notification: .layoutChanged, argument: self?.commit)
+        }, for: .touchUpInside)
+        let actions = UIStackView(arrangedSubviews: [back])
+        let (replace, append) = TranslationButton.editActions(canReplace: source.canReplace) { [weak self, weak actions] action in
+            guard let self, let actions, let applyRow, actions.isDescendant(of: applyRow),
+                  valid, idle, pending, action == .append || source.canReplace else { return }
+            dismissApply()
+            applyField?(draft, source, action)
+        }
+        actions.addArrangedSubview(append)
+        actions.addArrangedSubview(replace)
+        actions.spacing = 8
+        actions.semanticContentAttribute = .forceLeftToRight
+        back.widthAnchor.constraint(equalToConstant: 48).isActive = true
+        let equal = append.widthAnchor.constraint(equalTo: replace.widthAnchor)
+        equal.priority = .defaultHigh - 1
+        equal.isActive = true
+        append.setContentCompressionResistancePriority(.defaultHigh + 1, for: .horizontal)
+        replace.widthAnchor.constraint(greaterThanOrEqualTo: append.widthAnchor, multiplier: 0.68).isActive = true
+        let row = KeyboardPanelLayout.actionRow(actions, maximum: 480)
+        row.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(row)
+        NSLayoutConstraint.activate([
+            row.leadingAnchor.constraint(equalTo: controls.leadingAnchor),
+            row.trailingAnchor.constraint(equalTo: controls.trailingAnchor),
+            row.centerYAnchor.constraint(equalTo: controls.centerYAnchor),
+            row.heightAnchor.constraint(equalToConstant: 48)
+        ])
+        applyRow = row
+        controls.isHidden = true
+        UIAccessibility.post(notification: .layoutChanged, argument: append)
+    }
+
+    private func dismissApply() {
+        applyRow?.removeFromSuperview()
+        applyRow = nil
+        controls.isHidden = listening
+    }
+
+    private func recordOffline() {
+        let recognizer = LocalDictation(capture: capture)
+        local = recognizer
+        mode = "dictate"
+        phrase = UUID()
+        meter.image = waveform.image(phrase: phrase, rms: 0)
+        recognizer.onMeterChange = { [weak self, weak recognizer] in
+            guard let self, let recognizer, valid else { return }
+            meter.image = waveform.image(phrase: phrase, rms: recognizer.meterRMS)
+        }
+        recognizer.onPreviewChange = { [weak self, weak recognizer] in
+            guard let self, let recognizer, valid else { return }
+            updatePreview(joined(recognizer.previewText))
+        }
+        recognizer.onFailure = { [weak self] message, _ in self?.abort(message) }
+        recognizer.onText = { [weak self] _, text in
+            guard let self, valid else { return }
+            local?.tearDown()
+            local = nil
+            mode = nil
+            guard !text.isEmpty else { render("အသံမကြားရပါ။"); return }
+            let result = joined(text)
+            guard ReadingLimit.keyboard.count(result) != nil else { render(ReadingLimit.keyboard.message); return }
+            updateDraft(result)
+            render()
+        }
+        recognizer.onChange = { [weak self, weak recognizer] in
+            if recognizer?.phase == .recording {
+                self?.status.text = "နားထောင်နေသည်…"
+                self?.mic.accessibilityLabel = "Stop recording"
+            } else if recognizer?.phase == .transcribing {
+                self?.status.text = "စာပြောင်းနေသည်…"
+                self?.mic.isEnabled = false
+            }
+        }
+        render("မိုက်ခရိုဖုန်း ဖွင့်နေသည်…")
+        mic.accessibilityLabel = "Cancel recording"
+        recognizer.start(in: self, phrase: phrase)
+    }
+
+    private func joined(_ text: String) -> String { draft.isEmpty ? text : draft + " " + text }
+
+    private func rememberDraft() {
+        history.append(Snapshot(draft: draft, source: source, pasted: pasted, transcript: transcript,
+                                input: input, target: target, translated: translated))
+        if history.count > 10 { history.removeFirst() }
+    }
+
+    private func updateDraft(_ text: String, raw: String? = nil, preserveLanguage: Bool = false) {
+        if !draft.utf8.elementsEqual(text.utf8) { rememberDraft() }
+        if let raw { transcript = raw }
+        draft = text
+        if !preserveLanguage { detectDirection() }
+    }
+
+    @objc private func keepListening() { record("continuous") }
+    @objc private func dictate() { record("dictate") }
+    @objc private func instruct() { record("intent") }
+    private func record(_ kind: String) {
+        guard microphone else { return }
+        if let local {
+            if local.phase == .starting { abort(nil) }
+            else { local.finish() }
+            return
+        }
+        if mode == kind { finish(); return }
+        guard idle, !inspecting, valid else { render("Text changed. Reopen Translate & Listen."); return }
+        guard online else { if kind == "dictate" { recordOffline() }; return }
+        if kind == "intent" && draft.unicodeScalars.count > 5000 { render("Pro accepts up to 5,000 characters."); return }
+        totalBytes = 0
+        mode = kind
+        phrase = UUID()
+        pcm = Data()
+        spoken = 0
+        silence = 0
+        meter.image = waveform.image(phrase: phrase, level: 0)
+        render("ခဏစောင့်ပါ...")
+        let recording = phrase
+        capture.onStarted = { [weak self] _ in guard self?.phrase == recording else { return }; self?.status.text = "နားထောင်နေပါသည်…" }
+        capture.onInterrupted = { [weak self] _ in guard self?.phrase == recording else { return }; self?.finish("Recording interrupted.") }
+        capture.onFailed = { [weak self] _ in guard self?.phrase == recording else { return }; self?.finish("Check microphone permission in Settings.") }
+        capture.onAudio = { [weak self] buffer, rms in
+            guard let self, phrase == recording, mode == kind else { return }
+            guard valid else { finish("Recording cancelled."); return }
+            meter.image = waveform.image(phrase: phrase, rms: rms)
+            var rest = buffer[...]
+            while !rest.isEmpty && mode == kind {
+                let part = rest.prefix(960000 - pcm.count)
+                pcm.append(part)
+                rest = rest.dropFirst(part.count)
+                totalBytes += part.count
+                if rms > 0.006 { spoken += part.count; silence = 0 } else { silence += part.count }
+                if kind == "continuous" {
+                    if pcm.count == 960000 || (spoken >= 3840 && silence >= 54400) {
+                        enqueueSegment()
+                    } else if spoken == 0 && pcm.count > 16000 {
+                        pcm = Data(pcm.suffix(6400))
+                    }
+                } else if pcm.count == 960000 || (spoken >= 3840 && silence >= 54400) {
+                    finish()
+                } else if pcm.count >= 192000 && spoken < 3840 {
+                    finish("အသံမကြားရပါ။")
+                }
+            }
+            if mode != nil { updateTimer() }
+        }
+        capture.start(in: self)
+    }
+
+    private func updateTimer() {
+        let seconds = totalBytes / 32000
+        status.text = String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
+
+    private func abort(_ message: String?, retryStyle: String? = nil) {
+        mode = nil
+        phrase = UUID()
+        local?.tearDown()
+        local = nil
+        capture.detach()
+        job?.cancel()
+        job = nil
+        queue.removeAll()
+        pcm.removeAll()
+        render(message, retryStyle: retryStyle)
+    }
+
+    // A single writer preserves utterance order. Bound memory during network stalls.
+    private func enqueueSegment() {
+        if spoken >= 3840 {
+            guard queue.count < 3 else { abort("အင်တာနက် နှေးနေပါသည်။ ခဏနေမှ ပြန်ကြိုးစားပါ။"); return }
+            queue.append(pcm)
+        }
+        pcm = Data()
+        spoken = 0
+        silence = 0
+        drain()
+    }
+
+    private func drain() {
+        guard job == nil else { return }
+        if !queue.isEmpty {
+            guard valid else { abort("Text changed. Reopen Translate & Listen."); return }
+            run("dictate", audio: queue.removeFirst())
+        } else if mode != nil {
+            render("နားထောင်နေပါသည်…")
+            updateTimer()
+        } else {
+            render()
+        }
+    }
+
+    private func finish(_ error: String? = nil) {
+        guard let kind = mode else { return }
+        guard valid, error == nil else { abort(error ?? "Recording cancelled."); return }
+        mode = nil
+        phrase = UUID()
+        capture.detach()
+        if kind == "continuous" {
+            enqueueSegment()
+            if job != nil { render("ခဏစောင့်ပါ...") }
+            return
+        }
+        let audio = pcm
+        pcm = Data()
+        guard spoken >= 3840 else { render("အသံမကြားရပါ။"); return }
+        run(kind, audio: audio)
+    }
+
+    private func run(_ op: String, audio: Data? = nil, style: String? = nil) {
+        guard online, stage == nil else { return }
+        guard op == "dictate" || draft.unicodeScalars.count <= 5000 else { render("Pro accepts up to 5,000 characters."); return }
+        guard valid, job == nil, (mode == nil || mode == "continuous"), !inspecting else { render("Text changed. Reopen Translate & Listen."); return }
+        // The generic Natural preset asks for Burmese. For translated text, use
+        // the service's idiomatic wording preset in the known output language.
+        let natural = style == "Natural" && translated && input != CopiedTextLanguage.burmese
+        let request = ProRequest(op: op, audio: audio, draft: op == "dictate" ? nil : draft,
+                                 style: natural ? (Self.proTargets[input] ?? style) : style,
+                                 cloud: audio != nil ? true : nil)
+        let refining = op == "intent" || (op == "style" && !Self.proTargets.values.contains(style ?? ""))
+        let send = process
+        job = Task { [weak self] in
+            do {
+                guard !Task.isCancelled else { return }
+                guard self?.valid == true else { self?.abort("Text changed. Reopen Translate & Listen."); return }
+                let reply = try await send(request)
+                guard let self, !Task.isCancelled else { return }
+                job = nil
+                // An editor can change without notifying the keyboard. Keep the
+                // previous preview, transcript and Undo history in that case.
+                guard valid else { abort("Text changed. Reopen Translate & Listen."); return }
+                guard let text = reply.text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    if reply.raw?.isEmpty == true && (mode == "continuous" || !queue.isEmpty) { drain() }
+                    else { abort(reply.raw?.isEmpty == true ? "အသံမကြားရပါ။" : "ခဏနေမှ ပြန်ကြိုးစားပါ။") }
+                    return
+                }
+                let result = op == "dictate" ? joined(text) : text
+                guard result.unicodeScalars.count <= 5000 else { abort("Draft too long."); return }
+                if op == "style", let destination = Self.proTargets.first(where: { $0.value == style })?.key {
+                    acceptTranslation(result, language: destination)
+                    return
+                }
+                if refining && result == draft {
+                    if let raw = reply.raw { transcript = raw }
+                    render("စာအပြောင်းအလဲ မရှိပါ။")
+                    return
+                }
+                updateDraft(result, raw: reply.raw, preserveLanguage: op != "dictate" && translated)
+                drain()
+            } catch {
+                guard let self, !Task.isCancelled else { return }
+                // Retry only the chosen edit. A new voice request needs a fresh recording.
+                let busy = error as? ProConnection.Failure == .busy
+                abort(ProConnection.message(error), retryStyle: busy && valid ? style : nil)
+            }
+        }
+        render(refining ? "စာပြင်နေသည်…" : "ခဏစောင့်ပါ...")
+    }
+}
+
+extension WorkspacePanel {
+    private static let proTargets: [TranslationTarget: String] = [
+        .english: "English", .thai: "Thai", .japanese: "Japanese", .korean: "Korean",
+        CopiedTextLanguage.burmese: "မြန်မာ"
+    ]
+
+    private func detectDirection() {
+        translated = false
+        let preferred = TranslationTarget.preferred()
+        input = CopiedTextLanguage.detect(draft, hint: preferred) ?? CopiedTextLanguage.burmese
+        target = input == CopiedTextLanguage.burmese
+            ? (online && Self.proTargets[preferred] == nil ? .english : preferred)
+            : CopiedTextLanguage.burmese
+    }
+
+    private func updateLanguages() {
+        let my = CopiedTextLanguage.burmese
+        let name: (TranslationTarget) -> String = { $0 == my ? "မြန်မာ" : $0.name }
+        let title = name(target)
+        switch target.rawValue {
+        case "zh-Hans": languageTitle.text = "ZH 简"
+        case "zh-Hant": languageTitle.text = "ZH 繁"
+        default: languageTitle.text = target.rawValue.prefix { $0 != "-" && $0 != "_" }.uppercased()
+        }
+        languages.accessibilityValue = "\(name(input)) to \(title)"
+        translate.accessibilityLabel = "Translate to \(title)" + (online ? " online" : "")
+        guard languages.isEnabled else { languages.menu = nil; return }
+        let main = CopiedTextLanguage.main
+        let more = online ? [] : CopiedTextLanguage.additionalLanguages(in: catalog)
+        func items(source: Bool) -> [UIMenuElement] {
+            func option(_ value: TranslationTarget) -> UIAction {
+                let selected = value == (source ? input : target)
+                let supported = online || value == my || catalog.primary.contains(value) || catalog.more.contains(value)
+                let disabled = !supported || (!source && !online && value == input)
+                let code = (source ? "source." : "language.") + value.rawValue
+                let action = UIAction(title: name(value), identifier: .init(code),
+                                      attributes: disabled ? .disabled : [], state: selected ? .on : .off) { [weak self, menuRevision] _ in
+                    guard let self, self.menuRevision == menuRevision, valid, idle, !inspecting,
+                          !draft.isEmpty, !disabled else { return }
+                    if source {
+                        input = value
+                        if target == value { target = value == my ? .english : my }
+                    } else {
+                        target = value
+                    }
+                    // Retire any pending paste and retry tied to the previous direction.
+                    render()
+                }
+                action.accessibilityIdentifier = code
+                return action
+            }
+            var elements: [UIMenuElement] = main.map(option)
+            if !more.isEmpty {
+                elements.append(UIMenu(title: "More Languages", children: more.map(option)))
+            }
+            return elements
+        }
+        var entries = items(source: false)
+        if !online {
+            let from = UIMenu(title: "From " + name(input), children: items(source: true))
+            entries.append(UIMenu(options: .displayInline, children: [from]))
+        }
+        languages.menu = UIMenu(children: entries)
+    }
+
+    private func refinementMenu() -> UIMenu {
+        var items: [UIMenuElement] = []
+        func item(_ title: String, _ id: String, action: @escaping (WorkspacePanel) -> Void) {
+            items.append(UIAction(title: title, identifier: .init(id)) { [weak self, menuRevision] _ in
+                guard let self, self.menuRevision == menuRevision, valid, idle, !inspecting else { return }
+                action(self)
+            })
+        }
+        if !draft.isEmpty {
+            for style in ["Natural", "Polite", "Professional", "Friendly", "Shorter"] {
+                item(style, "refine." + style) { $0.run("style", style: style) }
+            }
+        }
+        if !transcript.isEmpty {
+            item("Transcript", "workspaceTranscript") { $0.inspect(true) }
+        }
+        if captured != nil && source == nil {
+            item("Use current draft", "workspaceRestore") { $0.restoreDraft() }
+        }
+        return UIMenu(children: items)
+    }
+
+    @objc private func translateDraft() {
+        guard idle, valid, !inspecting, !draft.isEmpty else { return }
+        if online {
+            guard let style = Self.proTargets[target], draft.unicodeScalars.count <= 5000 else {
+                render("Pro accepts up to 5,000 characters.")
+                return
+            }
+            run("style", style: style)
+            return
+        }
+        guard !TranslationDraft.oversized(draft) else { render(ReadingLimit.draft.message); return }
+        let current = stageGuard()
+        let player = ReadAloud(host: self)
+        voice = player
+        let operation = WorkspaceTranslation(text: draft, from: input, to: target, voice: player,
+            fullAccess: fullAccess, current: current, prepare: prepareSpeech,
+            installing: { [weak self] value in if current() { self?.installing = value } },
+            complete: { [weak self] text, language in
+                guard let self, current() else { return }
+                clearStage()
+                subviews.forEach { $0.isHidden = false }
+                acceptTranslation(text, language: language)
+            })
+        presentStage(operation)
+    }
+
+    private func acceptTranslation(_ text: String, language: TranslationTarget) {
+        guard valid else { return }
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            render("Translation unavailable.")
+            return
+        }
+        rememberDraft()
+        let previous = input
+        if online && previous == CopiedTextLanguage.burmese && language != previous {
+            UserDefaults.standard.set(language.rawValue, forKey: TranslationTarget.lastUsedKey)
+        }
+        draft = text
+        translated = true
+        input = language
+        let reverse = previous != language && (!online || Self.proTargets[previous] != nil)
+        target = reverse ? previous : (language == CopiedTextLanguage.burmese ? .english : CopiedTextLanguage.burmese)
+        render()
+        UIAccessibility.post(notification: .screenChanged, argument: preview)
+    }
+
+    @objc private func listen() {
+        if listening { goBack() }
+        else { read(inspecting ? transcript : draft, language: playbackLanguage, autoplay: true) }
+    }
+
+    private func read(_ text: String, language: TranslationTarget?, autoplay: Bool) {
+        guard valid, stage == nil, mode == nil, job == nil, !text.isEmpty else { return }
+        let player = ReadAloud(host: self)
+        if let language {
+            if language == .english {
+                player.language = SystemReading.voice("en-US")?.language ?? SystemReading.voice("en")?.language ?? "my"
+            } else { player.language = language.rawValue }
+        }
+        voice = player
+        let limit: ReadingLimit = pasted || pending || language != nil ? .keyboard : .draft
+        let current = stageGuard()
+        let row = SpeechControls(text: text, voice: player, current: current, prepare: prepareSpeech,
+                                 limit: limit, writable: fullAccess,
+                                 back: { [weak self] in if current() { self?.goBack() } },
+                                 notice: { [weak self] message in if current() { self?.showStatus(message) } })
+        listening = true
+        presentStage(row)
+        if autoplay { player.start(text, limit: limit, target: language?.rawValue, current: current, prepare: prepareSpeech) }
+    }
+
+    private func stageGuard() -> () -> Bool {
+        let id = UUID()
+        stageID = id
+        return { [weak self] in
+            guard let self else { return false }
+            return stageID == id && valid
+        }
+    }
+
+    private func presentStage<Content: View>(_ content: Content) {
+        let controller = UIHostingController(rootView: content)
+        stage = controller
+        parentController?.addChild(controller)
+        if #available(iOS 16.4, *) { controller.safeAreaRegions = [] }
+        controller.view.backgroundColor = .clear
+        if listening {
+            render()
+            let row: UIView = controller.view
+            row.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(row)
+            NSLayoutConstraint.activate([
+                row.leadingAnchor.constraint(equalTo: controls.leadingAnchor),
+                row.trailingAnchor.constraint(equalTo: controls.trailingAnchor),
+                row.centerYAnchor.constraint(equalTo: controls.centerYAnchor),
+                row.heightAnchor.constraint(equalToConstant: 48)
+            ])
+        } else {
+            cover(with: controller.view)
+            installNavigation(in: controller.view)
+        }
+        controller.didMove(toParent: parentController)
+        UIAccessibility.post(notification: .screenChanged, argument: nil)
+    }
+
+    private func cover(with view: UIView) {
+        dismissApply()
+        pasteRequest.cancel()
+        subviews.forEach { $0.isHidden = true }
+        view.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(view)
+        NSLayoutConstraint.activate([
+            view.leadingAnchor.constraint(equalTo: leadingAnchor), view.trailingAnchor.constraint(equalTo: trailingAnchor),
+            view.topAnchor.constraint(equalTo: topAnchor), view.bottomAnchor.constraint(equalTo: bottomAnchor)
+        ])
+    }
+
+    private func installNavigation(in view: UIView) {
+        TranslationButton.installClose(in: view) { [weak self] _ in self?.dismiss() }
+        let back = UIButton(type: .system)
+        back.configuration = Self.glass()
+        back.configuration?.image = UIImage(systemName: "chevron.left")
+        back.accessibilityIdentifier = "workspaceBack"
+        back.accessibilityLabel = "Back"
+        back.addTarget(self, action: #selector(goBack), for: .touchUpInside)
+        back.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(back)
+        NSLayoutConstraint.activate([
+            back.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 66),
+            back.topAnchor.constraint(equalTo: view.topAnchor, constant: TranslationButton.headerTopInset),
+            back.widthAnchor.constraint(equalToConstant: 44), back.heightAnchor.constraint(equalToConstant: 44)
+        ])
+    }
+
+    private func clearStage() {
+        stageID = UUID()
+        listening = false
+        installing = false
+        voice?.close()
+        voice = nil
+        stage?.willMove(toParent: nil)
+        stage?.view.removeFromSuperview()
+        stage?.removeFromParent()
+        stage = nil
+    }
+
+    @objc private func goBack() {
+        let wasListening = listening
+        clearStage()
+        if !wasListening { subviews.forEach { $0.isHidden = false } }
+        render()
+        UIAccessibility.post(notification: .screenChanged, argument: preview)
+    }
+}

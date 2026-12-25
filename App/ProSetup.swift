@@ -48,33 +48,11 @@ enum ProEnrollment {
     #endif
 }
 
-final class ProSetupController: UIHostingController<ProSetup>, UIGestureRecognizerDelegate {
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        let outside = UITapGestureRecognizer(target: self, action: #selector(dismissCodeKeyboard))
-        outside.cancelsTouchesInView = false
-        outside.delegate = self
-        view.addGestureRecognizer(outside)
-    }
-
-    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        var hit = touch.view
-        while let current = hit {
-            if current is UITextField { return false }
-            hit = current.superview
-        }
-        return true
-    }
-
-    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
-                           shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool { true }
-
-    @objc private func dismissCodeKeyboard() { view.endEditing(true) }
-}
-
 struct ProSetup: View {
     @State private var enabled = ProConnection.enabled
-    @State private var code = ""
+    @AppStorage("pro.enrolled") private var enrolled = false
+    @State private var showInvitation = false
+    @State private var invitationError = ""
     @State private var busy = false
     @State private var message = ""
     @State private var needsSettings = false
@@ -82,6 +60,7 @@ struct ProSetup: View {
     @State private var voice = UserDefaults.standard.string(forKey: "pro.voice") ?? "Scribe v3"
     @State private var text = UserDefaults.standard.string(forKey: "pro.text") ?? "DeepSeek V4.1 Flash"
 
+    @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .body) private var noticeSpacing: CGFloat = 10
 
     private func notice(_ symbol: String, _ title: String) -> some View {
@@ -94,61 +73,98 @@ struct ProSetup: View {
 
     var body: some View {
         Form {
+            activation
             Section {
-                notice("globe", "Pro ဖွင့်လျှင် Invitation Code နှင့် စက်၏ Public Key ကို အင်တာနက်မှတစ်ဆင့် MBoard သို့ ပို့ပါမည်။")
-                notice("arrow.up.circle", "Pro တွင် ဖမ်းယူသော အသံကို စာပြောင်းရန် OpenRouter မှတစ်ဆင့် ElevenLabs သို့ ပို့ပါမည်။")
-                notice("text.bubble", "စာရေးရန်၊ ပြင်ရန်၊ ဘာသာပြန်ရန် ညွှန်ကြားချက်နှင့် Pro မူကြမ်းကို OpenRouter မှတစ်ဆင့် အောက်ပါ Text Model သို့ ပို့ပါမည်။")
-                notice("checkmark.shield", "MBoard ဆာဗာတွင် အသံနှင့် စာသားကို မသိမ်းပါ။ Zero Data Retention လမ်းကြောင်းကိုသာ သုံးပါသည်။")
+                notice("globe", "Pro ကို ပထမဆုံးဖွင့်လျှင် Invitation Code နှင့် စက်၏ Public Key ကို အင်တာနက်မှတစ်ဆင့် MBoard သို့ ပို့ပါမည်။")
+                notice("arrow.up.circle", "Pro မိုက်ကို နှိပ်လျှင် ချက်ချင်း အသံဖမ်းပါမည်။ စာပြောင်းရန် အသံကို OpenRouter မှတစ်ဆင့် ElevenLabs သို့ ပို့ပါမည်။")
+                notice("text.bubble", "Translate & Listen တွင် ဘာသာပြန်ရန်၊ စာရေးရန်၊ ပြင်ရန် နှိပ်မှသာ ညွှန်ကြားချက်နှင့် မူကြမ်းကို OpenRouter မှတစ်ဆင့် အောက်ပါ Text Model သို့ ပို့ပါမည်။")
+                notice("checkmark.shield", "စာဖတ်ပြရန် အင်တာနက် မသုံးပါ။ MBoard ဆာဗာတွင် အသံနှင့် စာသားကို မသိမ်းပါ။ Zero Data Retention လမ်းကြောင်းကိုသာ သုံးပါသည်။")
             }
             Section {
                 LabeledContent("Voice Model", value: voice)
                 LabeledContent("Text Model", value: text)
             }
-            Section {
-                if enabled {
-                    Label("MBoard Pro", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                    Button("Disable MBoard Pro", role: .destructive) {
-                        task?.cancel()
-                        ProConnection.enabled = false
-                        enabled = false
-                        message = ""
-                    }
-                } else {
-                    TextField("Invitation Code", text: $code)
-                        .textInputAutocapitalization(.characters).autocorrectionDisabled()
-                        .submitLabel(.done).accessibilityIdentifier("proCode")
-                        .disabled(busy).onChange(of: code) { _ in message = "" }
-                    Button {
-                        busy = true
-                        message = ""
-                        needsSettings = false
-                        task = Task { await enable() }
-                    } label: {
-                        HStack {
-                            Text("Enable MBoard Pro")
-                            if busy { Spacer(); ProgressView() }
-                        }
-                    }
-                    .accessibilityIdentifier("enablePro")
-                    .disabled(busy || code.trimmingCharacters(in: .whitespacesAndNewlines).count < 6)
-                }
-                if needsSettings { Button("Open Settings") { openMBoardSystemSettings() } }
-            } footer: {
-                if !message.isEmpty { Text(message).lineSpacing(noticeSpacing).accessibilityIdentifier("proMessage") }
-            }
         }
-        .scrollDismissesKeyboard(.immediately)
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showInvitation) {
+            ProInvitation(busy: busy, error: $invitationError) { code in
+                beginActivation(code: code)
+            }
+            .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.height(354)])
+            .presentationDragIndicator(.visible)
+            .interactiveDismissDisabled(busy)
+        }
         .onDisappear { task?.cancel() }
-        .task {
-            guard enabled else { return }
-            do { updateModels(try await ProConnection.call(.init(op: "status"))) }
-            catch {
-                guard !Task.isCancelled, enabled else { return }
-                enabled = ProConnection.enabled
+        .onAppear {
+            guard enabled, !busy else { return }
+            enrolled = true
+            task?.cancel()
+            task = Task { await refreshStatus() }
+        }
+    }
+
+    @MainActor private func refreshStatus() async {
+        do {
+            let reply = try await ProConnection.call(.init(op: "status"))
+            guard !Task.isCancelled, enabled else { return }
+            updateModels(reply)
+        } catch {
+            guard !Task.isCancelled, enabled else { return }
+            enabled = ProConnection.enabled
+            if case ProConnection.Failure.enrollment = error {
+                ProConnection.enabled = false
+                enabled = false
+                requestInvitation(renewing: true)
+            } else {
                 message = ProConnection.message(error)
             }
         }
+    }
+
+    private var activation: some View {
+        Section {
+            Toggle(isOn: Binding(get: { enabled }, set: setEnabled)) {
+                HStack {
+                    Text("MBoard Pro")
+                    if busy && !showInvitation {
+                        ProgressView().controlSize(.small).accessibilityLabel("Checking registration")
+                    }
+                }
+            }
+            .accessibilityIdentifier("togglePro")
+            .disabled(busy)
+            if needsSettings { Button("Open Settings") { openMBoardSystemSettings() } }
+        } footer: {
+            if !message.isEmpty { Text(message).lineSpacing(noticeSpacing).accessibilityIdentifier("proMessage") }
+        }
+    }
+
+    private func setEnabled(_ value: Bool) {
+        guard !busy else { return }
+        task?.cancel()
+        message = ""
+        needsSettings = false
+        if !value {
+            ProConnection.enabled = false
+            enabled = false
+        } else if enrolled {
+            beginActivation(code: nil)
+        } else {
+            requestInvitation()
+        }
+    }
+
+    private func requestInvitation(renewing: Bool = false) {
+        enrolled = false
+        invitationError = renewing ? "Pro ကို ပြန်ဖွင့်ရန် Invitation Code ထပ်ထည့်ပါ။" : ""
+        showInvitation = true
+    }
+
+    private func beginActivation(code: String?) {
+        guard !busy else { return }
+        busy = true
+        invitationError = ""
+        task = Task { await enable(code: code) }
     }
 
     private func updateModels(_ reply: ProReply) {
@@ -159,11 +175,20 @@ struct ProSetup: View {
         UserDefaults.standard.set(text, forKey: "pro.text")
     }
 
-    @MainActor private func enable() async {
+    @MainActor private func enable(code: String?) async {
         defer { busy = false }
         do {
-            let reply = try await ProEnrollment.activate(code.trimmingCharacters(in: .whitespacesAndNewlines))
+            let reply: ProReply
+            if let code {
+                reply = try await ProEnrollment.activate(code)
+            } else {
+                reply = try await ProConnection.checkEnrollment()
+            }
             guard reply.configured == true else { throw ProConnection.Failure.unavailable }
+            enrolled = true
+            try Task.checkCancellation()
+            // Registration survives a denied microphone prompt or a failed preferences write.
+            showInvitation = false
             let allowed = await withCheckedContinuation { continuation in
                 AVAudioSession.sharedInstance().requestRecordPermission { continuation.resume(returning: $0) }
             }
@@ -180,9 +205,92 @@ struct ProSetup: View {
             updateModels(reply)
             ProConnection.enabled = true
             enabled = true
-            code = ""
         } catch {
-            if !Task.isCancelled { message = ProConnection.message(error) }
+            guard !Task.isCancelled else { return }
+            if code == nil, case ProConnection.Failure.enrollment = error {
+                requestInvitation(renewing: true)
+            } else if showInvitation {
+                invitationError = ProConnection.message(error)
+            } else {
+                message = ProConnection.message(error)
+            }
         }
+    }
+}
+
+private struct ProInvitation: View {
+    let busy: Bool
+    @Binding var error: String
+    let activate: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var focused: Bool
+    @State private var code = ""
+
+    private var trimmed: String { code.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                VStack(spacing: 8) {
+                    Text("Enable MBoard Pro")
+                        .font(.title2.bold())
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("proInvitationTitle")
+                    Text("ဤစက်တွင် Pro ဖွင့်ရန် Invitation Code ထည့်ပါ။ Code နှင့် စက်၏ Public Key ကို MBoard သို့ ပို့ပါမည်။")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineSpacing(5)
+                }
+                .multilineTextAlignment(.center)
+                .allowsHitTesting(false)
+                TextField("Invitation Code", text: $code)
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled()
+                    .submitLabel(.done)
+                    .onSubmit { focused = false }
+                    .focused($focused)
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 50)
+                    .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14))
+                    .accessibilityIdentifier("proCode")
+                    .disabled(busy)
+                    .onChange(of: code) { _ in error = "" }
+                if !error.isEmpty {
+                    Text(error)
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                        .multilineTextAlignment(.center)
+                        .lineSpacing(4)
+                        .accessibilityIdentifier("proMessage")
+                        .allowsHitTesting(false)
+                }
+                VStack(spacing: 4) {
+                    Button {
+                        focused = false
+                        activate(trimmed)
+                    } label: {
+                        HStack {
+                            if busy { ProgressView().tint(.white) }
+                            Text("Enable MBoard Pro").fontWeight(.semibold)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 28)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .accessibilityIdentifier("enablePro")
+                    .disabled(busy || trimmed.count < 6)
+                    Button("Cancel", role: .cancel) { dismiss() }
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier("cancelPro")
+                        .disabled(busy)
+                }
+            }
+            .padding(.horizontal, 24)
+            .padding(.top, 28)
+            .padding(.bottom, 12)
+            .background(Color.clear.contentShape(Rectangle()).onTapGesture { focused = false })
+        }
+        .scrollDismissesKeyboard(.immediately)
+        .onAppear { focused = true }
     }
 }

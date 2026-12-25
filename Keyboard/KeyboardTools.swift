@@ -98,12 +98,13 @@ class KeyboardToolPanel: UIView {
     let heading = UILabel()
     let leading = UIButton(type: .system)
 
-    init(title: String, closeLabel: String, close: @escaping () -> Void) {
+    init(title: String, closeLabel: String, standardHeader: Bool = true, close: @escaping () -> Void) {
         super.init(frame: .zero)
         accessibilityViewIsModal = true
-        TranslationButton.installHeaderButton(leading, image: "xmark", in: self, leading: true)
         leading.accessibilityLabel = closeLabel
         leading.addAction(UIAction(identifier: .init("dismissPanel")) { _ in close() }, for: .touchUpInside)
+        guard standardHeader else { return }
+        TranslationButton.installHeaderButton(leading, image: "xmark", in: self, leading: true)
         heading.text = title
         heading.textAlignment = .center
         heading.font = .preferredFont(forTextStyle: .headline)
@@ -571,7 +572,7 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
 }
 
 enum ToolbarAction: String, CaseIterable {
-    case saved, hide, aloud, translate, handwriting, reader, emoji, themes, resize, labels
+    case saved, hide, translate, handwriting, emoji, themes, resize, labels
 
     static let compactWidth: CGFloat = 50
 
@@ -579,10 +580,8 @@ enum ToolbarAction: String, CaseIterable {
         switch self {
         case .saved: ("Saved Text", "bookmark", "toolbarSavedText")
         case .hide: ("Hide Keyboard", "keyboard.chevron.compact.down", "hideKeyboard")
-        case .aloud: ("Read Aloud", "speaker.wave.2", "toolbarReadAloud")
-        case .translate: ("Translate Draft", "translate", "toolbarTranslate")
+        case .translate: ("Translate & Listen", "translate", "toolbarTranslate")
         case .handwriting: (InkModel.title, "pencil.tip", "toolbarHandwriting")
-        case .reader: ("Read in Burmese", "doc.on.doc", "toolbarReader")
         case .emoji: ("Emoji", "face.smiling", "toolbarEmoji")
         case .themes: ("Themes", "paintpalette", "toolbarThemes")
         case .resize: ("Resize Keyboard", "arrow.up.and.down", "toolbarResize")
@@ -593,17 +592,30 @@ enum ToolbarAction: String, CaseIterable {
     var image: UIImage? { UIImage(systemName: details.symbol) ?? UIImage(systemName: "character.bubble") }
 
     static func defaults(wide: Bool) -> [Self] {
-        wide ? [.saved, .handwriting, .hide, .aloud, .translate] : [.saved, .hide, .aloud, .translate]
+        wide ? [.saved, .handwriting, .hide, .translate] : [.saved, .hide, .translate]
+    }
+
+    static func capacity(wide: Bool) -> Int { wide ? 5 : 4 }
+
+    // Preserve custom positions as far as possible when the three tools merge.
+    static func migrate(_ ids: [String], wide: Bool) -> [Self] {
+        guard ids.count <= capacity(wide: wide), Set(ids).count == ids.count else { return defaults(wide: wide) }
+        var result: [Self] = []
+        for id in ids {
+            if id == "aloud" || id == "reader" {
+                if !ids.contains("translate") && !result.contains(.translate) { result.append(.translate) }
+            } else if let action = Self(rawValue: id) {
+                result.append(action)
+            } else { return defaults(wide: wide) }
+        }
+        return result
     }
 
     private static func key(wide: Bool) -> String { wide ? "wideToolbarActions" : "toolbarActions" }
 
     static func load(wide: Bool) -> [Self] {
-        let fallback = defaults(wide: wide)
-        guard let ids = UserDefaults.standard.stringArray(forKey: key(wide: wide)),
-              ids.count <= fallback.count else { return fallback }
-        let actions = ids.compactMap(Self.init(rawValue:))
-        return Set(actions).count == ids.count ? actions : fallback
+        guard let ids = UserDefaults.standard.stringArray(forKey: key(wide: wide)) else { return defaults(wide: wide) }
+        return migrate(ids, wide: wide)
     }
 
     static func save(_ actions: [Self], wide: Bool) {
@@ -623,7 +635,7 @@ final class ToolbarEditor: KeyboardToolPanel {
     init(wide: Bool, actions: [ToolbarAction], initial: ToolbarAction?, changed: @escaping ([ToolbarAction]) -> Void,
          close: @escaping () -> Void) {
         defaults = ToolbarAction.defaults(wide: wide)
-        slots = defaults.indices.map { actions.indices.contains($0) ? actions[$0] : nil }
+        slots = (0..<ToolbarAction.capacity(wide: wide)).map { actions.indices.contains($0) ? actions[$0] : nil }
         selected = slots.firstIndex(of: initial) ?? 0
         self.changed = changed
         super.init(title: "Customize Toolbar", closeLabel: "Close toolbar editor", close: close)
@@ -690,7 +702,7 @@ final class ToolbarEditor: KeyboardToolPanel {
         reset.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
         reset.addAction(UIAction { [weak self] _ in
             guard let self else { return }
-            slots = defaults.map { $0 }
+            slots = slots.indices.map { self.defaults.indices.contains($0) ? self.defaults[$0] : nil }
             selected = 0
             save()
         }, for: .touchUpInside)

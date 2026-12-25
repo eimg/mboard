@@ -14,7 +14,7 @@ final class LocalDictation {
 
     private(set) var phase = Phase.idle
     private(set) var phraseID: UUID?
-    private(set) var meterLevel = 0
+    private(set) var meterRMS: Float = 0
     private(set) var previewText = ""
     var onChange: (() -> Void)?
     var onMeterChange: (() -> Void)?
@@ -26,6 +26,12 @@ final class LocalDictation {
     private let microphoneAllowed: () -> Bool
     private let transcribe: (Utterance, Bool) async throws -> [String]
     private let unload: () async -> Void
+    // Only a deliberate tap on the badged microphone supplies an online recognizer.
+    // Keep the capture, silence detector and single-use insertion path shared.
+    typealias OnlineRecognition = @MainActor (Data) async throws -> String
+    private var online: OnlineRecognition?
+    var isOnline: Bool { online != nil }
+    private var durationLimit: TimeInterval { isOnline ? 30 : Self.maximumDuration }
     private var samples: [Float] = []
     private var voicedFrames = 0
     private var lastVoiceSampleIndex = 0
@@ -51,21 +57,22 @@ final class LocalDictation {
         capture.onStarted = { [weak self] hardwareRate in
             guard let self, self.phase == .starting else { return }
             self.phase = .recording
-            self.meterLevel = 0
+            self.meterRMS = 0
             self.meterPeak = 0
             self.previewText = ""
             self.lastPreviewVoiceIndex = 0
             self.logMemory("capture_started hardwareRate=\(Int(hardwareRate))")
             self.timer?.invalidate()
-            self.timer = Timer.scheduledTimer(withTimeInterval: Self.maximumDuration, repeats: false) { [weak self] _ in
+            self.timer = Timer.scheduledTimer(withTimeInterval: self.durationLimit, repeats: false) { [weak self] _ in
                 MainActor.assumeIsolated { self?.finish() }
             }
             self.meterTimer?.invalidate()
-            self.meterTimer = Timer.scheduledTimer(withTimeInterval: 0.15, repeats: true) { [weak self] _ in
+            self.meterTimer = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { self?.tickMeter() }
             }
             let activePhrase = self.phraseID
             self.previewTask?.cancel()
+            if self.isOnline { self.onChange?(); return }
             self.previewTask = Task { [weak self] in
                 while !Task.isCancelled {
                     do { try await Task.sleep(nanoseconds: 700_000_000) } catch { return }
@@ -123,13 +130,14 @@ final class LocalDictation {
         await unload()
     }
 
-    func start(in hostView: UIView, phrase: UUID) {
+    func start(in hostView: UIView, phrase: UUID, online: OnlineRecognition? = nil) {
         cancel(unloadModel: false)
         guard microphoneAllowed() else {
             fail("MBoard အက်ပ်တွင် မိုက်ခရိုဖုန်း အသုံးပြုခွင့် ပေးပါ။")
             return
         }
-        let capacity = Int(WebAudioCapture.sampleRate * Self.maximumDuration)
+        self.online = online
+        let capacity = Int(WebAudioCapture.sampleRate * durationLimit)
         samples = []
         samples.reserveCapacity(capacity)
         voicedFrames = 0
@@ -137,7 +145,7 @@ final class LocalDictation {
         lastPreviewVoiceIndex = 0
         previewText = ""
         meterPeak = 0
-        meterLevel = 0
+        meterRMS = 0
         phraseID = phrase
         phase = .starting
         logMemory("before_capture")
@@ -161,24 +169,33 @@ final class LocalDictation {
 
         let transcribe = self.transcribe
         let unload = self.unload
-        recognition = Task { [weak self] in
+        recognition = Task { [weak self, online] in
             let started = ContinuousClock.now
             do {
-                #if DEBUG && targetEnvironment(simulator) && MBOARD_DICTATION_SAMPLE
-                let input = try Self.simulatorSample()
-                #else
-                guard capturedHasVoice else {
-                    await unload()
-                    throw SpeechProblem("စကားသံ မကြားရပါ။ ပြန်ပြောကြည့်ပါ။")
+                try Task.checkCancellation()
+                let text: String
+                if let online {
+                    guard capturedHasVoice else { throw SpeechProblem("စကားသံ မကြားရပါ။ ပြန်ပြောကြည့်ပါ။") }
+                    let pcm = capturedSamples.map { Int16(clamping: Int($0 * 32768)).littleEndian }
+                    text = try await online(pcm.withUnsafeBytes { Data($0) })
+                } else {
+                    #if DEBUG && targetEnvironment(simulator) && MBOARD_DICTATION_SAMPLE
+                    let input = try Self.simulatorSample()
+                    #else
+                    guard capturedHasVoice else {
+                        await unload()
+                        throw SpeechProblem("စကားသံ မကြားရပါ။ ပြန်ပြောကြည့်ပါ။")
+                    }
+                    let input = Utterance(mono: capturedSamples, sampleRate: WebAudioCapture.sampleRate)
+                    #endif
+                    text = try await transcribe(input, false).joined()
                 }
-                let input = Utterance(mono: capturedSamples, sampleRate: WebAudioCapture.sampleRate)
-                #endif
-                let text = try await transcribe(input, false).joined()
                 try Task.checkCancellation()
                 let elapsed = ContinuousClock.now - started
                 let ms = Int(elapsed.components.seconds * 1000 + elapsed.components.attoseconds / 1_000_000_000_000_000)
                 guard let self else { return }
                 self.logMemory("after_inference elapsed=\(ms)ms chars=\(text.count)")
+                self.online = nil
                 self.phase = .idle
                 self.phraseID = nil
                 self.previewText = ""
@@ -206,9 +223,10 @@ final class LocalDictation {
         lastPreviewVoiceIndex = 0
         previewText = ""
         meterPeak = 0
-        meterLevel = 0
+        meterRMS = 0
         phraseID = nil
         phase = .idle
+        online = nil
         if unloadModel {
             let unload = self.unload
             Task { await unload() }
@@ -224,7 +242,7 @@ final class LocalDictation {
 
     private func append(pcmInt16: Data, rms: Float) {
         guard phase == .recording else { return }
-        let limit = Int(WebAudioCapture.sampleRate * Self.maximumDuration)
+        let limit = Int(WebAudioCapture.sampleRate * durationLimit)
         let incomingCount = pcmInt16.count / MemoryLayout<Int16>.size
         let count = min(limit - samples.count, incomingCount)
         guard count > 0 else {
@@ -251,17 +269,8 @@ final class LocalDictation {
 
     private func tickMeter() {
         guard phase == .recording else { return }
-        let peak = meterPeak
+        meterRMS = meterPeak
         meterPeak = 0
-        let level: Int
-        if peak > 0 {
-            let decibels = 20 * log10(Double(peak))
-            let normalized = min(1.0, max(0.0, (decibels + 56.0) / 44.0))
-            level = Int((normalized * 8.0).rounded())
-        } else {
-            level = 0
-        }
-        meterLevel = level
         onMeterChange?()
     }
 

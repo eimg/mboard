@@ -113,6 +113,11 @@ enum ProConnection {
         return try await send(request, path: "/v1/voice")
     }
 
+    // Verify a returning device before enabling voice or draft requests.
+    static func checkEnrollment() async throws -> ProReply {
+        try await send(ProRequest(op: "status"), path: "/v1/voice", checkingEnrollment: true)
+    }
+
     static func register(_ request: Registration) async throws -> ProReply {
         try await send(request, path: "/v1/activate")
     }
@@ -125,7 +130,7 @@ enum ProConnection {
         return try encoder.encode(request)
     }
 
-    private static func send<T: Encodable>(_ request: T, path: String) async throws -> ProReply {
+    private static func send<T: Encodable>(_ request: T, path: String, checkingEnrollment: Bool = false) async throws -> ProReply {
         guard let url = URL(string: "https://\(defaultHost)\(path)") else { throw Failure.unavailable }
         try Task.checkCancellation()
         let key = try signingKey()
@@ -145,7 +150,7 @@ enum ProConnection {
         post.setValue(signature.base64EncodedString(), forHTTPHeaderField: "X-MBoard-Signature")
         post.httpBody = body
         try Task.checkCancellation()
-        if path == "/v1/voice", !enabled { throw Failure.enrollment }
+        if path == "/v1/voice", !enabled && !checkingEnrollment { throw Failure.enrollment }
         let (data, response) = try await session.data(for: post)
         try Task.checkCancellation()
         switch (response as? HTTPURLResponse)?.statusCode {

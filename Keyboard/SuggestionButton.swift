@@ -10,12 +10,13 @@ final class SuggestionButton: UIButton {
     private var previewWidth: CGFloat?
     var displayedLabel: UILabel? { previewLabel ?? titleLabel }
 
-    func showUndo(label: String) {
-        setTitle("  " + label, for: .normal)
+    func showUndo(hint: String) {
+        setTitle("  Undo", for: .normal)
         titleLabel?.adjustsFontSizeToFitWidth = true
         titleLabel?.minimumScaleFactor = 0.7
         setImage(UIImage(systemName: "arrow.uturn.backward"), for: .normal)
-        accessibilityLabel = label
+        accessibilityLabel = "Undo"
+        accessibilityHint = hint
     }
 
     func showArithmetic(_ choice: Completion, font: UIFont) {

@@ -141,9 +141,9 @@ Provide the working invitation code first in the private App Review field. Follo
 
 > Pro is optional and free. Invitations help us manage server capacity. No account, purchase or subscription is required.
 >
-> On a physical iPhone or iPad with internet access and App Attest support, open MBoard → Pro, enter the code and tap Enable MBoard Pro. Allow microphone access. Add MBoard in Settings → General → Keyboard → Keyboards and enable Full Access.
+> On a physical iPhone or iPad with internet access and App Attest support, open MBoard → Pro, turn on MBoard Pro, enter the code and tap Enable MBoard Pro. Allow microphone access. Add MBoard in Settings → General → Keyboard → Keyboards and enable Full Access.
 >
-> In MBoard’s practice field, switch to MBoard and tap the Pro mic. Paste “We’ll send the update tomorrow” and choose Refine → Polite. Pro sends only requested recordings or drafts through OpenRouter for online processing. Hold the Pro mic for offline dictation.
+> In the practice field, switch to MBoard. Tap the mic with a teal dot, speak and pause. Open Translate & Listen, tap the wand and choose Polite. Pro sends only requested recordings or drafts through OpenRouter for online processing. Hold the mic for offline dictation.
 >
 > Background audio supports user-started continuous MSpeech notes and the Dictate with MBoard shortcut with Live Activity.
 

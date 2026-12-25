@@ -139,15 +139,10 @@ final class KeyboardViewController: UIInputViewController {
     private var pasteCount: Int?
     private var savedTextUndo = KeyboardEditUndo()
     private let expandToolbarButton = UIButton(type: .system)
-    // Dictation can refresh many times without an edit. Keep its disclosure
-    // separate from completion lookups so a new audio level cannot close it.
-    private var stripToolsExpanded = false {
-        didSet {
-            guard oldValue != stripToolsExpanded else { return }
-            expandToolbarButton.setImage(UIImage(systemName: stripToolsExpanded ? "chevron.right" : "chevron.left"), for: .normal)
-        }
-    }
-    private var clipboardRead: ClipboardRead?
+    // A meter refresh must not reopen a dismissed recording strip.
+    private var stripDismissed = false
+    private var onlineAnchor: HostContext?
+    private var displayedProMic = false
     private var readAloud: ReadAloud?
     private let suggestionSlot = UIView()
     private var wideToolbar = false
@@ -155,6 +150,28 @@ final class KeyboardViewController: UIInputViewController {
     private lazy var tabletMenuWidth = menuButton.widthAnchor.constraint(equalTo: toolbar.widthAnchor, multiplier: 1.0 / 9)
     private lazy var compactMenuWidth = menuButton.widthAnchor.constraint(equalToConstant: ToolbarAction.compactWidth)
     private let speechButton = UIButton(type: .system)
+    private let micOnlineDot = UIView()
+    private let translateOnlineDot = UIView()
+
+    private func addOnlineDot(_ dot: UIView, to button: UIButton, offset: CGFloat) {
+        let diameter: CGFloat = 4.5
+        dot.backgroundColor = UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor(red: 0.42, green: 0.72, blue: 0.66, alpha: 1)
+                : UIColor(red: 0.20, green: 0.53, blue: 0.47, alpha: 1)
+        }
+        dot.layer.cornerRadius = diameter / 2
+        dot.isHidden = true
+        dot.isUserInteractionEnabled = false
+        dot.translatesAutoresizingMaskIntoConstraints = false
+        button.addSubview(dot)
+        NSLayoutConstraint.activate([
+            dot.widthAnchor.constraint(equalToConstant: diameter),
+            dot.heightAnchor.constraint(equalToConstant: diameter),
+            dot.centerXAnchor.constraint(equalTo: button.centerXAnchor, constant: offset),
+            dot.centerYAnchor.constraint(equalTo: button.centerYAnchor, constant: -9)
+        ])
+    }
     private let speechPreview = SuggestionButton(type: .system)
     private enum InlineNotice: Equatable {
         case dictation(String)
@@ -168,7 +185,7 @@ final class KeyboardViewController: UIInputViewController {
     }
     private var inlineNotice: InlineNotice? {
         didSet {
-            if inlineNotice != nil && inlineNotice != oldValue { stripToolsExpanded = false }
+            if inlineNotice != nil && inlineNotice != oldValue { stripDismissed = false }
         }
     }
     private var editUndo = KeyboardEditUndo()
@@ -474,7 +491,10 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func bindDirectVoice() {
-        directSession.onChange = { [weak self] in self?.refreshDictation() }
+        directSession.onChange = { [weak self] in
+            if self?.localVoice.isOnline != true { self?.onlineAnchor = nil }
+            self?.refreshDictation()
+        }
         directSession.onMeterChange = { [weak self] in self?.updateDirectVoiceWaveform() }
         directSession.onPreviewChange = { [weak self] in self?.updateDirectVoicePreview() }
         directSession.onFailure = { [weak self] message, _ in
@@ -601,6 +621,7 @@ final class KeyboardViewController: UIInputViewController {
         speechButton.setPreferredSymbolConfiguration(.init(pointSize: 18, weight: .regular), forImageIn: .normal)
         speechButton.accessibilityLabel = "Dictation setup"
         speechButton.accessibilityIdentifier = "speechMic"
+        addOnlineDot(micOnlineDot, to: speechButton, offset: 8)
         speechPreview.accessibilityIdentifier = "speechPreview"
         speechButton.addAction(UIAction { [weak self] _ in self?.tapDictation() }, for: .touchUpInside)
         toolbar.addArrangedSubview(suggestionSlot)
@@ -617,6 +638,7 @@ final class KeyboardViewController: UIInputViewController {
             button.addAction(UIAction { [weak self] _ in self?.performToolbarAction(action) }, for: .touchUpInside)
             button.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(holdTool(_:))))
             button.isHidden = true
+            if action == .translate { addOnlineDot(translateOnlineDot, to: button, offset: 14) }
             actionButtons[action] = button
             actionWidths[action] = button.widthAnchor.constraint(equalTo: menuButton.widthAnchor)
             toolbar.addArrangedSubview(button)
@@ -640,8 +662,11 @@ final class KeyboardViewController: UIInputViewController {
                 refreshDictation()
             } else if translationNotice != nil {
                 dismissTranslationNotice()
-            } else if showsSpeechStrip || displayedUndoID != nil || translationStatus != nil {
-                stripToolsExpanded.toggle()
+            } else if displayedUndoID != nil {
+                editUndo.clear()
+                refreshDictation()
+            } else if showsSpeechStrip || translationStatus != nil {
+                stripDismissed = true
                 updateToolbarLayout()
                 return
             }
@@ -891,7 +916,7 @@ final class KeyboardViewController: UIInputViewController {
         reviewGrowth = sizing.translationGrowth
         // Saved Text uses the same space budget immediately. Translation waits
         // for overflow. Neither changes the typing preference or resize draft.
-        let extra = translationExpanded || toolPanel is SavedTextPanel || toolPanel is ProPanel ? reviewGrowth : 0
+        let extra = translationExpanded || toolPanel is SavedTextPanel || toolPanel is WorkspacePanel ? reviewGrowth : 0
         let requestedHeight = contentTopInset + contentHeight + panelHeight + extra
         if let height {
             if height.constant != requestedHeight { height.constant = requestedHeight }
@@ -923,11 +948,8 @@ final class KeyboardViewController: UIInputViewController {
         } else {
             quickPaste?.suspended = true
         }
-        if notification.name == .NSExtensionHostDidEnterBackground || toolPanel is HandwritingPanel || toolPanel is ProPanel { closeTool() }
-        // The paste permission sheet temporarily deactivates the host.
-        if notification.name == .NSExtensionHostDidEnterBackground || !awaitingPastePermission {
-            clearTranslation()
-        }
+        if notification.name == .NSExtensionHostDidEnterBackground || toolPanel is HandwritingPanel || toolPanel is WorkspacePanel { closeTool() }
+        clearTranslation()
         editUndo.clear()
         guard observingSpeech else { return }
         finishDirectVoice()
@@ -951,10 +973,6 @@ final class KeyboardViewController: UIInputViewController {
         configureSettingsMenu()
         refreshQuickPaste()
         quickPaste?.suspended = false
-        if let clipboardRead, clipboardRead.pending {
-            if clipboardRead.current() { clipboardRead.resume() }
-            else { clearTranslation() }
-        }
         guard observingSpeech else { return }
         reloadKeyboardAccessPreferences()
         refreshDictation()
@@ -963,7 +981,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func didReceiveMemoryWarning() {
         super.didReceiveMemoryWarning()
-        if toolPanel is HandwritingPanel || toolPanel is ProPanel { closeTool() }
+        if toolPanel is HandwritingPanel || toolPanel is WorkspacePanel { closeTool() }
         readAloud?.close("Low keyboard memory. Try again.")
         releaseTypingCaches()
         if localVoice.phase == .idle {
@@ -1076,28 +1094,19 @@ final class KeyboardViewController: UIInputViewController {
         let hide = UIAction(title: "Hide Keyboard", image: UIImage(systemName: "keyboard.chevron.compact.down")) { [weak self] _ in
             self?.hideKeyboard()
         }
-        let translate = UIAction(title: "Translate Draft", image: ToolbarAction.translate.image) { [weak self] _ in
-            self?.beginDirectTranslation(readClipboard: false)
-        }
-        translate.subtitle = "ရေးထားသောစာ → အခြားဘာသာစကား"
-        let read = UIAction(title: "Read in Burmese", image: UIImage(systemName: "doc.on.clipboard")) { [weak self] _ in
-            self?.beginDirectTranslation(readClipboard: true)
-        }
-        read.subtitle = "ကူးထားသောစာ → မြန်မာဘာသာ"
-        var items: [UIMenuElement] = [translate, read]
-        if menuAllowsProse {
-            let aloud = UIAction(title: "Read Aloud", image: ToolbarAction.aloud.image) { [weak self] _ in
-                self?.openReadAloud()
-            }
-            aloud.subtitle = "ရေးထားသောစာကို ဖတ်ပြရန်"
-            items.append(aloud)
-        }
         menuButton.accessibilityHint = "Keyboard tools and settings."
         let savedText = UIAction(title: "Saved Text", image: ToolbarAction.saved.image) { [weak self] _ in
             self?.openSavedText()
         }
         let allowsSavedText = textDocumentProxy.permitsDictationInput
-        var sections: [UIMenuElement] = [UIMenu(options: .displayInline, children: items)]
+        var sections: [UIMenuElement] = []
+        if menuAllowsProse {
+            let translate = UIAction(title: ToolbarAction.translate.details.title, image: ToolbarAction.translate.image) { [weak self] _ in
+                self?.openWorkspace()
+            }
+            translate.subtitle = "ဘာသာပြန်ရန်၊ စာကို နားထောင်ရန်"
+            sections.append(UIMenu(options: .displayInline, children: [translate]))
+        }
         if allowsSavedText {
             let emoji = UIAction(title: "Emoji", image: ToolbarAction.emoji.image) { [weak self] _ in
                 self?.openEmoji()
@@ -1196,7 +1205,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private func closeTool() {
         guard let panel = toolPanel else { return }
-        (panel as? ProPanel)?.retire()
+        (panel as? WorkspacePanel)?.retire()
         (panel as? HandwritingPanel)?.retire()
         clearSavedTextUndo()
         toolPanel = nil
@@ -1250,82 +1259,68 @@ final class KeyboardViewController: UIInputViewController {
         (toolPanel as? SavedTextPanel)?.undoID = nil
     }
 
-    private func openPro() {
-        guard let document = availableToolDocument, translationEligible else { return }
+    private func openWorkspace() {
+        guard availableToolDocument != nil, translationEligible else { return }
         playKeyFeedback()
         dismissQuickPaste()
+        clearTranslation()
         finishComposition()
         let anchor = editHost.context
-        guard anchor.document == document, anchor.selection?.isEmpty != false else {
-            showTranslationNotice("Place the cursor before opening Pro Mode.")
-            return
+        if fieldIsEmpty || anchor.selection?.isEmpty == false {
+            presentWorkspace(at: anchor)
+        } else {
+            let request = TranslationBridge.Request(id: UUID(), invoked: Date(), includesWholeField: true, supportsLongDrafts: true)
+            captureTranslation(request, via: nil, context: anchor, workspace: true)
         }
+    }
+
+    private func presentWorkspace(at anchor: HostContext, field: TranslationField? = nil, notice: String? = nil) {
+        guard let document = availableToolDocument, translationEligible, anchor.document == document,
+              anchor.matchesWorkspace(editHost.context) else { return }
         releaseTypingCaches()
         localVoice.tearDown()
         reloadKeyboardAccessPreferences()
-        guard permitsDictation, directVoiceEnabled, ProConnection.enabled else { return }
-        let eligible = { [weak self] in
-            guard let self else { return false }
-            return self.toolDocument == document && self.translationContextEligible && self.permitsDictation
-                && self.editHost.context.document == document && ProConnection.enabled
-        }
-        let initiallyEmpty = !editHost.hasText
-        let edit = ProEdit(anchor)
+        let access = hasFullAccess
+        let online = workspaceOnline
         let current = { [weak self] in
-            guard let self, eligible() else { return false }
-            return edit.matches(self.editHost.context)
+            guard let self, self.toolDocument == document, self.translationContextEligible,
+                  anchor.matchesWorkspace(self.editHost.context), !access || self.hasFullAccess else { return false }
+            return !online || (self.permitsDictation && self.directVoiceEnabled && ProConnection.enabled)
         }
-        let panel = ProPanel(current: current, hasDraft: editHost.hasText,
-                               close: { [weak self] in self?.closeTool() })
-        panel.onContext = { edit.observe($0) }
-        panel.loadDraft = { [weak self] in
-            guard let self, current() else { return nil }
-            let field = TranslationField(anchor: anchor, allowsLongDrafts: true)
-            var full = false
-            let reply = await field.capture(in: editHost, stopReading: { !eligible() }) { full = $0 }
-            guard case .selected(let source) = reply, full, current() else { return nil }
-            return TranslationField(anchor: anchor, source: source, allowsLongDrafts: true)
+        let panel = WorkspacePanel(online: online, fullAccess: access,
+                                   microphone: permitsDictation && directVoiceEnabled,
+                                   canInsert: anchor.selection?.isEmpty != false && observesCurrentCaret,
+                                   current: current, close: { [weak self] in self?.closeTool() })
+        // As in EmojiPicker, keep the clear space around toolbar icons tappable
+        // when the typing surface underneath is hidden.
+        panel.backgroundColor = touchSurface.backgroundColor
+        panel.parentController = self
+        panel.prepareSpeech = { [weak self] in
+            self?.releaseTypingCaches()
+            await self?.localVoice.releaseIfIdle()
         }
-        panel.accept = { [weak self] text, source in
-            guard let self, current() else { return false }
-            if let source {
-                closeTool()
-                applyProReplacement(text, source: source)
-                return true
+        panel.onContext = { anchor.matchesWorkspace($0) }
+        panel.applyField = { [weak self] text, source, action in
+            guard let self, current(), source.anchor == anchor,
+                  action == .append || source.canReplace else { return }
+            closeTool()
+            applyFieldEdit(text, action: action, field: source, requiresAccess: access)
+        }
+        panel.insertText = { [weak self] text in
+            guard let self, current(), anchor.selection?.isEmpty != false, self.observesCurrentCaret else { return }
+            let wasEmpty = !editHost.hasText
+            closeTool()
+            guard let result = anchor.insertPreview(text, in: editHost) else {
+                showTranslationNotice("Check the field before inserting again.")
+                return
             }
-            let original = edit.anchor
-            guard edit.apply(text, in: editHost) else { return false }
-            editUndo.clear()
-            if !text.isEmpty {
-                editUndo.recordSavedText(text, from: anchor, to: edit.anchor, wasEmpty: initiallyEmpty)
-            }
-            if original != edit.anchor { didType() }
-            return true
+            editUndo.recordSavedText(text, from: anchor, to: result, wasEmpty: wasEmpty)
+            playKeyFeedback()
+            didType()
+            refreshDictation()
         }
         presentTool(panel, document: document)
-    }
-
-    private func applyProReplacement(_ text: String, source: TranslationField) {
-        guard translationEligible, editHost.context == source.anchor else { return }
-        editUndo.clear()
-        automaticReplacement = AutomaticTextReplacement()
-        deferredSpace = DeferredEnglishSpace()
-        doubleSpace = DoubleSpaceShortcut()
-        caseChoice = nil
-        typingHistory = EnglishTypingHistory()
-        translationCaretTask = Task { [weak self] in
-            guard let self else { return }
-            let ok = await source.replace(with: text, in: editHost, eligible: { self.translationEligible && self.hasFullAccess && ProConnection.enabled })
-            guard !Task.isCancelled else { return }
-            translationCaretTask = nil
-            if ok {
-                editUndo.recordFieldTranslation(text, source: source.source, document: source.anchor.document, to: editHost.context)
-                didType()
-            } else if editHost.context.document == source.anchor.document {
-                showTranslationNotice("Couldn’t verify the original. Check the draft.")
-            }
-            finishQueuedInput(apply: ok || editHost.context == source.anchor)
-        }
+        panel.begin(field, notice: notice)
     }
 
     private func openHandwriting() {
@@ -3070,10 +3065,8 @@ final class KeyboardViewController: UIInputViewController {
         switch action {
         case .saved: openSavedText()
         case .hide: hideKeyboard()
-        case .aloud: openReadAloud()
-        case .translate: beginDirectTranslation(readClipboard: false)
+        case .translate: openWorkspace()
         case .handwriting: openHandwriting()
-        case .reader: beginDirectTranslation(readClipboard: true)
         case .emoji: openEmoji()
         case .themes: openToolbarThemes()
         case .resize: resizeKeyboard(.height)
@@ -3139,14 +3132,12 @@ final class KeyboardViewController: UIInputViewController {
         if idle && lookup != nil && !widthChanged { return }
         let suggesting = !candidates.isHidden
         let wideSuggestions = suggesting && wideToolbar
-        if !preview { stripToolsExpanded = false }
-        let compact = showingPaste || (suggesting && !wideSuggestions) || (preview && !stripToolsExpanded)
-        expandToolbarButton.isHidden = !compact && !stripToolsExpanded
-        let returnLabel = displayedUndoID != nil ? "Show Undo" : translationStatus != nil ? "Show translation" : "Show dictation"
-        expandToolbarButton.accessibilityLabel = stripToolsExpanded ? returnLabel : "Show toolbar"
-        actionButtons[.saved]?.isEnabled = textDocumentProxy.permitsDictationInput && (!stripToolsExpanded || localVoice.phase == .idle)
+        if !preview { stripDismissed = false }
+        let compact = showingPaste || (suggesting && !wideSuggestions) || (preview && !stripDismissed)
+        expandToolbarButton.isHidden = !compact
+        actionButtons[.saved]?.isEnabled = textDocumentProxy.permitsDictationInput && (!stripDismissed || localVoice.phase == .idle)
         let prose = textDocumentProxy.permitsPersonalSuggestions
-        var actions = toolbarActions.filter { $0 != .handwriting || prose }
+        var actions = toolbarActions.filter { prose || ($0 != .handwriting && $0 != .translate) }
         if compact {
             actions = showingPaste ? [.saved] : []
         } else if wideSuggestions {
@@ -3159,8 +3150,8 @@ final class KeyboardViewController: UIInputViewController {
         minimalMenuWidth.isActive = minimal
         tabletMenuWidth.isActive = wideSuggestions
         showActions(actions, leadingShortcut: showingPaste || wideSuggestions)
-        suggestionSlot.isHidden = (idle || stripToolsExpanded) && !minimal
-        speechPreview.alpha = stripToolsExpanded ? 0 : 1
+        suggestionSlot.isHidden = (idle || stripDismissed) && !minimal
+        speechPreview.alpha = stripDismissed ? 0 : 1
     }
 
     private func clearSuggestions() {
@@ -3400,7 +3391,7 @@ private extension KeyboardViewController {
         guard translationEligible else { return }
         translationNoticeTimer?.invalidate()
         inlineNotice = nil
-        stripToolsExpanded = false
+        stripDismissed = false
         translationNotice = text
         translationNoticeAnchor = editHost.context
         refreshDictation()
@@ -3428,88 +3419,8 @@ private extension KeyboardViewController {
         }
     }
 
-    var awaitingPastePermission: Bool {
-        !hostIsActive && clipboardRead?.pending == true
-    }
-
     var fieldIsEmpty: Bool {
         !editor.isMarked && !textDocumentProxy.hasText && textDocumentProxy.selectedText?.isEmpty != false
-    }
-
-    private func openReadAloud() {
-        guard translationEligible, translationCaretTask == nil, translationRequest == nil else { return }
-        playKeyFeedback()
-        clearTranslation()
-        let request = TranslationBridge.Request(id: UUID(), invoked: Date(), includesWholeField: true, supportsLongDrafts: true)
-        let context = editHost.context
-        if fieldIsEmpty || context.selection?.isEmpty == false {
-            presentSpeech("", request: request)
-        } else {
-            captureTranslation(request, via: nil, context: context, speak: true)
-        }
-    }
-
-    private var prepareSpeech: () async -> Void {
-        { [weak self] in
-            self?.releaseTypingCaches()
-            await self?.localVoice.releaseIfIdle()
-        }
-    }
-
-    private func presentSpeech(_ text: String, request: TranslationBridge.Request, tooLong: Bool = false) {
-        let voice = readAloud ?? ReadAloud(host: view)
-        if tooLong { voice.stop(ReadingLimit.draft.message) }
-        readAloud = voice
-        let fullAccess = hasFullAccess
-        startReview(request, at: editHost.context, timeout: 900, requiresAccess: fullAccess)
-        let card = SpeechPanel(text: text, voice: voice, fullAccess: fullAccess, current: { [weak self] in
-            guard let self else { return false }
-            return translationRequest == request && translationEligible && translationAnchor == editHost.context
-                && (!fullAccess || hasFullAccess)
-        }, prepare: prepareSpeech, requestExpansion: { [weak self] in
-            _ = self?.expandTranslation(request)
-        })
-        presentLocalPanel(card, request: request)
-    }
-
-    func beginDirectTranslation(readClipboard: Bool) {
-        guard translationEligible, translationCaretTask == nil, translationRequest == nil else { return }
-        playKeyFeedback()
-        clearTranslation()
-        let request = TranslationBridge.Request(id: UUID(), invoked: Date(), includesWholeField: true, supportsLongDrafts: true)
-        let context = editHost.context
-        if readClipboard && !hasFullAccess {
-            showTranslationNotice("ကူးထားသောစာကို ဘာသာပြန်ရန် Allow Full Access ဖွင့်ပါ")
-        } else if !readClipboard && fieldIsEmpty {
-            showTranslationNotice("ဘာသာပြန်ရန် စာအရင်ရေးပါ။")
-        } else if TranslationModel.shared?.installed != true {
-            startReview(request, at: context)
-            presentDirectTranslation("", request: request)
-        } else if readClipboard {
-            startReview(request, at: context, timeout: 180, requiresAccess: true)
-            let read = ClipboardRead(current: { [weak self] in
-                guard let self else { return false }
-                return translationRequest == request && hasFullAccess && translationEligible && translationAnchor == editHost.context
-            })
-            clipboardRead = read
-            let voice = ReadAloud(host: view)
-            readAloud = voice
-            let reader = ClipboardReader(read: read, voice: voice, requestExpansion: { [weak self] in
-                self?.expandTranslation(request) ?? false
-            }, installing: { [weak self] busy in
-                guard let self, translationRequest == request else { return }
-                installingLanguage = busy
-                if !busy { reviewDeadline = Date().addingTimeInterval(180) }
-            }, releaseMemory: { [weak self] in
-                guard let self else { return }
-                self.releaseTypingCaches()
-                await self.localVoice.releaseIfIdle()
-            })
-            presentLocalPanel(reader, request: request)
-            read.start()
-        } else {
-            captureTranslation(request, via: nil, context: context)
-        }
     }
 
     func translationChanged() {
@@ -3562,7 +3473,7 @@ private extension KeyboardViewController {
         captureTranslation(request, via: bridge, context: context)
     }
 
-    func captureTranslation(_ request: TranslationBridge.Request, via bridge: TranslationBridge?, context: HostContext, speak: Bool = false) {
+    func captureTranslation(_ request: TranslationBridge.Request, via bridge: TranslationBridge?, context: HostContext, workspace: Bool = false) {
         var anchor = context
         if editor.isMarked {
             guard request.includesWholeField == true, context.selection?.isEmpty != false else {
@@ -3578,12 +3489,6 @@ private extension KeyboardViewController {
         }
         if anchor.selection?.isEmpty != false, request.includesWholeField == true {
             stopReading = false
-            // Overlap model loading with the whole-field scan. Only a verified
-            // draft reaches the renderer when the speech panel appears.
-            if speak {
-                readAloud = ReadAloud(host: view)
-                readAloud?.prewarm(prepare: prepareSpeech)
-            }
             let field = TranslationField(anchor: anchor, allowsLongDrafts: request.allowsLongDrafts)
             translationCaretTask = Task { [weak self] in
                 guard let self else { bridge?.finish(request); return }
@@ -3597,11 +3502,12 @@ private extension KeyboardViewController {
                         showTranslationNotice("စာရိုက်မည့်နေရာ စစ်ဆေးပါ")
                     }
                 } else if translationEligible {
-                    if speak {
+                    if workspace {
                         if case .selected(let text) = reply {
-                            presentSpeech(text, request: request)
+                            let verified = TranslationField(anchor: field.anchor, source: text, canReplace: fullyVisible, allowsLongDrafts: true)
+                            presentWorkspace(at: field.anchor, field: verified)
                         } else if editHost.context == field.anchor {
-                            presentSpeech("", request: request, tooLong: reply == .tooLong)
+                            presentWorkspace(at: field.anchor, notice: reply == .tooLong ? ReadingLimit.draft.message : "Couldn’t read the full draft. Paste text instead.")
                         } else {
                             showTranslationNotice("စာရိုက်မည့်နေရာ စစ်ဆေးပါ")
                         }
@@ -3610,10 +3516,6 @@ private extension KeyboardViewController {
                     }
                 } else {
                     bridge?.finish(request)
-                }
-                if speak && translationRequest == nil {
-                    readAloud?.close()
-                    readAloud = nil
                 }
                 finishQueuedInput(apply: editHost.context == field.anchor)
             }
@@ -3694,7 +3596,6 @@ private extension KeyboardViewController {
         translationTimeout = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                if self.awaitingPastePermission && Date() < self.reviewDeadline { return }
                 if !self.translationEligible || (requiresAccess && !self.hasFullAccess) || self.translationAnchor != HostContext(self.textDocumentProxy) {
                     self.clearTranslation()
                 } else if self.readAloud?.active == true {
@@ -3702,8 +3603,6 @@ private extension KeyboardViewController {
                 } else if !self.installingLanguage && Date() >= self.reviewDeadline {
                     self.clearTranslation()
                     self.showTranslationNotice("အချိန်ပြည့်ပါပြီ။ ပြန်စမ်းပါ")
-                } else {
-                    self.clipboardRead?.refreshPasteAvailability()
                 }
             }
         }
@@ -3726,7 +3625,6 @@ private extension KeyboardViewController {
         }
         readAloud?.close()
         readAloud = nil
-        clipboardRead = nil
         translationRequest = nil
         translationAnchor = nil
         reviewedDraft = nil
@@ -3767,6 +3665,12 @@ private extension KeyboardViewController {
               request.includesWholeField == true, current.selection?.isEmpty != false,
               let field = reviewedDraft, field.anchor == current, action == .append || field.canReplace else { clearTranslation(); return }
         clearTranslation()
+        applyFieldEdit(translated, action: action, field: field, requiresAccess: !local)
+    }
+
+    private func applyFieldEdit(_ translated: String, action: TranslationAction, field: TranslationField, requiresAccess: Bool) {
+        let current = field.anchor
+        guard translationEligible, editHost.context == current else { return }
         clearRecentTap()
         editUndo.clear()
         automaticReplacement = AutomaticTextReplacement()
@@ -3777,7 +3681,7 @@ private extension KeyboardViewController {
         showTranslationActivity(applying: true)
         translationCaretTask = Task { [weak self] in
             guard let self else { return }
-            let eligible = { self.translationEligible && (local || self.hasFullAccess) }
+            let eligible = { self.translationEligible && (!requiresAccess || self.hasFullAccess) }
             let applied: Bool
             if action == .append {
                 applied = await field.appendTranslation(translated, in: editHost, eligible: eligible)
@@ -3873,7 +3777,7 @@ private extension KeyboardViewController {
             visibleSpeechContext = nil
             refreshDictation()
         } else if proseChanged {
-            if toolPanel is HandwritingPanel || toolPanel is ProPanel { closeTool() }
+            if toolPanel is HandwritingPanel || toolPanel is WorkspacePanel { closeTool() }
             configureSettingsMenu()
         }
         if proseChanged {
@@ -3886,17 +3790,13 @@ private extension KeyboardViewController {
     }
 
     func trackSpeechContext(_ context: HostContext) {
-        (toolPanel as? ProPanel)?.observe(context)
-        if stripToolsExpanded && visibleSpeechContext != context {
-            stripToolsExpanded = false
-            updateToolbarLayout()
-        }
+        (toolPanel as? WorkspacePanel)?.observe(context)
         if let panel = toolPanel as? SavedTextPanel, savedTextUndo.observe(context, eligible: hostIsActive) {
             panel.undoID = nil
         }
         if translationNotice != nil, translationNoticeAnchor != context || !translationEligible { dismissTranslationNotice() }
         if translationCaretTask != nil && !translationEligible
-            || translationRequest != nil && (translationAnchor != context || (!translationEligible && !awaitingPastePermission)) {
+            || translationRequest != nil && (translationAnchor != context || !translationEligible) {
             clearTranslation()
         }
         let undoCleared = editUndo.observe(context, eligible: canUndoEdit)
@@ -3909,6 +3809,10 @@ private extension KeyboardViewController {
         if displayedSpeechAction == .localStart {
             speechButton.isEnabled = canInsertDictation
             if inlineNotice == nil, translationStatus == nil, directResult.pending() != nil { speechPreview.isEnabled = canInsertDictation }
+        }
+        if localVoice.isOnline && !onlinePhraseCurrent {
+            cancelDirectVoice()
+            refreshDictation()
         }
         directResult.observe(context, eligible: canInsertDictation)
         guard observingSpeech, hostIsActive, speechAccess, speechFieldAllowed,
@@ -3970,7 +3874,7 @@ private extension KeyboardViewController {
     }
 
     func stopObservingDictation() {
-        stripToolsExpanded = false
+        stripDismissed = false
         editUndo.clear()
         displayedUndoID = nil
         releaseShortcutReservation()
@@ -3999,6 +3903,7 @@ private extension KeyboardViewController {
             && HostContext.identifier(textDocumentProxy) != nil
     }
 
+    var workspaceOnline: Bool { hasFullAccess && directVoiceEnabled && ProConnection.enabled }
     var permitsLocalTextActions: Bool { hasActiveTextDocument && textDocumentProxy.permitsPersonalSuggestions }
     var permitsDictation: Bool { hasFullAccess && hasActiveTextDocument && textDocumentProxy.permitsDictationInput }
 
@@ -4012,6 +3917,7 @@ private extension KeyboardViewController {
         editUndo.observe(HostContext(textDocumentProxy), eligible: canUndoEdit)
         var pendingPhrase: UUID?
         let wasPreviewing = !speechPreview.isHidden
+        speechPreview.accessibilityHint = nil
         speechPreview.usesFullTitleHeight = false
         speechPreview.titleLabel?.font = .preferredFont(forTextStyle: .callout)
         speechPreview.titleLabel?.numberOfLines = 1
@@ -4038,21 +3944,21 @@ private extension KeyboardViewController {
                let id = editUndo.available(at: HostContext(textDocumentProxy), eligible: canUndoEdit) {
                 undoID = id
                 clearSuggestions()
-                speechPreview.showUndo(label: editUndo.accessibilityLabel)
+                speechPreview.showUndo(hint: editUndo.accessibilityHint)
                 speechPreview.isEnabled = true
                 speechPreview.isHidden = false
             } else if speechPreview.currentImage != nil {
                 speechPreview.setImage(nil, for: .normal)
             }
             if displayedUndoID != undoID {
-                stripToolsExpanded = false
+                stripDismissed = false
                 if speechPreview.isTracking { speechPreview.cancelTracking(with: nil) }
                 displayedUndoID = undoID
             }
             let ink = themeBehindToolbar && theme != .system ? theme.toolbarInk : KeyColors.ink
             speechPreview.setTitleColor(displayedUndoID == nil ? ink : speechButton.tintColor, for: .normal)
             if displayedPendingPhrase != pendingPhrase {
-                stripToolsExpanded = false
+                stripDismissed = false
                 if speechPreview.isTracking { speechPreview.cancelTracking(with: nil) }
                 displayedPendingPhrase = pendingPhrase
             }
@@ -4075,10 +3981,14 @@ private extension KeyboardViewController {
             let enabled = permitsLocalTextActions && hostIsActive && localVoice.phase == .idle
                 && pendingSpeechStart == nil && translationRequest == nil && reservation == nil
                 && (state == nil || state?.microphoneReleased == true)
-            for action in [ToolbarAction.translate, .reader, .aloud, .handwriting] {
+            for action in [ToolbarAction.translate, .handwriting] {
                 actionButtons[action]?.isEnabled = enabled
             }
             actionButtons[.emoji]?.isEnabled = textDocumentProxy.permitsDictationInput
+            micOnlineDot.isHidden = displayedSpeechAction != .localStart || !displayedProMic
+            let online = permitsLocalTextActions && workspaceOnline
+            translateOnlineDot.isHidden = !online
+            actionButtons[.translate]?.accessibilityValue = online ? "Online translation" : nil
         }
         if reservation != pendingShortcutReservation { pendingShortcutReservation = nil }
         if let state, state.microphoneReleased != true {
@@ -4193,6 +4103,12 @@ private extension KeyboardViewController {
         }
     }
 
+    private var onlinePhraseCurrent: Bool {
+        canInsertDictation && directVoiceEnabled && permitsLocalTextActions && ProConnection.enabled
+            && onlineAnchor?.matchesWorkspace(editHost.context) == true && speechBridge?.shortcutReservation() == nil
+            && usesDirectVoice(speechBridge?.state())
+    }
+
     func cancelDirectVoice() {
         directResult.cancel()
         if localVoice.phase != .idle { localVoice.cancel() }
@@ -4201,6 +4117,7 @@ private extension KeyboardViewController {
     /// Release the microphone when leaving typing, but finish recognition for explicit recovery.
     func finishDirectVoice() {
         directResult.observe(HostContext(textDocumentProxy), eligible: false)
+        if localVoice.isOnline { cancelDirectVoice(); return }
         switch localVoice.phase {
         case .starting: cancelDirectVoice()
         case .recording: localVoice.finish()
@@ -4218,7 +4135,7 @@ private extension KeyboardViewController {
     func updateDirectVoiceWaveform() {
         guard localVoice.phase == .recording, displayedSpeechAction == .localStop,
               !UIAccessibility.isReduceMotionEnabled else { return }
-        speechButton.setImage(speechWaveform.image(phrase: localVoice.phraseID, level: localVoice.meterLevel), for: .normal)
+        speechButton.setImage(speechWaveform.image(phrase: localVoice.phraseID, rms: localVoice.meterRMS), for: .normal)
     }
 
     func updateDirectVoicePreview() {
@@ -4243,10 +4160,11 @@ private extension KeyboardViewController {
         case .idle:
             message = directResult.pending() == nil ? nil : "စာထည့်ရန်"
             let pro = ProConnection.enabled && permitsLocalTextActions
-            label = pro ? "Pro Mode" : "Dictate with MBoard"
+            displayedProMic = pro
+            label = pro ? "Dictate with Pro online" : "Dictate with MBoard"
             action = .localStart
             busy = false
-            speechButton.setImage(pro ? ProPanel.toolbarIcon : UIImage(systemName: "mic"), for: .normal)
+            speechButton.setImage(UIImage(systemName: "mic"), for: .normal)
             if pro {
                 speechButton.menu = UIMenu(children: [
                     UIAction(title: "Offline Dictation", image: UIImage(systemName: "mic")) { [weak self] _ in
@@ -4269,7 +4187,7 @@ private extension KeyboardViewController {
             if UIAccessibility.isReduceMotionEnabled {
                 speechButton.setImage(UIImage(systemName: "stop.fill"), for: .normal)
             } else {
-                speechButton.setImage(speechWaveform.image(phrase: localVoice.phraseID, level: localVoice.meterLevel), for: .normal)
+                speechButton.setImage(speechWaveform.image(phrase: localVoice.phraseID, rms: localVoice.meterRMS), for: .normal)
             }
         case .transcribing:
             message = localVoice.previewText.isEmpty ? "စာပြောင်းနေသည်…" : localVoice.previewText
@@ -4308,7 +4226,7 @@ private extension KeyboardViewController {
 
     var canUndoEdit: Bool {
         // Customization leaves the draft alone. Continue checking the original caret.
-        guard toolPanel == nil || toolPanel is ToolbarEditor || toolPanel is ProPanel else { return false }
+        guard toolPanel == nil || toolPanel is ToolbarEditor || toolPanel is WorkspacePanel else { return false }
         if editUndo.isTranslation {
             return translationContextEligible && translationCaretTask == nil && textDocumentProxy.selectedText?.isEmpty != false
         }
@@ -4392,10 +4310,6 @@ private extension KeyboardViewController {
     }
 
     func tapDictation(offline: Bool = false) {
-        if stripToolsExpanded {
-            stripToolsExpanded = false
-            updateToolbarLayout()
-        }
         guard translationCaretTask == nil else { return }
         clearTranslation()
         guard observingSpeech, emojiPicker == nil, textDocumentProxy.permitsDictationInput else { return }
@@ -4414,13 +4328,26 @@ private extension KeyboardViewController {
                 let context = HostContext(textDocumentProxy)
                 trackSpeechContext(context)
                 guard observesCurrentCaret else { return }
-                if !offline && ProConnection.enabled && permitsLocalTextActions {
-                    openPro()
-                    return
-                }
+                let online = !offline && displayedProMic
+                guard !online || (ProConnection.enabled && permitsLocalTextActions) else { refreshDictation(); return }
                 let phrase = directResult.begin(at: context)
                 playKeyFeedback(startingCapture: true)
-                localVoice.start(in: view, phrase: phrase)
+                onlineAnchor = online ? context : nil
+                if online {
+                    localVoice.start(in: view, phrase: phrase) { [weak self] audio in
+                        guard self?.onlinePhraseCurrent == true else { throw CancellationError() }
+                        do {
+                            let reply = try await ProConnection.call(.init(op: "dictate", audio: audio, cloud: true))
+                            guard self?.onlinePhraseCurrent == true, !Task.isCancelled else { throw CancellationError() }
+                            guard let text = reply.text, text.contains(where: { !$0.isWhitespace }),
+                                  text.unicodeScalars.count <= 5000 else { throw SpeechProblem("အသံမကြားရပါ။") }
+                            return text
+                        } catch let error as SpeechProblem { throw error }
+                        catch { throw SpeechProblem(ProConnection.message(error)) }
+                    }
+                } else {
+                    localVoice.start(in: view, phrase: phrase)
+                }
             case .localCancel:
                 playKeyFeedback()
                 cancelDirectVoice()

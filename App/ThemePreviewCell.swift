@@ -53,10 +53,9 @@ final class ThemePreviewView: UIView {
         mark.clipsToBounds = true
         let savedText = UIImageView(image: UIImage(systemName: "bookmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 17)))
         let hide = UIImageView(image: UIImage(systemName: "keyboard.chevron.compact.down", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15)))
-        let aloud = UIImageView(image: UIImage(systemName: "speaker.wave.2", withConfiguration: UIImage.SymbolConfiguration(pointSize: 17)))
         let translate = UIImageView(image: UIImage(systemName: "translate") ?? UIImage(systemName: "character.bubble"))
         toolbar.distribution = .fillEqually
-        var icons = [mark, savedText, hide, aloud, translate, microphone]
+        var icons = [mark, savedText, hide, translate, microphone]
         if tablet {
             icons.insert(UIImageView(image: UIImage(systemName: "pencil.tip")), at: 2)
         }
