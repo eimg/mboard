@@ -64,7 +64,11 @@ final class WorkspacePanel: KeyboardToolPanel {
     private var lookup: Task<Void, Never>?
     private var timeout: Timer?
     private var deadline = Date.distantFuture
-    private var installing = false
+    private var translationFooterBottom: NSLayoutConstraint?
+    private var controlsHeight: CGFloat { microphone ? 56 : 48 }
+    private var translationPrompt = false
+    private var translatingOnline = false
+    private var translating: Bool { translatingOnline || (stage != nil && !listening && !translationPrompt) }
     private var stage: UIViewController?
     private var applyRow: UIView?
     private var voice: ReadAloud?
@@ -329,7 +333,7 @@ final class WorkspacePanel: KeyboardToolPanel {
             separator.heightAnchor.constraint(equalToConstant: 24),
             separator.centerXAnchor.constraint(equalTo: translate.leftAnchor),
             translate.widthAnchor.constraint(equalTo: translationGroup.heightAnchor),
-            controls.heightAnchor.constraint(equalToConstant: microphone ? 56 : 48),
+            controls.heightAnchor.constraint(equalToConstant: controlsHeight),
             controls.widthAnchor.constraint(equalTo: widthAnchor, constant: -16),
             controls.centerXAnchor.constraint(equalTo: centerXAnchor),
             controls.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -9)
@@ -387,7 +391,7 @@ final class WorkspacePanel: KeyboardToolPanel {
                 guard let self, !self.retired else { timer.invalidate(); return }
                 if self.online && !self.proEnabled() { self.endPro() }
                 if !self.valid { self.dismiss() }
-                else if self.voice?.active == true || self.installing || self.mode != nil || self.job != nil {
+                else if self.voice?.active == true || self.translating || self.mode != nil || self.job != nil {
                     self.deadline = Date().addingTimeInterval(Self.idleInterval)
                 } else if Date() >= self.deadline { self.dismiss() }
             }
@@ -553,8 +557,11 @@ final class WorkspacePanel: KeyboardToolPanel {
         speaker.configuration?.baseForegroundColor = listening ? .systemBlue : .label
         speaker.configuration?.image = UIImage(systemName: listening ? "speaker.wave.2.fill" : "speaker.wave.2")
         speaker.accessibilityLabel = listening ? "Stop playback and return to editing" : "Read Aloud"
-        translate.isEnabled = !empty && canEdit
-        languages.isEnabled = translate.isEnabled
+        languages.isEnabled = !empty && canEdit
+        translate.isEnabled = languages.isEnabled || translating
+        translate.configuration?.image = translating ? UIImage(systemName: "stop.fill") :
+            (UIImage(systemName: "translate") ?? UIImage(systemName: "character.bubble"))
+        translate.configuration?.baseForegroundColor = translating ? .systemRed : .systemBlue
         updateLanguages()
         copyButton.isEnabled = speaker.isEnabled
         clear.isEnabled = idle && (!empty || inspecting)
@@ -916,6 +923,7 @@ final class WorkspacePanel: KeyboardToolPanel {
     }
 
     private func abort(_ message: String?, retryStyle: String? = nil) {
+        translatingOnline = false
         mode = nil
         phrase = UUID()
         local?.tearDown()
@@ -980,7 +988,9 @@ final class WorkspacePanel: KeyboardToolPanel {
         let request = ProRequest(op: op, audio: audio, draft: op == "dictate" ? nil : draft,
                                  style: natural ? (Self.proTargets[input] ?? style) : style,
                                  cloud: audio != nil ? true : nil)
-        let refining = op == "intent" || (op == "style" && !Self.proTargets.values.contains(style ?? ""))
+        let destination = op == "style" ? Self.proTargets.first(where: { $0.value == style })?.key : nil
+        translatingOnline = destination != nil
+        let refining = op == "intent" || (op == "style" && !translatingOnline)
         let send = process
         job = Task { [weak self] in
             do {
@@ -989,6 +999,7 @@ final class WorkspacePanel: KeyboardToolPanel {
                 let reply = try await send(request)
                 guard let self, !Task.isCancelled else { return }
                 job = nil
+                translatingOnline = false
                 // An editor can change without notifying the keyboard. Keep the
                 // previous preview, transcript and Undo history in that case.
                 guard valid else { abort("Text changed. Reopen Language Tools."); return }
@@ -1001,7 +1012,7 @@ final class WorkspacePanel: KeyboardToolPanel {
                 }
                 let result = op == "dictate" ? joined(text) : text
                 guard result.unicodeScalars.count <= 5000 else { abort("Draft too long."); return }
-                if op == "style", let destination = Self.proTargets.first(where: { $0.value == style })?.key {
+                if let destination {
                     acceptTranslation(result, language: destination)
                     return
                 }
@@ -1020,7 +1031,7 @@ final class WorkspacePanel: KeyboardToolPanel {
                 abort(ProConnection.message(error), retryStyle: busy && valid ? style : nil)
             }
         }
-        render(refining ? "စာပြင်နေသည်…" : "ခဏစောင့်ပါ...")
+        render(translatingOnline ? "ဘာသာပြန်နေသည်…" : refining ? "စာပြင်နေသည်…" : "ခဏစောင့်ပါ...")
     }
 }
 
@@ -1055,7 +1066,7 @@ extension WorkspacePanel {
         default: languageTitle.text = target.rawValue.prefix { $0 != "-" && $0 != "_" }.uppercased()
         }
         languages.accessibilityValue = "\(name(input)) to \(title)"
-        translate.accessibilityLabel = "Translate to \(title)" + (online ? " online" : "")
+        translate.accessibilityLabel = translating ? "Stop translation" : "Translate to \(title)" + (online ? " online" : "")
         guard languages.isEnabled else { languages.menu = nil; return }
         let main = CopiedTextLanguage.main
         let more = online ? [] : CopiedTextLanguage.additionalLanguages(in: catalog)
@@ -1118,6 +1129,10 @@ extension WorkspacePanel {
     }
 
     @objc private func translateDraft() {
+        if translating {
+            if translatingOnline { abort(nil) } else { goBack() }
+            return
+        }
         guard idle, valid, !inspecting, !draft.isEmpty else { return }
         if online {
             guard let style = Self.proTargets[target], draft.unicodeScalars.count <= 5000 else {
@@ -1131,16 +1146,23 @@ extension WorkspacePanel {
         let current = stageGuard()
         let player = ReadAloud(host: self)
         voice = player
-        let operation = WorkspaceTranslation(text: draft, from: input, to: target, voice: player,
-            fullAccess: fullAccess, current: current, prepare: prepareSpeech,
-            installing: { [weak self] value in if current() { self?.installing = value } },
+        let ui = WorkspaceTranslationUI(target: target,
+            back: { [weak self] in if current() { self?.goBack() } },
+            asking: { [weak self] asking in
+                guard let self, current(), translationPrompt != asking else { return }
+                translationPrompt = asking
+                translationFooterBottom?.constant = asking ? controlsHeight : 0
+                controls.isHidden = asking
+                deadline = Date().addingTimeInterval(Self.idleInterval)
+                UIAccessibility.post(notification: .layoutChanged, argument: asking ? stage?.view : translate)
+            },
             complete: { [weak self] text, language in
                 guard let self, current() else { return }
                 clearStage()
-                subviews.forEach { $0.isHidden = false }
                 acceptTranslation(text, language: language)
             })
-        presentStage(operation)
+        presentStage(WorkspaceTranslation(text: draft, from: input, ui: ui, voice: player,
+            fullAccess: fullAccess, current: current, prepare: prepareSpeech))
     }
 
     private func acceptTranslation(_ text: String, language: TranslationTarget) {
@@ -1203,11 +1225,11 @@ extension WorkspacePanel {
         parentController?.addChild(controller)
         if #available(iOS 16.4, *) { controller.safeAreaRegions = [] }
         controller.view.backgroundColor = .clear
+        render()
+        let row: UIView = controller.view
+        row.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(row)
         if listening {
-            render()
-            let row: UIView = controller.view
-            row.translatesAutoresizingMaskIntoConstraints = false
-            addSubview(row)
             NSLayoutConstraint.activate([
                 row.leadingAnchor.constraint(equalTo: controls.leadingAnchor),
                 row.trailingAnchor.constraint(equalTo: controls.trailingAnchor),
@@ -1215,48 +1237,28 @@ extension WorkspacePanel {
                 row.heightAnchor.constraint(equalToConstant: 48)
             ])
         } else {
-            cover(with: controller.view)
-            installNavigation(in: controller.view)
+            // Reserve one status line below the scrollable draft. A setup
+            // question can extend down over the controls without moving them.
+            full.constant = -44
+            let bottom = row.bottomAnchor.constraint(equalTo: controls.topAnchor)
+            translationFooterBottom = bottom
+            NSLayoutConstraint.activate([
+                row.leadingAnchor.constraint(equalTo: controls.leadingAnchor),
+                row.trailingAnchor.constraint(equalTo: controls.trailingAnchor),
+                row.topAnchor.constraint(equalTo: scroll.bottomAnchor),
+                bottom
+            ])
         }
         controller.didMove(toParent: parentController)
-        UIAccessibility.post(notification: .screenChanged, argument: nil)
-    }
-
-    private func cover(with view: UIView) {
-        dismissApply()
-        pasteRequest.cancel()
-        subviews.forEach { $0.isHidden = $0 !== modeSwitch }
-        view.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(view)
-        bringSubviewToFront(modeSwitch)
-        updateModeSwitch()
-        NSLayoutConstraint.activate([
-            view.leadingAnchor.constraint(equalTo: leadingAnchor), view.trailingAnchor.constraint(equalTo: trailingAnchor),
-            view.topAnchor.constraint(equalTo: topAnchor), view.bottomAnchor.constraint(equalTo: bottomAnchor)
-        ])
-    }
-
-    private func installNavigation(in view: UIView) {
-        TranslationButton.installClose(in: view) { [weak self] _ in self?.dismiss() }
-        let back = UIButton(type: .system)
-        back.configuration = Self.glass()
-        back.configuration?.image = UIImage(systemName: "chevron.left")
-        back.accessibilityIdentifier = "workspaceBack"
-        back.accessibilityLabel = "Back"
-        back.addTarget(self, action: #selector(goBack), for: .touchUpInside)
-        back.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(back)
-        NSLayoutConstraint.activate([
-            back.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 66),
-            back.topAnchor.constraint(equalTo: view.topAnchor, constant: TranslationButton.headerTopInset),
-            back.widthAnchor.constraint(equalToConstant: 44), back.heightAnchor.constraint(equalToConstant: 44)
-        ])
+        UIAccessibility.post(notification: .layoutChanged, argument: listening ? row : translate)
     }
 
     private func clearStage() {
         stageID = UUID()
         listening = false
-        installing = false
+        translationPrompt = false
+        translationFooterBottom = nil
+        full.constant = -8
         voice?.close()
         voice = nil
         stage?.willMove(toParent: nil)
@@ -1266,9 +1268,7 @@ extension WorkspacePanel {
     }
 
     @objc private func goBack() {
-        let wasListening = listening
         clearStage()
-        if !wasListening { subviews.forEach { $0.isHidden = false } }
         render()
         UIAccessibility.post(notification: .screenChanged, argument: preview)
     }

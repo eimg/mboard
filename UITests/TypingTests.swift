@@ -100,7 +100,7 @@ final class TypingTests: XCTestCase {
         field.tap()
         selectKeyboard("Burmese", in: app)
         XCTAssertEqual(field.value as? String, sample.source)
-        let typingTop = app.buttons["toolbarTranslate"].frame.minY
+        let typingTop = app.buttons["speechMic"].frame.minY
         let start = Date()
         translateDraft(in: app)
         if size == 500 {
@@ -108,7 +108,9 @@ final class TypingTests: XCTestCase {
             let close = app.buttons["cancelTranslation"]
             XCTAssertGreaterThanOrEqual(close.frame.height, 44)
             XCTAssertLessThan(close.frame.maxY, app.staticTexts["translationProgress"].frame.minY)
-            XCTAssertFalse(app.buttons["proCopy"].exists)
+            XCTAssertTrue(app.buttons["proCopy"].exists)
+            XCTAssertFalse(app.buttons["proCopy"].isEnabled)
+            XCTAssertEqual(app.staticTexts["proPreview"].label, sample.source)
         }
         let preview = app.staticTexts["translationPreview"]
         XCTAssertTrue(preview.waitForExistence(timeout: 75), app.debugDescription)
@@ -135,7 +137,8 @@ final class TypingTests: XCTestCase {
         wait(for: [appended], timeout: 35)
         checkAddedNotice(app)
         if size == 500 {
-            XCTAssertEqual(app.buttons["toolbarTranslate"].frame.minY, typingTop, accuracy: 1)
+            // The confirmation temporarily replaces toolbar shortcuts. The mic stays visible.
+            XCTAssertEqual(app.buttons["speechMic"].frame.minY, typingTop, accuracy: 1)
             XCTAssertTrue(app.buttons["အောက်တွင်ထည့်သွင်းလိုက်ပါပြီ"].waitForNonExistence(timeout: 5))
         }
     }
@@ -177,10 +180,24 @@ final class TypingTests: XCTestCase {
         let translate = app.buttons["toolbarTranslate"]
         let preview = app.staticTexts["translationPreview"]
         let typingTop = translate.frame.minY
-        for _ in 0..<3 {
+        for attempt in 0..<3 {
             translateDraft(in: app)
             XCTAssertTrue(app.staticTexts["translationProgress"].waitForExistence(timeout: 15))
             XCTAssertFalse(preview.exists)
+            let stop = app.buttons["workspaceTranslate"]
+            XCTAssertEqual(stop.label, "Stop translation")
+            XCTAssertTrue(stop.isHittable)
+            XCTAssertFalse(app.buttons["translationLanguage"].isEnabled)
+            if attempt == 0 {
+                let location = stop.frame
+                stop.tap()
+                XCTAssertEqual(app.staticTexts["proPreview"].label, sample.source)
+                XCTAssertTrue(app.buttons["translationLanguage"].isEnabled)
+                XCTAssertFalse(app.buttons["workspaceUndo"].isEnabled)
+                XCTAssertTrue(stop.frame.intersects(location))
+                stop.tap()
+                XCTAssertTrue(app.staticTexts["translationProgress"].waitForExistence(timeout: 15))
+            }
             app.buttons["cancelTranslation"].tap()
             XCTAssertTrue(translate.waitForExistence(timeout: 5))
             XCTAssertEqual(field.value as? String, sample.source)
@@ -3985,6 +4002,11 @@ final class TypingTests: XCTestCase {
         let setup = app.buttons["requestTranslationSetup"]
         XCTAssertTrue(setup.waitForExistence(timeout: 5))
         XCTAssertEqual(app.staticTexts["workspaceMode"].label, "Offline Mode")
+        XCTAssertEqual(app.staticTexts["proPreview"].label, "က")
+        app.buttons["workspaceBack"].tap()
+        XCTAssertTrue(app.buttons["workspaceTranslate"].isEnabled)
+        app.buttons["workspaceTranslate"].tap()
+        XCTAssertTrue(setup.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["replaceTranslation"].exists)
         setup.tap()
         XCTAssertTrue(app.buttons["downloadTranslationModel"].waitForExistence(timeout: 5))

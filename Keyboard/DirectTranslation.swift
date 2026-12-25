@@ -72,7 +72,6 @@ struct TranslationButton: UIViewRepresentable {
     static let headerTopInset: CGFloat = 12
     static let headerButtonSize: CGFloat = 44
     static let contentTop = headerTopInset + headerButtonSize + 6
-    static let workspaceContentTop = contentTop + 20 // Leave the mode caption visible during setup and translation.
     static let titleInset = headerSideInset + headerButtonSize + 6
 
     static func installHeaderButton(_ button: UIButton, image: String, in panel: UIView, leading: Bool) {
@@ -589,9 +588,8 @@ struct DirectTranslationView: View {
     let releaseMemory: () async -> Void
     let requestExpansion: () -> Bool
     let apply: (String, TranslationAction) -> Void
-    var workspaceTarget: TranslationTarget? = nil
+    var workspace: WorkspaceTranslationUI?
     var englishInput = false
-    var completed: ((String, TranslationTarget) -> Void)? = nil
     @State private var target = TranslationTarget.preferred()
     // Keep only the last nonempty language list in this keyboard process.
     // Refresh after inference and recheck the actual pair on selection.
@@ -613,9 +611,7 @@ struct DirectTranslationView: View {
 
     private var languageTitle: some View {
         Group {
-            if let workspaceTarget {
-                Text(workspaceTarget.name).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
-            } else if needsModel {
+            if needsModel {
                 Text("Translation").font(.headline)
             } else if #available(iOS 18, *) {
                 let waitingForChoices = !catalogLoaded && target == .english
@@ -660,7 +656,7 @@ struct DirectTranslationView: View {
         }
     }
 
-    var body: some View {
+    private var standalone: some View {
         ZStack(alignment: .top) {
             if let result {
                 GeometryReader { _ in
@@ -730,7 +726,7 @@ struct DirectTranslationView: View {
                     }
                 }
                 .padding(.horizontal, 18)
-                .padding(.top, workspaceTarget == nil ? TranslationButton.contentTop : TranslationButton.workspaceContentTop)
+                .padding(.top, TranslationButton.contentTop)
                 .padding(.bottom, 8)
             }
             GeometryReader { geometry in
@@ -757,9 +753,41 @@ struct DirectTranslationView: View {
             .frame(height: TranslationButton.headerButtonSize)
             .padding(.top, TranslationButton.headerTopInset)
         }
+    }
+
+    private func footer(_ ui: WorkspaceTranslationUI) -> WorkspaceTranslationFooter {
+        if requested || setupFailed {
+            return WorkspaceTranslationFooter(ui: ui, message: requested ? "Open MBoard now to continue setup." :
+                "Open MBoard → Translation to continue.", prompt: true)
+        }
+        if needsModel && !englishInput {
+            return WorkspaceTranslationFooter(ui: ui,
+                message: "Download the English model (266 MB) in MBoard → Translation.",
+                prompt: true, primary: primaryAction)
+        }
+        if let failure = pass.failure ?? error ?? (needsLanguage ? "Download English and \(target.name) for offline translation?" : nil) {
+            let fallback = target != .english && pass.text != nil
+            return WorkspaceTranslationFooter(ui: ui, message: failure, prompt: true, primary: primaryAction,
+                english: fallback ? { select(.english, remember: false) } : nil,
+                setup: fallback && error != nil && canRequestSetup ? setupButton : nil)
+        }
+        if wait?.isSlow == true {
+            return WorkspaceTranslationFooter(ui: ui, message: "Still waiting for translation…")
+        }
+        if preparing {
+            return WorkspaceTranslationFooter(ui: ui, message: downloading ? "Installing \(target.name)…" : "Preparing \(target.name)…")
+        }
+        return WorkspaceTranslationFooter(ui: ui, progress: pass.text == nil && !englishInput && TranslationDraft.needsSections(source) ? progress : nil)
+    }
+
+    var body: some View {
+        Group {
+            if let workspace { footer(workspace) }
+            else { standalone }
+        }
         .task(id: pass.attempt) {
             guard pass.text == nil, pass.failure == nil else { return }
-            if let workspaceTarget { target = workspaceTarget }
+            if let workspace { target = workspace.target }
             if englishInput {
                 needsModel = false
                 pass.text = source
@@ -875,7 +903,7 @@ struct DirectTranslationView: View {
         if remember && !englishInput {
             UserDefaults.standard.set(language.rawValue, forKey: TranslationTarget.lastUsedKey)
         }
-        if let completed { completed(text, language) }
+        if let workspace { workspace.complete(text, language) }
         else { UIAccessibility.post(notification: .announcement, argument: text) }
     }
 
@@ -908,7 +936,7 @@ struct DirectTranslationView: View {
                 guard status != .unsupported else {
                     wait = nil
                     finishPreparation()
-                    error = workspaceTarget == nil
+                    error = workspace == nil
                         ? "This language is unavailable. Choose another language above."
                         : "This language is unavailable. Go back to choose another language."
                     return

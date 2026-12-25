@@ -21,7 +21,7 @@ internal class EnglishPass {
 }
 
 internal sealed interface Status {
-    data class Reading(val message: String) : Status
+    data class Reading(val message: String, val section: Int = 0, val total: Int = 0) : Status
     data class Result(val review: Translation, val direction: Direction? = null) : Status
     data class Failure(val message: String, val setup: Boolean = false, val missing: Direction? = null,
                        val failedPack: Direction? = null) : Status
@@ -133,7 +133,7 @@ internal object Offline {
                     english.decode(input, my) {
                         val decoded = Decoder(files.folder, job.stopped).use { decoder ->
                             Passage.translate(input, my, decoder, job.stopped) { n, total ->
-                                notify(Status.Reading("Translating offline  ·  $n / $total"))
+                                notify(Status.Reading("Translating offline  ·  $n / $total", n, total))
                             }
                         }
                         if (job.stopped.get()) throw CancellationException()
@@ -144,7 +144,7 @@ internal object Offline {
                     packStage = direction
                     Languages.translate(app, text, from, to) { n, total ->
                         if (job.stopped.get()) throw CancellationException()
-                        notify(Status.Reading("Translating with ${direction.name}  ·  $n / $total"))
+                        notify(Status.Reading("Translating with ${direction.name}  ·  $n / $total", n, total))
                     }
                 })
                 notify(Status.Result(result, direction))

@@ -284,17 +284,39 @@ class ReviewTest {
         assertEquals("Thank you.", field.text.toString())
     }
 
-    @Test fun lateTranslationCannotReturnAfterBackOrClose() {
+    @Test fun lateTranslationCannotReturnAfterStopOrClose() {
         begin()
         translate()
-        button("Back to editing").performClick()
+        assertTrue(shows("Thank you."))
+        assertFalse(button("Dictate").isEnabled)
+        assertFalse(button("Paste").isEnabled)
+        button("Stop translation").performClick()
         respond()
         assertTrue(shows("Thank you."))
+        assertFalse(button("Undo").isEnabled)
         translate()
         panel.dispose()
         respond()
         assertFalse(shows(translated))
         assertTrue(calls.isEmpty())
+
+        begin(online = true)
+        val started = java.util.concurrent.CountDownLatch(1)
+        val gate = java.util.concurrent.CountDownLatch(1)
+        pro.replies += { started.countDown(); gate.await(); org.json.JSONObject().put("text", "Late") }
+        translate()
+        try {
+            assertTrue(started.await(2, java.util.concurrent.TimeUnit.SECONDS))
+            assertFalse(button("Pro Mode").isEnabled)
+            button("Stop translation").performClick()
+            assertEquals(1, pro.cancelled.get())
+        } finally { gate.countDown() }
+        pro.reply(translated)
+        translate()
+        settle { shows(translated) }
+        button("Undo").performClick()
+        assertTrue(shows("Thank you."))
+        assertFalse(button("Undo").isEnabled)
     }
 
     @Test fun oversizedOfflineTranslationKeepsTheText() {
@@ -442,7 +464,7 @@ class ReviewTest {
         translate()
         assertEquals(listOf("Copied message"), sources)
         assertEquals(1, pro.styles.size)
-        button("Back to editing").performClick()
+        button("Stop translation").performClick()
         button("Insert").performClick()
         assertEquals(listOf("Copied message"), inserted)
     }

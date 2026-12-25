@@ -14,6 +14,8 @@ Opening the workspace loads a verified draft locally. The caption under the tool
 
 The language button suggests Burmese for foreign text and the last supported foreign target for Burmese, initially English. The left side of the capsule shows a short target tag such as MY or EN and a chevron. The picker and VoiceOver use full names. Tap it to open the native menu. Burmese, English, Thai, Japanese and Korean appear first. Offline, **More Languages** lists other supported languages when available, and **From** corrects the detected source. Pro infers the source and supports the five main targets. Only the blue translation icon starts translation. Close discards the session. A translation or voice failure leaves a way back to the source.
 
+While translating, you can scroll the draft and see progress below it. Tap the red square in the language capsule to stop and keep editing. **Close** discards the session. A Pro request already sent may finish on the server, but its result will be ignored. If a language pack is missing, choose a setup option or tap **Back** to keep the draft.
+
 Translation updates the same preview. The speaker uses the output language, and the capsule suggests the reverse direction when available. Translate again, choose a Pro writing style or give a spoken instruction to work on the visible text. Undo steps through changes with their language settings, including the empty preview within the ten-step history. A verified Insert or Replace offers a single Undo on the main keyboard. Add Below has no Undo.
 
 The checkmark inserts an independent preview directly. For changes to a verified draft it opens **Back**, **Add Below** and **Replace** in the bottom row. Back resumes editing without changing the preview or the field.

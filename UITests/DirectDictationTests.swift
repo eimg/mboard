@@ -301,7 +301,32 @@ final class DirectTranslationTests: XCTestCase {
         XCTAssertTrue(refine.isEnabled)
         await Task.yield()
         XCTAssertEqual(edits, 0)
+        // A cancelled request may finish after a later preview edit.
+        let translate = try button("workspaceTranslate")
+        let send = panel.process
+        let started = expectation(description: "Translating pasted draft")
+        let stopped = expectation(description: "Translation cancelled")
+        panel.process = { _ in
+            started.fulfill()
+            try? await Task.sleep(for: .seconds(5))
+            XCTAssertTrue(Task.isCancelled)
+            stopped.fulfill()
+            return ProReply(text: "Late translation")
+        }
+        translate.sendActions(for: .touchUpInside)
+        await fulfillment(of: [started], timeout: 2)
+        XCTAssertEqual(translate.accessibilityLabel, "Stop translation")
+        XCTAssertFalse(picker.isEnabled)
+        XCTAssertFalse(try button("proInsert").isEnabled)
+        translate.sendActions(for: .touchUpInside)
+        XCTAssertTrue(picker.isEnabled)
+        XCTAssertEqual(picker.accessibilityValue, direction)
+        XCTAssertEqual(preview.text, "New message")
         try button("workspaceUndo").sendActions(for: .touchUpInside)
+        await fulfillment(of: [stopped], timeout: 2)
+        XCTAssertEqual(preview.text, TranslationField(anchor: field.context).source)
+        XCTAssertFalse(try button("workspaceUndo").isEnabled)
+        panel.process = send
         refine.sendAction(try XCTUnwrap(refine.menu?.children.first as? UIAction))
         for _ in 0..<80 where preview.text != "Revised text" { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertEqual(edits, 1)

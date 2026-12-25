@@ -15,6 +15,7 @@ import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupMenu
+import android.widget.ProgressBar
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import org.eimg.mboard.R
@@ -161,6 +162,9 @@ internal class WorkspacePanel(
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
     private val spinner = context.speechProgress()
+    private val sections = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
+        progressTintList = android.content.res.ColorStateList.valueOf(palette.accent)
+    }
     private val status = context.label("", 14f, palette.muted).apply {
         gravity = Gravity.CENTER
         accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
@@ -170,6 +174,7 @@ internal class WorkspacePanel(
         gravity = Gravity.CENTER
         addView(wave, LayoutParams(context.dp(108), context.dp(36)).apply { marginEnd = context.dp(10) })
         addView(spinner, LayoutParams(context.dp(20), context.dp(20)).apply { marginEnd = context.dp(8) })
+        addView(sections, LayoutParams(context.dp(76), context.dp(8)).apply { marginEnd = context.dp(8) })
         addView(retry, LayoutParams(-2, -2).apply { marginEnd = context.dp(8) })
         addView(status, -2, -2)
     }
@@ -197,7 +202,12 @@ internal class WorkspacePanel(
         }, context.dp(14), context.dp(14))
         setOnClickListener { languageMenu() }
     }
-    private val translate = context.iconButton(R.drawable.ic_translate, "Translate") { translate() }
+    private val translate = context.iconButton(R.drawable.ic_translate, "Translate") {
+        if (translating) {
+            tapFeedback()
+            abort()
+        } else translate()
+    }
     private val capsule = context.row().apply {
         background = context.tile(palette.soft, 24)
         addView(language, LayoutParams(0, -1, 1f))
@@ -271,7 +281,7 @@ internal class WorkspacePanel(
     /** Only active work holds the session open. A waiting question or finished playback still expires. */
     private fun restartIdle() {
         main.removeCallbacks(expire)
-        val working = capture != null || client != null || sounding || (row == Row.WORK && steps.isEmpty())
+        val working = capture != null || client != null || sounding || translating
         if (live && !working) main.postDelayed(expire, IDLE_MS)
     }
 
@@ -497,7 +507,10 @@ internal class WorkspacePanel(
         val request = host.translator.request(context, state.text, route) { update ->
             if (!live || token != stage) return@request
             when (update) {
-                is Status.Reading -> render(if (update.message == "Preparing translation…") TRANSLATING else update.message)
+                is Status.Reading -> {
+                    val message = if (update.section > 0 || update.message == "Preparing translation…") TRANSLATING else update.message
+                    render(message, reading = update)
+                }
                 is Status.Failure -> translationFailed(update, route, remember)
                 is Status.Result -> {
                     val from = when {
@@ -557,8 +570,9 @@ internal class WorkspacePanel(
 
     private class Step(val title: String, val run: () -> Unit)
     private var steps = emptyList<Step>()
+    private val translating get() = row == Row.WORK && steps.isEmpty()
 
-    /** Keep the source visible while translating or asking what to do next. Back always returns to it. */
+    /** An empty step list keeps the editing row visible with Stop in the capsule. */
     private fun work(message: String, steps: List<Step> = emptyList()) {
         stage++
         job?.cancel()
@@ -570,12 +584,7 @@ internal class WorkspacePanel(
     }
 
     private fun backToEditing() {
-        stage++
-        job?.cancel()
-        job = null
-        progress = null
-        row = Row.EDIT
-        render()
+        if (row == Row.APPLY || (row == Row.WORK && steps.isNotEmpty())) abort()
     }
 
     // ---- Voice ----
@@ -716,8 +725,10 @@ internal class WorkspacePanel(
         val wording = if (style == "Natural" && state.translated && state.input != "my")
             PRO_STYLES[state.input] ?: style else style
         val draft = state.text
-        row = Row.EDIT
-        send(if (target == null) REFINING else WAITING, null, style, { refine(draft, wording) }) { reply ->
+        steps = emptyList()
+        row = if (target == null) Row.EDIT else Row.WORK
+        send(if (target == null) REFINING else TRANSLATING, null, style, { refine(draft, wording) }) { reply ->
+            row = Row.EDIT
             val text = (reply.opt("text") as? String).orEmpty().trim()
             when {
                 text.isEmpty() || !fits(text) -> abort("ခဏနေမှ ပြန်ကြိုးစားပါ။")
@@ -779,6 +790,7 @@ internal class WorkspacePanel(
 
     private fun cancelWork() {
         stage++
+        steps = emptyList()
         capture?.cancel?.invoke()
         endCapture()
         client?.cancel()
@@ -910,7 +922,7 @@ internal class WorkspacePanel(
         setAutoSizeTextTypeUniformWithConfiguration(11, 15, 1, TypedValue.COMPLEX_UNIT_SP)
     }
 
-    private fun render(message: String? = null, retryStyle: String? = null) {
+    private fun render(message: String? = null, retryStyle: String? = null, reading: Status.Reading? = null) {
         if (!live) return
         revision++
         popup?.dismiss()
@@ -974,8 +986,12 @@ internal class WorkspacePanel(
         status.text = text
         status.visibility = if (text.isEmpty()) GONE else VISIBLE
         wave.visibility = if (capture?.finishing == false) VISIBLE else GONE
-        spinner.visibility = if (client != null || capture?.finishing == true ||
-            (row == Row.WORK && steps.isEmpty())) VISIBLE else GONE
+        if (reading != null && reading.total > 1) {
+            sections.max = reading.total
+            sections.progress = reading.section - 1 // The reported section is just starting.
+            sections.visibility = VISIBLE
+        } else sections.visibility = GONE
+        spinner.visibility = if (sections.visibility == GONE && (client != null || capture?.finishing == true || translating)) VISIBLE else GONE
         retry.visibility = if (retryStyle == null) GONE else VISIBLE
         activity.visibility = if (text.isEmpty()) GONE else VISIBLE
 
@@ -997,9 +1013,12 @@ internal class WorkspacePanel(
         }
         languageTag.text = state.target.uppercase(Locale.US)
         language.contentDescription = "Translate to ${Languages.name(state.target)}, choose language"
-        translate.contentDescription = "Translate to ${Languages.name(state.target)}" + if (online) ", Pro online" else ""
+        translate.contentDescription = if (translating) "Stop translation"
+            else "Translate to ${Languages.name(state.target)}" + if (online) ", Pro online" else ""
+        translate.setImageResource(if (translating) R.drawable.ic_speech_stop else R.drawable.ic_translate)
+        translate.setColorFilter(if (translating) warning else palette.accent)
         language.available(canEdit && !empty)
-        translate.available(canEdit && !empty)
+        translate.available(translating || (canEdit && !empty))
         commit.contentDescription = if (state.source != null) "Apply changes" else "Insert"
         commit.available(canEdit && pending)
         // Stop must stay under the finger while text arrives. Rearrange only when editing resumes.
@@ -1010,13 +1029,15 @@ internal class WorkspacePanel(
     private var arranged: Any? = null
 
     private fun arrange() {
-        val key: Any = when (row) {
+        // Keep the same views and hit targets until a decision needs its own buttons.
+        val visibleRow = if (translating) Row.EDIT else row
+        val key: Any = when (visibleRow) {
             Row.EDIT -> actions to online
             Row.WORK -> steps
             else -> row
         }
-        if (arranged == row to key) return
-        arranged = row to key
+        if (arranged == visibleRow to key) return
+        arranged = visibleRow to key
         buttons.removeAllViews()
         fun back(name: String, tap: () -> Unit) = buttons.addView(
             context.iconButton(R.drawable.ic_back, name) { if (live) tap() }.apply {
@@ -1029,7 +1050,7 @@ internal class WorkspacePanel(
                 setTextColor(color)
                 available(enabled)
             }, share, gap = 8, height = context.dp(48))
-        when (row) {
+        when (visibleRow) {
             Row.EDIT -> {
                 if (actions != Actions.EMPTY) {
                     buttons.addView(capsule, context.dp(116), context.dp(48))
@@ -1049,7 +1070,6 @@ internal class WorkspacePanel(
                 back("Back to editing", ::backToEditing)
                 val token = stage
                 for (step in steps) choice(step.title) { if (token == stage) step.run() }
-                if (steps.isEmpty()) buttons.addView(View(context), LayoutParams(0, 1, 1f))
             }
             Row.LISTEN -> {
                 back("Back to editing", ::stopListening)
