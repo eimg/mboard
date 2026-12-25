@@ -147,16 +147,16 @@ extension TypingTests {
             XCTAssertTrue(preview.waitForExistence(timeout: 6))
             XCTAssertNotEqual(preview.label, source)
             if hasDraft { XCTAssertEqual(preview.label, original) }
-            let restore = app.buttons["proRefine"]
-            XCTAssertTrue(restore.exists)
-            XCTAssertFalse(restore.isEnabled)
+            let wand = app.buttons["proRefine"]
+            XCTAssertTrue(wand.exists)
+            XCTAssertFalse(wand.isEnabled)
             XCTAssertEqual(app.buttons["workspaceTranslate"].exists, hasDraft)
             XCTAssertFalse(app.buttons["proInsert"].exists)
             app.buttons["proPaste"].tap()
             wait(for: [expectation(for: NSPredicate(format: "label == %@", source), evaluatedWith: preview)], timeout: 6)
             XCTAssertTrue(app.buttons["workspaceListen"].isHittable)
             XCTAssertTrue(app.buttons["proInsert"].isHittable)
-            XCTAssertEqual(restore.isEnabled, hasDraft)
+            XCTAssertEqual(wand.isEnabled, hasDraft)
             app.buttons["workspaceTranslate"].tap()
             let translated = app.staticTexts["translationPreview"]
             XCTAssertTrue(translated.waitForExistence(timeout: 25), app.debugDescription)
@@ -182,12 +182,15 @@ extension TypingTests {
                 app.buttons["workspaceUndo"].tap()
                 XCTAssertEqual(preview.label, original)
                 XCTAssertFalse(app.buttons["proInsert"].exists)
-                XCTAssertFalse(restore.isEnabled)
+                XCTAssertFalse(wand.isEnabled)
                 UIPasteboard.general.string = source
                 app.buttons["proPaste"].tap()
                 wait(for: [expectation(for: NSPredicate(format: "label == %@", source), evaluatedWith: preview)], timeout: 6)
-                app.buttons["proRefine"].tap()
+                restoreOriginalDraft(in: app)
                 XCTAssertEqual(preview.label, original)
+                app.buttons["workspaceUndo"].tap()
+                XCTAssertEqual(preview.label, source)
+                XCTAssertEqual(app.buttons["proInsert"].label, "Insert")
             } else {
                 app.buttons["workspaceUndo"].tap()
                 XCTAssertFalse(app.buttons["workspaceUndo"].isEnabled)

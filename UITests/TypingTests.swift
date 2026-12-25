@@ -3886,6 +3886,11 @@ final class TypingTests: XCTestCase {
         XCTAssertEqual(field.value as? String, source + "\n\n" + english + "က")
     }
 
+    func restoreOriginalDraft(in app: XCUIApplication) {
+        app.buttons["proRefine"].tap()
+        visibleMenuItem("Restore original draft", in: app).tap()
+    }
+
     func testDirectTranslationReviewReplaceAndUndo() throws {
         guard let group = ProcessInfo.processInfo.environment["MBOARD_DICTATION_TEST_GROUP"] else {
             throw XCTSkip("Use a simulator with the shared translation pack installed.")
@@ -3943,12 +3948,13 @@ final class TypingTests: XCTestCase {
         XCTAssertEqual(preview.label, output)
         app.buttons["workspaceBack"].tap()
         XCTAssertTrue(app.buttons["workspaceTranslate"].isHittable)
+        restoreOriginalDraft(in: app)
+        XCTAssertEqual(app.staticTexts["proPreview"].label, original)
+        XCTAssertFalse(app.buttons["proRefine"].isEnabled)
         XCTAssertEqual(field.value as? String, original)
         app.buttons["workspaceUndo"].tap()
-        XCTAssertEqual(app.staticTexts["proPreview"].label, original)
-        XCTAssertFalse(app.buttons["proInsert"].exists)
-        app.buttons["workspaceTranslate"].tap()
-        XCTAssertTrue(preview.waitForExistence(timeout: 12))
+        XCTAssertEqual(preview.label, output)
+        XCTAssertTrue((picker.value as? String)?.hasPrefix("English to ") == true)
         apply.tap()
         app.buttons["replaceTranslation"].tap()
         let undo = app.buttons["speechPreview"]

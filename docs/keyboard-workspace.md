@@ -22,10 +22,12 @@ The checkmark inserts an independent preview directly. For changes to a verified
 | --- | --- |
 | Verified field | Copy directly or tap the checkmark to choose Add Below or Replace. Replacement requires the complete original at the end of the field on both reads. |
 | Empty field | Dictate or paste. Insert the preview or translated result at the verified caret. |
-| Pasted over a reply | Copy or Insert. Tap Undo immediately after Paste to restore the reply, or choose Use current draft. Pasted text never authorizes replacing the reply. |
+| Pasted over a reply | Copy or Insert. Tap Undo immediately after Paste to restore the reply, or choose **Restore original draft** from the wand. Pasted text never authorizes replacing the reply. |
 | Selection or incomplete field | Leave the selection alone. Allow local preview, listening and translation from an explicit source. Hide unsafe edits. |
 
-The top toolbar keeps Close, Paste, Undo, Copy, the speaker, the wand or restore button, and Clear in that order. The Pro wand opens a native menu of writing styles, the transcript when available and Use current draft. Offline, the document icon restores a captured draft. The top controls stay in place and dim when unavailable. An empty preview centers the available voice controls. Text adds the translation capsule, and the checkmark appears when an insertion or a change is ready to review. Stop stays where you tapped to record, even as text arrives. These controls use Liquid Glass on iOS 26 and later. Pro retains continuous capture and spoken instructions. Ordinary dictation sends only audio. A translation, refinement or spoken instruction can send the visible draft. Opening the panel, pasting, choosing a language and listening never send it.
+The top toolbar keeps Close, Paste, Undo, Copy, the speaker, the wand and Clear in that order. Controls stay in place and dim when unavailable. In either mode, the wand offers **Restore original draft** after Paste, Clear or a change to the captured text through translation, dictation or refinement. Restoring brings back the original text and edit permissions locally. Undo recovers the preview you just left. Offline, the wand is disabled when there is nothing to restore. Pro adds writing styles and the transcript when available.
+
+An empty preview centers the available voice controls. Text adds the translation capsule, and the checkmark appears when an insertion or a change is ready to review. Stop stays where you tapped to record, even as text arrives. These controls use Liquid Glass on iOS 26 and later. Pro retains continuous capture and spoken instructions. Ordinary dictation sends only audio. A translation, refinement or spoken instruction can send the visible draft. Opening the panel, pasting, choosing a language and listening never send it.
 
 ## Session boundaries
 

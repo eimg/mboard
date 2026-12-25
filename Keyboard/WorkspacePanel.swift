@@ -154,7 +154,7 @@ final class WorkspacePanel: KeyboardToolPanel {
             (undoButton, "workspaceUndo", "Undo", "arrow.uturn.backward", #selector(undo)),
             (copyButton, "proCopy", "Copy", "square.on.square", #selector(copyDraft)),
             (clear, "proClear", "Clear", "trash", #selector(resetDraft)),
-            (refine, "proRefine", "Use current draft", "doc.text", #selector(restoreDraft)),
+            (refine, "proRefine", "Draft tools", "wand.and.stars", nil),
             (speaker, "workspaceListen", "Read Aloud", "speaker.wave.2", #selector(listen)),
             (translate, "workspaceTranslate", "Translate", "translate", #selector(translateDraft)),
             (commit, "proInsert", "Insert", "checkmark", #selector(insert))
@@ -224,6 +224,7 @@ final class WorkspacePanel: KeyboardToolPanel {
         separator.backgroundColor = .separator
         separator.translatesAutoresizingMaskIntoConstraints = false
         translationGroup.addSubview(separator)
+        refine.showsMenuAsPrimaryAction = true
         refine.preferredMenuElementOrder = .fixed
         modeCaption.font = UIFontMetrics(forTextStyle: .caption2).scaledFont(
             for: .systemFont(ofSize: 11, weight: .medium), maximumPointSize: 15)
@@ -422,10 +423,7 @@ final class WorkspacePanel: KeyboardToolPanel {
         modeDot.isHidden = !online
         modeSwitch.accessibilityLabel = modeCaption.text
         modeSwitch.accessibilityHint = !pro ? nil : online ? "Switches this session to Offline." : "Switches this session to Pro."
-        refine.accessibilityLabel = online ? "Refine and more" : "Use current draft"
-        refine.configuration?.image = UIImage(systemName: online ? "wand.and.stars" : "doc.text")
-        refine.showsMenuAsPrimaryAction = online
-        if !online { refine.menu = nil }
+        refine.accessibilityLabel = online ? "Refine and more" : "Draft tools"
         voiceKeys = !microphone ? [] : online ? [continuous, mic, intent] : [mic]
         for button in [continuous, intent] { button.isHidden = !online }
         layoutActions()
@@ -484,6 +482,9 @@ final class WorkspacePanel: KeyboardToolPanel {
     private var valid: Bool { !retired && current() && (!online || proEnabled()) }
     private var idle: Bool { mode == nil && job == nil && stage == nil }
     private var pending: Bool { !draft.isEmpty && !draft.utf8.elementsEqual((source?.source ?? "").utf8) }
+    // A paste detaches the field even if the text is identical. Edits can
+    // change the preview while keeping its original field permissions.
+    private var canRestore: Bool { captured != nil && (source == nil || pending) }
     override func layoutSubviews() {
         super.layoutSubviews()
         layoutActions()
@@ -542,12 +543,11 @@ final class WorkspacePanel: KeyboardToolPanel {
         retry.isHidden = retryStyle == nil
         let empty = draft.isEmpty
         let canEdit = idle && !inspecting
-        let canRestore = captured != nil && source == nil
         updateModeSwitch()
         refine.isEnabled = canEdit && (canRestore || (online && (!empty || !transcript.isEmpty)))
         pasteButton.target = canEdit && fullAccess ? self : nil
         undoButton.isEnabled = canEdit && !history.isEmpty
-        if online { refine.menu = refine.isEnabled ? refinementMenu() : nil }
+        refine.menu = refine.isEnabled ? refinementMenu() : nil
         speaker.isEnabled = (idle || listening) && (!empty || inspecting)
         speaker.menu = idle && speaker.isEnabled ? playbackMenu() : nil
         speaker.configuration?.baseForegroundColor = listening ? .systemBlue : .label
@@ -668,8 +668,8 @@ final class WorkspacePanel: KeyboardToolPanel {
         }
     }
 
-    @objc private func restoreDraft() {
-        guard let captured, valid, idle else { return }
+    private func restoreDraft() {
+        guard let captured, canRestore else { return }
         setSource(captured.source, field: captured)
     }
 
@@ -1102,16 +1102,16 @@ extension WorkspacePanel {
                 action(self)
             })
         }
-        if !draft.isEmpty {
+        if online && !draft.isEmpty {
             for style in ["Natural", "Polite", "Professional", "Friendly", "Shorter"] {
                 item(style, "refine." + style) { $0.run("style", style: style) }
             }
         }
-        if !transcript.isEmpty {
+        if online && !transcript.isEmpty {
             item("Transcript", "workspaceTranscript") { $0.inspect(true) }
         }
-        if captured != nil && source == nil {
-            item("Use current draft", "workspaceRestore") { $0.restoreDraft() }
+        if canRestore {
+            item("Restore original draft", "workspaceRestore") { $0.restoreDraft() }
         }
         return UIMenu(children: items)
     }

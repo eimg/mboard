@@ -112,6 +112,8 @@ internal class WorkspacePanel(
 
     private val idle get() = live && !locked && capture == null && client == null && (row == Row.EDIT || row == Row.APPLY)
     private val editable get() = idle && !inspecting && host.current()
+    // Restore also reconnects an identical paste to the captured field.
+    private val canRestore get() = host.draft != null && (state.source == null || state.text != host.draft.text)
     private val shown get() = if (inspecting) state.transcript else state.text
     private val pending get() = state.text.isNotBlank() && state.text != state.source?.text &&
         (state.source?.let { it.canReplace || it.canAppend } ?: host.canInsert)
@@ -153,9 +155,7 @@ internal class WorkspacePanel(
     private val speaker = context.iconButton(R.drawable.ic_read_aloud, "Read Aloud", palette.ink) {
         if (row == Row.LISTEN) stopListening() else listen(autoplay = true)
     }
-    private val more = context.iconButton(R.drawable.ic_draft, "Use current draft", palette.ink) {
-        if (online) refineMenu() else restoreDraft()
-    }
+    private val more = context.iconButton(R.drawable.ic_wand, "Draft tools", palette.ink) { refineMenu() }
     private val clear = context.iconButton(R.drawable.ic_trash, "Clear", warning) { clearDraft() }
 
     private val wave = SpeechWaveform(context, panel = true).apply {
@@ -373,7 +373,7 @@ internal class WorkspacePanel(
 
     private fun restoreDraft() {
         val draft = host.draft ?: return
-        if (!editable || state.source === draft) return
+        if (!editable || !canRestore) return
         replace(Preview(draft.text, draft).directed())
         render()
     }
@@ -467,12 +467,12 @@ internal class WorkspacePanel(
     }
 
     private fun refineMenu() {
-        if (!editable) return
+        if (!editable || !more.isEnabled) return
         menu(more) { option ->
-            if (state.text.isNotBlank()) for (style in listOf("Natural", "Polite", "Professional", "Friendly", "Shorter"))
+            if (online && state.text.isNotBlank()) for (style in listOf("Natural", "Polite", "Professional", "Friendly", "Shorter"))
                 option(style) { refine(style) }
-            if (state.transcript.isNotEmpty()) option("Transcript") { inspecting = true; render() }
-            if (host.draft != null && state.source == null) option("Use current draft", ::restoreDraft)
+            if (online && state.transcript.isNotEmpty()) option("Transcript") { inspecting = true; render() }
+            if (canRestore) option("Restore original draft", ::restoreDraft)
         }
     }
 
@@ -937,10 +937,8 @@ internal class WorkspacePanel(
             mode.isEnabled = canEdit
             modeArrows.alpha = if (canEdit) 1f else .38f
         }
-        more.setImageResource(if (online) R.drawable.ic_wand else R.drawable.ic_draft)
-        more.contentDescription = if (online) "Refine and more" else "Use current draft"
-        val restorable = host.draft != null && state.source == null
-        more.available(canEdit && (restorable || (online && (!empty || state.transcript.isNotEmpty()))))
+        more.contentDescription = if (online) "Refine and more" else "Draft tools"
+        more.available(canEdit && (canRestore || (online && (!empty || state.transcript.isNotEmpty()))))
         clear.available(idle && (inspecting || (!empty && canEdit)))
         clear.setImageResource(if (inspecting) R.drawable.ic_back else R.drawable.ic_trash)
         clear.setColorFilter(if (inspecting) palette.ink else warning)

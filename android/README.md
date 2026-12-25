@@ -20,6 +20,8 @@ Run `PolicyTest` to check the challenge binding and `VisualTest.setupAndPalettes
 
 With Pro on, small teal dots mark the toolbar mic and **Language Tools**. Tap the mic to dictate a phrase online at the cursor. Hold the microphone until **Offline** appears, then release for offline dictation. In the panel, tap **Pro Mode** to use Offline for that session. In **Language Tools**, choose **∞** for continuous dictation, the microphone for a single phrase, or the speaking head to give an instruction. **Paste** previews text locally. Use the wand for tone and the translate icon for languages, then confirm with the checkmark. Close the panel to discard its history.
 
+In either mode, choose **Restore original draft** from the wand menu to return to the text you started with. This changes only the preview. Tap **Undo** to bring back the previous version.
+
 ## Keyboard tools
 
 - Hold **◌ော** and slide to **◌ေါ်**, **◌ော့** or **◌ေါ့**. Try **န** + **◌ဲ့** (hold **◌ါ**) for **နဲ့**, or **ပ** + **◌ြီး** (hold **◌ြ**) for **ပြီး**. Hold **◌ုံ** for **◌ုံး**. Slide on **◌ူ** for **◌ူး** or **◌ူ့**. For kinzi (**င်္**), hold **င** and slide. Hold **အ** for **ဤ**. Use the symbol pages or numpad for arithmetic.
@@ -206,6 +208,8 @@ Look for `smoke=PASS` and instrumentation code `-1` for each suite. The first co
 ## Verify speech
 
 `VisualTest.workspaceFitsEveryStateOnNarrowKeyboards` checks each Language Tools row at phone and minimum floating widths. It also checks that the Japanese voice setup action opens the voice installer without sending any text.
+
+`ReviewTest` checks the wand menu after Paste, dictation, translation and Pro edits. Restoring the original draft must stay local, and Undo must recover the previous preview without granting pasted text permission to replace the field.
 
 Build `:app:assembleDebug :app:assembleDebugAndroidTest` and set `ANDROID_SERIAL` to a disposable emulator. `bash ci/smoke.sh missingVoice` checks refusal and cancellation during initialization. `bash ci/smoke.sh systemVoice` requires a functioning offline English system voice for playback, pause, speed and resume. Both reset MBoard data and enable its keyboard.
 

@@ -240,13 +240,27 @@ final class DirectTranslationTests: XCTestCase {
         refine.sendAction(try XCTUnwrap(refine.menu?.children.first as? UIAction))
         for _ in 0..<80 where preview.text == text { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertEqual(preview.text, "Revised text")
+        let restore = try XCTUnwrap(refine.menu?.children.compactMap { $0 as? UIAction }
+            .first { $0.identifier.rawValue == "workspaceRestore" })
+        refine.sendAction(restore)
+        XCTAssertEqual(preview.text, text)
+        try control("workspaceUndo").sendActions(for: .touchUpInside)
+        XCTAssertEqual(preview.text, "Revised text")
+        XCTAssertEqual(requests, 1)
         panel.process = { _ in throw ProConnection.Failure.enrollment }
         refine.sendAction(try XCTUnwrap(refine.menu?.children.first as? UIAction))
         for _ in 0..<80 where panel.online { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertEqual(mode.accessibilityLabel, "Offline Mode")
         XCTAssertFalse(mode.isUserInteractionEnabled)
         XCTAssertTrue(continuous.isHidden)
-        XCTAssertNil(refine.menu)
+        let local = try XCTUnwrap(refine.menu?.children.compactMap { $0 as? UIAction })
+        XCTAssertEqual(local.map { $0.identifier.rawValue }, ["workspaceRestore"])
+        refine.sendAction(restore)
+        XCTAssertEqual(preview.text, "Revised text")
+        refine.sendAction(try XCTUnwrap(local.first))
+        XCTAssertEqual(preview.text, text)
+        XCTAssertFalse(refine.isEnabled)
+        try control("workspaceUndo").sendActions(for: .touchUpInside)
         XCTAssertEqual(preview.text, "Revised text")
         try control("workspaceUndo").sendActions(for: .touchUpInside)
         XCTAssertEqual(preview.text, text)

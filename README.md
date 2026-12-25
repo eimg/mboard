@@ -180,7 +180,9 @@ Open **Language Tools** beside the microphone or in the logo menu. Tap the speak
 
 ## Read copied text in Burmese
 
-With **Allow Full Access**, open **Language Tools** and tap **Paste**. Check the suggested target, then tap the blue translation icon. Tap the speaker on the result to listen. Your reply stays in the field. Undo returns to the pasted message. Tap Undo again to restore the preview you had before pasting, if any. To return to the original reply, tap the document icon offline or choose **Use current draft** under the Pro wand.
+With **Allow Full Access**, open **Language Tools** and tap **Paste**. Check the suggested target, then tap the blue translation icon. Tap the speaker on the result to listen. Your reply stays in the field. Undo returns to the pasted message. Tap Undo again to restore the preview you had before pasting, if any.
+
+To return directly to the reply you started with, tap the wand and choose **Restore original draft**. This works in both modes after pasting, clearing, translating, dictating or editing a draft. Tap **Undo** to bring back the previous preview.
 
 Copy the result, or tap the checkmark to insert it at the current cursor. Closing the panel leaves your field alone. For offline translation into Burmese, install the model under **MBoard → Translation**. Other supported languages use Apple Translation on iOS 18 or later and may need a one-time language download.
 

@@ -211,7 +211,7 @@ class Help : MBoardActivity() {
             "Opening Language Tools does not record or send text. The microphone and ∞ send audio through MBoard and OpenRouter to ElevenLabs Scribe. Continuous mode sends clips as you speak. " +
                 "Voice to intent also sends the transcript and active draft for writing. Refine sends the draft and your choice, including for translation. " +
                 "These writing requests go through OpenRouter to DeepSeek V4.1 Flash on DigitalOcean or Fireworks AI. Providers may process requests outside Singapore. " +
-                "Paste and Use current draft stay local until you request an online edit.")
+                "Paste and Restore original draft run on your device. Check the preview before requesting an online edit.")
         step("Pro privacy and controls",
             "MBoard processes audio, transcripts, drafts and replies in memory without saving or logging them on our server. We require zero data retention routes and disallow provider training. " +
                 "Providers may cache prompts in memory. OpenRouter keeps usage metadata, may categorize prompts anonymously and may retain material flagged for suspected child sexual abuse for review and legal reporting. " +
