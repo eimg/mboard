@@ -77,9 +77,10 @@ internal object Offline {
             var packStage: Direction? = null
             try {
                 Passage.validate(source)
-                val direction = selection ?: Languages.detect(app, source)
+                val direction = selection?.resolveSource { Languages.detect(app, source).language }
+                    ?: Languages.detect(app, source)
                 if (job.stopped.get()) return@execute
-                if (direction.language == "my") {
+                if (direction.language == "my" || direction.from == direction.language) {
                     notify(Status.Result(Translation(source, false, false), direction))
                     return@execute
                 }

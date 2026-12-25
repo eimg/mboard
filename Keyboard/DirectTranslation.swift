@@ -871,7 +871,10 @@ struct DirectTranslationView: View {
         }
         result = text
         if language != .english { languages.installed.insert(language) }
-        if remember { UserDefaults.standard.set(language.rawValue, forKey: TranslationTarget.lastUsedKey) }
+        // Only a Burmese draft should change the next outgoing target.
+        if remember && !englishInput {
+            UserDefaults.standard.set(language.rawValue, forKey: TranslationTarget.lastUsedKey)
+        }
         if let completed { completed(text, language) }
         else { UIAccessibility.post(notification: .announcement, argument: text) }
     }

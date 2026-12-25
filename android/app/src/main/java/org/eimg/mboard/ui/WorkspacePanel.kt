@@ -469,7 +469,7 @@ internal class WorkspacePanel(
         translateOffline(when {
             state.target == "my" -> if (state.guessed) null else Direction(true, state.input)
             state.input == "my" -> Direction(false, state.target)
-            // Identify an ambiguous source only when the user has not named one.
+            state.guessed -> Direction(false, state.target, from = Direction.AUTOMATIC)
             else -> Direction(false, state.target, from = state.input)
         })
     }
@@ -484,7 +484,11 @@ internal class WorkspacePanel(
                 is Status.Reading -> render(if (update.message == "Preparing translation…") TRANSLATING else update.message)
                 is Status.Failure -> translationFailed(update, route, remember)
                 is Status.Result -> {
-                    val from = if (route == null) update.direction?.language ?: "en" else state.input
+                    val from = when {
+                        route == null -> update.direction?.language ?: "en"
+                        route.from == Direction.AUTOMATIC -> update.direction?.from ?: "my"
+                        else -> state.input
+                    }
                     val to = if (route == null || route.incoming) "my" else route.language
                     val credit = (update.direction ?: route)?.extra == true
                     if (remember && from == "my" && to != "my") Languages.remember(context, Direction(false, to))

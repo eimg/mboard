@@ -289,6 +289,16 @@ class ReviewTest {
         assertTrue(shows("ありがとう"))
         assertTrue(shows("TH"))
         assertEquals(Direction(false), Languages.preferred(activity))
+
+        // Identifying a Latin-script source must also work when English is the target.
+        activity.copyPrivate("Merci beaucoup.")
+        button("Paste").performClick()
+        choose("Translate to မြန်မာ, choose language", "English")
+        translate()
+        val french = routes.last()!!.resolveSource { "fr" }
+        assertEquals(Direction(false, "en", from = "fr"), french)
+        respond(text = "Thank you.", route = french)
+        assertTrue(shows("Thank you.") && shows("FR"))
     }
 
     @Test fun proKeepsTheTranslatedLanguageAndRetriesOnlyTheChosenStyle() {

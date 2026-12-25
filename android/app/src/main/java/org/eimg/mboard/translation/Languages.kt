@@ -17,6 +17,12 @@ import java.util.concurrent.TimeUnit
 /** One end is Burmese unless [from] names another source, as in Thai to English.
  * For an incoming translation the picker corrects the source. */
 internal data class Direction(val incoming: Boolean, val language: String = "en", val from: String? = null) {
+    /** Resolve an automatic foreign source on the translation worker before looking up packs. */
+    fun resolveSource(detect: () -> String): Direction {
+        if (from != AUTOMATIC) return this
+        return copy(from = detect().takeUnless { it == "my" })
+    }
+
     val packs get() = listOfNotNull(from, language).filter { it != "en" && it != "my" }
     val extra get() = packs.isNotEmpty()
     val usesModel get() = from == null
@@ -50,6 +56,8 @@ internal data class Direction(val incoming: Boolean, val language: String = "en"
     }
 
     companion object {
+        const val AUTOMATIC = "und"
+
         fun saved(code: String): Direction = when {
             code == "my" -> Direction(true)
             code.endsWith(">my") -> Direction(true, code.substringBefore('>'))
@@ -97,7 +105,7 @@ internal object Languages {
             .edit().putString(if (note) NOTE_LAST else LAST, direction.language).apply()
     }
 
-    /** Called only for an explicit clipboard read, on the translation worker. */
+    /** Called only for an explicit translation, on the translation worker. */
     fun detect(context: Context, source: String): Direction {
         if (source.none { it.isLetter() } || source.any { it.isMyanmarWord() } && !Passage.toBurmese(source))
             return Direction(true, "my")
