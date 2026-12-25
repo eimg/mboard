@@ -418,7 +418,8 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             return
         }
         anchored?.let {
-            if (newSelStart != it.position || newSelEnd != it.position) {
+            if (minOf(newSelStart, newSelEnd) != it.position ||
+                maxOf(newSelStart, newSelEnd) != it.position + it.selected.length) {
                 if (listening == null) return dismiss()
                 detachSpeech()
                 if (listening == null) toolbar()
@@ -763,7 +764,6 @@ internal class Keyboard : InputMethodService(), TouchTarget {
     /** Copied text and the current draft share one panel. Only a verified draft can be replaced. */
     private fun openWorkspace() {
         if (!active || !rules.assist) return
-        val online = proAllowed()
         session.finish()
         if (!active || !rules.assist || !editor.usable) return
         val epoch = editor.epoch
@@ -786,14 +786,15 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         val caret = at?.takeIf { it.collapsed }
         lateinit var panel: WorkspacePanel
         fun current() = active && tray === panel && editor.epoch == epoch && editor.usable && rules.assist &&
-            anchored === caret
+            anchored === at
         fun edit(before: Int, value: String, draftEdit: Boolean) {
             if (caret == null || !current()) return panel.rejected(FIELD_CHANGED)
             applyReviewed(caret, before, value, draftEdit = draftEdit)
         }
         val host = WorkspaceHost(
-            draft, canInsert = caret != null, microphone = voiceAllowed(), current = ::current,
-            verified = { current() && (at == null || at.matches(editor.read(maxOf(256, at.left.length, at.right.length)))) && current() },
+            draft, canInsert = caret != null, microphone = { at != null && voiceAllowed() },
+            proAllowed = ::proAllowed, current = ::current,
+            verified = { current() && at != null && at.matches(editor.read(maxOf(256, at.left.length, at.right.length))) && current() },
             insert = { value -> edit(0, if (caret == null) value else Transcript.insertion(caret, value, prefs.spacing), false) },
             apply = { value, replace ->
                 if (replace) edit(caret?.left?.length ?: 0, value, true) else edit(0, "\n\n" + value, true)
@@ -801,9 +802,9 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             freeMemory = ::freeSpeechMemory, setup = { openScreen(Models::class.java) },
             translator = createTranslator(), record = createRecording, pro = pro
         )
-        panel = WorkspacePanel(this, online, ::dismiss, host)
+        panel = WorkspacePanel(this, at != null && proAllowed(), ::dismiss, host)
         showPanel(panel)
-        anchored = caret
+        anchored = at
         freeSpeechMemory()
         panel.begin(notice)
     }

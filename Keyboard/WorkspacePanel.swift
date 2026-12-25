@@ -69,7 +69,9 @@ final class WorkspacePanel: KeyboardToolPanel {
     private var applyRow: UIView?
     private var voice: ReadAloud?
     private var stageID = UUID()
-    private let pro: Bool, fullAccess: Bool, microphone: Bool, canInsert: Bool
+    private let fullAccess: Bool, microphone: Bool, canInsert: Bool
+    private var pro: Bool
+    private let proEnabled: () -> Bool
     // Opening sends nothing, so a Pro session can go offline before any request.
     private(set) var online: Bool
     private let dismiss: () -> Void
@@ -117,9 +119,11 @@ final class WorkspacePanel: KeyboardToolPanel {
     var process: (ProRequest) async throws -> ProReply = { try await ProConnection.call($0) }
 
     init(online: Bool, fullAccess: Bool, microphone: Bool, canInsert: Bool,
+         proEnabled: @escaping () -> Bool,
          current: @escaping () -> Bool, capture: DictationAudioCapture? = nil,
          close: @escaping () -> Void) {
         self.current = current
+        self.proEnabled = proEnabled
         self.pro = online
         self.online = online
         self.fullAccess = fullAccess
@@ -229,7 +233,6 @@ final class WorkspacePanel: KeyboardToolPanel {
         modeArrows.image = UIImage(systemName: "chevron.up.chevron.down",
             withConfiguration: UIImage.SymbolConfiguration(pointSize: 9, weight: .semibold))
         modeArrows.tintColor = .secondaryLabel
-        modeArrows.isHidden = !pro
         [modeDot, modeCaption, modeArrows].forEach { modeRow.addArrangedSubview($0) }
         modeRow.alignment = .center
         modeRow.spacing = 5
@@ -381,8 +384,11 @@ final class WorkspacePanel: KeyboardToolPanel {
         timeout = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] timer in
             MainActor.assumeIsolated {
                 guard let self, !self.retired else { timer.invalidate(); return }
-                if !self.valid || (!self.installing && self.voice?.active != true && self.mode == nil && Date() >= self.deadline) { self.dismiss() }
-                else if self.voice?.active == true || self.installing { self.deadline = Date().addingTimeInterval(180) }
+                if self.online && !self.proEnabled() { self.endPro() }
+                if !self.valid { self.dismiss() }
+                else if self.voice?.active == true || self.installing || self.mode != nil || self.job != nil {
+                    self.deadline = Date().addingTimeInterval(Self.idleInterval)
+                } else if Date() >= self.deadline { self.dismiss() }
             }
         }
     }
@@ -400,6 +406,7 @@ final class WorkspacePanel: KeyboardToolPanel {
     /// Keeps the preview and its history. The toolbar and the Pro setting are unchanged.
     @objc private func switchMode() {
         guard pro, idle, valid, !inspecting else { return }
+        guard proEnabled() else { endPro(); return }
         online.toggle()
         guard valid else { online = false; render(); return }
         applyMode()
@@ -410,6 +417,7 @@ final class WorkspacePanel: KeyboardToolPanel {
     }
 
     private func applyMode() {
+        modeArrows.isHidden = !pro
         modeCaption.text = online ? "Pro Mode" : "Offline Mode"
         modeDot.isHidden = !online
         modeSwitch.accessibilityLabel = modeCaption.text
@@ -421,6 +429,16 @@ final class WorkspacePanel: KeyboardToolPanel {
         voiceKeys = !microphone ? [] : online ? [continuous, mic, intent] : [mic]
         for button in [continuous, intent] { button.isHidden = !online }
         layoutActions()
+    }
+
+    /// A rejected enrollment ends online work, but the draft is still local.
+    private func endPro() {
+        pro = false
+        online = false
+        applyMode()
+        limitTarget()
+        loadLanguages()
+        abort(ProConnection.message(ProConnection.Failure.enrollment))
     }
 
     // Leave the switch readable but inactive while working or listening.
@@ -462,7 +480,8 @@ final class WorkspacePanel: KeyboardToolPanel {
         preview.text = ""
     }
 
-    private var valid: Bool { !retired && current() }
+    private static let idleInterval: TimeInterval = 15 * 60
+    private var valid: Bool { !retired && current() && (!online || proEnabled()) }
     private var idle: Bool { mode == nil && job == nil && stage == nil }
     private var pending: Bool { !draft.isEmpty && !draft.utf8.elementsEqual((source?.source ?? "").utf8) }
     override func layoutSubviews() {
@@ -518,7 +537,7 @@ final class WorkspacePanel: KeyboardToolPanel {
         dismissApply()
         pasteRequest.cancel()
         menuRevision = UUID()
-        deadline = Date().addingTimeInterval(900)
+        deadline = Date().addingTimeInterval(Self.idleInterval)
         self.retryStyle = retryStyle
         retry.isHidden = retryStyle == nil
         let empty = draft.isEmpty
@@ -994,6 +1013,7 @@ final class WorkspacePanel: KeyboardToolPanel {
                 drain()
             } catch {
                 guard let self, !Task.isCancelled else { return }
+                if error as? ProConnection.Failure == .enrollment { endPro(); return }
                 // Retry only the chosen edit. A new voice request needs a fresh recording.
                 let busy = error as? ProConnection.Failure == .busy
                 abort(ProConnection.message(error), retryStyle: busy && valid ? style : nil)

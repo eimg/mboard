@@ -84,7 +84,7 @@ class ReviewTest {
     private fun begin(online: Boolean = false, draft: Boolean = true, canReplace: Boolean = true): WorkspacePanel {
         val at = if (draft) editor.draft()!! else null
         val host = WorkspaceHost(at?.let { WorkspaceDraft(it.left, canReplace, true) }, canInsert = true,
-            microphone = true, current = { true }, verified = { verified }, insert = { inserted += it },
+            microphone = { true }, proAllowed = { online }, current = { true }, verified = { verified }, insert = { inserted += it },
             apply = { value, replace ->
                 val result = if (replace) edits.apply(at!!, at.left.length, value) else edits.apply(at!!, 0, "\n\n" + value)
                 calls += result
@@ -399,6 +399,13 @@ class ReviewTest {
         settle { !prefs.proEnabled }
         assertTrue(shows("Copied message"))
         assertFalse(shows("Retry"))
+        assertTrue(shows("Offline Mode"))
+        assertNull(find("Refine and more"))
+        assertNull(find("Continuous dictation"))
+        translate()
+        assertEquals(listOf("Copied message"), sources)
+        assertEquals(1, pro.styles.size)
+        button("Back to editing").performClick()
         button("Insert").performClick()
         assertEquals(listOf("Copied message"), inserted)
     }

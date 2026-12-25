@@ -206,7 +206,7 @@ final class DirectTranslationTests: XCTestCase {
     @MainActor func testSwitchingModeKeepsThePreviewAndSendsNothing() async throws {
         let field = ProTestField(), mic = DictationCaptureFixture()
         let panel = WorkspacePanel(online: true, fullAccess: true, microphone: true, canInsert: true,
-                                   current: { true }, capture: mic, close: {})
+                                   proEnabled: { true }, current: { true }, capture: mic, close: {})
         defer { panel.retire() }
         var requests = 0
         panel.process = { _ in requests += 1; return ProReply(text: "Revised text") }
@@ -236,12 +236,29 @@ final class DirectTranslationTests: XCTestCase {
         XCTAssertFalse(mode.isUserInteractionEnabled, "Recording keeps its mode.")
         mode.sendActions(for: .touchUpInside)
         XCTAssertEqual(mode.accessibilityLabel, "Pro Mode")
+        continuous.sendActions(for: .touchUpInside)
+        refine.sendAction(try XCTUnwrap(refine.menu?.children.first as? UIAction))
+        for _ in 0..<80 where preview.text == text { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(preview.text, "Revised text")
+        panel.process = { _ in throw ProConnection.Failure.enrollment }
+        refine.sendAction(try XCTUnwrap(refine.menu?.children.first as? UIAction))
+        for _ in 0..<80 where panel.online { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(mode.accessibilityLabel, "Offline Mode")
+        XCTAssertFalse(mode.isUserInteractionEnabled)
+        XCTAssertTrue(continuous.isHidden)
+        XCTAssertNil(refine.menu)
+        XCTAssertEqual(preview.text, "Revised text")
+        try control("workspaceUndo").sendActions(for: .touchUpInside)
+        XCTAssertEqual(preview.text, text)
+        XCTAssertTrue(try control("workspaceTranslate").isEnabled)
+        mode.sendActions(for: .touchUpInside)
+        XCTAssertFalse(panel.online)
     }
 
     @MainActor func testPreviewActionsStayBoundToTheReviewedText() async throws {
         let field = ProTestField()
         let panel = WorkspacePanel(online: true, fullAccess: true, microphone: false, canInsert: true,
-                                   current: { true }, close: {})
+                                   proEnabled: { true }, current: { true }, close: {})
         defer { panel.retire() }
         panel.begin(TranslationField(anchor: field.context))
         func button(_ name: String) throws -> UIButton {
@@ -739,7 +756,7 @@ extension DirectDictationTests {
         let anchor = field.context
         var permitted = true
         let panel = WorkspacePanel(online: true, fullAccess: true, microphone: true, canInsert: true,
-                                   current: { permitted && anchor.matchesWorkspace(field.context) },
+                                   proEnabled: { true }, current: { permitted && anchor.matchesWorkspace(field.context) },
                                    capture: mic, close: {})
         panel.onContext = { anchor.matchesWorkspace($0) }
         defer { panel.retire() }

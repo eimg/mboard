@@ -129,7 +129,7 @@ class VisualTest {
 
     private fun workspace(ctx: android.content.Context, text: String?, online: Boolean = false, translator: Translator = Translator { _, _, _, _ -> TranslationJob() },
                           record: ((VoiceUpdate) -> Unit) -> Unit = {}): WorkspacePanel {
-        val host = WorkspaceHost(text?.let { WorkspaceDraft(it, true, true) }, canInsert = true, microphone = true,
+        val host = WorkspaceHost(text?.let { WorkspaceDraft(it, true, true) }, canInsert = true, microphone = { true }, proAllowed = { online },
             current = { true }, verified = { true }, insert = {}, apply = { _, _ -> }, freeMemory = {}, setup = {},
             translator = translator, record = { _, report ->
                 record(report)

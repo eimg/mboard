@@ -1291,22 +1291,19 @@ final class KeyboardViewController: UIInputViewController {
         localVoice.tearDown()
         reloadKeyboardAccessPreferences()
         let access = hasFullAccess
+        let microphone = permitsDictation && directVoiceEnabled
         guard !online || workspaceOnline else { return }
-        weak var opened: WorkspacePanel?
         let current = { [weak self] in
             guard let self, self.toolDocument == document, self.translationContextEligible,
                   anchor.matchesWorkspace(self.editHost.context), !access || self.hasFullAccess else { return false }
-            // Only a session that is still using Pro depends on it.
-            return opened?.online == false || !online
-                || (self.permitsDictation && self.directVoiceEnabled && ProConnection.enabled)
+            return !microphone || (self.permitsDictation && self.directVoiceEnabled)
         }
-        let panel = WorkspacePanel(online: online, fullAccess: access,
-                                   microphone: permitsDictation && directVoiceEnabled,
+        let panel = WorkspacePanel(online: online, fullAccess: access, microphone: microphone,
                                    canInsert: anchor.selection?.isEmpty != false && observesCurrentCaret,
+                                   proEnabled: { ProConnection.enabled },
                                    current: current, close: { [weak self] in self?.closeTool() })
         // As in EmojiPicker, keep the clear space around toolbar icons tappable
         // when the typing surface underneath is hidden.
-        opened = panel
         panel.backgroundColor = touchSurface.backgroundColor
         panel.parentController = self
         panel.prepareSpeech = { [weak self] in

@@ -22,6 +22,7 @@ import org.eimg.mboard.engine.Dimensions
 import org.eimg.mboard.engine.isMyanmarWord
 import org.eimg.mboard.pro.ProCapture
 import org.eimg.mboard.pro.ProClient
+import org.eimg.mboard.pro.ProError
 import org.eimg.mboard.pro.ProPhrase
 import org.eimg.mboard.pro.ProService
 import org.eimg.mboard.pro.fitsPro
@@ -42,7 +43,7 @@ internal class WorkspaceDraft(val text: String, val canReplace: Boolean, val can
 
 /** What the keyboard allows in one session. The panel never reads or edits the field itself. */
 internal class WorkspaceHost(
-    val draft: WorkspaceDraft?, val canInsert: Boolean, val microphone: Boolean,
+    val draft: WorkspaceDraft?, val canInsert: Boolean, val microphone: () -> Boolean, val proAllowed: () -> Boolean,
     val current: () -> Boolean,
     /** Reads the field again. Require it before anything leaves the device. */
     val verified: () -> Boolean,
@@ -57,7 +58,7 @@ internal class WorkspaceHost(
 /** One place to translate, refine, dictate and listen. With [pro] on, a session can switch to Offline and back. */
 @SuppressLint("ViewConstructor")
 internal class WorkspacePanel(
-    context: Context, private val pro: Boolean, private val leave: () -> Unit, private val host: WorkspaceHost
+    context: Context, private var pro: Boolean, private val leave: () -> Unit, private val host: WorkspaceHost
 ) : Tray(context, "Language Tools", leave) {
     private data class Preview(
         val text: String = "", val source: WorkspaceDraft? = null, val transcript: String = "",
@@ -204,7 +205,7 @@ internal class WorkspacePanel(
         addView(View(context).apply { setBackgroundColor(palette.line) }, context.dp(1), context.dp(24))
         addView(translate, context.dp(46), -1)
     }
-    private val voiceButtons = Voice.entries.filter { host.microphone && (pro || it == Voice.MIC) }.associateWith { key ->
+    private val voiceButtons = Voice.entries.filter { host.microphone() && (pro || it == Voice.MIC) }.associateWith { key ->
         context.iconButton(key.icon, key.title) { record(key) }
     }
     private val commit = context.iconButton(R.drawable.ic_check, "Insert") { commit() }.apply {
@@ -288,12 +289,28 @@ internal class WorkspacePanel(
     /** Opening sends nothing, so a session can go offline before any request. Pro itself stays on. */
     private fun switchMode() {
         if (!pro || !editable) return
+        if (!host.proAllowed()) return endPro()
         tapFeedback()
         online = !online
         state = state.supported()
         row = Row.EDIT
         render()
         mode.announceForAccessibility(modeName.text)
+    }
+
+    /** A rejected registration ends online work for the rest of this session. */
+    private fun endPro(message: String = ProError(401).explanation) {
+        pro = false
+        online = false
+        ViewCompat.removeAccessibilityAction(mode, AccessibilityActionCompat.ACTION_CLICK.id)
+        mode.setOnClickListener(null)
+        mode.isEnabled = true
+        mode.isClickable = false
+        mode.isFocusable = false
+        mode.contentDescription = null
+        modeArrows.visibility = GONE
+        state = state.supported()
+        abort(message)
     }
 
     /** A target chosen in one mode, or restored by Undo, may not exist in the other. */
@@ -572,7 +589,9 @@ internal class WorkspacePanel(
             it.stop()
             return render()
         }
-        if (!editable) return
+        if (!editable || (!online && key != Voice.MIC)) return
+        if (online && !host.proAllowed()) return endPro()
+        if (!host.microphone()) return abort(context.getString(R.string.mic_setup))
         if (online && key == Voice.INTENT && !state.text.fitsPro()) return render(PRO_LIMIT)
         if (!host.verified()) return changed()
         tapFeedback()
@@ -690,7 +709,7 @@ internal class WorkspacePanel(
     }
 
     private fun refine(style: String) {
-        if (!editable || state.text.isBlank()) return
+        if (!online || !editable || state.text.isBlank()) return
         if (!state.text.fitsPro()) return render(PRO_LIMIT)
         val target = PRO_STYLES.entries.firstOrNull { it.value == style }?.key
         // Natural asks for Burmese. Keep a translated reply in its own language.
@@ -729,6 +748,10 @@ internal class WorkspacePanel(
             audio?.fill(0)
             return changed()
         }
+        if (!online || !host.proAllowed()) {
+            audio?.fill(0)
+            return endPro()
+        }
         val active = host.pro.client()
         client = active
         progress = message
@@ -738,8 +761,10 @@ internal class WorkspacePanel(
             client = null
             progress = null
             if (!host.verified()) return@request changed()
+            if (!host.proAllowed()) return@request endPro()
             response.fold(receive) { failure ->
                 val error = context.proError(failure)
+                if (error.status == 401) return@request endPro(error.explanation)
                 // Speech needs a fresh recording. Only a chosen text edit can be repeated.
                 abort(error.explanation, style.takeIf { error.status == 429 || error.status == 503 })
             }
@@ -924,7 +949,7 @@ internal class WorkspacePanel(
         val text = message ?: progress ?: if (capture != null) context.getString(R.string.mic_recording) else ""
         val hint = shown.isEmpty() && partial == null
         val content = partial ?: shown.ifEmpty {
-            if (text.isNotEmpty()) "" else if (host.microphone) "မိုက်ကိုနှိပ်ပြီး ပြောပါ သို့မဟုတ် စာကူးထည့်ပါ။" else "စာကူးထည့်ပါ။"
+            if (text.isNotEmpty()) "" else if (host.microphone()) "မိုက်ကိုနှိပ်ပြီး ပြောပါ သို့မဟုတ် စာကူးထည့်ပါ။" else "စာကူးထည့်ပါ။"
         }
         if (preview.text.toString() != content) {
             if (partial == null) scroll.scrollTo(0, 0)

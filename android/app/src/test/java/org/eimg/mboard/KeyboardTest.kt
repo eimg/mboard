@@ -962,6 +962,25 @@ class KeyboardTest {
         service.onUpdateSelection(0, 0, 1, 1, -1, -1)
         assertFalse("Moving the caret closes the session", (view as Keys).showingPanel)
         assertTrue(offline.isEmpty() && pro.segments.isEmpty())
+        tap("Language Tools, Pro online", "Dictate, Pro online")
+        prefs.proEnabled = false
+        assertTrue(pro.speak().all { it == 0.toByte() })
+        assertEquals(0, pro.uploads)
+        assertFalse(has("Dictate, Pro online"))
+        tap("Close panel")
+        prefs.proEnabled = true
+        // A host that exposes no editor window still permits an independent local preview.
+        start { host ->
+            object : InputConnectionWrapper(host, false) {
+                override fun getSurroundingText(beforeLength: Int, afterLength: Int, flags: Int): SurroundingText? = null
+                override fun getExtractedText(request: android.view.inputmethod.ExtractedTextRequest?, flags: Int) = null
+            }
+        }
+        clipboard.setPrimaryClip(ClipData.newPlainText("", "Hello"))
+        tap("Language Tools, Pro online", "Paste")
+        assertTrue(has("Read Aloud") && has("Translate to မြန်မာ"))
+        assertFalse(has("Refine and more") || has("Dictate") || has("Dictate, Pro online") || has("Insert"))
+        tap("Close panel")
         start(options = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)
         assertFalse(has("Dictation, Pro online"))
         tap("Burmese dictation")
@@ -1320,6 +1339,13 @@ class KeyboardTest {
         assertFalse(has("Apply changes") || has("Insert"))
         tap("Close panel")
         assertEquals(3, middle.selectionStart)
+        middle.setSelection(1, 3)
+        service.onUpdateSelection(3, 3, 1, 3, -1, -1)
+        tap("Language Tools")
+        assertTrue((view as Keys).showingPanel)
+        middle.setSelection(3)
+        service.onUpdateSelection(1, 3, 3, 3, -1, -1)
+        assertFalse("Leaving the original selection closes the preview", (view as Keys).showingPanel)
     }
 
     private fun translate() {

@@ -139,8 +139,8 @@ Work from this directory in the repository or the top level of the standalone ZI
 # Run from android/ or the extracted source root.
 ./gradlew :app:assembleDebug
 ./gradlew :app:testDebugUnitTest --tests '*SessionTest' --tests '*EditsTest'
-# Pro code dismissal, local paste, editor changes, continuous speech after silence and 16 kHz conversion
-./gradlew :app:testDebugUnitTest --tests '*VisualTest.setupAndPalettes' --tests '*KeyboardTest.proPaste*' --tests '*EditsTest' --tests '*SpeechTest'
+# Pro setup, access loss, local paste, language detection, editor changes and speech
+./gradlew :app:testDebugUnitTest --tests '*VisualTest.setupAndPalettes' --tests '*KeyboardTest.proWorkspace*' --tests '*KeyboardTest.workspaceOpens*' --tests '*ReviewTest' --tests '*EditsTest' --tests '*SpeechTest'
 # Burmese composition, Pa’O, Pali & Sanskrit, regional keyboards, Shift, Number Row and dictionaries
 ./gradlew :app:testDebugUnitTest --tests '*SessionTest' --tests '*TypingTest' --tests '*KeyboardTest' --tests '*LayoutsTest' --tests '*GestureTest' --tests '*LexiconTest'
 ```

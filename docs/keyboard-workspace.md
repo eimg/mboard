@@ -29,6 +29,8 @@ The top toolbar keeps Close, Paste, Undo, Copy, the speaker, the wand or restore
 
 ## Session boundaries
 
+If Pro access expires, the panel stops online work and keeps the preview and Undo history offline. A failed action is never repeated automatically. Re-enable Pro in MBoard to use it in a new session.
+
 The workspace opens in Pro Mode when Pro is on. Opening sends nothing. Tap the mode label to use Offline for that session, and again to return to Pro. The switch keeps the preview and Undo history, and is dimmed while recording, processing or listening. If the target language is unavailable in the new mode, use Burmese, or English for Burmese text. The next session follows the Pro setting. With Pro off, the label is plain text. Changing Pro in the app requires leaving the keyboard. Reopening starts a fresh session. Closing or losing the verified context cancels capture, queued requests and playback. Ignore late results and never resubmit automatically. Already sent requests may finish remotely.
 
 ## Android differences
