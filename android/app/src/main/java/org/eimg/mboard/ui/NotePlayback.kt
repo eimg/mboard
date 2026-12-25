@@ -31,6 +31,16 @@ import org.eimg.mboard.speech.SystemReading
 import org.eimg.mboard.translation.Languages
 import org.eimg.mboard.translation.Passage
 
+internal fun Context.speechProgress() = ProgressBar(this, null, android.R.attr.progressBarStyleSmall).apply {
+    // ProgressBar drives the rotation. Keep a full-size arc visible from the first frame.
+    indeterminateDrawable = android.graphics.drawable.RotateDrawable().apply {
+        drawable = context.getDrawable(R.drawable.ic_speech_progress)
+    }
+    indeterminateTintList = android.content.res.ColorStateList.valueOf(colors.accent)
+    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    visibility = View.GONE
+}
+
 // IME contexts need a new task. Never attach the passage or clipboard contents.
 private fun Context.openSpeechSettings() {
     val engine = Settings.Secure.getString(contentResolver, Settings.Secure.TTS_DEFAULT_SYNTH)

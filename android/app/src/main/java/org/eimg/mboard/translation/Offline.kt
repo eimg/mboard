@@ -84,28 +84,30 @@ internal object Offline {
                     return@execute
                 }
                 val files = pack(app)
-                files.recover()
-                if (!files.present()) {
-                    notify(Status.Failure("Download the English ↔ Burmese model (266 MB) once in MBoard to translate offline.", true))
-                    return@execute
-                }
-                if (verified != stamp(files)) {
-                    val checking = ModelPack.Work(files.size) { percent, _ ->
-                        if (percent % 5 == 0) notify(Status.Reading("Verifying model  ·  $percent%"))
-                    }
-                    job.check(checking)
-                    try {
-                        files.verify(checking)
-                    } catch (cancel: CancellationException) {
-                        throw cancel
-                    } catch (_: Exception) {
-                        verified = null
-                        invalid = true
-                        notify(Status.Failure("Model verification failed. Download a fresh copy.", true))
+                if (direction.usesModel) {
+                    files.recover()
+                    if (!files.present()) {
+                        notify(Status.Failure("Download the English ↔ Burmese model (266 MB) once in MBoard to translate offline.", true))
                         return@execute
                     }
-                    invalid = false
-                    verified = stamp(files)
+                    if (verified != stamp(files)) {
+                        val checking = ModelPack.Work(files.size) { percent, _ ->
+                            if (percent % 5 == 0) notify(Status.Reading("Verifying model  ·  $percent%"))
+                        }
+                        job.check(checking)
+                        try {
+                            files.verify(checking)
+                        } catch (cancel: CancellationException) {
+                            throw cancel
+                        } catch (_: Exception) {
+                            verified = null
+                            invalid = true
+                            notify(Status.Failure("Model verification failed. Download a fresh copy.", true))
+                            return@execute
+                        }
+                        invalid = false
+                        verified = stamp(files)
+                    }
                 }
                 if (job.stopped.get()) return@execute
                 val info = ActivityManager.MemoryInfo()
@@ -117,9 +119,10 @@ internal object Offline {
                 // Only failures in pack lookup or the ML Kit pass can fall back to local English.
                 if (direction.extra) {
                     packStage = direction
-                    if (!Languages.installed(app, direction.language)) {
-                        notify(Status.Failure("Download the ${direction.name} pack to translate offline.",
-                            missing = direction))
+                    direction.packs.firstOrNull { !Languages.installed(app, it) }?.let { code ->
+                        val missing = if (code == direction.language) direction else Direction(true, code)
+                        notify(Status.Failure("Download the ${missing.name} pack to translate offline.",
+                            missing = missing))
                         return@execute
                     }
                 }

@@ -1,4 +1,6 @@
-# One iOS keyboard workspace for Offline and Pro
+# One keyboard workspace for Offline and Pro
+
+This describes the iOS and Android keyboards. [Android differences](#android-differences) lists where the two diverge.
 
 The keyboard has two entry points. Tap the **microphone** to type a phrase directly. Open **Translate & Listen** to review text before applying it. Both work in the same place with Pro on or off. The only processing setting is in **MBoard → Pro**.
 
@@ -29,4 +31,15 @@ The top toolbar keeps Close, Paste, Undo, Copy, the speaker, the wand or restore
 
 The keyboard chooses the processing mode when the workspace opens. Changing Pro in the app requires leaving the keyboard. Reopening starts a fresh session. Closing or losing the verified context cancels capture, queued requests and playback. Ignore late results and never resubmit automatically. Already sent requests may finish remotely.
 
-See the [iOS specification](../PROJECT_SPEC.md) for setup, limits, language packs, microphone ownership and editing safeguards. Shortcuts and MSpeech Lite retain their own offline workflows.
+## Android differences
+
+- Panel controls use the keyboard theme and native Android menus. TalkBack reads full language names.
+- Mark the online mic and Translate & Listen with the same teal dots and add “Pro online” to their labels. Hold and release works as on iOS. TalkBack’s long-press action starts the offline session directly.
+- Offline Translate accepts up to 2,000 written units. The preview holds up to 5,000 for listening, pasting and Pro.
+- Add Below and Replace both offer a single Undo after a verified edit.
+- With the caret inside the text, show the complete field for listening and copying and hide edits. Moving the caret closes the session.
+- If a write cannot be confirmed, keep the result available to copy and turn off every other action except Close.
+- Keep the panel at the typing height. It does not grow for long results or split into columns on tablets.
+- Close an untouched session after 15 minutes. Playback, recording and downloads keep it open.
+
+See the [iOS specification](../PROJECT_SPEC.md) and [Android specification](../android/ANDROID_SPEC.md) for setup, limits, language packs, microphone ownership and editing safeguards. Shortcuts and MSpeech Lite retain their own offline workflows.

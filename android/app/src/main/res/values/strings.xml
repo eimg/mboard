@@ -24,7 +24,7 @@
     <string name="copied_check">✓ Copied</string>
     <string name="handwriting_title">လက်ရေး</string>
     <string name="burmese_handwriting">မြန်မာလက်ရေး</string>
-    <string name="translate_title">Translate Draft</string>
+    <string name="translate_title">Translate &amp; Listen</string>
     <string name="show_english">Show English</string>
     <string name="saving_translation">Saving…</string>
     <string name="retry_save_translation">Retry Save</string>

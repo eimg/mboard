@@ -188,13 +188,16 @@ internal class AndroidEditor(private val connection: () -> InputConnection?, pri
         }.takeIf { epoch == generation && current === ic }
     }
 
-    fun draft(): Window? {
+    fun draft() = wholeField()?.takeIf { it.atEnd }
+
+    /** All of the text with the caret anywhere inside it. Only a caret at the end makes it a draft. */
+    fun wholeField(): Window? {
         if (!readable) return null
         val ic = current ?: return null
         val generation = epoch
         return host<Window?>(null) {
             extract(ic, VerifiedEdits.MAX, true)?.takeIf {
-                it.whole && it.atEnd && it.position <= VerifiedEdits.MAX
+                it.whole && it.collapsed && it.position <= VerifiedEdits.MAX
             }
         }.takeIf { readable && epoch == generation && current === ic }
     }

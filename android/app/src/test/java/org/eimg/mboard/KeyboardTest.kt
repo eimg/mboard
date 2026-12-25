@@ -766,7 +766,7 @@ class KeyboardTest {
         assertTrue(prefs.autoReplace)
         tap("Keyboard tools")
         assertTrue(view.descendants().none { it is android.widget.Switch ||
-            it.contentDescription in listOf("Set up dictation", "Burmese dictation", "Translate Draft") })
+            it.contentDescription in listOf("Set up dictation", "Burmese dictation", "Translate & Listen") })
     }
 
     @Test fun clearingWordsRequiresConfirmationAndKeepsShortcuts() {
@@ -824,30 +824,146 @@ class KeyboardTest {
         return callbacks
     }
 
-    @Test fun proPasteRequiresConfirmationAndPrivateFieldsKeepOfflineDictation() {
-        val offline = voice()
+    /** Online speech with no microphone or network. [answer] runs on the request thread. */
+    private class OnlineVoice(var answer: () -> org.json.JSONObject) {
+        val segments = mutableListOf<(ByteArray) -> Unit>()
+        var cancels = 0
+        @Volatile var uploads = 0
+        val service = org.eimg.mboard.pro.ProService({ context, continuous, level, segment, done ->
+            object : org.eimg.mboard.pro.ProCapture(context, continuous, level, segment, done) {
+                override fun start() { segments += segment; level(40) }
+                override fun stop() = Unit
+                override fun cancel() { cancels++ }
+            }
+        }, {
+            object : org.eimg.mboard.pro.ProClient() {
+                override fun voice(audio: ByteArray, instruction: Boolean, draft: String): org.json.JSONObject {
+                    uploads++
+                    assertEquals("", draft)
+                    return answer()
+                }
+                override fun cancel() = Unit
+            }
+        })
+        fun speak() = ByteArray(4) { 1 }.also { segments.last()(it) }
+    }
+
+    private fun online(text: String) = OnlineVoice { org.json.JSONObject().put("text", text).put("raw", text) }.also {
+        voice()
         prefs.proEnabled = true
+        service.pro = it.service
+    }
+
+    private fun settle(done: () -> Boolean) {
+        for (i in 0 until 400) {
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            if (done()) return
+            Thread.sleep(5)
+        }
+        fail("No reply")
+    }
+
+    private fun has(name: String) = view.descendants().any { it.contentDescription?.toString() == name }
+
+    @Test fun proDictatesInlineAndMovingOrTypingStopsItBeforeUpload() {
+        val pro = online("ရန်ကုန်")
+        val field = start()
+        tap("Dictation, Pro online")
+        assertFalse((view as Keys).showingPanel)
+        pro.speak()
+        settle { field.text.isNotEmpty() }
+        assertEquals("ရန်ကုန်", field.text.toString())
+        tap("Undo dictation", "Dictation, Pro online")
+        assertEquals("", field.text.toString())
+        tap("က")
+        val typed = field.text.toString()
+        assertTrue(pro.speak().all { it == 0.toByte() })
+        assertTrue(pro.cancels > 0)
+        tap("Dictation, Pro online")
+        field.setSelection(0)
+        service.onUpdateSelection(1, 1, 0, 0, -1, -1)
+        assertTrue(has("Dictation, Pro online"))
+        pro.speak()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals(1, pro.uploads)
+        assertEquals(typed, field.text.toString())
+        assertFalse(has("Insert dictation"))
+    }
+
+    @Test fun lateOnlineSpeechCannotReachAnotherFieldAndRejectionTurnsProOff() {
+        val gate = java.util.concurrent.CountDownLatch(1)
+        val pro = online("late")
+        pro.answer = { gate.await(); org.json.JSONObject().put("text", "late") }
+        start()
+        tap("Dictation, Pro online")
+        pro.speak()
+        val next = start()
+        gate.countDown()
+        Thread.sleep(20)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals("", next.text.toString())
+        pro.answer = { throw org.eimg.mboard.pro.ProError(401) }
+        tap("Dictation, Pro online")
+        pro.speak()
+        settle { !prefs.proEnabled }
+        assertTrue(has("Burmese dictation"))
+        assertEquals("", next.text.toString())
+    }
+
+    @Test fun holdingAMarkedShortcutUsesOfflineOnlyWhenReleasedInside() {
+        val pro = online("online")
+        val offline = voice()
+        val field = start(text = "draft")
+        activity.addContentView(view, ViewGroup.LayoutParams(-1, -2))
+        layoutKeyboard()
+        fun hold(name: String, slide: Boolean) {
+            val button = view.descendants().single { it.contentDescription?.toString() == name }
+            fun touch(action: Int, x: Float) {
+                val event = MotionEvent.obtain(0L, 1L, action, x, button.height / 2f, 0)
+                try { button.dispatchTouchEvent(event) } finally { event.recycle() }
+            }
+            touch(MotionEvent.ACTION_DOWN, button.width / 2f)
+            assertTrue(button.performLongClick())
+            assertTrue(offline.isEmpty())
+            if (slide) touch(MotionEvent.ACTION_MOVE, -40f)
+            touch(MotionEvent.ACTION_UP, if (slide) -40f else button.width / 2f)
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+        }
+        hold("Translate & Listen, Pro online", slide = true)
+        assertFalse((view as Keys).showingPanel)
+        hold("Translate & Listen, Pro online", slide = false)
+        assertTrue(view.descendants().filterIsInstance<TextView>().any { it.text.toString() == "Offline Mode" })
+        tap("Close panel")
+        layoutKeyboard()
+        hold("Dictation, Pro online", slide = true)
+        assertTrue(offline.isEmpty())
+        hold("Dictation, Pro online", slide = false)
+        assertEquals(1, offline.size)
+        assertTrue(pro.segments.isEmpty())
+        assertEquals("draft", field.text.toString())
+    }
+
+    @Test fun proWorkspacePastesLocallyAndPrivateFieldsKeepOfflineDictation() {
+        val pro = online("unused")
+        val offline = voice()
         val field = start()
         val clipboard = activity.getSystemService(ClipboardManager::class.java)
         clipboard.setPrimaryClip(ClipData.newPlainText("", "Hello မင်္ဂလာပါ"))
-        tap("Pro Mode", "Paste")
+        tap("Translate & Listen, Pro online")
+        assertFalse(view.descendants().filterIsInstance<TextView>().any { it.text.toString() == "Hello မင်္ဂလာပါ" })
+        tap("Paste")
         assertEquals("", field.text.toString())
-        assertTrue(offline.isEmpty())
-        tap("Insert draft")
+        tap("Insert")
         assertEquals("Hello မင်္ဂလာပါ", field.text.toString())
-        tap("Paste", "Replace draft")
-        assertEquals("Hello မင်္ဂလာပါ\nHello မင်္ဂလာပါ", field.text.toString())
-        tap("Clear", "Paste")
+        assertFalse((view as Keys).showingPanel)
+        tap("Undo edit")
         assertEquals("", field.text.toString())
+        tap("Translate & Listen, Pro online", "Paste")
         service.onUpdateSelection(0, 0, 1, 1, -1, -1)
-        service.onUpdateSelection(1, 1, 0, 0, -1, -1)
-        for (control in listOf("Continuous dictation", "Pro dictation", "Voice to intent")) {
-            assertFalse(view.descendants().single { it.contentDescription == control }.isEnabled)
-        }
-        assertTrue(view.descendants().none { it.contentDescription == "Insert draft" && it.visibility == View.VISIBLE })
-        tap("Copy", "Close panel")
+        assertFalse("Moving the caret closes the session", (view as Keys).showingPanel)
+        assertTrue(offline.isEmpty() && pro.segments.isEmpty())
         start(options = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)
-        assertTrue(view.descendants().none { it.contentDescription == "Pro Mode" })
+        assertFalse(has("Dictation, Pro online"))
         tap("Burmese dictation")
         assertEquals(1, offline.size)
         prefs.keyboardDictation = false
@@ -884,7 +1000,7 @@ class KeyboardTest {
                     override fun performEditorAction(actionCode: Int): Boolean = error("Unexpected submission")
                 }
             }
-            assertFalse(view.descendants().any { it.contentDescription == "Translate Draft" })
+            assertFalse(view.descendants().any { it.contentDescription == "Translate & Listen" })
             tap("Burmese dictation")
             callbacks.last()(VoiceUpdate.Result("ရန်ကုန်"))
             assertEquals("ရန်ကုန်", field.text.toString())
@@ -930,7 +1046,7 @@ class KeyboardTest {
         assertEquals(0, reads)
         assertTrue(callbacks.isEmpty())
         assertFalse(view.descendants().any { it.contentDescription == "Saved Text" })
-        assertFalse(view.descendants().any { it.contentDescription == "Translate Draft" })
+        assertFalse(view.descendants().any { it.contentDescription == "Translate & Listen" })
         tap("Burmese dictation", "Finish dictation")
         callbacks.single()(VoiceUpdate.Result("ရန်ကုန်"))
         assertTrue(reads > 0)
@@ -973,24 +1089,19 @@ class KeyboardTest {
         fun item(name: String) = view.descendants().single { it.contentDescription == name }
         val toolbar = item("Keyboard tools").parent as ViewGroup
         assertSame(item("Show toolbar"), toolbar.getChildAt(toolbar.childCount - 2))
-        assertFalse(view.descendants().any { it.contentDescription in listOf("Translate Draft", "Read Aloud") })
+        assertFalse(view.descendants().any { it.contentDescription == "Translate & Listen" })
         callbacks.last()(VoiceUpdate.Draft("မင်္ဂလာ"))
         val draft = view.descendants().filterIsInstance<android.widget.TextView>().single { it.text == "မင်္ဂလာ" }
         assertSame(toolbar, draft.parent)
         val microphone = toolbar.getChildAt(toolbar.childCount - 1)
         assertTrue(microphone.isAttachedToWindow)
         tap("Show toolbar")
-        assertFalse(item("Translate Draft").isEnabled)
+        assertFalse(item("Translate & Listen").isEnabled)
         assertNull(draft.parent)
         assertSame(microphone, toolbar.getChildAt(toolbar.childCount - 1))
-        tap("Show dictation")
-        assertSame(toolbar, draft.parent)
-        assertSame(microphone, toolbar.getChildAt(toolbar.childCount - 1))
-        assertEquals(android.view.Gravity.CENTER, draft.gravity)
-        assertNull(draft.background)
+        assertFalse(item("Translate & Listen").performClick() && board.showingPanel)
         assertEquals("", field.text.toString())
         callbacks.last()(VoiceUpdate.Reading)
-        item("Show toolbar")
         callbacks.last()(VoiceUpdate.Draft("late"))
         assertEquals("မင်္ဂလာ", draft.text.toString())
         assertTrue(view.descendants().any { it.contentDescription == "Transcribing" })
@@ -1023,9 +1134,6 @@ class KeyboardTest {
         hide()
         reopen()
         assertEquals("က", field.text.toString())
-        tap("Show toolbar")
-        assertFalse(view.descendants().any { it.contentDescription == "Insert dictation" })
-        tap("Show dictation")
         insert().performClick()
         assertEquals("ကခ", field.text.toString())
         hide()
@@ -1185,12 +1293,39 @@ class KeyboardTest {
         assertTrue(view.descendants().none { it.contentDescription == "Insert dictation" })
     }
 
-    @Test fun emptyTranslateKeepsTypingAvailable() {
+    @Test fun leftChevronDiscardsAPhraseThatWasNotInserted() {
+        val callbacks = voice()
         val field = start()
-        tap("Keyboard tools", "Translate Draft")
-        assertFalse(view.descendants().any { it.contentDescription == "Close panel" })
-        tap("Switch to English", "A")
+        tap("Burmese dictation", "က")
+        val typed = field.text.toString()
+        callbacks.last()(VoiceUpdate.Result("ရန်ကုန်"))
+        assertTrue(has("Insert dictation"))
+        tap("Show toolbar")
+        assertFalse(has("Insert dictation"))
+        assertTrue(has("Translate & Listen"))
+        assertEquals(typed, field.text.toString())
+    }
+
+    @Test fun workspaceOpensEmptyAndOffersNoEditFromInsideTheText() {
+        val field = start()
+        tap("Keyboard tools", "Translate & Listen")
+        assertFalse(view.descendants().single { it.contentDescription == "Copy" }.isEnabled)
+        tap("Close panel", "Switch to English", "A")
         assertEquals("A", field.text.toString())
+        val middle = start(text = "ကျေးဇူးတင်ပါတယ်။")
+        middle.setSelection(3)
+        service.onUpdateSelection(16, 16, 3, 3, -1, -1)
+        tap("Translate & Listen")
+        assertTrue(view.descendants().filterIsInstance<TextView>().any { it.text.toString() == middle.text.toString() })
+        assertFalse(has("Apply changes") || has("Insert"))
+        tap("Close panel")
+        assertEquals(3, middle.selectionStart)
+    }
+
+    private fun translate() {
+        assertTrue(view.descendants().first {
+            it is android.widget.ImageButton && it.contentDescription?.startsWith("Translate to ") == true
+        }.performClick())
     }
 
     private fun draftEditor(wrap: (InputConnection) -> InputConnection): EditText {
@@ -1201,7 +1336,9 @@ class KeyboardTest {
             }
         }
         val field = start(text = "ကျေးဇူးတင်ပါတယ်။", wrap = wrap)
-        tap("Translate Draft")
+        tap("Translate & Listen")
+        translate()
+        tap("Apply changes")
         return field
     }
 
@@ -1243,7 +1380,7 @@ class KeyboardTest {
         assertEquals(1, requests)
         assertEquals(1, writes)
         assertEquals("Thank you.", field.text.toString())
-        tap("Undo translation")
+        tap("Undo edit")
         assertEquals(original, field.text.toString())
     }
 
@@ -1274,7 +1411,7 @@ class KeyboardTest {
             assertEquals(expected.length, field.selectionEnd)
             assertFalse(view.descendants().any { it.contentDescription in listOf("Replace", "Add below") })
             assertTrue(view.descendants().filterIsInstance<TextView>().any { it.text.toString() == "Thank you." })
-            tap("Copy translation", "Close panel")
+            tap("Copy", "Close panel")
             assertEquals("Thank you.", activity.getSystemService(ClipboardManager::class.java)
                 .primaryClip!!.getItemAt(0).text.toString())
             assertFalse(view.descendants().any { it.contentDescription == "Undo edit" })
@@ -1296,13 +1433,17 @@ class KeyboardTest {
         tap("Replace", "Close panel")
         assertEquals(field.length(), field.selectionStart)
         assertEquals(field.length(), field.selectionEnd)
-        tap("Translate Draft", "Replace")
+        tap("Translate & Listen")
+        translate()
+        tap("Apply changes", "Replace")
         // A blocked main thread can deliver the first check long after the tap.
         org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(1))
         clock.idle()
         assertEquals(field.length(), field.selectionStart)
         tap("Close panel")
-        tap("Translate Draft", "Replace")
+        tap("Translate & Listen")
+        translate()
+        tap("Apply changes", "Replace")
         field.setSelection(1, 2)
         service.onUpdateSelection(0, field.length(), 1, 2, -1, -1)
         clock.idleFor(1, java.util.concurrent.TimeUnit.SECONDS)
@@ -1327,7 +1468,8 @@ class KeyboardTest {
 
     @Test fun missingBaseModelOffersSetupWithoutSharingTheDraft() {
         val field = start(text = "ကျေးဇူးတင်ပါတယ်။")
-        tap("Translate Draft")
+        tap("Translate & Listen")
+        translate()
         val deadline = System.nanoTime() + 5_000_000_000L
         fun setup() = view.descendants().filterIsInstance<android.widget.Button>()
             .firstOrNull { it.text.toString() == "Set up in MBoard" }
@@ -2125,36 +2267,34 @@ class KeyboardTest {
         prefs.set("suggest", false)
         val field = start(text = "draft")
         fun item(name: String) = view.descendants().single { it.contentDescription == name }
-        assertTrue(item("Translate Draft").performLongClick())
+        assertTrue(item("Translate & Listen").performLongClick())
         val second = item("Slot 2, Hide keyboard")
         val panel = view.descendants().filterIsInstance<ToolbarEditor>().single()
         fun savedChoice() = panel.descendants().single { it.contentDescription == "Saved Text" }
         val saved = savedChoice()
-        tap("Saved Text") // Swap, then reduce to Translate Draft and Read Aloud.
+        tap("Saved Text") // Swap, then keep only Translate & Listen and Hide.
         assertSame(saved, savedChoice())
         assertSame(second, item("Slot 2, Hide keyboard"))
         assertTrue(saved.isSelected)
         tap("Remove button")
-        tap("Slot 2, Hide keyboard")
-        tap("Remove button")
         tap("Close panel")
-        assertEquals(listOf(ToolbarAction.TRANSLATE, ToolbarAction.ALOUD), ToolbarAction.load(prefs, false))
+        assertEquals(listOf(ToolbarAction.TRANSLATE, ToolbarAction.HIDE), ToolbarAction.load(prefs, false))
         assertEquals(ToolbarAction.defaults(true), ToolbarAction.load(prefs, true))
         layoutKeyboard()
-        assertTrue(item("Translate Draft").left < item("Read Aloud").left)
+        assertTrue(item("Translate & Listen").left < item("Hide keyboard").left)
         clipboard.setPrimaryClip(ClipData.newPlainText("test", "hi"))
         item("Saved Text")
         tap("Show toolbar")
-        item("Read Aloud")
-        item("Translate Draft")
+        item("Hide keyboard")
+        item("Translate & Listen")
         clipboard.setPrimaryClip(ClipData.newPlainText("test", "again"))
         tap("Quick Paste", "Show toolbar")
-        assertTrue(item("Read Aloud").performLongClick())
+        assertTrue(item("Hide keyboard").performLongClick())
         tap("Close panel", "Undo paste")
         assertEquals("draft", field.text.toString())
-        assertTrue(item("Translate Draft").performLongClick())
+        assertTrue(item("Translate & Listen").performLongClick())
         tap("Remove button")
-        tap("Slot 2, Read Aloud")
+        tap("Slot 2, Hide keyboard")
         tap("Remove button")
         tap("Close panel")
         assertTrue(ToolbarAction.load(prefs, false).isEmpty())
@@ -2314,18 +2454,19 @@ class KeyboardTest {
             if (action == "Undo paste") {
                 tap("Show toolbar")
                 assertTrue(has("လက်ရေး"))
-                tap("Show Undo")
+                // The full toolbar stays. The logo menu still leads back to Undo.
+                tap("Keyboard tools", "Close panel")
             }
             tap(action)
         }
         assertTrue(has("Show numpad"))
         assertEquals("", field.text.toString())
         assertTrue(view.descendants().single { it.contentDescription == "လက်ရေး" }.performLongClick())
-        tap("Read in Burmese", "Close panel")
+        tap("Text editing", "Close panel")
         for (width in listOf(680, 679, 680)) {
             layoutKeyboard(width, 800)
-            assertEquals(width >= 680, has("Read in Burmese"))
-            assertEquals(width < 680, has("Hide keyboard"))
+            assertEquals(width >= 680, has("Text editing"))
+            assertTrue(has("Hide keyboard"))
             assertFalse(has("လက်ရေး"))
         }
     }
@@ -2337,7 +2478,7 @@ class KeyboardTest {
         val field = start()
         layoutKeyboard(1280, 800)
         fun toolbarItem(name: String) = view.descendants().first { it.contentDescription == name }
-        val anchors = listOf("Keyboard tools", "Saved Text", "Read Aloud", "Translate Draft")
+        val anchors = listOf("Keyboard tools", "Saved Text", "Hide keyboard", "Translate & Listen")
         val slot = toolbarItem("Keyboard tools").width
         assertTrue(slot > 0)
         for (key in anchors + "လက်ရေး") assertTrue(kotlin.math.abs(slot - toolbarItem(key).width) <= 1)
@@ -2345,13 +2486,13 @@ class KeyboardTest {
         awaitSuggestion("Hello")
         layoutKeyboard(1280, 800)
         assertTrue(toolbarItem("Saved Text").right <= toolbarItem("Hello").left)
-        assertTrue(toolbarItem("Hello").right <= toolbarItem("Read Aloud").left)
+        assertTrue(toolbarItem("Hello").right <= toolbarItem("Hide keyboard").left)
         fun has(name: String) = view.descendants().any { it.contentDescription == name }
         for (width in listOf(1280, 679, 680)) {
             layoutKeyboard(width, 800)
             assertEquals(width < 680, has("Show toolbar"))
             assertFalse(has("လက်ရေး"))
-            for (name in listOf("Saved Text", "Read Aloud", "Translate Draft"))
+            for (name in listOf("Saved Text", "Hide keyboard", "Translate & Listen"))
                 assertEquals(name, width >= 680, has(name))
             assertTrue(has("Hello"))
             assertEquals("Hel", field.text.toString())
@@ -2360,48 +2501,57 @@ class KeyboardTest {
         assertEquals("Hello", field.text.toString())
     }
 
+    /** Hold the speaker: show the playback controls without starting. */
+    private fun playbackControls() {
+        assertTrue(view.descendants().single { it.contentDescription == "Read Aloud" }.performLongClick())
+    }
+
+    private fun pickSpeed(title: String) {
+        tap("Playback speed")
+        val menu = org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu().menu
+        val item = (0 until menu.size()).map(menu::getItem).first { it.title.toString() == title }
+        item.javaClass.getMethod("invoke").apply { isAccessible = true }.invoke(item)
+    }
+
     @Test fun readAloudSaveKeepsDraftAndSettingsWithoutPlayback() {
         stageVoice(activity, org.eimg.mboard.speech.ReadingVoice.HTET_MYAT)
         val sample = "ကျောင်း မြန်မာ။ Hello world."
         val field = start(text = sample)
-        tap("Read Aloud", "Playback speed 1.2×", "Save Audio")
-        val main = shadowOf(android.os.Looper.getMainLooper())
-        for (i in 0 until 200) {
-            main.idle()
-            if (view.descendants().any { it.contentDescription == "Saved" }) break
-            Thread.sleep(10)
-        }
-        assertTrue(view.descendants().any { it.contentDescription == "Saved" })
+        tap("Translate & Listen")
+        playbackControls()
+        pickSpeed("1.2×")
+        tap("Save Audio")
+        settle { has("Saved") }
         val item = org.eimg.mboard.speech.SavedReading.load(service).single()
         assertEquals(sample, item.text)
         assertEquals(1.2f, item.speed)
         assertFalse(item.audio(service).exists())
-        tap("Playback speed 1×")
+        pickSpeed("1×")
         assertTrue(view.descendants().single { it.contentDescription == "Save Audio" }.isEnabled)
-        tap("Close panel")
+        tap("Back to editing", "Close panel")
         assertEquals(sample, field.text.toString())
         item.delete(service)
     }
 
-    @Test fun readAloudCountsStacksRejectsExcessAndSelectsSpeed() {
+    @Test fun workspaceCountsStacksRejectsExcessAndPicksTheVoiceLanguage() {
         val field = start(text = "ကျောင်း မြန်မာ။")
-        tap("Read Aloud")
-        fun label(value: String) = view.descendants().filterIsInstance<TextView>().any { it.text == value }
-        assertTrue(label("5 / 2,000"))
-        val setup = view.descendants().filterIsInstance<TextView>().single { it.text == "Choose a voice" }
+        tap("Translate & Listen")
+        fun label(value: String) = view.descendants().filterIsInstance<TextView>().any { it.text.toString() == value }
+        playbackControls()
+        val setup = view.descendants().filterIsInstance<TextView>().first { it.text.toString() == "Choose a voice" }
         assertTrue(setup.performClick())
         val request = shadowOf(activity.application).nextStartedActivity
         assertEquals("org.eimg.mboard.ui.ReadingVoicesActivity", request.component?.className)
         assertNull(request.extras)
         assertNull(request.data)
-        tap("Playback speed 1.2×")
-        assertTrue(view.descendants().single { it.contentDescription == "Playback speed 1.2×" }.isSelected)
         for ((text, name) in listOf("สวัสดี" to "Thai", "你好" to "Chinese", "日本語です" to "Japanese")) {
             copyText(text)
-            tap("Paste")
+            tap("Back to editing", "Paste")
+            playbackControls()
             assertTrue(label(service.getString(R.string.speech_voice_menu, name)))
             assertFalse(view.descendants().any { it.contentDescription == "Save Audio" && it.visibility == View.VISIBLE })
         }
+        tap("Back to editing")
         copyText("မြန်".repeat(5000))
         tap("Paste")
         assertTrue(label("5,000 / 5,000"))
@@ -2411,62 +2561,51 @@ class KeyboardTest {
         assertTrue(label("မြန်".repeat(5000)))
         tap("Close panel")
         assertEquals("ကျောင်း မြန်မာ။", field.text.toString())
-        start(text = "က".repeat(2001))
-        tap("Show toolbar", "Read Aloud")
-        assertTrue(label(org.eimg.mboard.speech.ReadingLimit.DRAFT.message))
-        assertFalse(view.descendants().single { it.contentDescription == "Play" }.isEnabled)
+        val long = start()
+        long.filters = emptyArray() // EditText stops at 5,000 characters by default.
+        long.setText("က".repeat(5001))
+        long.setSelection(long.length())
+        service.onUpdateSelection(0, 0, long.length(), long.length(), -1, -1)
+        tap("Keyboard tools", "Translate & Listen")
+        assertTrue(label(org.eimg.mboard.speech.ReadingLimit.KEYBOARD.message))
+        assertFalse(view.descendants().single { it.contentDescription == "Read Aloud" }.isEnabled)
     }
 
     @Test fun disconnectDuringPreparationStopsSpeechAndLeavesDraftAlone() {
         stageVoice(activity, org.eimg.mboard.speech.ReadingVoice.HTET_MYAT)
         val field = start(text = "မင်္ဂလာပါ။")
-        tap("Read Aloud", "Play")
-        fun has(name: String) = view.descendants().any { it.contentDescription == name && it.visibility == View.VISIBLE }
+        tap("Translate & Listen", "Read Aloud")
         assertTrue(has("Pause"))
         activity.sendBroadcast(android.content.Intent(android.media.AudioManager.ACTION_AUDIO_BECOMING_NOISY))
         shadowOf(android.os.Looper.getMainLooper()).idle()
         assertTrue(has("Play"))
-        assertFalse(has("Stop"))
-        tap("Play", "Stop", "Close panel")
+        tap("Play", "Stop playback")
+        assertFalse(has("Pause"))
+        tap("Close panel")
         assertEquals("မင်္ဂလာပါ။", field.text.toString())
     }
 
-    @Test fun emptyReadAloudDoesNotAutomaticallyPaste() {
-        val field = start()
-        activity.getSystemService(android.content.ClipboardManager::class.java)
-            .setPrimaryClip(android.content.ClipData.newPlainText("", "မင်္ဂလာပါ။"))
-        tap("Read Aloud")
-        fun labels() = view.descendants().filterIsInstance<TextView>()
-        assertTrue(labels().any { it.text.toString() == "အသံထွက်ဖတ်ရန် စာကူးထည့်ပါ။" })
-        assertFalse(labels().any { it.text.toString() == "မင်္ဂလာပါ။" })
-        assertTrue(view.descendants().any { it.contentDescription == "Play" && !it.isEnabled })
-        tap("Paste")
-        assertTrue(labels().any { it.text.toString() == "မင်္ဂလာပါ။" })
-        tap("Close panel")
-        assertEquals("", field.text.toString())
-    }
-
-    @Test fun readAloudPreservesDraftAndReadsClipboardOnlyWhenChosen() {
+    @Test fun workspacePreservesDraftAndReadsClipboardOnlyWhenChosen() {
         val field = start(text = "မင်္ဂလာပါ။")
         fun labels() = view.descendants().filterIsInstance<TextView>().map { it.text.toString() }.toList()
         val clipboard = activity.getSystemService(android.content.ClipboardManager::class.java)
         clipboard.setPrimaryClip(android.content.ClipData.newPlainText("", "ကျေးဇူးတင်ပါတယ်။"))
-        tap("Read Aloud")
+        tap("Translate & Listen")
         assertTrue("မင်္ဂလာပါ။" in labels())
         assertFalse("ကျေးဇူးတင်ပါတယ်။" in labels())
-        tap("Close panel", "Keyboard tools", "Read Aloud", "Paste")
+        tap("Close panel", "Keyboard tools", "Translate & Listen", "Paste")
         assertTrue("ကျေးဇူးတင်ပါတယ်။" in labels())
         tap("Close panel")
         assertEquals("မင်္ဂလာပါ။", field.text.toString())
         start(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
         tap("Keyboard tools")
-        assertFalse("Read Aloud" in labels())
+        assertFalse("Translate & Listen" in labels())
     }
 
     @Test fun staleTrayCannotReadClipboardOrReopenInANewField() {
         start()
         tap("Keyboard tools")
-        val old = view.descendants().single { it.isClickable && it.contentDescription == "Read in Burmese" }
+        val old = view.descendants().single { it is android.widget.LinearLayout && it.contentDescription == "Translate & Listen" }
         service.onFinishInputView(true)
         start()
         old.performClick()
@@ -2602,7 +2741,7 @@ class KeyboardTest {
         service.onUpdateSelection(end, end, end, end, -1, -1)
         shadowOf(android.os.Looper.getMainLooper()).idleFor(200, java.util.concurrent.TimeUnit.MILLISECONDS)
         learnedWords() // Wait behind the prediction on WordStore's serial worker.
-        tap("Show Undo", "Undo edit")
+        tap("Keyboard tools", "Close panel", "Undo edit")
         assertEquals("Zz", field.text.toString())
     }
 }

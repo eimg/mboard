@@ -13,10 +13,8 @@ import org.eimg.mboard.R
 internal enum class ToolbarAction(val title: String, val icon: Int) {
     SAVED("Saved Text", R.drawable.ic_saved_text),
     HIDE("Hide keyboard", R.drawable.ic_hide_keyboard),
-    ALOUD("Read Aloud", R.drawable.ic_read_aloud),
-    TRANSLATE("Translate Draft", R.drawable.ic_translate),
+    TRANSLATE("Translate & Listen", R.drawable.ic_translate),
     INK("လက်ရေး", R.drawable.ic_handwriting),
-    READER("Read in Burmese", R.drawable.ic_copy),
     EMOJI("Emoji", R.drawable.ic_smile),
     EDIT("Text editing", R.drawable.ic_edit),
     THEMES("Keyboard themes", R.drawable.ic_brush),
@@ -24,7 +22,10 @@ internal enum class ToolbarAction(val title: String, val icon: Int) {
     LABELS("Key label size", R.drawable.ic_label_size);
 
     companion object {
-        fun defaults(wide: Boolean) = listOf(SAVED, if (wide) INK else HIDE, ALOUD, TRANSLATE)
+        // One workspace replaced three shortcuts. Keep the position of the first one saved.
+        private val merged = setOf("ALOUD", "READER")
+        fun capacity(wide: Boolean) = if (wide) 5 else 4
+        fun defaults(wide: Boolean) = if (wide) listOf(SAVED, INK, HIDE, TRANSLATE) else listOf(SAVED, HIDE, TRANSLATE)
         private fun key(wide: Boolean) = if (wide) "wideToolbar" else "toolbar"
 
         fun load(prefs: Prefs, wide: Boolean): List<ToolbarAction> {
@@ -34,10 +35,11 @@ internal enum class ToolbarAction(val title: String, val icon: Int) {
                 null
             } ?: return defaults(wide)
             if (value.isEmpty()) return emptyList()
-            val actions = value.split(',').map { id ->
-                entries.firstOrNull { it.name == id } ?: return defaults(wide)
-            }
-            return if (actions.size <= defaults(wide).size && actions.distinct() == actions) actions else defaults(wide)
+            val saved = value.split(',')
+            if (saved.size > capacity(wide) || saved.distinct() != saved) return defaults(wide)
+            return saved.map { id ->
+                if (id in merged) TRANSLATE else entries.firstOrNull { it.name == id } ?: return defaults(wide)
+            }.distinct()
         }
 
         fun save(prefs: Prefs, wide: Boolean, actions: List<ToolbarAction>) {
@@ -52,7 +54,7 @@ internal class ToolbarEditor(
     private val change: (List<ToolbarAction>) -> Unit, close: () -> Unit
 ) : Tray(context, "Customize Toolbar", close) {
     private val defaults = ToolbarAction.defaults(wide)
-    private val slots = MutableList(defaults.size) { actions.getOrNull(it) }
+    private val slots = MutableList(ToolbarAction.capacity(wide)) { actions.getOrNull(it) }
     private var selected = slots.indexOf(initial).coerceAtLeast(0)
     private class Choice(val cell: View, val icon: ImageView, val label: TextView)
     private val positions = mutableListOf<ImageButton>()
@@ -67,7 +69,7 @@ internal class ToolbarEditor(
         header.addView(remove, 1, LayoutParams(context.dp(48), -1))
         val reset = context.action("Reset") {
             if (live) {
-                defaults.forEachIndexed { i, action -> slots[i] = action }
+                slots.indices.forEach { slots[it] = defaults.getOrNull(it) }
                 selected = 0
                 save()
             }

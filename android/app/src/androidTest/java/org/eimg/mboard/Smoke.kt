@@ -119,7 +119,7 @@ class Smoke : Instrumentation() {
         check(root.findAccessibilityNodeInfosByText(mic).any { it.isEnabled == allowDictation }) {
             "Expected microphone state: $mic"
         }
-        for (name in listOf("Emoji", "Undo edit", "Burmese dictation", "Translate Draft", "Saved Text", "Quick Paste"))
+        for (name in listOf("Emoji", "Undo edit", "Burmese dictation", "Translate & Listen", "Saved Text", "Quick Paste"))
             check(root.findAccessibilityNodeInfosByText(name).isEmpty()) { "Private field action $name" }
     }
 
@@ -210,18 +210,20 @@ class Smoke : Instrumentation() {
         checkText("prose", "မင်္ဂလာပါ 👋")
         awaitResult("Undo strip") { !onToolbar("Saved Text") && onToolbar("Show toolbar") }
         tap("Show toolbar")
-        tap("Show Undo")
+        // The full toolbar stays until the next edit. Closing the menu leads back to Undo.
+        tap("Keyboard tools")
+        tap("Close panel")
         tap("Undo paste")
         awaitResult("Paste cleared") { editor("prose")?.isShowingHintText == true }
-        tap("Translate Draft", longPress = true)
+        tap("Translate & Listen", longPress = true)
         tap("Remove button")
         tap("Close panel")
-        awaitResult("Translate removed") { onToolbar("Saved Text") && !onToolbar("Translate Draft") }
+        awaitResult("Translate removed") { onToolbar("Saved Text") && !onToolbar("Translate & Listen") }
         tap("Keyboard tools")
         tap("Customize Toolbar")
         tap("Reset to Default")
         tap("Close panel")
-        awaitResult("Translate restored") { onToolbar("Translate Draft") }
+        awaitResult("Translate restored") { onToolbar("Translate & Listen") }
         val store = SavedText(targetContext)
         val sample = listOf(Snippet("ကခ", "Test reply"))
         check(store.save(emptyList(), sample))
@@ -1000,16 +1002,20 @@ class Smoke : Instrumentation() {
                 }
                 if (suite == "review") {
                     tap("Keyboard tools")
-                    tap("Translate Draft")
+                    tap("Translate & Listen")
+                    tap("Translate to မြန်မာ")
+                    tap("Apply changes")
                     tap("Add below")
                     expect("Thank you.\n\nကျေးဇူးတင်ပါတယ်။")
-                    tap("Undo translation")
+                    tap("Undo edit")
                     expect("Thank you.")
                     tap("Keyboard tools")
-                    tap("Translate Draft")
+                    tap("Translate & Listen")
+                    tap("Translate to မြန်မာ")
+                    tap("Apply changes")
                     tap("Replace")
                     expect("ကျေးဇူးတင်ပါတယ်။")
-                    tap("Undo translation")
+                    tap("Undo edit")
                     expect("Thank you.")
 
                     // Fresh profile with only the English model. Never initiate a pack download.
@@ -1021,20 +1027,22 @@ class Smoke : Instrumentation() {
                         activity.field.setSelection(source.length)
                     }
                     tap("Keyboard tools")
-                    tap("Translate Draft")
+                    tap("Translate & Listen")
+                    tap("Translate to Japanese")
                     tap("Show English")
                     awaitResult("English preview") {
                         uiAutomation.windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
-                            ?.root?.findAccessibilityNodeInfosByText("Add below")?.isNotEmpty() == true
+                            ?.root?.findAccessibilityNodeInfosByText("Apply changes")?.isNotEmpty() == true
                     }
                     expect(source)
+                    tap("Apply changes")
                     tap("Add below")
                     awaitResult("English preview was not appended") {
                         var text = ""
                         runOnMainSync { text = activity.field.text.toString() }
                         text.startsWith(source + "\n\n") && text.contains("thank", ignoreCase = true)
                     }
-                    tap("Undo translation")
+                    tap("Undo edit")
                     expect(source)
                     check(Languages.preferred(activity) == japanese) { "Fallback changed the preferred language" }
                     return@runCatching
@@ -1121,19 +1129,21 @@ class Smoke : Instrumentation() {
                 }
                 if (suite == "assist") {
                     tap("Keyboard tools")
-                    tap("Translate Draft")
-                    awaitResult("Empty translation keeps typing keys available") {
+                    tap("Translate & Listen")
+                    awaitResult("Empty workspace") {
                         uiAutomation.windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
-                            ?.root?.findAccessibilityNodeInfosByText("Switch to English")?.any { it.isClickable } == true
+                            ?.root?.findAccessibilityNodeInfosByText("Offline Mode")?.isNotEmpty() == true
                     }
+                    tap("Close panel")
                     expect("")
                     tap("Switch to English")
                     tap("Symbols")
                     for (c in "3+4=") tap(c.toString())
                     expect("3+4=")
                     tap("Show toolbar")
-                    tap("Read Aloud")
-                    tap("Playback speed 1.2×")
+                    tap("Translate & Listen")
+                    tap("Read Aloud", longPress = true)
+                    tap("Back to editing")
                     tap("Close panel")
                     expect("3+4=")
                     tap("Delete")

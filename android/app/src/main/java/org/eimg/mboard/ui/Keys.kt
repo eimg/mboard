@@ -3,8 +3,11 @@ package org.eimg.mboard.ui
 import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Build
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
 import android.widget.Button
@@ -81,9 +84,26 @@ internal class LetterRows(private val context: Context, private val my: Boolean,
 internal class Tool(val caption: String, val name: String = caption, val weight: Float = 1f,
     val accent: Boolean = false, val icon: Int = 0, val content: View? = null,
     val enabled: Boolean = true, val hold: Hold? = null, val calculation: Boolean = false,
-    val copyTime: Long? = null,
+    val copyTime: Long? = null, val online: Boolean = false,
     val tap: () -> Unit = {}) {
-    class Hold(val name: String, val action: () -> Unit)
+    val description get() = if (online) "$name, Pro online" else name
+
+    /** With [release] set, show the name while held and act only when the finger lifts inside the button. */
+    class Hold(val name: String, val release: String? = null, val action: () -> Unit)
+}
+
+/** Mark an idle toolbar action that sends audio or text online. */
+private class OnlineDot(palette: Palette, private val radius: Float, private val dx: Float, private val dy: Float) :
+    android.graphics.drawable.Drawable() {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = if (android.graphics.Color.luminance(palette.base) > .4f) 0xff338778.toInt() else 0xff6bb8a8.toInt()
+    }
+    override fun draw(canvas: Canvas) =
+        canvas.drawCircle(bounds.exactCenterX() + dx, bounds.exactCenterY() - dy, radius, paint)
+    override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+    override fun setColorFilter(filter: android.graphics.ColorFilter?) { paint.colorFilter = filter }
+    @Deprecated("Required by Drawable")
+    override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
 }
 
 @SuppressLint("ViewConstructor")
@@ -98,10 +118,8 @@ internal class Keys(context: Context, private val prefs: Prefs, private val targ
             // Resolve before measuring the toolbar so a narrower IME never
             // draws a frame with the wide set of actions.
             val wide = tablet && width >= context.dp(Dimensions.WIDE_PANEL_WIDTH) && floating == null
-            val sevenTools = width >= context.dp(7 * 48)
-            if (wideToolbar != wide || fitsSevenTools != sevenTools) {
+            if (wideToolbar != wide) {
                 wideToolbar = wide
-                fitsSevenTools = sevenTools
                 toolbarWidthChanged?.invoke()
             }
             val spec = if (width > limit && tablet)
@@ -116,8 +134,6 @@ internal class Keys(context: Context, private val prefs: Prefs, private val targ
         }
     }
     private val tablet = context.tabletWindow
-    var fitsSevenTools = true
-        private set
     var wideToolbar = false
         private set
     var toolbarWidthChanged: (() -> Unit)? = null
@@ -427,6 +443,54 @@ internal class Keys(context: Context, private val prefs: Prefs, private val targ
         body.layoutParams = LayoutParams(-1, if (floating == null) normalHeight else -1, Gravity.CENTER_HORIZONTAL)
     }
 
+    private var hint: View? = null
+    private var touching = false
+
+    private fun showHint(text: String) {
+        hideHint()
+        val view = context.label(text, 13f, palette.ink, true).apply {
+            gravity = Gravity.CENTER
+            background = context.tile(palette.soft, 14)
+            setPadding(context.dp(16), context.dp(4), context.dp(16), context.dp(4))
+        }
+        view.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
+        val left = (bar.width - view.measuredWidth) / 2
+        val top = (bar.height - view.measuredHeight) / 2
+        view.layout(left, top, left + view.measuredWidth, top + view.measuredHeight)
+        bar.overlay.add(view)
+        hint = view
+    }
+
+    private fun hideHint() {
+        hint?.let(bar.overlay::remove)
+        hint = null
+    }
+
+    // The view still handles taps and long presses. This only decides what a release means.
+    @SuppressLint("ClickableViewAccessibility")
+    private fun View.releaseHold(action: () -> Unit) {
+        setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> touching = true
+                MotionEvent.ACTION_MOVE -> if (hint != null &&
+                    (event.x < 0 || event.y < 0 || event.x >= view.width || event.y >= view.height)) hideHint()
+                MotionEvent.ACTION_UP -> {
+                    touching = false
+                    if (hint != null) {
+                        hideHint()
+                        // Finish this touch before the action replaces the button.
+                        view.post(action)
+                    }
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    touching = false
+                    hideHint()
+                }
+            }
+            false
+        }
+    }
+
     fun toolbar(tools: List<Tool>) {
         // Keep accessibility focus and avoid reinflating the idle strip for each keystroke.
         // Both recycled and fresh buttons look up the latest action by index.
@@ -435,11 +499,13 @@ internal class Keys(context: Context, private val prefs: Prefs, private val targ
             val b = tools[i]
             a.caption == b.caption && a.name == b.name && a.icon == b.icon &&
                 a.weight == b.weight && a.accent == b.accent && a.copyTime == b.copyTime && a.content === b.content &&
-                a.enabled == b.enabled && a.hold?.name == b.hold?.name && a.calculation == b.calculation
+                a.enabled == b.enabled && a.hold?.name == b.hold?.name && a.calculation == b.calculation &&
+                a.online == b.online
         }
         this.tools = tools
         if (same) return
         toolColors = palette
+        hideHint()
         val token = ++toolbarVersion
         // Detaching the live microphone disposes its recording. Keep it
         // mounted while the controls to its left are replaced.
@@ -460,13 +526,19 @@ internal class Keys(context: Context, private val prefs: Prefs, private val targ
             val invoke: () -> Unit = { currentTool()?.tap?.invoke() }
             fun View.bindHold() {
                 val hold = tool.hold ?: return
+                fun act() { currentTool()?.hold?.action?.invoke() }
                 setOnLongClickListener {
                     // Consume stale holds without opening a context menu on a detached view.
-                    currentTool()?.hold?.action?.invoke()
+                    if (hold.release == null || !touching) act()
+                    else if (currentTool() != null) {
+                        target.feedback(true)
+                        showHint(hold.release)
+                    }
                     true
                 }
+                if (hold.release != null) releaseHold(::act)
                 ViewCompat.replaceAccessibilityAction(this, AccessibilityActionCompat.ACTION_LONG_CLICK,
-                    hold.name) { _, _ -> performLongClick() }
+                    hold.name) { _, _ -> act(); true }
             }
             if (tool.icon != 0) {
                 val button = if (tool.caption.isNotEmpty()) context.row().apply {
@@ -511,9 +583,9 @@ internal class Keys(context: Context, private val prefs: Prefs, private val targ
                     setOnClickListener { invoke() }
                 } else context.iconButton(tool.icon, tool.name,
                     if (tool.accent) palette.accent else palette.ink, invoke).apply {
-                    if (tool.icon == R.drawable.ic_pro_mic) {
-                        setPadding(context.dp(2), context.dp(4), context.dp(2), context.dp(4))
-                    } else if (tablet) {
+                    contentDescription = tool.description
+                    if (tool.online) foreground = OnlineDot(palette, context.dp(9) / 4f, context.dp(11).toFloat(), context.dp(9).toFloat())
+                    if (tablet) {
                         scaleType = ImageView.ScaleType.FIT_CENTER
                         val inset = context.dp(if (floating == null) 8 else 9)
                         setPadding(inset, inset, inset, inset)

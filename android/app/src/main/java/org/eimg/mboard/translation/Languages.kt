@@ -14,9 +14,12 @@ import org.eimg.mboard.engine.isMyanmarWord
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
-/** One end is always Burmese. For an incoming translation the picker corrects the source. */
-internal data class Direction(val incoming: Boolean, val language: String = "en") {
-    val extra get() = language != "en" && language != "my"
+/** One end is Burmese unless [from] names another source, as in Thai to English.
+ * For an incoming translation the picker corrects the source. */
+internal data class Direction(val incoming: Boolean, val language: String = "en", val from: String? = null) {
+    val packs get() = listOfNotNull(from, language).filter { it != "en" && it != "my" }
+    val extra get() = packs.isNotEmpty()
+    val usesModel get() = from == null
     val systemVoice get() = language.takeIf { !incoming && it != "my" }
     val name get() = Languages.name(language)
     val label get() = when {
@@ -29,6 +32,12 @@ internal data class Direction(val incoming: Boolean, val language: String = "en"
     fun translate(text: String, base: (String, Boolean) -> Translation,
                   bridge: (String, String, String) -> Translation): Translation {
         if (language == "my") return Translation(text, false, false)
+        if (from != null) {
+            val english = if (from == "en") Translation(text, false, false) else bridge(text, from, "en")
+            if (language == "en") return english
+            val result = bridge(english.text, "en", language)
+            return result.copy(uncertain = result.uncertain || english.uncertain)
+        }
         if (!extra) return base(text, incoming)
         if (incoming) {
             val english = bridge(text, language, "en")

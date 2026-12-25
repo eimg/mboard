@@ -154,9 +154,9 @@ phone("Preferences", "Colors and photos", "Themes",
       "Follow the system, choose a fixed palette or select one photo. MBoard stores a resized copy without the original metadata. You can remove the copy.")
 phone("Speech", "MSpeech Lite", "SpeechTab",
       "Tap the speaker to listen, the microphone for a quick note or the infinity button to keep recording through pauses. Tap Stop to save the note in history.")
-keys("Review before editing", "DraftReview",
-     "Tap Translate at the end of your draft. Choose Read in Burmese from the menu to translate copied text without editing the draft.",
-     "Tap Copy beside Close, then close the review.",
+keys("Review before editing", "WorkspaceTranslated",
+     "Open Translate & Listen at the end of your draft, then tap the translate icon. Tap Paste first to translate copied text without editing the draft.",
+     "Tap Copy, then close the panel.",
      "The original draft stays in place. The translation is on the clipboard.")
 phone("Translation", "Download the model", "Models",
       "Tap Download Model (266 MB). MBoard verifies the download before use. Test both directions in airplane mode and review meaning with a fluent reader.")

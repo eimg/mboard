@@ -38,13 +38,11 @@ internal class VerifiedEdits(private val port: EditPort) {
 
     private class Restore(
         val expected: Window, val inserted: Int, val original: String,
-        val cursor: Int, val backspace: Boolean, val dictation: Boolean, val explicitText: Boolean = false,
-        val translation: Boolean = false
+        val cursor: Int, val backspace: Boolean, val dictation: Boolean, val explicitText: Boolean = false
     )
 
     private var restore: Restore? = null
     val canUndo get() = restore != null
-    val translationUndo get() = restore?.translation == true
     val dictationUndo get() = restore?.dictation == true
     val explicitTextUndo get() = restore?.explicitText == true
     val onDelete get() = restore?.backspace == true
@@ -57,7 +55,7 @@ internal class VerifiedEdits(private val port: EditPort) {
     fun confirmDraftReplacement(draft: Window, text: String, actual: Window?): Boolean {
         val expected = Window(draft.epoch, text.length, text, "", whole = true)
         if (!expected.matches(actual)) return false
-        restore = Restore(expected, text.length, draft.left, draft.position, backspace = false, dictation = false, translation = true)
+        restore = Restore(expected, text.length, draft.left, draft.position, backspace = false, dictation = false)
         return true
     }
 
@@ -80,7 +78,7 @@ internal class VerifiedEdits(private val port: EditPort) {
     fun apply(
         expected: Window, before: Int, value: String, after: Int = 0,
         backspace: Boolean = false, remember: Boolean = true, dictation: Boolean = false,
-        explicitText: Boolean = false, translation: Boolean = false, recheck: (() -> Window?)? = null
+        explicitText: Boolean = false, recheck: (() -> Window?)? = null
     ): Result {
         forget()
         if (!expected.collapsed || before !in 0..expected.left.length ||
@@ -121,7 +119,7 @@ internal class VerifiedEdits(private val port: EditPort) {
             port.endBatch()
         }
         if (!result.matches(readWindow())) return Result.UNCONFIRMED
-        if (remember) restore = Restore(result, value.length, original, expected.position, backspace, dictation, translation = translation)
+        if (remember) restore = Restore(result, value.length, original, expected.position, backspace, dictation)
         return Result.VERIFIED
     }
 

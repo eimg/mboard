@@ -10,7 +10,8 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.EditorInfo.*
-import org.eimg.mboard.pro.ProEdit
+import org.eimg.mboard.pro.ProPhrase
+import org.eimg.mboard.pro.ProService
 import org.eimg.mboard.editor.AndroidEditor
 import org.eimg.mboard.editor.DraftReplacement
 import org.eimg.mboard.editor.EditCommand
@@ -79,10 +80,11 @@ internal class Keyboard : InputMethodService(), TouchTarget {
     private val expirePhrase = Runnable { if (pendingPhrase != null) dismiss() }
     private var listening: VoiceControls? = null
     private var anchored: Window? = null
-    private var readAloud: BurmeseVoice? = null
+    /** An online phrase never outlives the caret it was started at. */
+    private var onlinePhrase = false
+    internal var pro = ProService()
     private var expandedToolbar = false
     private var speechToolsExpanded = false
-    private var translation: TranslationReview? = null
     internal var createTranslator: () -> Translator = ::reviewTranslator
     private var replacement: DraftReplacement? = null
     private var writing: Writing? = null
@@ -260,9 +262,8 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             // The host can switch fields synchronously while finishing a marked syllable.
             if (!current()) return@EmojiRow false
             clearInteractions(keepSpeech = true)
-            if (listening != null) anchored = null
+            detachSpeech()
             voiceNotice = null
-            speechToolsExpanded = false
             quickPaste.dismiss()
             val inserted = current() && editor.write(glyph)
             if (current()) {
@@ -282,18 +283,14 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         ink?.dispose()
         ink = null
         surface?.inputPanel(null)
-        readAloud?.cancel()
-        readAloud = null
-        translation?.dispose()
-        translation = null
         main.removeCallbacks(expirePhrase)
         pendingPhrase = null
         voiceNotice = null
         listening?.dispose()
         listening = null
+        onlinePhrase = false
         anchored = null
         editingPad = null
-        (tray as? ProPanel)?.cancel()
         tray?.dispose()
         tray = null
         emoji?.dispose()
@@ -311,6 +308,12 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             autoShift()
             render()
         }
+    }
+
+    /** Offline speech can wait for an explicit Insert. Online speech stops before it is sent or applied. */
+    private fun detachSpeech() {
+        if (listening == null) return
+        if (onlinePhrase) closePanel() else anchored = null
     }
 
     private fun clearInteractions(keepSpeech: Boolean = false, keepUndo: Boolean = false) {
@@ -378,7 +381,8 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         super.onTrimMemory(level)
         if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW &&
             level != android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
-            if (readAloud != null || ink != null) dismiss()
+            if (ink != null) dismiss()
+            (tray as? WorkspacePanel)?.releaseMemory()
             BurmeseVoice.releaseWarmVoice()
         }
     }
@@ -413,10 +417,11 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             it.selectionChanged(hasSelection)
             return
         }
-        (tray as? ProPanel)?.selectionChanged(newSelStart, newSelEnd)
         anchored?.let {
             if (newSelStart != it.position || newSelEnd != it.position) {
-                if (listening != null) anchored = null else return dismiss()
+                if (listening == null) return dismiss()
+                detachSpeech()
+                if (listening == null) toolbar()
             }
         }
         (tray as? SavedTextTray)?.selectionChanged(newSelStart, newSelEnd)
@@ -429,7 +434,6 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         if (changed) {
             voiceNotice = null
             expandedToolbar = false
-            speechToolsExpanded = false
         }
         val checkCaps = changed && !my && prefs.caps != Caps.OFF && rules.capitals != CapitalRequest.NONE && shift != Shift.LOCKED &&
             shift != Shift.ONCE && layer == Layer.LETTERS
@@ -599,20 +603,23 @@ internal class Keyboard : InputMethodService(), TouchTarget {
 
     private fun allowed(action: ToolbarAction) = when (action) {
         ToolbarAction.SAVED -> rules.canInsertText
-        ToolbarAction.ALOUD, ToolbarAction.TRANSLATE, ToolbarAction.INK, ToolbarAction.READER -> rules.assist
+        ToolbarAction.TRANSLATE, ToolbarAction.INK -> rules.assist
         ToolbarAction.EMOJI -> !rules.sensitive && rules.canInsertText
         else -> true
     }
 
+    private fun online(action: ToolbarAction) = action == ToolbarAction.TRANSLATE && proAllowed()
+
     private fun shortcut(action: ToolbarAction) = Tool("", action.title, icon = action.icon,
-        hold = Tool.Hold("Customize Toolbar") { customize(action) }) {
+        // Recording keeps the microphone. Only Hide can interrupt it.
+        enabled = listening == null || action == ToolbarAction.HIDE, online = online(action),
+        hold = if (online(action)) Tool.Hold("Use Offline", release = "Offline") { openWorkspace(offline = true) }
+            else Tool.Hold("Customize Toolbar") { customize(action) }) {
         if (active && allowed(action)) when (action) {
             ToolbarAction.SAVED -> savedText()
             ToolbarAction.HIDE -> requestHideSelf(0)
-            ToolbarAction.ALOUD -> speechPanel()
-            ToolbarAction.TRANSLATE -> translateDraft()
+            ToolbarAction.TRANSLATE -> openWorkspace()
             ToolbarAction.INK -> handwriting()
-            ToolbarAction.READER -> readInBurmese()
             ToolbarAction.EMOJI -> openEmoji()
             ToolbarAction.EDIT -> editing()
             ToolbarAction.THEMES -> themes()
@@ -624,15 +631,8 @@ internal class Keyboard : InputMethodService(), TouchTarget {
     private fun tools() {
         if (!active) return
         with(showPanel(Tray(this, "MBoard", ::dismiss), keepUndo = true)) {
-            if (rules.assist) {
-                option(R.drawable.ic_translate, getString(R.string.translate_title), "ရေးထားသောစာ → အခြားဘာသာစကား", ::translateDraft)
-                option(R.drawable.ic_clipboard, "Read in Burmese", "ကူးထားသောစာ → မြန်မာဘာသာ", ::readInBurmese)
-            }
-            if (rules.assist && listening == null) {
-                option(R.drawable.ic_read_aloud, "Read Aloud", "ရေးထားသောစာကို ဖတ်ပြရန်") {
-                    speechPanel()
-                }
-            }
+            if (rules.assist) option(R.drawable.ic_translate, getString(R.string.translate_title),
+                "ဘာသာပြန်ရန်၊ စာကို နားထောင်ရန်") { openWorkspace() }
             if (rules.canInsertText) option(R.drawable.ic_saved_text, "Saved Text", "သိမ်းထားသောစာများ") { savedText() }
             if (rules.assist) option(R.drawable.ic_handwriting, getString(R.string.handwriting_title), action = ::handwriting)
             val floating = surface?.floating
@@ -761,89 +761,56 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         }
     }
 
-    private fun speechPanel(preview: String? = null) {
-        if (!active || !rules.assist || listening != null) return
-        val view = showPanel(SpeechPanel(this, ::dismiss))
-        val draft = if (preview == null) editor.reviewDraft() ?: editor.read(VerifiedEdits.MAX)
-            ?.takeIf { it.whole && it.collapsed } else null
-        anchored = draft
-        var text = ""
-        lateinit var voice: BurmeseVoice
-        voice = BurmeseVoice(this) { status, playing ->
-            if (tray === view && readAloud === voice) view.playback(status, playing, voice.paused)
-        }
-        readAloud = voice
-
-        var limit = ReadingLimit.DRAFT
-        fun display(value: String, source: ReadingLimit, autoplay: Boolean = false) {
-            val count = try { source.validate(value) } catch (e: Passage.Problem) {
-                voice.stop(if (e.oversized) source.message else e.explanation)
-                return
-            }
-            text = value
-            limit = source
-            view.show(value, count, limit.units)
-            if (autoplay) voice.play(value) else if (view.language == null) voice.preview(value)
-        }
-        view.bindVoices { choice ->
-            if (choice == null) voice.stop() else voice.changeVoice(choice)
-            if (text.isNotBlank() && view.language == null) voice.preview(text)
-        }
-        view.bind(onPaste = {
-            var oversized = false
-            val pasted = explicitPaste(ReadingLimit.KEYBOARD.bytes) { oversized = true }
-            if (pasted == null) {
-                voice.stop(if (oversized) ReadingLimit.KEYBOARD.message else "No readable text to paste")
-            } else {
-                voice.stop()
-                display(pasted, ReadingLimit.KEYBOARD)
-            }
-        }, onPlayPause = {
-            if (voice.playing) voice.toggle() else if (text.isNotBlank()) voice.play(text, view.language, limit = limit)
-        }, onStop = { voice.stop() }, onSpeed = { voice.speed = it })
-        val initial = preview ?: draft?.let { it.left + it.right }.orEmpty()
-        if (initial.isNotBlank()) display(initial, ReadingLimit.DRAFT, autoplay = preview != null) else voice.prepare()
-    }
-
-    private fun readInBurmese() {
-        if (!active || !rules.assist || listening != null) return
-        val panel = showPanel(TranslationPanel(this, "Read in Burmese", ::dismiss))
-        BurmeseVoice.releaseWarmVoice()
-        val text = explicitPaste()
-        if (text.isNullOrBlank()) {
-            panel.notice("မြန်မာလို ဘာသာပြန်လိုသောစာကို အရင် Copy ကူးပါ။")
-            return
-        }
-        translation = TranslationReview(panel, text, { openScreen(Models::class.java) },
-            speak = { if (tray === panel) speechPanel(it) }).also { it.begin() }
-    }
-
-    private fun translateDraft() {
-        if (!active || !rules.assist || listening != null) return
+    /** Copied text and the current draft share one panel. Only a verified draft can be replaced. */
+    private fun openWorkspace(offline: Boolean = false) {
+        if (!active || !rules.assist) return
+        val online = !offline && proAllowed()
         session.finish()
-        val at = editor.reviewDraft()
-        if (at != null && at.collapsed && at.left.isBlank()) {
-            clearInteractions()
-            showVoiceNotice("ဘာသာပြန်ရန် စာအရင်ရေးပါ။")
-            val notice = voiceNotice
-            main.postDelayed({
-                if (active && voiceNotice === notice) {
-                    voiceNotice = null
-                    toolbar()
-                }
-            }, 4000)
-            return
+        if (!active || !rules.assist || !editor.usable) return
+        val epoch = editor.epoch
+        val review = editor.reviewDraft()
+        // With the caret inside the text, show the field but offer no edit that could misplace it.
+        val whole = review ?: editor.wholeField()
+        val at = whole ?: editor.read(256)
+        val text = whole?.let { it.left + it.right }.orEmpty()
+        val fits = try {
+            text.isBlank() || ReadingLimit.KEYBOARD.validate(text) > 0
+        } catch (_: Passage.Problem) { false }
+        val draft = if (text.isBlank() || !fits) null else
+            WorkspaceDraft(text, canReplace = review?.whole == true, canAppend = review != null)
+        val notice = when {
+            !fits -> ReadingLimit.KEYBOARD.message
+            draft != null -> if (review == null) "စာထည့်ရန် စာအဆုံးတွင် တစ်ချက်တို့ပါ။" else null
+            at != null && at.collapsed && at.left.isBlank() && at.right.isBlank() -> null
+            else -> "စာမရွေးဘဲ စာအဆုံးတွင် တစ်ချက်တို့ပါ။ စာရိုက်ကွက်က စာအပြည့်အစုံ ဖတ်ခွင့်ပြုရန် လိုပါသည်။"
         }
-        val panel = showPanel(TranslationPanel(this, getString(R.string.translate_title), ::dismiss))
-        BurmeseVoice.releaseWarmVoice()
-        if (at == null || !at.collapsed) {
-            panel.notice("စာမရွေးဘဲ စာအဆုံးတွင် တစ်ချက်တို့ပါ။ စာရိုက်ကွက်က စာအပြည့်အစုံ ဖတ်ခွင့်ပြုရန် လိုပါသည်။")
-            return
+        val caret = at?.takeIf { it.collapsed }
+        lateinit var panel: WorkspacePanel
+        fun current() = active && tray === panel && editor.epoch == epoch && editor.usable && rules.assist &&
+            anchored === caret
+        fun edit(before: Int, value: String, draftEdit: Boolean) {
+            if (caret == null || !current()) return panel.rejected(FIELD_CHANGED)
+            applyReviewed(caret, before, value, draftEdit = draftEdit)
         }
-        anchored = at
-        translation = TranslationReview(panel, at.left, { openScreen(Models::class.java) },
-            apply = { before, text -> applyReviewed(at, before, text) },
-            translator = createTranslator(), canReplace = at.whole).also { it.begin() }
+        val host = WorkspaceHost(
+            draft, canInsert = caret != null, microphone = voiceAllowed(), current = ::current,
+            verified = { current() && (at == null || at.matches(editor.read(maxOf(256, at.left.length, at.right.length)))) && current() },
+            insert = { value -> edit(0, if (caret == null) value else Transcript.insertion(caret, value, prefs.spacing), false) },
+            apply = { value, replace ->
+                if (replace) edit(caret?.left?.length ?: 0, value, true) else edit(0, "\n\n" + value, true)
+            },
+            freeMemory = ::freeSpeechMemory, setup = { openScreen(Models::class.java) },
+            translator = createTranslator(), record = createRecording, pro = pro
+        )
+        panel = WorkspacePanel(this, online, ::dismiss, host)
+        showPanel(panel)
+        anchored = caret
+        freeSpeechMemory()
+        panel.begin(notice)
+    }
+
+    private fun freeSpeechMemory() {
+        savedAudio.reader?.releaseReaderResources() ?: BurmeseVoice.releaseWarmVoice()
     }
 
     private fun showVoiceNotice(message: String, setup: Boolean = false) {
@@ -872,24 +839,11 @@ internal class Keyboard : InputMethodService(), TouchTarget {
 
     private fun proAllowed() = rules.assist && prefs.proEnabled && voiceAllowed()
 
-    private fun proPanel() {
-        if (!proAllowed()) return
-        session.finish()
-        val epoch = editor.epoch
-        fun current() = proAllowed() && editor.epoch == epoch && editor.usable
-        if (!current()) return
-        savedAudio.reader?.releaseReaderResources() ?: BurmeseVoice.releaseWarmVoice()
-        val edit = ProEdit(editor, edits, prefs.spacing, ::current)
-        if (!current()) return
-        if (!edit.available) return showVoiceNotice("စာမရွေးဘဲ တစ်ချက်တို့ပါ။")
-        showPanel(ProPanel(this, ::dismiss, edit, editor::draft, ::current))
-    }
-
-    private fun dictate() {
+    private fun dictate(offline: Boolean = false) {
         if (!active || !rules.canDictate) return
         session.finish()
         clearInteractions()
-        savedAudio.reader?.releaseReaderResources() ?: BurmeseVoice.releaseWarmVoice()
+        freeSpeechMemory()
         if (!prefs.keyboardDictation || !canRecord()) {
             return showVoiceNotice(getString(R.string.mic_setup), setup = true)
         }
@@ -898,11 +852,15 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             return showVoiceNotice("စာမရွေးဘဲ တစ်ချက်တို့ပါ။")
         }
         anchored = at
-        val controls = VoiceControls(this, ::dismiss, createRecording, surface?.palette ?: panelPalette,
+        val online = !offline && proAllowed()
+        fun unchanged() = anchored === at && at.matches(editor.readForExplicitEdit(256))
+        val record: (android.content.Context, (VoiceUpdate) -> Unit) -> Recording = if (!online) createRecording
+            else { context, report -> ProPhrase(context, pro, { proAllowed() && unchanged() }, report) }
+        val controls = VoiceControls(this, ::dismiss, record, surface?.palette ?: panelPalette,
             feedback = { feedback(false) }, problem = { showVoiceNotice(it.substringBefore("။ ")) }) { text ->
             when {
                 !voiceAllowed() || text.isBlank() -> dismiss()
-                anchored === at && at.matches(editor.readForExplicitEdit(256)) ->
+                unchanged() ->
                     applyReviewed(at, 0, Transcript.insertion(at, text, prefs.spacing),
                         automatic = true, dictation = true)
                 else -> {
@@ -916,6 +874,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             }
         }
         listening = controls
+        onlinePhrase = online
         toolbar()
         feedback(false)
         controls.listen()
@@ -953,7 +912,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
     }
 
     private fun applyReviewed(at: Window, before: Int, text: String, automatic: Boolean = false,
-        dictation: Boolean = false) {
+        dictation: Boolean = false, draftEdit: Boolean = false) {
         val allowed = if (dictation) voiceAllowed() else active && rules.assist
         if (!allowed || anchored !== at) return
         // Consume once before calling the host. Never retry uncertain edits.
@@ -964,23 +923,23 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         writing?.clear()
         spaces.clear()
         previousTap = null
-        if (!dictation && before > 0) {
-            val panel = tray as? TranslationPanel ?: return
+        if (draftEdit && before > 0) {
+            val panel = tray as? WorkspacePanel ?: return
             val edit = DraftReplacement(editor, edits, main, at, text) { result ->
                 if (tray !== panel) return@DraftReplacement
                 replacement = null
                 if (result == VerifiedEdits.Result.VERIFIED) {
                     feedback(false)
                     dismiss()
-                } else panel.replacementFailed(sent = result != STALE)
+                } else panel.rejected(if (result == STALE) FIELD_CHANGED else CHECK_FIELD)
             }
             replacement = edit
             return edit.start()
         }
         val result = when {
-            !dictation && !at.whole -> edits.apply(at, 0, text, translation = true, recheck = editor::reviewDraft)
-            !dictation && at.whole && at.atEnd && !at.matches(editor.draft()) -> STALE
-            else -> edits.apply(at, before, text, dictation = dictation, translation = !dictation)
+            draftEdit && !at.whole -> edits.apply(at, 0, text, recheck = editor::reviewDraft)
+            draftEdit && !at.matches(editor.draft()) -> STALE
+            else -> edits.apply(at, before, text, dictation = dictation)
         }
         when (result) {
             VerifiedEdits.Result.VERIFIED -> {
@@ -988,11 +947,8 @@ internal class Keyboard : InputMethodService(), TouchTarget {
                 dismiss()
             }
             else -> {
-                if (dictation) return showVoiceNotice(if (result == STALE) "စာပြောင်းသွား၍ မထည့်ပါ။"
-                    else "ထည့်ထားသည့်စာကို စစ်ဆေးပါ။")
-                tray?.buttons?.removeAllViews()
-                tray?.message(if (result == STALE) "The editor changed. No text was sent."
-                    else "The editor could not confirm the change. Check your text before trying again.")
+                val message = if (result == STALE) FIELD_CHANGED else CHECK_FIELD
+                (tray as? WorkspacePanel)?.rejected(message) ?: showVoiceNotice(message)
             }
         }
     }
@@ -1048,13 +1004,13 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         val undoAvailable = edits.canUndo && !speech
         val compact = when {
             pasteHint != null || paste != null -> true
-            speech -> !speechToolsExpanded
+            speech -> !speechToolsExpanded || voice == null
             else -> !expandedToolbar && (suggesting || undoAvailable)
         }
         val wide = surface?.wideToolbar == true
         val wideSuggestions = compact && suggesting && wide
         val showUndo = compact && undoAvailable
-        val customizable = !speech && pasteHint == null && (!compact || wideSuggestions)
+        val customizable = pasteHint == null && (!compact || wideSuggestions)
         val shortcuts = if (customizable) toolbarLayout(wide).filter(::allowed) else emptyList()
         val minimal = customizable && !wideSuggestions && shortcuts.isEmpty()
         val width = if (minimal || (compact && !wideSuggestions)) 0f else 1f
@@ -1072,7 +1028,6 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             val label = when {
                 dictation -> "Undo dictation"
                 edits.explicitTextUndo -> "Undo paste"
-                edits.translationUndo -> "Undo translation"
                 else -> "Undo edit"
             }
             tools += Tool(if (suggesting) "" else label, label, if (suggesting) width else 1f, icon = R.drawable.ic_undo, accent = true) {
@@ -1085,9 +1040,6 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             else emptyList()
         besideSuggestions.firstOrNull()?.let { tools += shortcut(it) }
         if (minimal) tools += Tool("", content = emptyToolbarSpace)
-        val showSaved = rules.canInsertText && speech && !compact
-        if (showSaved)
-            tools += Tool("", "Saved Text", width, icon = R.drawable.ic_saved_text, enabled = voice == null) { savedText() }
         if (compact && voice != null) {
             tools += Tool("", content = voice.preview)
         } else if (compact && pending != null) {
@@ -1123,7 +1075,9 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             tools += Tool("", "Show toolbar", width, icon = R.drawable.ic_show_toolbar) {
                 feedback(false)
                 when {
-                    speech -> speechToolsExpanded = true
+                    voice != null -> speechToolsExpanded = true
+                    // A phrase that was not inserted is discarded, not hidden.
+                    speech -> return@Tool dismiss()
                     pasteHint == null -> {
                         if (paste != null) quickPaste.dismiss()
                         expandedToolbar = true
@@ -1136,39 +1090,12 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             val remaining = if (wideSuggestions) besideSuggestions.drop(1)
                 else shortcuts
             remaining.mapTo(tools, ::shortcut)
-            if (expandedToolbar && undoAvailable) {
-                tools += Tool("", "Show Undo", width, icon = R.drawable.ic_chevron) {
-                    feedback(false)
-                    expandedToolbar = false
-                    toolbar()
-                }
-            }
-        } else {
-            // Recording leaves out Read Aloud, so Hide can still fit in six slots.
-            // When seven would be needed, keep the bookmark and rely on Android Back.
-            val showReadAloud = rules.assist && voice == null
-            val needsSeven = showSaved && showReadAloud
-            if (!wide && (!needsSeven || surface?.fitsSevenTools == true)) {
-                tools += Tool("", "Hide keyboard", width, icon = R.drawable.ic_hide_keyboard) {
-                    requestHideSelf(0)
-                }
-            }
-            if (showReadAloud) {
-                tools += Tool("", "Read Aloud", width, icon = R.drawable.ic_read_aloud) { speechPanel() }
-            }
-            if (rules.assist) tools += Tool("", getString(R.string.translate_title), width, icon = R.drawable.ic_translate,
-                enabled = voice == null, tap = ::translateDraft)
-            if (speech) tools += Tool("", "Show dictation", width, icon = R.drawable.ic_chevron) {
-                feedback(false)
-                speechToolsExpanded = false
-                toolbar()
-            }
         }
         if (voice != null) {
             tools += Tool("", weight = 0f, content = voice.microphone)
         } else if (proAllowed()) {
-            tools += Tool("", "Pro Mode", width, icon = R.drawable.ic_pro_mic,
-                hold = Tool.Hold("Burmese dictation", ::dictate), tap = ::proPanel)
+            tools += Tool("", "Dictation", width, icon = R.drawable.ic_toolbar_mic, online = true,
+                hold = Tool.Hold("Offline Dictation", release = "Offline") { dictate(offline = true) }) { dictate() }
         } else {
             val name = when {
                 !rules.canDictate -> "Dictation unavailable in this field"
@@ -1184,13 +1111,12 @@ internal class Keyboard : InputMethodService(), TouchTarget {
     override fun accept(key: Key, alternate: String?) {
         if (!active || ink != null || emoji != null || tray != null || resizing != null) return
         expandedToolbar = false
-        speechToolsExpanded = false
         when (key.command) {
             Command.TYPE, Command.SPACE, Command.ENTER, Command.DELETE -> quickPaste.dismiss()
             else -> Unit
         }
         // Even if typing returns to exactly the same context, require an explicit Insert.
-        if (listening != null) anchored = null
+        detachSpeech()
         voiceNotice = null
         if (!editor.usable) {
             editor.finish()
@@ -1358,7 +1284,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         if (!active || rules.numeric || !languageSwitch || layer == Layer.NUMPAD ||
             destination == currentLanguage || destination !in languages) return
         session.finish()
-        if (listening != null) anchored = null
+        detachSpeech()
         clearInteractions(keepSpeech = listening != null || pendingPhrase != null)
         my = destination.my
         session.regional = destination.regional
@@ -1374,7 +1300,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
     override fun moveCursor(steps: Int) {
         if (!active || steps == 0 || ink != null || tray != null || resizing != null) return
         lowerIAt = null
-        if (listening != null) anchored = null
+        detachSpeech()
         voiceNotice = null
         val epoch = editor.epoch
         session.finish()
@@ -1406,4 +1332,8 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         }
     }
 
+    private companion object {
+        const val FIELD_CHANGED = "စာပြောင်းသွား၍ မထည့်ပါ။"
+        const val CHECK_FIELD = "ထည့်ထားသည့်စာကို စစ်ဆေးပါ။"
+    }
 }

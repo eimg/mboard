@@ -125,12 +125,12 @@ class Help : MBoardActivity() {
             "Hello → Hello. ␣", "ဟုတ်ကဲ့ → ဟုတ်ကဲ့။ ␣")
         step("အသံဖြင့် စာရေးရန်",
             "မိုက်ခရိုဖုန်း အသုံးပြုခွင့် လိုပါက MBoard တွင် “မိုက်ခရိုဖုန်း အသုံးပြုခွင့် ပေးရန်” ကို နှိပ်ပါ။ ကီးဘုတ်၏ မိုက်ခရိုဖုန်းခလုတ်ကို နှိပ်၍ ပြောပါ။ ခဏနားလျှင် စာကို အလိုအလျောက် ထည့်ပေးပါမည်။ စောစောရပ်လိုလျှင် အသံလှိုင်းကို နှိပ်ပါ။ ပယ်ဖျက်ရန် ဖိထားပါ။ ထည့်လိုက်သည့်စာကို ပြန်ဖျက်ရန် Undo ကို နှိပ်ပါ။ စာရိုက်ထားလျှင် သို့မဟုတ် စာရိုက်မည့်နေရာ ပြောင်းထားလျှင် ထည့်လိုသည့်နေရာကို တို့ပြီး “စာထည့်ရန်” ကို နှိပ်ပါ။ စာအပြည့်အစုံကို ကြည့်ရန် “စာထည့်ရန်” ကို ဖိထားပါ။")
-        step("Translate Draft",
-            "MBoard → Translation တွင် မော်ဒယ်ကို ပြင်ဆင်ပါ။ စာမရွေးဘဲ စာအဆုံးတွင် တစ်ချက်တို့ပြီး မိုက်ခရိုဖုန်းဘေးမှ Translate Draft ကို နှိပ်ပါ။ ဘာသာပြန်ချက်ကို စစ်ဆေးပြီး Replace သို့မဟုတ် Add below ကို နှိပ်ပါ။")
-        step("Read in Burmese",
-            "ကူးထားသောစာကို မြန်မာလို ဘာသာပြန်ရန် MBoard လိုဂိုကို နှိပ်ပြီး Read in Burmese ကို ရွေးပါ။ ဘာသာပြန်ချက်ကို နားထောင်ရန် “အသံထွက်ဖတ်ပြပါ” ကို နှိပ်ပါ။")
+        step("Translate & Listen",
+            "MBoard → Translation တွင် မော်ဒယ်ကို ပြင်ဆင်ပါ။ စာမရွေးဘဲ စာအဆုံးတွင် တစ်ချက်တို့ပြီး မိုက်ခရိုဖုန်းဘေးမှ Translate & Listen ကို ဖွင့်ပါ။ ဘာသာစကားကို စစ်ပြီး အပြာရောင် ဘာသာပြန်ပုံကို နှိပ်ပါ။ ဘာသာပြန်ချက်ကို စစ်ဆေးပြီး အမှန်ခြစ်ပုံကို နှိပ်ပါ။ “အစားထိုးပါ” သို့မဟုတ် “အောက်မှာထည့်ပါ” ကို နှိပ်ပါ။")
+        step("ကူးထားသောစာကို ဘာသာပြန်ရန်",
+            "Translate & Listen တွင် Paste ကို နှိပ်ပါ။ အပြာရောင် ဘာသာပြန်ပုံကို နှိပ်ပါ။ ဘာသာပြန်ချက်ကို နားထောင်ရန် စပီကာပုံကို နှိပ်ပါ။")
         step("Read Aloud",
-            "MBoard → အသံထွက်ဖတ်ပြခြင်း တွင် အသံနမူနာ ၄ မျိုးကို နားထောင်ပြီး နှစ်သက်ရာအသံကို တစ်ကြိမ် ဒေါင်းလုဒ်လုပ်ပါ။ ရေးထားသောစာကို ဖတ်ပြရန် စပီကာပုံကို နှိပ်ပါ။ ကူးထားသောစာကို ဖတ်ပြရန် ကလစ်ဘုတ်ပုံကို နှိပ်ပါ။ ဖတ်နှုန်းကို ရွေးပြီး ▶ ကို နှိပ်ပါ။ ဘာသာပြန်မော်ဒယ် မလိုပါ။")
+            "MBoard → အသံထွက်ဖတ်ပြခြင်း တွင် အသံနမူနာ ၄ မျိုးကို နားထောင်ပြီး နှစ်သက်ရာအသံကို တစ်ကြိမ် ဒေါင်းလုဒ်လုပ်ပါ။ ရေးထားသောစာကို ဖတ်ပြရန် Translate & Listen မှ စပီကာပုံကို နှိပ်ပါ။ ကူးထားသောစာကို ဖတ်ပြရန် ကလစ်ဘုတ်ပုံကို အရင်နှိပ်ပါ။ ဖတ်နှုန်းကို ရွေးနိုင်ပါသည်။ ဘာသာပြန်မော်ဒယ် မလိုပါ။")
         group {
             guideRow(READ_ALOUD, R.drawable.ic_read_aloud)
             guideRow(TRANSLATION, R.drawable.ic_translate)
@@ -162,13 +162,13 @@ class Help : MBoardActivity() {
         step("ပထမဆုံး အသုံးပြုရန်",
             "MBoard → Translation တွင် Download Model (266 MB) ကို နှိပ်ပါ။ ပြီးလျှင် မြန်မာနှင့် အင်္ဂလိပ် နှစ်ဘာသာကို အင်တာနက်မလိုဘဲ ဘာသာပြန်နိုင်ပါသည်။")
         step("ရေးထားသောစာကို ဘာသာပြန်ရန်",
-            "စာမရွေးဘဲ စာအဆုံးတွင် တစ်ချက်တို့ပါ။ ကီးဘုတ်ပေါ်ရှိ Translate Draft ကို နှိပ်ပါ။ စာရိုက်ကွက်ထဲရှိ စာအားလုံးကို ဘာသာပြန်ပေးပါမည်။")
+            "စာမရွေးဘဲ စာအဆုံးတွင် တစ်ချက်တို့ပါ။ ကီးဘုတ်ပေါ်ရှိ Translate & Listen ကို ဖွင့်ပါ။ ဘာသာစကားကို စစ်ပြီး အပြာရောင် ဘာသာပြန်ပုံကို နှိပ်ပါ။ Pro ဖွင့်ထားလျှင် အင်တာနက်သုံးပါမည်။")
         step("မူရင်းစာ မပျောက်စေရန်",
-            "ဘာသာပြန်ချက်ကို စစ်ဆေးပါ။ မူရင်းစာပါ ထားလိုလျှင် “အောက်မှာထည့်ပါ” (Add below) ကို နှိပ်ပါ။ “အစားထိုးပါ” (Replace) ကို နှိပ်ပြီးလျှင် Undo ပေါ်လာမှသာ မူရင်းစာကို ပြန်ယူနိုင်ပါသည်။")
+            "ဘာသာပြန်ချက်ကို စစ်ဆေးပြီး အမှန်ခြစ်ပုံကို နှိပ်ပါ။ မူရင်းစာပါ ထားလိုလျှင် “အောက်မှာထည့်ပါ” (Add below) ကို နှိပ်ပါ။ “အစားထိုးပါ” (Replace) ကို နှိပ်ပြီးလျှင် Undo ပေါ်လာမှသာ မူရင်းစာကို ပြန်ယူနိုင်ပါသည်။")
         step("ကူးထားသောစာကို မြန်မာလို ဖတ်ရန်",
-            "စာကို Copy လုပ်ပြီး ကီးဘုတ်ပေါ်ရှိ MBoard လိုဂိုမှ Read in Burmese ကို ရွေးပါ။ ဘာသာပြန်ချက်ကို နားထောင်ရန် “အသံထွက်ဖတ်ပြပါ” ကို နှိပ်ပါ။")
+            "စာကို Copy လုပ်ပြီး Translate & Listen တွင် Paste ကို နှိပ်ပါ။ မြန်မာကို ရွေးပြီး အပြာရောင် ဘာသာပြန်ပုံကို နှိပ်ပါ။ နားထောင်ရန် စပီကာပုံကို နှိပ်ပါ။")
         step("ဘာသာစကား ပြောင်းရန်",
-            "ဘာသာပြန်ချက်အပေါ်ရှိ ဘာသာစကားအမည်ကို နှိပ်ပြီး ရွေးပါ။ လိုအပ်လျှင် Download ကို နှိပ်ပြီး Google မှ ဘာသာစကားဖိုင်ကို ရယူပါ။")
+            "ဘာသာပြန်ပုံဘေးရှိ ဘာသာစကားအမည်ကို နှိပ်ပြီး ရွေးပါ။ လိုအပ်လျှင် Download ကို နှိပ်ပြီး Google မှ ဘာသာစကားဖိုင်ကို ရယူပါ။")
         step("MSpeech Lite မှတ်စုများ",
             "မှတ်စုဘေးရှိ Translate ကို နှိပ်ပါ။ ဘာသာပြန်ချက်အသစ်ကို အလိုအလျောက် သိမ်းပေးပါသည်။ Save translation with note ပေါ်လာလျှင် ဘာသာပြန်ချက်ကို စစ်ဆေးပြီး သိမ်းလိုမှသာ နှိပ်ပါ။")
         step("ကီးဘုတ်တွင် စာရှည်လျှင်",
@@ -177,11 +177,11 @@ class Help : MBoardActivity() {
 
     private fun LinearLayout.readAloudTips() {
         step("ရေးထားသောစာကို ဖတ်ပြရန်",
-            "ကီးဘုတ်ပေါ်ရှိ စပီကာပုံကို နှိပ်ပါ။ MBoard လိုဂိုမှ Read Aloud ကိုလည်း ရွေးနိုင်ပါသည်။ ဖတ်မည့်စာကို စစ်ဆေးပြီး ▶ ကို နှိပ်ပါ။")
+            "ကီးဘုတ်ပေါ်ရှိ Translate & Listen ကို ဖွင့်ပါ။ ဖတ်မည့်စာကို စစ်ပြီး စပီကာပုံကို နှိပ်ပါ။ အသံမဖွင့်ဘဲ သိမ်းရန် သို့မဟုတ် ဖတ်နှုန်းပြောင်းရန် စပီကာပုံကို ဖိထားပါ။")
         step("ကူးထားသောစာကို ဖတ်ပြရန်",
-            "စာကို Copy လုပ်ပြီး Read Aloud ကို ဖွင့်ပါ။ ကလစ်ဘုတ်ပုံကို နှိပ်ပြီး Paste လုပ်ပါ။ ဖတ်မည့်စာသာ ပြောင်းသွားပြီး ရေးထားသောစာ မပြောင်းပါ။")
+            "စာကို Copy လုပ်ပြီး Translate & Listen ကို ဖွင့်ပါ။ ကလစ်ဘုတ်ပုံကို နှိပ်ပြီး Paste လုပ်ပါ။ ဖတ်မည့်စာသာ ပြောင်းသွားပြီး ရေးထားသောစာ မပြောင်းပါ။")
         step("ဖတ်နှုန်း ပြောင်းရန်",
-            "ဖြည်းဖြည်းဖတ်ရန် 0.8×၊ ပုံမှန်ဖတ်ရန် 1×၊ မြန်မြန်ဖတ်ရန် 1.2× ကို ရွေးပါ။ ခဏရပ်ရန် Ⅱ၊ ဆက်ဖတ်ရန် ▶၊ အပြီးရပ်ရန် ■ ကို နှိပ်ပါ။")
+            "ဖြည်းဖြည်းဖတ်ရန် 0.8×၊ ပုံမှန်ဖတ်ရန် 1×၊ မြန်မြန်ဖတ်ရန် 1.2× ကို ရွေးပါ။ ခဏရပ်ရန် Ⅱ၊ ဆက်ဖတ်ရန် ▶ ကို နှိပ်ပါ။ အပြီးရပ်ရန် ကီးဘုတ်တွင် နောက်ပြန်မြား၊ MSpeech Lite တွင် ■ ကို နှိပ်ပါ။")
         step("အသံ သိမ်းရန်",
             "ဖတ်မည့်စာဘေးရှိ အောက်မြားပုံကို နှိပ်ပါ။ အမှန်ခြစ်ပေါ်လျှင် စာ၊ အသံနှင့် ဖတ်နှုန်းကို သိမ်းပြီးပါပြီ။ အသံဖိုင် ပြင်ဆင်ရန် MBoard ကို ဖွင့်ထားပါ။ သိမ်းထားသောအသံများ သို့မဟုတ် MSpeech → Menu → Saved Audio တွင် နားထောင်နိုင်ပြီး မျှဝေနိုင်ပါသည်။")
         step("အသံ ရွေးရန်",
@@ -191,7 +191,7 @@ class Help : MBoardActivity() {
         step("MSpeech Lite တွင် နားထောင်ရန်",
             "မိုက်ခရိုဖုန်းပုံ၏ အပေါ်ဘက် သို့မဟုတ် ဘယ်ဘက်ရှိ စပီကာပုံကို နှိပ်ပါ။ စာရိုက်ပါ သို့မဟုတ် ကူးထည့်ပါ။ ပြီးလျှင် “အသံထွက်ဖတ်ပါ” ကို နှိပ်ပါ။ သိမ်းထားသော မှတ်စုကို နားထောင်ရန် မှတ်စုဘေးရှိ စပီကာပုံကို နှိပ်ပါ။")
         step("အင်တာနက်မလိုဘဲ ဖတ်ရန်",
-            "မြန်မာစာ၊ အင်္ဂလိပ်စာနှင့် နှစ်ဘာသာရောထားသောစာကို မူရင်းအတိုင်း ဖတ်ပေးပါသည်။ ဘာသာပြန်မော်ဒယ် မလိုပါ။ ကီးဘုတ်တွင် ရိုက်ထားသောစာကို စာလုံးရေ ၂၀၀၀ (32 KiB) အထိ ဖတ်နိုင်ပြီး ကူးထည့်ပါက ၅၀၀၀ (128 KiB) အထိ ဖတ်နိုင်သည်။ MSpeech Lite တွင် စာလုံးရေ ၁၀၀၀၀ (256 KiB) အထိ ဖတ်နိုင်ပြီး အသံသိမ်းနိုင်သည်။")
+            "မြန်မာစာ၊ အင်္ဂလိပ်စာနှင့် နှစ်ဘာသာရောထားသောစာကို မူရင်းအတိုင်း ဖတ်ပေးပါသည်။ ဘာသာပြန်မော်ဒယ် မလိုပါ။ ကီးဘုတ်တွင် စာလုံးရေ ၅၀၀၀ (128 KiB) အထိ ဖတ်နိုင်သည်။ MSpeech Lite တွင် စာလုံးရေ ၁၀၀၀၀ (256 KiB) အထိ ဖတ်နိုင်ပြီး အသံသိမ်းနိုင်သည်။")
     }
 
     private fun LinearLayout.privacy() {
@@ -206,7 +206,7 @@ class Help : MBoardActivity() {
             "Pro starts off. It uses the internet and third-party AI. Enter the code from your invitation in the Invitation Code field. Enabling Pro requires microphone permission, turns on keyboard dictation and sends the code you enter and your device’s public key over HTTPS to MBoard in Singapore. " +
                 "To verify this installation, Android Keystore supplies a one-time hardware proof and certificate chain. MBoard checks the app signature, locked bootloader and verified boot. We discard the proof after checking it. The private key stays in Android Keystore. Opening Pro settings while enabled checks access and model names without audio or drafts.")
         step("What Pro sends",
-            "Opening Pro Mode does not record. The microphone and ∞ send audio through MBoard and OpenRouter to ElevenLabs Scribe. Continuous mode sends clips as you speak. " +
+            "Opening Translate & Listen does not record or send text. The microphone and ∞ send audio through MBoard and OpenRouter to ElevenLabs Scribe. Continuous mode sends clips as you speak. " +
                 "Voice to intent also sends the transcript and active draft for writing. Refine sends the draft and your choice, including for translation. " +
                 "These writing requests go through OpenRouter to DeepSeek V4.1 Flash on DigitalOcean or Fireworks AI. Providers may process requests outside Singapore. " +
                 "Paste and Use current draft stay local until you request an online edit.")
@@ -258,7 +258,7 @@ class Help : MBoardActivity() {
             "Download the optional Burmese model from Google in MBoard or the keyboard. Only the strokes you draw in the pad go to the recognizer. MBoard keeps them in memory and clears them when you insert a suggestion, clear the pad or leave it. Manage the model in MBoard → လက်ရေး.")
         step("Translation and sharing",
             "MSpeech Lite automatically saves new translations with the note. Uncertain results, unchanged text and replacements require manual saving. " +
-            "Translate Draft and MSpeech translation run on this device. Translation in Pro → Refine runs online. Paste and Read in Burmese each request clipboard text when used. Read Aloud saves text and audio only when you choose Save Audio. " +
+            "Translate & Listen runs on this device in Offline Mode. In Pro Mode, translation and rewriting run online. MSpeech translation runs on this device. Paste requests clipboard text only when you tap it. Read Aloud saves text and audio only when you choose Save Audio. " +
                 "Copy puts text on the system clipboard. Share sends it to the app you choose. The app you type into receives inserted text.")
         step("Keeping and deleting data",
             "MBoard uses private Android app storage. Turning off learning keeps existing words. Deleting a note removes its translations. Removing a model keeps saved text. " +

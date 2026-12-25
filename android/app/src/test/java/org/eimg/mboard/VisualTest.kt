@@ -127,43 +127,112 @@ class VisualTest {
         }
     }
 
-    @Test fun floatingReaderFitsAllControlsAtMinimumWidth() {
+    private fun workspace(ctx: android.content.Context, text: String?, online: Boolean = false, translator: Translator = Translator { _, _, _, _ -> TranslationJob() },
+                          record: ((VoiceUpdate) -> Unit) -> Unit = {}): WorkspacePanel {
+        val host = WorkspaceHost(text?.let { WorkspaceDraft(it, true, true) }, canInsert = true, microphone = true,
+            current = { true }, verified = { true }, insert = {}, apply = { _, _ -> }, freeMemory = {}, setup = {},
+            translator = translator, record = { _, report ->
+                record(report)
+                object : Recording {
+                    override fun start() = Unit
+                    override fun stop() = Unit
+                    override fun cancel() = Unit
+                }
+            }, pro = org.eimg.mboard.pro.ProService())
+        return WorkspacePanel(ctx, online, {}, host).apply { begin() }
+    }
+
+    private fun WorkspacePanel.control(name: String) = descendants().first { it.contentDescription?.toString() == name }
+    private fun WorkspacePanel.translate() = descendants().first {
+        it is android.widget.ImageButton && it.contentDescription?.startsWith("Translate to ") == true
+    }.performClick()
+
+    /** Every action stays inside the row, clear of its neighbours and large enough to tap. */
+    private fun WorkspacePanel.checkRow(row: android.view.ViewGroup, minimum: Int) {
+        val controls = (0 until row.childCount).map(row::getChildAt)
+            .flatMap { if (it is android.widget.LinearLayout && !it.isClickable) (0 until it.childCount).map(it::getChildAt) else listOf(it) }
+            .filter { it.isClickable && it.visibility == View.VISIBLE }
+        var end = 0
+        for (control in controls) {
+            val box = android.graphics.Rect(0, 0, control.width, control.height)
+            row.offsetDescendantRectToMyCoords(control, box)
+            assertTrue("${control.contentDescription} overlaps", box.left >= end)
+            assertTrue("${control.contentDescription} is ${box.width()} by ${box.height()}",
+                box.width() >= minimum && box.height() >= minimum)
+            end = box.right
+        }
+        assertTrue(end in 1..row.width)
+    }
+
+    @Test fun workspaceFitsEveryStateOnNarrowKeyboards() {
         stageVoice(org.robolectric.RuntimeEnvironment.getApplication(), org.eimg.mboard.speech.ReadingVoice.HTET_MYAT)
         Robolectric.buildActivity(Activity::class.java).setup().use { screen ->
             val ctx = screen.get()
-            val panel = SpeechPanel(ctx) {}
-            panel.show("Hello", 5)
-            panel.playback("Paused", true, true)
-            capture("ReadAloudFloating", panel, ctx.dp(280), ctx.dp(212))
-            val row = panel.buttons
-            val resume = row.descendants().single { it.contentDescription == "Resume" }
-            val stop = row.descendants().single { it.contentDescription == "Stop" }
-            val save = row.descendants().single { it.contentDescription == "Save Audio" }
-            assertEquals(ctx.dp(48), save.width)
-            assertTrue(save.right <= row.width - row.paddingRight)
-            assertTrue(resume.right <= save.left)
-            assertEquals(ctx.dp(48), resume.width)
-            assertEquals(ctx.dp(48), stop.width)
-            assertTrue(stop.left >= row.getChildAt(0).right)
-            val rates = row.descendants().filterIsInstance<TextView>()
-            assertEquals(3, rates.count())
-            for (rate in rates) assertEquals(rate.text.length, rate.layout.getLineEnd(0))
-            panel.show("こんにちは", 5)
-            panel.playback(org.eimg.mboard.speech.SystemReading.UNAVAILABLE, false, false)
-            capture("ReadAloudVoiceSetup", panel, ctx.dp(280), ctx.dp(212))
-            val setup = panel.body.descendants().filterIsInstance<android.widget.Button>().single()
-            assertTrue(setup.text.contains("Japanese"))
+            val burmese = "ဒီနေ့ ကူညီပေးတဲ့အတွက် ကျေးဇူးတင်ပါတယ်။"
+            val english = "Thank you for your help today."
+            lateinit var send: (Status) -> Unit
+            lateinit var speak: (VoiceUpdate) -> Unit
+            val translator = Translator { _, _, _, report -> send = report; TranslationJob() }
+            fun WorkspacePanel.snapshot(name: String) {
+                for ((suffix, width) in listOf("" to 360, "Floating" to 280)) {
+                    capture(name + suffix, this, ctx.dp(width), ctx.dp(264))
+                    checkRow(buttons, ctx.dp(38))
+                    checkRow(header, ctx.dp(36))
+                    assertTrue(buttons.bottom <= height && buttons.top >= scroll.bottom)
+                }
+            }
+            workspace(ctx, null).snapshot("WorkspaceEmpty")
+            workspace(ctx, null, online = true).snapshot("WorkspaceProEmpty")
+            val pro = workspace(ctx, burmese, online = true)
+            pro.snapshot("WorkspacePro")
+            ctx.copyPrivate(english)
+            pro.control("Paste").performClick()
+            pro.snapshot("WorkspaceProPending")
+
+            val panel = workspace(ctx, burmese, translator = translator) { speak = it }
+            panel.snapshot("WorkspaceDraft")
+            panel.control("Dictate").performClick()
+            speak(VoiceUpdate.Meter(0, 60))
+            panel.snapshot("WorkspaceRecording")
+            speak(VoiceUpdate.Result("မင်္ဂလာပါ။"))
+            panel.translate()
+            panel.snapshot("WorkspaceTranslating")
+            send(Status.Failure("Missing", missing = Direction(false, "th")))
+            panel.snapshot("WorkspaceDownload")
+            panel.control("Show English").performClick()
+            send(Status.Result(Translation(english.repeat(24), false, false), Direction(false)))
+            panel.snapshot("WorkspaceTranslated")
+            assertTrue(panel.scroll.canScrollVertically(1))
+            panel.control("Apply changes").performClick()
+            panel.snapshot("WorkspaceApply")
+            for (choice in panel.buttons.descendants().filterIsInstance<android.widget.Button>()) {
+                assertEquals(1, choice.lineCount)
+                assertEquals(0, choice.layout.getEllipsisCount(0))
+            }
+            panel.control("Back to editing").performClick()
+            panel.control("Undo").performClick()
+            panel.control("Read Aloud").performLongClick()
+            panel.snapshot("WorkspaceListen")
+
+            ctx.copyPrivate("こんにちは")
+            panel.control("Back to editing").performClick()
+            panel.control("Paste").performClick()
+            panel.control("Read Aloud").performLongClick()
+            panel.descendants().filterIsInstance<SpeechStatus>().single()
+                .show(org.eimg.mboard.speech.SystemReading.UNAVAILABLE, "ja")
+            panel.snapshot("WorkspaceVoiceSetup")
+            val setup = panel.descendants().filterIsInstance<android.widget.Button>().single { it.text.contains("Japanese") && it.isShownIn(panel) && it.parent is SpeechStatus }
             assertTrue(setup.height >= ctx.dp(48) && setup.layout.height <= setup.height)
-            assertEquals(setup.text.length, setup.layout.getLineEnd(setup.lineCount - 1))
             setup.performClick()
             val settings = org.robolectric.Shadows.shadowOf(ctx).nextStartedActivity
             assertEquals(android.speech.tts.TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA, settings.action)
             assertNull(settings.extras)
             assertNull(settings.data)
-            panel.show("Hello", 5)
-            assertEquals(View.GONE, setup.visibility)
         }
     }
+
+    private fun View.isShownIn(root: View) = generateSequence(this) { it.parent as? View }
+        .takeWhile { it !== root }.all { it.visibility == View.VISIBLE }
 
     @Test fun recordingAndReviewFitTheNarrowToolbar() {
         Robolectric.buildActivity(Activity::class.java).setup().use { screen ->
@@ -213,85 +282,6 @@ class VisualTest {
             assertEquals(stop.height, undo.height)
             undo.performClick()
             service.onFinishInputView(true)
-            val panel = TranslationPanel(ctx, "Translate") {}
-            panel.pending("Preparing", null)
-            val progress = panel.body.getChildAt(0)
-            panel.pending("Translating", null)
-            assertSame(progress, panel.body.getChildAt(0))
-        }
-    }
-
-    @Test fun translationPanelsKeepActionsVisibleOnNarrowScreens() {
-        Robolectric.buildActivity(Activity::class.java).setup().use { screen ->
-            val ctx = screen.get()
-            val panel = TranslationPanel(ctx, "Translate") {}
-            lateinit var send: (Status) -> Unit
-            val translator = Translator { _, _, _, report ->
-                send = report
-                TranslationJob()
-            }
-            val copy = panel.descendants().single { it.contentDescription == "Copy translation" }
-            val close = panel.descendants().single { it.contentDescription == "Close panel" }
-            fun snapshot(name: String) {
-                capture(name, panel, 640, 528)
-                val title = android.graphics.Rect()
-                panel.heading.getDrawingRect(title)
-                panel.header.offsetDescendantRectToMyCoords(panel.heading, title)
-                assertEquals(0, title.left)
-                assertEquals(panel.header.width, close.right)
-                assertEquals(ctx.dp(48), close.width)
-                assertTrue(title.right <= copy.left && copy.right <= close.left)
-                assertEquals(0, panel.heading.layout.getEllipsisCount(0))
-            }
-            val english = "Thank you for your help today."
-            val burmese = "ဒီနေ့ ကူညီပေးတဲ့အတွက် ကျေးဇူးတင်ပါတယ်။"
-            val draft = TranslationReview(panel, burmese, {}, { _, _ -> }, translator)
-            draft.begin()
-            snapshot("Translating")
-            send(Status.Result(Translation(english, false, false), Direction(false)))
-            snapshot("DraftReview")
-            val speaker = panel.descendants().single { it.contentDescription == "Read translation aloud" }
-            assertEquals(View.VISIBLE, speaker.visibility)
-            assertTrue(speaker.right <= copy.left && speaker.width >= ctx.dp(48))
-            assertNull(panel.heading.compoundDrawables[3])
-            assertEquals(2, panel.buttons.childCount)
-            for (button in panel.buttons.descendants().filterIsInstance<TextView>()) {
-                assertEquals(1, button.lineCount)
-                assertEquals(0, button.layout.getEllipsisCount(0))
-                assertTrue(button.height >= ctx.dp(44))
-            }
-            draft.dispose()
-            var spoken: String? = null
-            val reader = TranslationReview(panel, english, {}, translator = translator, speak = { spoken = it })
-            reader.begin()
-            snapshot("Reading")
-            send(Status.Result(Translation(burmese, false, false), Direction(true)))
-            snapshot("BurmeseReader")
-            val play = panel.buttons.descendants().filterIsInstance<TextView>().single()
-            assertEquals("အသံထွက်ဖတ်ပြပါ", play.text.toString())
-            assertEquals(1, play.lineCount)
-            assertNull(spoken)
-            play.performClick()
-            assertEquals(burmese, spoken)
-            assertTrue(panel.body.descendants().filterIsInstance<TextView>().any { it.text == english })
-            reader.dispose()
-            val thai = TranslationReview(panel, "ขอบคุณ", {}, translator = translator)
-            thai.begin()
-            send(Status.Result(Translation(burmese, false, false), Direction(true, "th")))
-            copy.performClick()
-            snapshot("ReaderCopied")
-            assertEquals("Translation copied", copy.contentDescription)
-            assertEquals(ctx.dp(16), panel.heading.compoundDrawables[3].bounds.height())
-            assertEquals(ctx.dp(48), panel.heading.height)
-            thai.dispose()
-            val long = TranslationReview(panel, burmese, {}, { _, _ -> }, translator)
-            long.begin()
-            send(Status.Result(Translation(english.repeat(24), false, false), Direction(false)))
-            snapshot("LongDraftReview")
-            assertNull(panel.heading.compoundDrawables[3])
-            assertTrue(panel.scroll.canScrollVertically(1))
-            assertTrue(panel.buttons.bottom <= panel.height && panel.buttons.top >= panel.scroll.bottom)
-            long.dispose()
         }
     }
 
@@ -644,28 +634,13 @@ class VisualTest {
         press("Text editing")
         capture("TabletEditing", keys, 1280, keys.boardHeight)
         assertEquals(720, panel().body.width)
-        val review = TranslationPanel(service, "English") {}
-        val source = "နေကောင်းလား။ အဆင်ပြေရဲ့လား။"
-        review.result(Translation("How are you doing? Is everything all right?", false, false), false, source, false) { true }
-        review.draftActions(true, {}, {})
-        capture("TabletTranslation", review, 1280, keys.boardHeight)
-        assertEquals(480, review.buttons.width)
-        assertEquals(920, review.header.width)
-        val original = review.descendants().filterIsInstance<TextView>().single { it.text == source }
-        val column = original.parent as android.widget.ScrollView
-        assertTrue(kotlin.math.abs(column.width - review.scroll.width) <= 1)
-        assertTrue(column.right < review.scroll.left)
-        capture("TabletTranslationNarrow", review, 679, keys.boardHeight)
-        assertEquals(View.GONE, column.visibility)
-        assertEquals(679 - 24, review.scroll.width)
-        capture("TabletTranslationSplit", review, 680, keys.boardHeight)
-        assertEquals(View.VISIBLE, column.visibility)
-        assertTrue(column.right < review.scroll.left)
-        val speech = SpeechPanel(service) {}
-        speech.show("မနက်စောစော လမ်းလျှောက်ထွက်တော့ မိုးဖွဲဖွဲလေး ရွာနေတယ်။ ".repeat(5), 130)
-        capture("TabletReadAloud", speech, 1280, keys.boardHeight)
-        assertEquals(720, speech.header.width)
-        assertEquals(480, speech.buttons.width)
+        val sheet = workspace(service, "နေကောင်းလား။ အဆင်ပြေရဲ့လား။", online = true)
+        for (width in listOf(1280, 680, 679)) {
+            capture("TabletWorkspace$width", sheet, width, keys.boardHeight)
+            assertEquals(minOf(720, width - 24), sheet.header.width)
+            assertEquals(if (width >= 680) 480 else width - 24, sheet.buttons.width)
+            sheet.checkRow(sheet.buttons, 40)
+        }
         val controls = Resize(service, Adjustment.HEIGHT, 100, 150, {}) {}
         capture("TabletResize", controls, 1280, 84)
         assertEquals(720, controls.getChildAt(0).width)
@@ -781,7 +756,7 @@ class VisualTest {
         keys.descendants().first { it.contentDescription == "Keyboard tools" }.performClick()
         capture("Tools", keys, 720, keys.boardHeight)
         capture("ToolsNarrow", keys, 640, keys.boardHeight)
-        for (subtitle in listOf("ရေးထားသောစာ → အခြားဘာသာစကား", "ကူးထားသောစာ → မြန်မာဘာသာ", "ရေးထားသောစာကို ဖတ်ပြရန်")) {
+        for (subtitle in listOf("ဘာသာပြန်ရန်၊ စာကို နားထောင်ရန်")) {
             val label = keys.descendants().filterIsInstance<TextView>().single { it.text == subtitle }
             assertEquals(0, label.layout.getEllipsisCount(0))
             assertTrue(label.layout.height <= label.height)
@@ -823,7 +798,7 @@ class VisualTest {
         service.onStartInput(pad, false)
         service.onStartInputView(pad, false)
         capture("Digits", keys, 720, keys.boardHeight)
-        assertFalse(keys.descendants().any { it.contentDescription == "Translate Draft" })
+        assertFalse(keys.descendants().any { it.contentDescription == "Translate & Listen" })
         val secret = EditorInfo().apply {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
             imeOptions = EditorInfo.IME_ACTION_GO

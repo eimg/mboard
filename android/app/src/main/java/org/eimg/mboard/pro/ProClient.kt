@@ -26,7 +26,7 @@ internal class ProError(val status: Int) : Exception() {
     }
 }
 
-internal class ProClient {
+internal open class ProClient {
     companion object {
         private const val HOST = "mboard-pro.eimaung.com"
         private const val ALIAS = "mboard.pro.sign"
@@ -56,7 +56,7 @@ internal class ProClient {
     @Volatile private var cancelled = false
     @Volatile private var connection: HttpsURLConnection? = null
 
-    fun cancel() {
+    open fun cancel() {
         cancelled = true
         connection?.let { active -> kotlin.concurrent.thread { runCatching { active.disconnect() } } }
     }
@@ -108,14 +108,14 @@ internal class ProClient {
         }
     }
 
-    fun voice(audio: ByteArray, instruction: Boolean, draft: String): JSONObject {
+    open fun voice(audio: ByteArray, instruction: Boolean, draft: String): JSONObject {
         val body = JSONObject().put("op", if (instruction) "intent" else "dictate")
             .put("audio", encode(audio)).put("cloud", true)
         if (instruction) body.put("draft", draft)
         return post("/v1/voice", body)
     }
 
-    fun refine(draft: String, style: String) = post("/v1/voice",
+    open fun refine(draft: String, style: String) = post("/v1/voice",
         JSONObject().put("op", "style").put("draft", draft).put("style", style))
 
     private fun post(path: String, request: JSONObject): JSONObject {

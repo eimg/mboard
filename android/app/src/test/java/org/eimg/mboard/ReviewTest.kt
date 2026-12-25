@@ -8,7 +8,10 @@ import android.widget.*
 import org.eimg.mboard.editor.AndroidEditor
 import org.eimg.mboard.engine.*
 import org.eimg.mboard.engine.VerifiedEdits.Result.*
+import org.eimg.mboard.pro.*
 import org.eimg.mboard.speech.Note
+import org.eimg.mboard.speech.Recording
+import org.eimg.mboard.speech.VoiceUpdate
 import org.eimg.mboard.translation.*
 import org.eimg.mboard.ui.*
 import org.junit.Assert.*
@@ -16,6 +19,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 
 @RunWith(RobolectricTestRunner::class)
 class ReviewTest {
@@ -33,31 +37,120 @@ class ReviewTest {
         AndroidEditor({ ic }) { error("delete is not a review action") }.apply { restart(true) }
     }
     private val edits by lazy { VerifiedEdits(editor) }
-    private val panel by lazy { TranslationPanel(activity, "Translate", {}) }
+    private lateinit var panel: WorkspacePanel
     private val answered = mutableListOf<(Status) -> Unit>()
     private val routes = mutableListOf<Direction?>()
+    private val sources = mutableListOf<String>()
     private val calls = mutableListOf<VerifiedEdits.Result>()
+    private val inserted = mutableListOf<String>()
     private val translated = "ကျေးဇူးတင်ပါတယ်။"
+    private var verified = true
+    private var closes = 0
+    private val phrase = mutableListOf<(VoiceUpdate) -> Unit>()
 
-    private fun begin(clipboard: Boolean = false, canReplace: Boolean = true): TranslationReview {
-        val at = if (clipboard) null else editor.draft()!!
-        return TranslationReview(panel, at?.left ?: "Test", {},
-            at?.let { snapshot -> { before, value -> calls += edits.apply(snapshot, before, value) } },
-            Translator { _, _, route, report ->
+    /** Records requests and answers from memory. Nothing in these tests reaches a microphone or the network. */
+    private inner class Online {
+        val styles = mutableListOf<Pair<String, String>>()
+        val speech = mutableListOf<Pair<Boolean, String>>()
+        val replies = ArrayDeque<() -> org.json.JSONObject>()
+        val captures = mutableListOf<Mic>()
+        val cancelled = java.util.concurrent.atomic.AtomicInteger()
+        inner class Mic(val level: (Int) -> Unit, val segment: (ByteArray) -> Unit, val done: (String?) -> Unit) :
+            ProCapture(activity, false, level, segment, done) {
+            var stops = 0
+            var cancels = 0
+            override fun start() = level(40)
+            override fun stop() { stops++ }
+            override fun cancel() { cancels++ }
+        }
+        val service = ProService({ _, _, level, segment, done -> Mic(level, segment, done).also { captures += it } }, {
+            object : ProClient() {
+                override fun voice(audio: ByteArray, instruction: Boolean, draft: String): org.json.JSONObject {
+                    speech += instruction to draft
+                    return replies.removeFirst()()
+                }
+                override fun refine(draft: String, style: String): org.json.JSONObject {
+                    styles += draft to style
+                    return replies.removeFirst()()
+                }
+                override fun cancel() { cancelled.incrementAndGet() }
+            }
+        })
+        fun reply(text: String, raw: String = "") { replies += { org.json.JSONObject().put("text", text).put("raw", raw) } }
+        fun fail(status: Int) { replies += { throw ProError(status) } }
+    }
+    private val pro = Online()
+
+    private fun begin(online: Boolean = false, draft: Boolean = true, canReplace: Boolean = true): WorkspacePanel {
+        val at = if (draft) editor.draft()!! else null
+        val host = WorkspaceHost(at?.let { WorkspaceDraft(it.left, canReplace, true) }, canInsert = true,
+            microphone = true, current = { true }, verified = { verified }, insert = { inserted += it },
+            apply = { value, replace ->
+                val result = if (replace) edits.apply(at!!, at.left.length, value) else edits.apply(at!!, 0, "\n\n" + value)
+                calls += result
+                if (result != VERIFIED) panel.rejected("Changed")
+            }, freeMemory = {}, setup = {}, translator = Translator { _, source, route, report ->
+                sources += source
                 routes += route
                 answered += report
                 TranslationJob()
-            }, canReplace).also { it.begin() }
+            }, record = { _, report ->
+                phrase += report
+                object : Recording {
+                    override fun start() = report(VoiceUpdate.Meter(0, 40))
+                    override fun stop() = report(VoiceUpdate.Reading)
+                    override fun cancel() = Unit
+                }
+            }, pro = pro.service)
+        panel = WorkspacePanel(activity, online, { closes++ }, host)
+        panel.begin()
+        return panel
     }
 
-    private fun respond(index: Int = answered.lastIndex) =
-        answered[index](Status.Result(Translation(translated, false, false)))
+    private fun respond(index: Int = answered.lastIndex, text: String = translated, route: Direction? = null) =
+        answered[index](Status.Result(Translation(text, false, false), route))
 
-    private fun button(text: String) = panel.descendants().filterIsInstance<Button>().first { it.text.toString() == text || it.contentDescription == text }
+    private fun find(name: String) = panel.descendants().firstOrNull {
+        ((it.contentDescription ?: (it as? Button)?.text)?.toString()?.removeSuffix(", Pro online") == name) &&
+            generateSequence(it) { view -> view.parent as? android.view.View }.all { view -> view.visibility == android.view.View.VISIBLE }
+    }
+    private fun button(name: String) = find(name) ?: error("Missing $name")
+    private fun translate() = panel.descendants().first {
+        it is ImageButton && it.contentDescription?.startsWith("Translate to ") == true
+    }.performClick()
+    private fun shows(text: String) = panel.descendants().filterIsInstance<TextView>()
+        .any { it.visibility == android.view.View.VISIBLE && it.text.toString() == text }
 
-    @Test fun appendOnlyReviewNeverOffersReplacement() {
+    private fun menuItems(): List<android.view.MenuItem> {
+        fun walk(menu: android.view.Menu): List<android.view.MenuItem> = (0 until menu.size()).flatMap { i ->
+            val item = menu.getItem(i)
+            listOf(item) + (item.subMenu?.let(::walk) ?: emptyList())
+        }
+        return walk(org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu().menu)
+    }
+    private fun choose(anchor: String, title: String) {
+        button(anchor).performClick()
+        pick(menuItems().first { it.title.toString() == title })
+    }
+    private fun pick(item: android.view.MenuItem) {
+        item.javaClass.getMethod("invoke").apply { isAccessible = true }.invoke(item)
+    }
+
+    /** Pro replies cross a worker thread before the panel sees them. */
+    private fun settle(done: () -> Boolean) {
+        for (i in 0 until 400) {
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            if (done()) return
+            Thread.sleep(5)
+        }
+        fail("No reply")
+    }
+
+    @Test fun appendOnlyDraftNeverOffersReplacement() {
         begin(canReplace = false)
+        translate()
         respond()
+        button("Apply changes").performClick()
         assertFalse(button("Replace").isEnabled)
         button("Replace").performClick()
         assertTrue(calls.isEmpty())
@@ -67,7 +160,10 @@ class ReviewTest {
 
     @Test fun confirmedReplaceBelowAndOneShotUndo() {
         begin()
+        assertFalse("An unchanged draft has nothing to apply", find("Apply changes") != null)
+        translate()
         respond()
+        button("Apply changes").performClick()
         val replace = button("Replace")
         replace.performClick()
         replace.performClick()
@@ -77,7 +173,9 @@ class ReviewTest {
         assertEquals("Thank you.", field.text.toString())
         assertEquals(STALE, edits.undo())
         begin()
+        translate()
         respond()
+        button("Apply changes").performClick()
         button("Add below").performClick()
         assertEquals("Thank you.\n\n" + translated, field.text.toString())
         assertEquals(VERIFIED, edits.undo())
@@ -85,49 +183,245 @@ class ReviewTest {
     }
 
     @Test fun changesWhileReviewingNeverOverwriteOrRetry() {
-        begin()
-        respond()
-        field.setSelection(0, 2)
-        button("Replace").performClick()
-        assertNull(editor.draft())
+        fun apply(action: String, change: () -> Unit) {
+            begin()
+            translate()
+            respond()
+            change()
+            button("Apply changes").performClick()
+            button(action).performClick()
+            // The result stays readable, but this session can never edit again.
+            assertTrue(shows(translated))
+            assertTrue(button("Copy").isEnabled)
+            assertFalse(button("Paste").isEnabled)
+            assertNull(find("Replace"))
+        }
+        apply("Replace") { field.setSelection(0, 2) }
         assertEquals("Thank you.", field.text.toString())
         field.setSelection(field.length())
-        begin()
-        respond()
-        field.setText("Other day.")
-        field.setSelection(field.length())
-        button("Replace").performClick()
-        begin()
-        editor.restart(true)
-        respond()
-        button("Add below").performClick()
+        apply("Replace") {
+            field.setText("Other day.")
+            field.setSelection(field.length())
+        }
+        apply("Add below") { editor.restart(true) }
         assertEquals(listOf(STALE, STALE, STALE), calls)
         assertEquals("Other day.", field.text.toString())
         assertFalse(edits.canUndo)
     }
 
-    @Test fun cancellationAndClipboardAreIsolatedFromEditor() {
-        val job = begin()
-        job.dispose()
+    @Test fun pastedTextInsertsButNeverInheritsPermissionToReplace() {
+        begin()
+        activity.copyPrivate("Copied message")
+        assertTrue(shows("Thank you."))
+        button("Paste").performClick()
+        assertTrue(shows("Copied message"))
+        assertNull(find("Apply changes"))
+        translate()
+        assertNull("The language is identified on the device", routes.single())
+        respond(route = Direction(true, "fr"))
+        button("Insert").performClick()
+        assertEquals(listOf(translated), inserted)
+        assertNull(find("Replace"))
+        assertTrue(calls.isEmpty())
+        begin()
+        button("Paste").performClick()
+        button("Use current draft").performClick()
+        assertTrue(shows("Thank you."))
+        translate()
         respond()
-        assertEquals(0, panel.buttons.childCount)
-        field.setSelection(2, 6)
-        val reader = begin(clipboard = true)
+        button("Apply changes")
+    }
+
+    @Test fun undoRestoresEachPreviewAndClearStaysLocal() {
+        begin()
+        translate()
         respond()
-        assertEquals(0, panel.buttons.childCount)
-        val copy = panel.descendants().single { it.contentDescription == "Copy translation" }
-        copy.performClick()
-        assertEquals("Translation copied", copy.contentDescription)
-        assertEquals(translated, activity.explicitPaste())
-        assertEquals(2, field.selectionStart)
-        assertEquals(6, field.selectionEnd)
-        assertFalse(edits.canUndo)
-        reader.dispose()
-        activity.copyPrivate("New")
-        copy.performClick()
-        assertEquals("Copy translation", copy.contentDescription)
-        assertEquals("New", activity.explicitPaste())
+        button("Clear").performClick()
+        assertFalse(button("Copy").isEnabled)
+        button("Dictate").performClick()
+        phrase.last()(VoiceUpdate.Draft("မင်္ဂလာ"))
+        assertTrue(shows("မင်္ဂလာ"))
+        assertFalse("A partial phrase is not a result", button("Undo").isEnabled)
+        phrase.last()(VoiceUpdate.Result("မင်္ဂလာပါ။"))
+        phrase.last()(VoiceUpdate.Result("late"))
+        assertTrue(shows("မင်္ဂလာပါ။"))
+        for (expected in listOf(null, translated, "Thank you.")) {
+            button("Undo").performClick()
+            if (expected != null) assertTrue(expected, shows(expected)) else assertFalse(button("Copy").isEnabled)
+        }
+        assertFalse(button("Undo").isEnabled)
         assertEquals("Thank you.", field.text.toString())
+    }
+
+    @Test fun lateTranslationCannotReturnAfterBackOrClose() {
+        begin()
+        translate()
+        button("Back to editing").performClick()
+        respond()
+        assertTrue(shows("Thank you."))
+        translate()
+        panel.dispose()
+        respond()
+        assertFalse(shows(translated))
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test fun oversizedOfflineTranslationKeepsTheText() {
+        val long = "a ".repeat(1200)
+        begin(draft = false)
+        activity.copyPrivate(long)
+        button("Paste").performClick()
+        translate()
+        assertTrue(routes.isEmpty())
+        assertTrue(shows(org.eimg.mboard.speech.ReadingLimit.DRAFT.message))
+        button("Insert").performClick()
+        assertEquals(listOf(long), inserted)
+    }
+
+    @Test fun namedSourceTranslatesToAnotherForeignLanguage() {
+        begin(draft = false)
+        activity.copyPrivate("ขอบคุณ")
+        button("Paste").performClick()
+        choose("Translate to မြန်မာ, choose language", "Japanese")
+        translate()
+        assertEquals(Direction(false, "ja", from = "th"), routes.single())
+        respond(text = "ありがとう")
+        assertTrue(shows("ありがとう"))
+        assertTrue(shows("TH"))
+        assertEquals(Direction(false), Languages.preferred(activity))
+    }
+
+    @Test fun proKeepsTheTranslatedLanguageAndRetriesOnlyTheChosenStyle() {
+        field.setText(translated)
+        field.setSelection(field.length())
+        begin(online = true)
+        pro.reply("Thank you.")
+        translate()
+        settle { shows("Thank you.") }
+        assertEquals(translated to "English", pro.styles.single())
+        pro.fail(503)
+        choose("Refine and more", "Natural")
+        settle { shows("Retry") }
+        assertEquals("Thank you." to "English", pro.styles.last())
+        pro.reply("Thanks!")
+        button("Retry").performClick()
+        settle { shows("Thanks!") }
+        assertEquals(3, pro.styles.size)
+        assertEquals("Thank you." to "English", pro.styles.last())
+        pro.reply("Thanks!")
+        choose("Refine and more", "Shorter")
+        settle { shows("စာအပြောင်းအလဲ မရှိပါ။") }
+        button("Undo").performClick()
+        assertTrue("An unchanged reply is not an Undo step", shows("Thank you."))
+        assertTrue(routes.isEmpty())
+        assertEquals(translated, field.text.toString())
+    }
+
+    @Test fun proStopsBeforeSendingAndDropsRepliesWhenTheFieldChanges() {
+        begin(online = true)
+        verified = false
+        choose("Refine and more", "Polite")
+        assertTrue(pro.styles.isEmpty())
+        assertFalse(button("Paste").isEnabled)
+        assertTrue(button("Copy").isEnabled)
+        verified = true
+        begin(online = true)
+        pro.replies += {
+            verified = false
+            org.json.JSONObject().put("text", "Late")
+        }
+        choose("Refine and more", "Polite")
+        settle { !shows("စာပြင်နေသည်…") }
+        assertFalse(shows("Late"))
+        assertTrue(shows("Thank you."))
+        verified = true
+        begin(online = true)
+        val gate = java.util.concurrent.CountDownLatch(1)
+        pro.replies += {
+            gate.await()
+            org.json.JSONObject().put("text", "Late")
+        }
+        choose("Refine and more", "Polite")
+        panel.dispose()
+        assertEquals(1, pro.cancelled.get())
+        gate.countDown()
+        Thread.sleep(20)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertFalse(shows("Late"))
+    }
+
+    @Test fun rejectedRegistrationTurnsProOffAndKeepsTheWork() {
+        val prefs = Prefs(activity)
+        prefs.keyboardDictation = true
+        prefs.proEnabled = true
+        begin(online = true, draft = false)
+        activity.copyPrivate("Copied message")
+        button("Paste").performClick()
+        pro.fail(401)
+        choose("Refine and more", "Friendly")
+        settle { !prefs.proEnabled }
+        assertTrue(shows("Copied message"))
+        assertFalse(shows("Retry"))
+        button("Insert").performClick()
+        assertEquals(listOf("Copied message"), inserted)
+    }
+
+    @Test fun continuousDictationStopsWhenSpeechWaitsTooLong() {
+        begin(online = true, draft = false)
+        button("Continuous dictation").performClick()
+        val mic = pro.captures.single()
+        assertTrue(button("Stop recording").isEnabled)
+        val gate = java.util.concurrent.CountDownLatch(1)
+        pro.replies += {
+            gate.await()
+            org.json.JSONObject().put("text", "Late")
+        }
+        val audio = List(5) { ByteArray(4) { 1 } }
+        audio.forEach(mic.segment)
+        assertEquals(1, mic.cancels)
+        for (waiting in audio.drop(1)) assertTrue(waiting.all { it == 0.toByte() })
+        gate.countDown()
+        Thread.sleep(20)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertFalse(shows("Late"))
+        button("Dictate")
+        pro.reply("Hello", raw = "helo")
+        button("Dictate").performClick()
+        pro.captures.last().segment(ByteArray(4))
+        pro.captures.last().done(null)
+        settle { shows("Hello") }
+        choose("Refine and more", "Transcript")
+        assertTrue(shows("helo"))
+        button("Back to draft").performClick()
+        pro.reply("Hi", raw = "shorter")
+        button("Refine by voice").performClick()
+        pro.captures.last().segment(ByteArray(4))
+        pro.captures.last().done(null)
+        settle { shows("Hi") }
+        assertEquals(listOf(false to "", false to "", true to "Hello"), pro.speech)
+    }
+
+    @Test fun idlePanelClosesButActiveWorkDoesNot() {
+        begin()
+        val clock = shadowOf(android.os.Looper.getMainLooper())
+        translate()
+        clock.idleFor(16, java.util.concurrent.TimeUnit.MINUTES)
+        assertEquals(0, closes)
+        respond()
+        clock.idleFor(16, java.util.concurrent.TimeUnit.MINUTES)
+        assertEquals(1, closes)
+        // A download question and stopped playback also hold private text.
+        begin()
+        translate()
+        answered.last()(Status.Failure("Missing", missing = Direction(false, "th")))
+        button("Download")
+        clock.idleFor(16, java.util.concurrent.TimeUnit.MINUTES)
+        assertEquals(2, closes)
+        begin()
+        button("Read Aloud").performClick()
+        button("Play")
+        clock.idleFor(16, java.util.concurrent.TimeUnit.MINUTES)
+        assertEquals(3, closes)
     }
 
     @Test fun longNoteCanBePastedWithoutRelaxingTranslatorLimits() {
@@ -178,6 +472,14 @@ class ReviewTest {
             assertEquals(listOf("Thank you.", "en", "th"), listOf(text, from, to))
             Translation("ขอบคุณ", false, false)
         })
+        val across = Direction(false, "ja", from = "th")
+        assertFalse(across.usesModel)
+        val steps = mutableListOf<String>()
+        assertEquals("ありがとう", across.translate("ขอบคุณ", { _, _ -> error("No Burmese is involved") }, { _, from, to ->
+            steps += "$from-$to"
+            Translation(if (to == "en") "Thank you." else "ありがとう", false, false)
+        }).text)
+        assertEquals(listOf("th-en", "en-ja"), steps)
         val inbound = Direction(true, "th")
         assertNull(inbound.systemVoice)
         assertNull(Direction(true).systemVoice)
@@ -208,55 +510,57 @@ class ReviewTest {
         Languages.remember(activity, japanese)
         field.setText(translated)
         field.setSelection(field.length())
-        val review = begin()
+        begin()
+        translate()
         assertEquals(japanese, routes.single())
         answered.last()(Status.Failure("Japanese unavailable", failedPack = japanese))
         val retry = button("Try again")
         button("Show English").performClick()
         assertEquals(Direction(false), routes.last())
-        answered.last()(Status.Result(Translation("Thank you.", false, false), Direction(false)))
+        respond(text = "Thank you.", route = Direction(false))
         retry.performClick()
         answered.first()(Status.Result(Translation("遅い", false, false), japanese))
         assertEquals(2, routes.size)
         assertEquals(japanese, Languages.preferred(activity))
-        assertEquals("Translate to English", panel.heading.contentDescription)
-        panel.descendants().single { it.contentDescription == "Copy translation" }.performClick()
+        button("Copy").performClick()
         assertEquals("Thank you.", activity.explicitPaste())
         assertEquals(translated, field.text.toString())
         assertEquals(translated.length, field.selectionStart)
         assertTrue(calls.isEmpty())
+        button("Apply changes").performClick()
         button("Replace").performClick()
         assertEquals("Thank you.", field.text.toString())
         assertEquals(VERIFIED, edits.undo())
         assertEquals(translated, field.text.toString())
-        review.dispose()
     }
 
-    @Test fun missingOutgoingPackOffersLocalEnglishButReaderAndBaseFailuresDoNot() {
+    @Test fun missingPacksRequireConfirmationAndOfferEnglishOnlyForBurmeseDrafts() {
         val thai = Direction(false, "th")
         Languages.remember(activity, thai)
         field.setText(translated)
         field.setSelection(field.length())
-        val review = begin()
+        begin()
+        translate()
         answered.last()(Status.Failure("Missing", missing = thai))
-        assertEquals(2, panel.buttons.childCount)
+        assertTrue(shows(packPrompt(thai)))
         val download = button("Download")
         button("Show English").performClick()
         download.performClick()
-        assertEquals(Direction(false), routes.last())
-        panel.heading.performClick()
-        button("Back").performClick()
-        assertEquals(Direction(false), routes.last())
+        assertEquals(listOf(thai, Direction(false)), routes)
         answered.last()(Status.Failure("Low memory"))
-        assertEquals(1, panel.buttons.childCount)
+        assertNull(find("Show English"))
         button("Try again").performClick()
-        answered.last()(Status.Result(Translation("Thanks", false, false), Direction(false)))
+        respond(text = "Thanks", route = Direction(false))
         assertEquals(thai, Languages.preferred(activity))
-        review.dispose()
-        begin(clipboard = true)
+        begin(draft = false)
+        activity.copyPrivate("ขอบคุณ")
+        button("Paste").performClick()
+        translate()
         answered.last()(Status.Failure("Failed", failedPack = Direction(true, "th")))
-        assertTrue(panel.descendants().filterIsInstance<Button>().none { it.text == "Show English" })
-        assertTrue(panel.body.descendants().filterIsInstance<TextView>().any { it.text == "Test" })
+        assertNull(find("Show English"))
+        assertTrue(shows("ขอบคุณ"))
+        button("Back to editing").performClick()
+        assertTrue(button("Paste").isEnabled)
     }
 
     @Test fun noteEnglishFallbackIsPreviewOnlyAndPrefersExistingSavedEnglish() {
@@ -291,23 +595,6 @@ class ReviewTest {
                 review.stop()
             }
         }
-    }
-
-    @Test fun missingPacksRequireConfirmationAndReopeningCannotApplyStaleResults() {
-        val job = begin()
-        answered.last()(Status.Failure("Missing", missing = Direction(true, "th")))
-        val old = button("Download")
-        button("Choose language").performClick()
-        button("English").performClick()
-        old.performClick()
-        respond(0)
-        assertTrue(calls.isEmpty())
-        assertEquals(0, panel.buttons.childCount)
-        respond()
-        assertEquals(2, panel.buttons.childCount)
-        job.dispose()
-        button("Replace").performClick()
-        assertTrue(calls.isEmpty())
     }
 
     @Test fun downloadCardSeparatesPauseResumeDiscardAndVerification() {

@@ -383,6 +383,13 @@ class BoundaryTest {
             prefs.data.edit().putString("toolbar", value).apply()
             assertEquals(value, defaults, ToolbarAction.load(prefs, false))
         }
+        // The three earlier speech and translation shortcuts became one.
+        for ((value, expected) in listOf(
+            "SAVED,HIDE,ALOUD,TRANSLATE" to listOf(ToolbarAction.SAVED, ToolbarAction.HIDE, ToolbarAction.TRANSLATE),
+            "READER,INK,ALOUD" to listOf(ToolbarAction.TRANSLATE, ToolbarAction.INK))) {
+            prefs.data.edit().putString("toolbar", value).apply()
+            assertEquals(value, expected, ToolbarAction.load(prefs, false))
+        }
     }
 
     @Test fun toolbarReusesControlsWithoutHoldingStaleActions() {

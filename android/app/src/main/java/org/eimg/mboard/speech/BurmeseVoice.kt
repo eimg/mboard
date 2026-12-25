@@ -239,7 +239,7 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
                 if (translation && language == "en" && !started && message == SystemReading.UNAVAILABLE) {
                     val wasPaused = paused
                     stopPlayback()
-                    play(text)
+                    play(text, limit = limit)
                     if (wasPaused && playing) toggle()
                 } else stop(message)
             }

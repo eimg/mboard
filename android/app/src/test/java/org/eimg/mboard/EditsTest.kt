@@ -35,30 +35,6 @@ internal class Buffer(var value: String, var start: Int = value.length) : EditPo
 }
 
 class EditsTest {
-    @Test fun proOwnsOnlyItsVerifiedInsertionAndLosesItOnMovement() = with(Buffer("Hello")) {
-        val edit = org.eimg.mboard.pro.ProEdit(this, VerifiedEdits(this), true) { true }
-        assertTrue(edit.apply("နေ့လယ်"))
-        assertTrue(edit.apply("နေ့လယ် 2 PM"))
-        assertEquals("Hello နေ့လယ် 2 PM", value)
-        assertTrue(edit.verified())
-        assertFalse(edit.moved(start, start))
-        assertTrue(edit.moved(0, 0))
-        edit.moved(start, start)
-        assertFalse(edit.verified())
-        assertFalse(edit.apply("stale"))
-        assertEquals(2, writes)
-        val imported = org.eimg.mboard.pro.ProEdit(this, VerifiedEdits(this), true) { true }
-        assertEquals(value, imported.importDraft(read(128)))
-        val samePosition = org.eimg.mboard.pro.ProEdit(this, VerifiedEdits(this), true) { true }
-        value = value.replace("Hello", "Other")
-        assertFalse(samePosition.verified())
-        value = value.replace("Other", "Hello")
-        assertFalse(samePosition.verified())
-        epoch++
-        assertFalse(imported.apply("wrong field"))
-        assertEquals(2, writes)
-    }
-
     @Test fun replaceUndoAndRestoreMiddleCursor() = with(Buffer("one teh three", 6)) {
         val edits = VerifiedEdits(this)
         assertEquals(VERIFIED, edits.apply(read(99), 2, "the", 1))

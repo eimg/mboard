@@ -1,0 +1,1035 @@
+package org.eimg.mboard.ui
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Color
+import android.os.Handler
+import android.os.Looper
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.Menu
+import android.view.View
+import android.view.accessibility.AccessibilityEvent
+import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.PopupMenu
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
+import org.eimg.mboard.R
+import org.eimg.mboard.engine.Dimensions
+import org.eimg.mboard.engine.isMyanmarWord
+import org.eimg.mboard.pro.ProCapture
+import org.eimg.mboard.pro.ProClient
+import org.eimg.mboard.pro.ProPhrase
+import org.eimg.mboard.pro.ProService
+import org.eimg.mboard.pro.fitsPro
+import org.eimg.mboard.pro.proError
+import org.eimg.mboard.pro.request
+import org.eimg.mboard.speech.BurmeseVoice
+import org.eimg.mboard.speech.ReadingLimit
+import org.eimg.mboard.speech.ReadingVoices
+import org.eimg.mboard.speech.Recording
+import org.eimg.mboard.speech.SystemReading
+import org.eimg.mboard.speech.VoiceUpdate
+import org.eimg.mboard.translation.*
+import org.json.JSONObject
+import java.util.Locale
+
+/** Text read from the field, with only the edits that its verified window supports. */
+internal class WorkspaceDraft(val text: String, val canReplace: Boolean, val canAppend: Boolean)
+
+/** What the keyboard allows in one session. The panel never reads or edits the field itself. */
+internal class WorkspaceHost(
+    val draft: WorkspaceDraft?, val canInsert: Boolean, val microphone: Boolean,
+    val current: () -> Boolean,
+    /** Reads the field again. Require it before anything leaves the device. */
+    val verified: () -> Boolean,
+    val insert: (String) -> Unit,
+    val apply: (text: String, replace: Boolean) -> Unit,
+    val freeMemory: () -> Unit, val setup: () -> Unit,
+    val translator: Translator,
+    val record: (Context, (VoiceUpdate) -> Unit) -> Recording,
+    val pro: ProService
+)
+
+/** One place to translate, refine, dictate and listen. The processing mode is fixed when it opens. */
+@SuppressLint("ViewConstructor")
+internal class WorkspacePanel(
+    context: Context, private val online: Boolean, private val leave: () -> Unit, private val host: WorkspaceHost
+) : Tray(context, "Translate & Listen", leave) {
+    private data class Preview(
+        val text: String = "", val source: WorkspaceDraft? = null, val transcript: String = "",
+        val input: String = "my", val target: String = "en",
+        /** The script alone cannot name the language. Offline translation identifies it. */
+        val guessed: Boolean = false,
+        val translated: Boolean = false, val credit: Boolean = false, val caution: String? = null
+    )
+    private enum class Row { EDIT, APPLY, WORK, LISTEN }
+    private enum class Actions { EMPTY, DRAFT, PENDING }
+    private enum class Voice(val icon: Int, val title: String) {
+        CONTINUOUS(R.drawable.ic_infinity, "Continuous dictation"),
+        MIC(R.drawable.ic_toolbar_mic, "Dictate"),
+        INTENT(R.drawable.ic_speaking, "Speak an instruction")
+    }
+    private class Capture(val voice: Voice, val stop: () -> Unit, val cancel: () -> Unit) {
+        var starting = true
+        var finishing = false
+    }
+
+    override val actionWidth = 480
+    private val main = Handler(Looper.getMainLooper())
+    private val prefs = Prefs(context)
+    private val palette = context.colors
+    private val warning = if (Color.luminance(palette.card) > .4f) 0xffba1a1a.toInt() else 0xffffb4ab.toInt()
+
+    private var state = Preview()
+    private val history = ArrayDeque<Preview>()
+    private var inspecting = false
+    private var locked = false
+    private var row = Row.EDIT
+    private var actions = Actions.EMPTY
+    private var progress: String? = null
+    private var partial: String? = null
+    private var retryStyle: String? = null
+    private var revision = 0
+    private var stage = 0
+    private var popup: PopupMenu? = null
+
+    private var capture: Capture? = null
+    private var client: ProClient? = null
+    private val queue = ArrayDeque<ByteArray>()
+    private var job: TranslationJob? = null
+
+    private val voices = ReadingVoices(context)
+    private var voice: BurmeseVoice? = null
+    private var sounding = false
+    private var chosenVoice: String? = null
+    private var rate = 1f
+
+    private val idle get() = live && !locked && capture == null && client == null && (row == Row.EDIT || row == Row.APPLY)
+    private val editable get() = idle && !inspecting && host.current()
+    private val shown get() = if (inspecting) state.transcript else state.text
+    private val pending get() = state.text.isNotBlank() && state.text != state.source?.text &&
+        (state.source?.let { it.canReplace || it.canAppend } ?: host.canInsert)
+
+    private val preview = context.label("").apply {
+        gravity = Gravity.CENTER
+        setLineSpacing(context.dp(2).toFloat(), 1f)
+    }
+    private val credit = ImageView(context).apply {
+        setImageDrawable(context.translationBadge())
+        contentDescription = "Translated by Google"
+        scaleType = ImageView.ScaleType.FIT_CENTER
+    }
+    private val caution = context.label("", 12f, palette.muted).apply { gravity = Gravity.CENTER }
+    private val count = context.label("", 11f, palette.muted).apply { maxLines = 1 }
+
+    private val paste = context.iconButton(R.drawable.ic_clipboard, "Paste", palette.ink) { pasteText() }
+    private val undo = context.iconButton(R.drawable.ic_undo, "Undo", palette.ink) { undo() }
+    private val copy = context.noteCopyButton("Copy") { shown }.apply { setColorFilter(palette.ink) }
+    private val speaker = context.iconButton(R.drawable.ic_read_aloud, "Read Aloud", palette.ink) {
+        if (row == Row.LISTEN) stopListening() else listen(autoplay = true)
+    }
+    private val more = context.iconButton(if (online) R.drawable.ic_wand else R.drawable.ic_draft,
+        if (online) "Refine and more" else "Use current draft", palette.ink) { if (online) refineMenu() else restoreDraft() }
+    private val clear = context.iconButton(R.drawable.ic_trash, "Clear", warning) { clearDraft() }
+
+    private val wave = SpeechWaveform(context, panel = true).apply {
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+    private val spinner = context.speechProgress()
+    private val status = context.label("", 14f, palette.muted).apply {
+        gravity = Gravity.CENTER
+        accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
+    }
+    private val retry = context.action("Retry") { retryStyle?.let { if (editable) refine(it) } }
+    private val activity = context.row().apply {
+        gravity = Gravity.CENTER
+        addView(wave, LayoutParams(context.dp(108), context.dp(36)).apply { marginEnd = context.dp(10) })
+        addView(spinner, LayoutParams(context.dp(20), context.dp(20)).apply { marginEnd = context.dp(8) })
+        addView(retry, LayoutParams(-2, -2).apply { marginEnd = context.dp(8) })
+        addView(status, -2, -2)
+    }
+    private val voiceNotice = SpeechStatus(context).apply {
+        gravity = Gravity.CENTER
+        show("")
+    }
+
+    private val languageTag = context.label("", 16f, palette.ink, true).apply {
+        maxLines = 1
+        gravity = Gravity.CENTER
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        setAutoSizeTextTypeUniformWithConfiguration(11, 16, 1, TypedValue.COMPLEX_UNIT_DIP)
+    }
+    private val language = context.row().apply {
+        isFocusable = true
+        gravity = Gravity.CENTER
+        background = context.ripple(0, 24)
+        setPadding(context.dp(4), 0, context.dp(2), 0)
+        addView(languageTag, LayoutParams(0, -1, 1f))
+        addView(ImageView(context).apply {
+            setImageResource(R.drawable.ic_down)
+            setColorFilter(palette.muted)
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, context.dp(14), context.dp(14))
+        setOnClickListener { languageMenu() }
+    }
+    private val translate = context.iconButton(R.drawable.ic_translate, "Translate") { translate() }
+    private val capsule = context.row().apply {
+        background = context.tile(palette.soft, 24)
+        addView(language, LayoutParams(0, -1, 1f))
+        addView(View(context).apply { setBackgroundColor(palette.line) }, context.dp(1), context.dp(24))
+        addView(translate, context.dp(46), -1)
+    }
+    private val voiceButtons = Voice.entries.filter { host.microphone && (online || it == Voice.MIC) }.associateWith { key ->
+        context.iconButton(key.icon, key.title) { record(key) }
+    }
+    private val commit = context.iconButton(R.drawable.ic_check, "Insert") { commit() }.apply {
+        setColorFilter(if (Color.luminance(palette.card) > .4f) 0xff1b7f3b.toInt() else 0xff7fd99a.toInt())
+        background = context.ripple(palette.soft, 28)
+    }
+
+    private val voiceName = context.action("") { voiceMenu() }.compact()
+    private val speed = context.action("1×") { speedMenu() }.compact()
+    private val play = context.iconButton(R.drawable.ic_speech_play, "Play", palette.onAccent) { playPause() }.apply {
+        background = context.ripple(palette.accent, 24)
+    }
+    private val save = SaveAudioButton(context, ::tapFeedback) { voiceNotice.show(it) }
+
+    init {
+        header.removeAllViews()
+        for (button in listOf(closeButton, paste, undo, copy, speaker, more, clear)) header.weighted(button, height = -1)
+        closeButton.setColorFilter(palette.ink)
+        addView(FrameLayout(context).apply {
+            addView(context.row().apply {
+                if (online) addView(View(context).apply {
+                    background = context.tile(0xff34a853.toInt(), 3).apply { alpha = 184 }
+                }, LayoutParams(context.dp(5), context.dp(5)).apply { marginEnd = context.dp(5) })
+                addView(context.label(if (online) "Pro Mode" else "Offline Mode", 11f, palette.muted, true))
+            }, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+            addView(count, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.CENTER_VERTICAL))
+        }, 1, LayoutParams(-1, context.dp(20)))
+        body.gravity = Gravity.CENTER
+        body.setPadding(context.dp(8), context.dp(2), context.dp(8), context.dp(4))
+        scroll.isFillViewport = true
+        body.item(preview, 0)
+        body.item(credit, 6, context.dp(122), context.dp(16))
+        body.item(caution, 4)
+        body.item(activity, 4)
+        addView(voiceNotice, indexOfChild(buttons), LayoutParams(-1, -2))
+        buttons.gravity = Gravity.CENTER
+        buttons.minimumHeight = context.dp(56)
+        speaker.setOnLongClickListener {
+            if (idle) listen(autoplay = false)
+            true
+        }
+        ViewCompat.replaceAccessibilityAction(speaker, AccessibilityActionCompat.ACTION_LONG_CLICK,
+            "Playback controls") { _, _ -> speaker.performLongClick() }
+    }
+
+    override fun tapFeedback() {
+        prefs.haptics.play(this)
+    }
+
+    /** Opening only shows verified local text. It never records, pastes or sends. */
+    fun begin(notice: String? = null) {
+        state = Preview(host.draft?.text.orEmpty(), host.draft).directed()
+        render(notice)
+    }
+
+    override fun dispose() {
+        super.dispose()
+        cancelWork()
+        endPlayback()
+        popup?.dismiss()
+        main.removeCallbacks(expire)
+        history.clear()
+        state = Preview()
+        preview.text = ""
+    }
+
+    private val expire = Runnable { if (live) leave() }
+
+    /** Only active work holds the session open. A waiting question or finished playback still expires. */
+    private fun restartIdle() {
+        main.removeCallbacks(expire)
+        val working = capture != null || client != null || sounding || (row == Row.WORK && steps.isEmpty())
+        if (live && !working) main.postDelayed(expire, IDLE_MS)
+    }
+
+    /** The model memory is needed elsewhere. Keep the visible text. */
+    fun releaseMemory() {
+        if (row == Row.LISTEN) stopListening()
+    }
+
+    /** The keyboard tried the edit once and could not confirm it. Never offer it again. */
+    fun rejected(message: String) {
+        if (live) lock(message)
+    }
+
+    private fun lock(message: String) {
+        cancelWork()
+        endPlayback()
+        locked = true
+        row = Row.EDIT
+        render(message)
+    }
+
+    private fun changed() = lock("စာပြောင်းသွားပါသည်။ စာကို Copy ကူးနိုင်ပါသည်။")
+
+    // ---- Preview ----
+
+    private fun Preview.directed(): Preview {
+        val burmese = text.none { it.isLetter() } || (text.any { it.isMyanmarWord() } && !Passage.toBurmese(text))
+        val script = SystemReading.detect(text)?.substringBefore('-')
+        val outgoing = Languages.preferred(context).language.takeIf { !online || it in PRO_STYLES } ?: "en"
+        return copy(input = if (burmese) "my" else script ?: "en", target = if (burmese) outgoing else "my",
+            guessed = !burmese && script == null, translated = false)
+    }
+
+    private fun replace(next: Preview) {
+        if (next != state) {
+            history.addLast(state)
+            if (history.size > 10) history.removeFirst()
+        }
+        state = next
+        row = Row.EDIT
+    }
+
+    private fun fits(text: String) = try {
+        ReadingLimit.KEYBOARD.validate(text)
+        true
+    } catch (_: Passage.Problem) { false }
+
+    private fun joined(text: String) = if (state.text.isEmpty()) text else state.text + " " + text
+
+    private fun pasteText() {
+        if (!editable) return
+        var oversized = false
+        val value = context.explicitPaste(ReadingLimit.KEYBOARD.bytes) { oversized = true }
+        when {
+            oversized -> render(ReadingLimit.KEYBOARD.message)
+            value.isNullOrBlank() -> render("ကူးထားသောစာ မရှိပါ။")
+            !fits(value) -> render(ReadingLimit.KEYBOARD.message)
+            else -> {
+                // Copied text never carries permission to edit the reply underneath.
+                replace(Preview(value).directed())
+                render()
+            }
+        }
+    }
+
+    private fun restoreDraft() {
+        val draft = host.draft ?: return
+        if (!editable || state.source === draft) return
+        replace(Preview(draft.text, draft).directed())
+        render()
+    }
+
+    private fun clearDraft() {
+        if (!idle) return
+        if (inspecting) inspecting = false
+        else if (editable) replace(Preview().directed())
+        render()
+    }
+
+    private fun undo() {
+        if (!editable) return
+        state = history.removeLastOrNull() ?: return
+        row = Row.EDIT
+        render()
+    }
+
+    // ---- Applying ----
+
+    private fun commit() {
+        if (!editable || !pending) return
+        tapFeedback()
+        if (state.source != null) {
+            row = Row.APPLY
+            return render()
+        }
+        val text = state.text
+        locked = true
+        host.insert(text)
+    }
+
+    private fun apply(replace: Boolean) {
+        val source = state.source ?: return
+        if (!editable || !pending || row != Row.APPLY || !(if (replace) source.canReplace else source.canAppend)) return
+        val text = state.text
+        locked = true
+        row = Row.EDIT
+        progress = if (replace) "Replacing text…" else null
+        render()
+        progress = null
+        host.apply(text, replace)
+    }
+
+    // ---- Languages and refinement ----
+
+    private fun menu(anchor: View, build: Menu.(option: Menu.(String, () -> Unit) -> android.view.MenuItem) -> Unit) {
+        tapFeedback()
+        popup?.dismiss()
+        // A native menu can outlive the preview that opened it.
+        val opened = revision
+        PopupMenu(context, anchor).also { popup = it }.apply {
+            menu.build { title, run ->
+                add(title).setOnMenuItemClickListener {
+                    if (live && opened == revision) run()
+                    true
+                }
+            }
+            show()
+        }
+    }
+
+    private fun languageMenu() {
+        if (!editable || state.text.isBlank()) return
+        val others = if (online) emptyList() else Languages.choices.filterNot { it in PRO_STYLES }
+        menu(language) { option ->
+            fun Menu.languages(codes: Collection<String>, source: Boolean) = codes.forEach { code ->
+                option(Languages.name(code)) { choose(code, source) }.apply {
+                    isCheckable = true
+                    isChecked = code == if (source) state.input.takeUnless { state.guessed } else state.target
+                    isEnabled = source || online || state.guessed || code != state.input
+                }
+            }
+            languages(PRO_STYLES.keys, source = false)
+            if (!online) {
+                addSubMenu("More Languages").languages(others, source = false)
+                addSubMenu(if (state.guessed) "From (automatic)" else "From ${Languages.name(state.input)}")
+                    .languages(PRO_STYLES.keys + others, source = true)
+            }
+        }
+    }
+
+    private fun choose(code: String, source: Boolean) {
+        if (!editable) return
+        state = when {
+            !source -> state.copy(target = code)
+            else -> state.copy(input = code, guessed = false,
+                target = if (state.target != code) state.target else if (code == "my") "en" else "my")
+        }
+        render()
+    }
+
+    private fun refineMenu() {
+        if (!editable) return
+        menu(more) { option ->
+            if (state.text.isNotBlank()) for (style in listOf("Natural", "Polite", "Professional", "Friendly", "Shorter"))
+                option(style) { refine(style) }
+            if (state.transcript.isNotEmpty()) option("Transcript") { inspecting = true; render() }
+            if (host.draft != null && state.source == null) option("Use current draft", ::restoreDraft)
+        }
+    }
+
+    private fun translate() {
+        if (!editable || state.text.isBlank()) return
+        tapFeedback()
+        if (online) return refine(PRO_STYLES.getValue(state.target))
+        try { ReadingLimit.DRAFT.validate(state.text) } catch (e: Passage.Problem) {
+            return render(if (e.oversized) ReadingLimit.DRAFT.message else e.explanation)
+        }
+        translateOffline(when {
+            state.target == "my" -> if (state.guessed) null else Direction(true, state.input)
+            state.input == "my" -> Direction(false, state.target)
+            // Identify an ambiguous source only when the user has not named one.
+            else -> Direction(false, state.target, from = state.input)
+        })
+    }
+
+    private fun translateOffline(route: Direction?, remember: Boolean = true) {
+        host.freeMemory()
+        work(TRANSLATING)
+        val token = stage
+        val request = host.translator.request(context, state.text, route) { update ->
+            if (!live || token != stage) return@request
+            when (update) {
+                is Status.Reading -> render(if (update.message == "Preparing translation…") TRANSLATING else update.message)
+                is Status.Failure -> translationFailed(update, route, remember)
+                is Status.Result -> {
+                    val from = if (route == null) update.direction?.language ?: "en" else state.input
+                    val to = if (route == null || route.incoming) "my" else route.language
+                    val credit = (update.direction ?: route)?.extra == true
+                    if (remember && from == "my" && to != "my") Languages.remember(context, Direction(false, to))
+                    translated(update.review.text, from, to, credit,
+                        if (update.review.uncertain || update.review.retried) update.review.explanation() else null)
+                }
+            }
+        }
+        if (token == stage) job = request
+    }
+
+    private fun translated(text: String, from: String, to: String, credit: Boolean = false, caution: String? = null) {
+        if (text.isBlank()) return abort("ဘာသာပြန်၍ မရပါ။ ပြန်စမ်းပါ။")
+        stage++
+        job = null
+        progress = null
+        row = Row.EDIT
+        if (from == to) return render(UNCHANGED)
+        val back = from.takeIf { !online || it in PRO_STYLES } ?: if (to == "my") "en" else "my"
+        replace(state.copy(text = text, input = to, target = back, guessed = false, translated = true,
+            credit = credit, caution = caution))
+        render()
+        preview.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_FOCUSED)
+    }
+
+    private fun translationFailed(failure: Status.Failure, route: Direction?, remember: Boolean) {
+        val missing = failure.missing
+        if (missing?.incoming == true && state.guessed) state = state.copy(input = missing.language, guessed = false)
+        val english = if (state.input == "my" && (missing ?: failure.failedPack) != null)
+            listOf(Step(context.getString(R.string.show_english)) { translateOffline(Direction(false), remember = false) })
+            else emptyList()
+        val next = when {
+            failure.setup -> Step("Set up in MBoard") { host.setup() }
+            missing != null -> Step("Download") { install(missing, route ?: missing, remember) }
+            else -> Step("Try again") { translateOffline(route, remember) }
+        }
+        work(if (missing != null) packPrompt(missing) else failure.message, english + next)
+    }
+
+    private fun install(missing: Direction, route: Direction, remember: Boolean) {
+        work("Downloading ${missing.name}…")
+        val token = stage
+        Languages.change(context, missing.language, false) { ok ->
+            if (!live || token != stage) return@change
+            if (ok) translateOffline(route, remember)
+            else work("Could not install ${missing.name}. Check the connection and available storage.",
+                listOf(Step("Try again") { install(missing, route, remember) }))
+        }
+    }
+
+    private class Step(val title: String, val run: () -> Unit)
+    private var steps = emptyList<Step>()
+
+    /** Keep the source visible while translating or asking what to do next. Back always returns to it. */
+    private fun work(message: String, steps: List<Step> = emptyList()) {
+        stage++
+        job?.cancel()
+        job = null
+        this.steps = steps
+        progress = message
+        row = Row.WORK
+        render()
+    }
+
+    private fun backToEditing() {
+        stage++
+        job?.cancel()
+        job = null
+        progress = null
+        row = Row.EDIT
+        render()
+    }
+
+    // ---- Voice ----
+
+    private fun record(key: Voice) {
+        capture?.let {
+            if (it.finishing) return
+            if (it.starting && !online) return abort()
+            it.finishing = true
+            it.stop()
+            return render()
+        }
+        if (!editable) return
+        if (online && key == Voice.INTENT && !state.text.fitsPro()) return render(PRO_LIMIT)
+        if (!host.verified()) return changed()
+        tapFeedback()
+        host.freeMemory()
+        row = Row.EDIT
+        wave.reset()
+        if (online) recordOnline(key) else recordOffline()
+    }
+
+    private fun recordOffline() {
+        lateinit var active: Capture
+        val recorder = host.record(context) { event ->
+            if (!live || capture !== active) return@record
+            when (event) {
+                is VoiceUpdate.Meter -> {
+                    wave.push(event.level)
+                    if (active.starting) {
+                        active.starting = false
+                        progress = context.getString(R.string.mic_recording)
+                        render()
+                    }
+                }
+                is VoiceUpdate.Draft -> if (event.text.isNotBlank()) {
+                    active.starting = false
+                    partial = joined(event.text)
+                    render()
+                    scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+                }
+                VoiceUpdate.Reading -> {
+                    active.finishing = true
+                    progress = context.getString(R.string.mic_reading)
+                    render()
+                }
+                is VoiceUpdate.Problem -> abort(event.description)
+                is VoiceUpdate.Result -> {
+                    endCapture()
+                    dictated(event.text.trim(), null)
+                }
+            }
+        }
+        active = Capture(Voice.MIC, recorder::stop, recorder::cancel)
+        capture = active
+        progress = context.getString(R.string.mic_start)
+        render()
+        recorder.start()
+    }
+
+    private fun recordOnline(key: Voice) {
+        lateinit var active: Capture
+        lateinit var recorder: ProCapture
+        var heard = false
+        recorder = host.pro.capture(context.applicationContext, key == Voice.CONTINUOUS, { level ->
+            if (live && capture === active) wave.push(level)
+        }, { audio ->
+            heard = true
+            when {
+                !live || capture !== active -> audio.fill(0)
+                // A slow connection must not build up unsent speech.
+                queue.size >= 3 -> {
+                    audio.fill(0)
+                    abort("အင်တာနက် နှေးနေပါသည်။ ခဏနေမှ ပြန်ကြိုးစားပါ။")
+                }
+                else -> {
+                    queue.addLast(audio)
+                    drain(key)
+                }
+            }
+        }, { problem ->
+            if (live && capture === active) {
+                capture = null
+                if (problem != null) abort(problem)
+                else if (!heard) abort(ProPhrase.NO_SPEECH)
+                else render()
+            }
+        })
+        active = Capture(key, { recorder.stop() }, { recorder.cancel() })
+        capture = active
+        render()
+        recorder.start()
+    }
+
+    private fun dictated(text: String, transcript: String?) {
+        if (text.isEmpty()) return render("အသံမကြားရပါ။")
+        val value = joined(text)
+        if (!fits(value)) return abort(ReadingLimit.KEYBOARD.message)
+        replace(state.copy(text = value, transcript = transcript ?: state.transcript).directed())
+        render()
+    }
+
+    private fun drain(key: Voice) {
+        if (client != null) return
+        val audio = queue.removeFirstOrNull() ?: return render()
+        val instruction = key == Voice.INTENT
+        val draft = state.text
+        send(if (instruction) REFINING else WAITING, audio, null, {
+            voice(audio, instruction, if (instruction) draft else "")
+        }) { reply ->
+            val text = (reply.opt("text") as? String).orEmpty().trim()
+            val raw = (reply.opt("raw") as? String).orEmpty()
+            when {
+                text.isEmpty() && key == Voice.CONTINUOUS && (capture != null || queue.isNotEmpty()) -> Unit
+                text.isEmpty() -> return@send abort(ProPhrase.NO_SPEECH)
+                instruction -> {
+                    refined(text, raw)
+                    return@send
+                }
+                else -> {
+                    val value = joined(text)
+                    if (!fits(value)) return@send abort(ReadingLimit.KEYBOARD.message)
+                    replace(state.copy(text = value, transcript = raw).directed())
+                }
+            }
+            drain(key)
+        }
+    }
+
+    private fun refine(style: String) {
+        if (!editable || state.text.isBlank()) return
+        if (!state.text.fitsPro()) return render(PRO_LIMIT)
+        val target = PRO_STYLES.entries.firstOrNull { it.value == style }?.key
+        // Natural asks for Burmese. Keep a translated reply in its own language.
+        val wording = if (style == "Natural" && state.translated && state.input != "my")
+            PRO_STYLES[state.input] ?: style else style
+        val draft = state.text
+        row = Row.EDIT
+        send(if (target == null) REFINING else WAITING, null, style, { refine(draft, wording) }) { reply ->
+            val text = (reply.opt("text") as? String).orEmpty().trim()
+            when {
+                text.isEmpty() || !fits(text) -> abort("ခဏနေမှ ပြန်ကြိုးစားပါ။")
+                target != null -> {
+                    if (state.input == "my" && target != "my") Languages.remember(context, Direction(false, target))
+                    if (state.input == target) refined(text, state.transcript) else translated(text, state.input, target)
+                }
+                else -> refined(text, state.transcript)
+            }
+        }
+    }
+
+    private fun refined(text: String, transcript: String) {
+        if (!fits(text)) return abort(ReadingLimit.KEYBOARD.message)
+        if (text == state.text) {
+            state = state.copy(transcript = transcript)
+            return render(UNCHANGED)
+        }
+        val next = state.copy(text = text, transcript = transcript)
+        replace(if (state.translated) next else next.directed())
+        render()
+    }
+
+    /** The only path that uses the network. Recheck the field on both sides of it. */
+    private fun send(message: String, audio: ByteArray?, style: String?, work: ProClient.() -> JSONObject,
+                     receive: (JSONObject) -> Unit) {
+        if (!host.verified()) {
+            audio?.fill(0)
+            return changed()
+        }
+        val active = host.pro.client()
+        client = active
+        progress = message
+        render()
+        active.request(main, { try { work() } finally { audio?.fill(0) } }) { response ->
+            if (!live || client !== active) return@request
+            client = null
+            progress = null
+            if (!host.verified()) return@request changed()
+            response.fold(receive) { failure ->
+                val error = context.proError(failure)
+                // Speech needs a fresh recording. Only a chosen text edit can be repeated.
+                abort(error.explanation, style.takeIf { error.status == 429 || error.status == 503 })
+            }
+        }
+    }
+
+    private fun endCapture() {
+        capture = null
+        partial = null
+        progress = null
+    }
+
+    private fun cancelWork() {
+        stage++
+        capture?.cancel?.invoke()
+        endCapture()
+        client?.cancel()
+        client = null
+        queue.forEach { it.fill(0) }
+        queue.clear()
+        job?.cancel()
+        job = null
+    }
+
+    private fun abort(message: String? = null, retryStyle: String? = null) {
+        cancelWork()
+        row = Row.EDIT
+        if (live) render(message, retryStyle)
+    }
+
+    // ---- Listening ----
+
+    private val spokenLanguage: String? get() = when {
+        chosenVoice != null -> chosenVoice.takeUnless { it == "my" }
+        state.translated && !inspecting && state.input != "my" -> state.input
+        else -> SystemReading.detect(shown)
+    }
+
+    private fun listen(autoplay: Boolean) {
+        if (!idle || shown.isBlank()) return
+        tapFeedback()
+        row = Row.LISTEN
+        chosenVoice = null
+        lateinit var player: BurmeseVoice
+        player = BurmeseVoice(context) { message, playing ->
+            if (live && voice === player) playback(message, playing)
+        }
+        voice = player
+        player.speed = rate
+        render()
+        playback("", false)
+        if (autoplay) playPause() else if (spokenLanguage == null) player.preview(shown)
+    }
+
+    private fun playPause() {
+        val player = voice ?: return
+        if (player.playing) player.toggle()
+        else player.play(shown, spokenLanguage, translation = state.translated && !inspecting, limit = ReadingLimit.KEYBOARD)
+    }
+
+    private fun playback(message: String, playing: Boolean) {
+        val spoken = spokenLanguage
+        val paused = voice?.paused == true
+        sounding = playing && !paused
+        restartIdle()
+        val needsVoice = spoken == null && voices.selected == null
+        voiceNotice.show(when {
+            !playing && message.isNotEmpty() -> message
+            playing && !paused && message == BurmeseVoice.PREPARING -> message
+            needsVoice -> BurmeseVoice.VOICE_SETUP
+            else -> ""
+        }, spoken)
+        play.setImageResource(if (playing && !paused) R.drawable.ic_speech_pause else R.drawable.ic_speech_play)
+        play.contentDescription = if (!playing) "Play" else if (paused) "Resume" else "Pause"
+        voiceName.text = context.getString(R.string.speech_voice_menu,
+            spoken?.let { Languages.name(it) } ?: voices.selected?.title ?: "Choose voice")
+        voiceName.contentDescription = "Voice, ${voiceName.text}"
+        save.update(shown, voices.selected, rate, spoken == null)
+        save.button.visibility = if (spoken == null && !needsVoice) VISIBLE else GONE
+    }
+
+    private fun voiceMenu() {
+        if (row != Row.LISTEN) return
+        menu(voiceName) { option ->
+            fun choose(language: String?, voice: () -> Unit) {
+                chosenVoice = language
+                voice()
+                playback("", false)
+                if (spokenLanguage == null) this@WorkspacePanel.voice?.preview(shown)
+            }
+            option("Automatic") { choose(null) { voice?.stop() } }
+            for (choice in voices.installed()) option(choice.title) { choose("my") { voice?.changeVoice(choice) } }.apply {
+                isCheckable = true
+                isChecked = spokenLanguage == null && choice == voices.selected
+            }
+            addSubMenu("System Voices").apply {
+                for (code in Languages.choices) option(Languages.title(code)) { choose(code) { voice?.stop() } }
+            }
+        }
+    }
+
+    private fun speedMenu() {
+        if (row != Row.LISTEN) return
+        menu(speed) { option ->
+            for (value in listOf(0.8f, 1f, 1.2f)) option(rateLabel(value)) {
+                rate = value
+                voice?.speed = value
+                speed.text = rateLabel(value)
+                save.update(shown, voices.selected, value, spokenLanguage == null)
+            }.apply {
+                isCheckable = true
+                isChecked = value == rate
+            }
+        }
+    }
+
+    private fun rateLabel(value: Float) = if (value == 1f) "1×" else "$value×"
+
+    private fun endPlayback() {
+        voice?.cancel()
+        voice = null
+        sounding = false
+        voiceNotice.show("")
+    }
+
+    private fun stopListening() {
+        endPlayback()
+        row = Row.EDIT
+        render()
+    }
+
+    // ---- Presentation ----
+
+    private fun View.available(on: Boolean) {
+        isEnabled = on
+        alpha = if (on) 1f else .38f
+    }
+
+    private fun android.widget.Button.compact() = apply {
+        setPadding(context.dp(6), context.dp(2), context.dp(6), context.dp(2))
+        minimumHeight = context.dp(44)
+        maxLines = 1
+        setAutoSizeTextTypeUniformWithConfiguration(11, 15, 1, TypedValue.COMPLEX_UNIT_SP)
+    }
+
+    private fun render(message: String? = null, retryStyle: String? = null) {
+        if (!live) return
+        revision++
+        popup?.dismiss()
+        popup = null
+        this.retryStyle = retryStyle
+        restartIdle()
+
+        val listening = row == Row.LISTEN
+        val canEdit = editable
+        val empty = state.text.isEmpty()
+        paste.available(canEdit)
+        undo.available(canEdit && history.isNotEmpty())
+        val readable = shown.isNotBlank() && partial == null
+        copy.available(readable && (idle || listening || locked))
+        speaker.available(readable && (idle || listening))
+        speaker.setColorFilter(if (listening) palette.accent else palette.ink)
+        speaker.contentDescription = if (listening) "Stop playback" else "Read Aloud"
+        val restorable = host.draft != null && state.source == null
+        more.available(canEdit && (restorable || (online && (!empty || state.transcript.isNotEmpty()))))
+        clear.available(idle && (inspecting || (!empty && canEdit)))
+        clear.setImageResource(if (inspecting) R.drawable.ic_back else R.drawable.ic_trash)
+        clear.setColorFilter(if (inspecting) palette.ink else warning)
+        clear.contentDescription = if (inspecting) "Back to draft" else "Clear"
+
+        val text = message ?: progress ?: if (capture != null) context.getString(R.string.mic_recording) else ""
+        val hint = shown.isEmpty() && partial == null
+        val content = partial ?: shown.ifEmpty {
+            if (text.isNotEmpty()) "" else if (host.microphone) "မိုက်ကိုနှိပ်ပြီး ပြောပါ သို့မဟုတ် စာကူးထည့်ပါ။" else "စာကူးထည့်ပါ။"
+        }
+        if (preview.text.toString() != content) {
+            if (partial == null) scroll.scrollTo(0, 0)
+            preview.text = content
+        }
+        preview.visibility = if (content.isEmpty()) GONE else VISIBLE
+        preview.setTextColor(if (hint) palette.muted else palette.ink)
+        preview.textSize = if (hint) 14f else if (content.length > 240) 16f else 18f
+        credit.visibility = if (state.credit && !inspecting && partial == null) VISIBLE else GONE
+        caution.text = state.caution.orEmpty()
+        caution.visibility = if (state.caution != null && !inspecting && partial == null) VISIBLE else GONE
+
+        // Keep progress below the scrolling text. A question with choices can be long, so it scrolls above the source.
+        val asking = row == Row.WORK && steps.isNotEmpty()
+        val slot = if (content.isEmpty() || asking) body else this
+        if (activity.parent !== slot || asking != (body.getChildAt(0) === activity)) {
+            (activity.parent as LinearLayout).removeView(activity)
+            if (slot === this) addView(activity, indexOfChild(voiceNotice), LayoutParams(-1, -2))
+            else body.addView(activity, if (asking) 0 else body.childCount, LayoutParams(-1, -2).apply {
+                bottomMargin = context.dp(if (asking) 8 else 0)
+            })
+            if (asking) scroll.scrollTo(0, 0)
+        }
+        status.text = text
+        status.visibility = if (text.isEmpty()) GONE else VISIBLE
+        wave.visibility = if (capture?.finishing == false) VISIBLE else GONE
+        spinner.visibility = if (client != null || capture?.finishing == true ||
+            (row == Row.WORK && steps.isEmpty())) VISIBLE else GONE
+        retry.visibility = if (retryStyle == null) GONE else VISIBLE
+        activity.visibility = if (text.isEmpty()) GONE else VISIBLE
+
+        val units = try { ReadingLimit.KEYBOARD.validate(shown) } catch (_: Passage.Problem) { 0 }
+        val limit = ReadingLimit.KEYBOARD.units
+        count.text = if (units >= limit * 9 / 10) String.format(Locale.US, "%,d / %,d", units, limit) else ""
+
+        for ((key, button) in voiceButtons) {
+            val recording = capture?.voice == key
+            button.setImageResource(if (recording) R.drawable.ic_speech_stop else key.icon)
+            button.contentDescription = when {
+                recording -> "Stop recording"
+                key == Voice.INTENT && !empty -> "Refine by voice"
+                else -> key.title
+            } + if (online && !recording) ", Pro online" else ""
+            button.setColorFilter(if (recording) palette.onAccent else palette.accent)
+            button.background = context.ripple(if (recording) palette.accent else palette.soft, 32)
+            button.available(if (recording) capture?.finishing == false else canEdit)
+        }
+        languageTag.text = state.target.uppercase(Locale.US)
+        language.contentDescription = "Translate to ${Languages.name(state.target)}, choose language"
+        translate.contentDescription = "Translate to ${Languages.name(state.target)}" + if (online) ", Pro online" else ""
+        language.available(canEdit && !empty)
+        translate.available(canEdit && !empty)
+        commit.contentDescription = if (state.source != null) "Apply changes" else "Insert"
+        commit.available(canEdit && pending)
+        // Stop must stay under the finger while text arrives. Rearrange only when editing resumes.
+        if (canEdit) actions = if (empty) Actions.EMPTY else if (pending) Actions.PENDING else Actions.DRAFT
+        arrange()
+    }
+
+    private var arranged: Any? = null
+
+    private fun arrange() {
+        val key: Any = when (row) {
+            Row.EDIT -> actions
+            Row.WORK -> steps
+            else -> row
+        }
+        if (arranged == row to key) return
+        arranged = row to key
+        buttons.removeAllViews()
+        fun back(name: String, tap: () -> Unit) = buttons.addView(
+            context.iconButton(R.drawable.ic_back, name) { if (live) tap() }.apply {
+                background = context.ripple(palette.soft, 24)
+            }, context.dp(48), context.dp(48))
+        fun choice(title: String, name: String = title, color: Int = palette.accent, enabled: Boolean = true,
+                   share: Float = 1f, tap: () -> Unit) =
+            buttons.weighted(context.action(title) { if (live) tap() }.compact().apply {
+                contentDescription = name
+                setTextColor(color)
+                available(enabled)
+            }, share, gap = 8, height = context.dp(48))
+        when (row) {
+            Row.EDIT -> {
+                if (actions != Actions.EMPTY) {
+                    buttons.addView(capsule, context.dp(116), context.dp(48))
+                    buttons.addView(View(context), LayoutParams(0, 1, 1f))
+                }
+                voiceButtons.values.forEach { buttons.addView(it, circle()) }
+                if (actions == Actions.PENDING) buttons.addView(commit, circle())
+            }
+            Row.APPLY -> {
+                back("Back to editing", ::backToEditing)
+                if (state.source?.canAppend == true)
+                    choice("အောက်မှာထည့်ပါ", "Add below", share = 1.3f) { apply(replace = false) }
+                val replaceable = state.source?.canReplace == true
+                choice("အစားထိုးပါ", "Replace", warning, replaceable) { apply(replace = true) }
+            }
+            Row.WORK -> {
+                back("Back to editing", ::backToEditing)
+                val token = stage
+                for (step in steps) choice(step.title) { if (token == stage) step.run() }
+                if (steps.isEmpty()) buttons.addView(View(context), LayoutParams(0, 1, 1f))
+            }
+            Row.LISTEN -> {
+                back("Back to editing", ::stopListening)
+                buttons.weighted(voiceName, gap = 6, height = context.dp(48))
+                speed.text = rateLabel(rate)
+                speed.contentDescription = "Playback speed"
+                buttons.addView(speed, LayoutParams(context.dp(48), context.dp(48)).apply { marginStart = context.dp(6) })
+                buttons.addView(play, LayoutParams(context.dp(48), context.dp(48)).apply { marginStart = context.dp(6) })
+                buttons.addView(save.button, LayoutParams(context.dp(48), context.dp(48)).apply { marginStart = context.dp(6) })
+            }
+        }
+    }
+
+    private fun circle() = LayoutParams(context.dp(48), context.dp(48)).apply { marginStart = context.dp(8) }
+
+    // Keep a readable capsule on the narrowest floating keyboard, then enlarge the circles.
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (row == Row.EDIT) {
+            val width = MeasureSpec.getSize(widthMeasureSpec)
+            val room = if (context.tabletWindow && width >= context.dp(Dimensions.WIDE_PANEL_WIDTH)) context.dp(actionWidth)
+                else width - 2 * context.dp(12)
+            val circles = (0 until buttons.childCount).map { buttons.getChildAt(it) }.filterIsInstance<ImageButton>()
+            val empty = actions == Actions.EMPTY
+            val gap = context.dp(if (room < context.dp(320)) 4 else 8)
+            val size = if (empty || circles.isEmpty()) context.dp(48)
+                else ((room - context.dp(84)) / circles.size - gap).coerceIn(context.dp(40), context.dp(48))
+            circles.forEachIndexed { index, button ->
+                val diameter = if (empty && button === voiceButtons[Voice.MIC]) size + context.dp(8) else size
+                (button.layoutParams as LayoutParams).apply {
+                    this.width = diameter
+                    height = diameter
+                    marginStart = if (empty && index == 0) 0 else gap
+                }
+            }
+            if (!empty) {
+                val pair = (room - circles.size * (size + gap)).coerceAtMost(context.dp(116))
+                capsule.layoutParams.width = pair
+                translate.layoutParams.width = minOf(context.dp(46), pair / 2)
+            }
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    private companion object {
+        const val IDLE_MS = 15 * 60_000L
+        const val TRANSLATING = "ဘာသာပြန်နေသည်…"
+        const val WAITING = "ခဏစောင့်ပါ..."
+        const val REFINING = "စာပြင်နေသည်…"
+        const val UNCHANGED = "စာအပြောင်းအလဲ မရှိပါ။"
+        const val PRO_LIMIT = "Pro တွင် စာလုံး ၅၀၀၀ အထိ အသုံးပြုနိုင်ပါသည်။"
+        /** The main languages, in menu order, with the service's name for each. */
+        val PRO_STYLES = linkedMapOf("my" to "မြန်မာ", "en" to "English", "th" to "Thai", "ja" to "Japanese", "ko" to "Korean")
+    }
+}

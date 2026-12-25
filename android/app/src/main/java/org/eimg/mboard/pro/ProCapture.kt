@@ -12,7 +12,7 @@ import org.eimg.mboard.speech.occupied
 import kotlin.concurrent.thread
 
 /** One microphone lease, including across pauses in continuous mode. */
-internal class ProCapture(
+internal open class ProCapture(
     private val app: Context,
     private val continuous: Boolean,
     private val level: (Int) -> Unit,
@@ -23,10 +23,10 @@ internal class ProCapture(
     @Volatile private var stopping = false
     @Volatile private var cancelled = false
 
-    fun stop() { stopping = true }
-    fun cancel() { cancelled = true }
+    open fun stop() { stopping = true }
+    open fun cancel() { cancelled = true }
 
-    fun start() {
+    open fun start() {
         if (!occupied.compareAndSet(false, true)) return done("မိုက်ကို အသုံးပြုနေပါသည်။")
         thread(name = "Pro capture") {
             val error = try {
