@@ -580,7 +580,7 @@ enum ToolbarAction: String, CaseIterable {
         switch self {
         case .saved: ("Saved Text", "bookmark", "toolbarSavedText")
         case .hide: ("Hide Keyboard", "keyboard.chevron.compact.down", "hideKeyboard")
-        case .translate: ("Translate & Listen", "translate", "toolbarTranslate")
+        case .translate: ("Translate & Listen", "LanguageBubble", "toolbarTranslate")
         case .handwriting: (InkModel.title, "pencil.tip", "toolbarHandwriting")
         case .emoji: ("Emoji", "face.smiling", "toolbarEmoji")
         case .themes: ("Themes", "paintpalette", "toolbarThemes")
@@ -589,7 +589,7 @@ enum ToolbarAction: String, CaseIterable {
         }
     }
 
-    var image: UIImage? { UIImage(systemName: details.symbol) ?? UIImage(systemName: "character.bubble") }
+    var image: UIImage? { self == .translate ? UIImage(named: details.symbol) : UIImage(systemName: details.symbol) }
 
     static func defaults(wide: Bool) -> [Self] {
         wide ? [.saved, .handwriting, .hide, .translate] : [.saved, .hide, .translate]

@@ -631,7 +631,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
     private fun tools() {
         if (!active) return
         with(showPanel(Tray(this, "MBoard", ::dismiss), keepUndo = true)) {
-            if (rules.assist) option(R.drawable.ic_translate, getString(R.string.translate_title),
+            if (rules.assist) option(R.drawable.ic_language, getString(R.string.translate_title),
                 "ဘာသာပြန်ရန်၊ စာကို နားထောင်ရန်") { openWorkspace() }
             if (rules.canInsertText) option(R.drawable.ic_saved_text, "Saved Text", "သိမ်းထားသောစာများ") { savedText() }
             if (rules.assist) option(R.drawable.ic_handwriting, getString(R.string.handwriting_title), action = ::handwriting)
@@ -1025,12 +1025,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             }
         } else if (showUndo) {
             val dictation = edits.dictationUndo
-            val label = when {
-                dictation -> "Undo dictation"
-                edits.explicitTextUndo -> "Undo paste"
-                else -> "Undo edit"
-            }
-            tools += Tool(if (suggesting) "" else label, label, if (suggesting) width else 1f, icon = R.drawable.ic_undo, accent = true) {
+            tools += Tool(if (suggesting) "" else "Undo", "Undo", if (suggesting) width else 1f, icon = R.drawable.ic_undo, accent = true) {
                 if (dictation) feedback(false)
                 undo()
             }

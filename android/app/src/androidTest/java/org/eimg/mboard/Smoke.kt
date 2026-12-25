@@ -110,7 +110,7 @@ class Smoke : Instrumentation() {
 
     private fun noSuggestionUndo() {
         val root = uiAutomation.windows.first { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }.root!!
-        check(root.findAccessibilityNodeInfosByText("Undo edit").isEmpty()) { "Undo after suggestion" }
+        check(root.findAccessibilityNodeInfosByText("Undo").isEmpty()) { "Undo after suggestion" }
     }
 
     private fun checkPrivateTools(allowDictation: Boolean = false) {
@@ -119,7 +119,7 @@ class Smoke : Instrumentation() {
         check(root.findAccessibilityNodeInfosByText(mic).any { it.isEnabled == allowDictation }) {
             "Expected microphone state: $mic"
         }
-        for (name in listOf("Emoji", "Undo edit", "Burmese dictation", "Translate & Listen", "Saved Text", "Quick Paste"))
+        for (name in listOf("Emoji", "Undo", "Burmese dictation", "Translate & Listen", "Saved Text", "Quick Paste"))
             check(root.findAccessibilityNodeInfosByText(name).isEmpty()) { "Private field action $name" }
     }
 
@@ -213,7 +213,7 @@ class Smoke : Instrumentation() {
         // The full toolbar stays until the next edit. Closing the menu leads back to Undo.
         tap("Keyboard tools")
         tap("Close panel")
-        tap("Undo paste")
+        tap("Undo")
         awaitResult("Paste cleared") { editor("prose")?.isShowingHintText == true }
         tap("Translate & Listen", longPress = true)
         tap("Remove button")
@@ -1007,7 +1007,7 @@ class Smoke : Instrumentation() {
                     tap("Apply changes")
                     tap("Add below")
                     expect("Thank you.\n\nကျေးဇူးတင်ပါတယ်။")
-                    tap("Undo edit")
+                    tap("Undo")
                     expect("Thank you.")
                     tap("Keyboard tools")
                     tap("Translate & Listen")
@@ -1015,7 +1015,7 @@ class Smoke : Instrumentation() {
                     tap("Apply changes")
                     tap("Replace")
                     expect("ကျေးဇူးတင်ပါတယ်။")
-                    tap("Undo edit")
+                    tap("Undo")
                     expect("Thank you.")
 
                     // Fresh profile with only the English model. Never initiate a pack download.
@@ -1042,7 +1042,7 @@ class Smoke : Instrumentation() {
                         runOnMainSync { text = activity.field.text.toString() }
                         text.startsWith(source + "\n\n") && text.contains("thank", ignoreCase = true)
                     }
-                    tap("Undo edit")
+                    tap("Undo")
                     expect(source)
                     check(Languages.preferred(activity) == japanese) { "Fallback changed the preferred language" }
                     return@runCatching

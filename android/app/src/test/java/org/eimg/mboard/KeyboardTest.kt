@@ -873,7 +873,7 @@ class KeyboardTest {
         pro.speak()
         settle { field.text.isNotEmpty() }
         assertEquals("ရန်ကုန်", field.text.toString())
-        tap("Undo dictation", "Dictation, Pro online")
+        tap("Undo", "Dictation, Pro online")
         assertEquals("", field.text.toString())
         tap("က")
         val typed = field.text.toString()
@@ -956,7 +956,7 @@ class KeyboardTest {
         tap("Insert")
         assertEquals("Hello မင်္ဂလာပါ", field.text.toString())
         assertFalse((view as Keys).showingPanel)
-        tap("Undo edit")
+        tap("Undo")
         assertEquals("", field.text.toString())
         tap("Translate & Listen, Pro online", "Paste")
         service.onUpdateSelection(0, 0, 1, 1, -1, -1)
@@ -1004,7 +1004,7 @@ class KeyboardTest {
             tap("Burmese dictation")
             callbacks.last()(VoiceUpdate.Result("ရန်ကုန်"))
             assertEquals("ရန်ကုန်", field.text.toString())
-            tap("Undo dictation")
+            tap("Undo")
             assertEquals("", field.text.toString())
         }
     }
@@ -1022,7 +1022,7 @@ class KeyboardTest {
         assertEquals("example.org", field.text.toString())
         tap("Insert dictation")
         assertTrue(field.text.toString().endsWith("က"))
-        tap("Undo dictation")
+        tap("Undo")
         assertEquals("example.org", field.text.toString())
     }
 
@@ -1051,7 +1051,7 @@ class KeyboardTest {
         callbacks.single()(VoiceUpdate.Result("ရန်ကုန်"))
         assertTrue(reads > 0)
         assertTrue(field.text.toString().endsWith("ရန်ကုန်"))
-        tap("Undo dictation")
+        tap("Undo")
         assertEquals("က", field.text.toString())
         org.eimg.mboard.speech.Notebook(activity).use { assertTrue(it.list().isEmpty()) }
 
@@ -1110,8 +1110,8 @@ class KeyboardTest {
         assertEquals("ခ", field.text.toString())
         assertFalse(board.showingPanel)
         assertEquals(height, board.boardHeight)
-        checkAccentIcon("Undo dictation")
-        tap("Undo dictation")
+        checkAccentIcon("Undo")
+        tap("Undo")
         assertEquals("", field.text.toString())
         tap("Burmese dictation", "Finish dictation")
         callbacks.last()(VoiceUpdate.Result("ခ"))
@@ -1168,7 +1168,7 @@ class KeyboardTest {
         assertTrue(stale.performLongClick())
         reviewAction("Insert")
         assertEquals("ကခ", field.text.toString())
-        tap("Undo dictation")
+        tap("Undo")
         assertEquals("က", field.text.toString())
         tap("Burmese dictation")
         field.setSelection(0)
@@ -1267,7 +1267,7 @@ class KeyboardTest {
         tap("Burmese dictation")
         callbacks.last()(VoiceUpdate.Result("မင်္ဂလာပါ"))
         assertEquals("Hello မင်္ဂလာပါ World", field.text.toString())
-        tap("Undo dictation")
+        tap("Undo")
         assertEquals("HelloWorld", field.text.toString())
         assertEquals(5, field.selectionStart)
     }
@@ -1289,7 +1289,7 @@ class KeyboardTest {
         callbacks.last()(VoiceUpdate.Result("ခ"))
         assertEquals(1, writes)
         assertEquals("ခ", field.text.toString())
-        assertTrue(view.descendants().none { it.contentDescription == "Undo dictation" })
+        assertTrue(view.descendants().none { it.contentDescription == "Undo" })
         assertTrue(view.descendants().none { it.contentDescription == "Insert dictation" })
     }
 
@@ -1380,7 +1380,7 @@ class KeyboardTest {
         assertEquals(1, requests)
         assertEquals(1, writes)
         assertEquals("Thank you.", field.text.toString())
-        tap("Undo edit")
+        tap("Undo")
         assertEquals(original, field.text.toString())
     }
 
@@ -1414,7 +1414,7 @@ class KeyboardTest {
             tap("Copy", "Close panel")
             assertEquals("Thank you.", activity.getSystemService(ClipboardManager::class.java)
                 .primaryClip!!.getItemAt(0).text.toString())
-            assertFalse(view.descendants().any { it.contentDescription == "Undo edit" })
+            assertFalse(view.descendants().any { it.contentDescription == "Undo" })
         }
     }
 
@@ -1602,7 +1602,7 @@ class KeyboardTest {
         awaitSuggestion("Hello")
         tap("Hello")
         assertEquals("Hello", field.text.toString())
-        assertTrue(view.descendants().none { it.contentDescription == "Undo edit" })
+        assertTrue(view.descendants().none { it.contentDescription == "Undo" })
         tap("a", "a")
         assertEquals("Hello ă", field.text.toString())
     }
@@ -2094,7 +2094,7 @@ class KeyboardTest {
         assertTrue(view.descendants().any { it is TextView && it.text == "ကခ & link Second line" })
         tap("Quick Paste")
         assertEquals(text, field.text.toString())
-        tap("Undo paste", "Saved Text")
+        tap("Undo", "Saved Text")
         assertEquals(listOf(text.trim()), historyRows())
         clipboard.setPrimaryClip(ClipData("note", arrayOf("text/markdown"), ClipData.Item("Note")))
         clipboard.setPrimaryClip(ClipData("page", arrayOf("text/plain", "text/html"), ClipData.Item(text, html)))
@@ -2124,7 +2124,7 @@ class KeyboardTest {
             clipboard.setPrimaryClip(clip)
             tap("Quick Paste")
             assertEquals(expected, field.text.toString())
-            tap("Undo paste")
+            tap("Undo")
         }
         tap("Saved Text")
         assertEquals(clips.map { it.second }.reversed(), historyRows())
@@ -2139,7 +2139,7 @@ class KeyboardTest {
         clipboard.setPrimaryClip(ClipData.newPlainText("article", article))
         tap("Quick Paste")
         assertEquals("a${article}c", field.text.toString())
-        tap("Undo paste")
+        tap("Undo")
         assertEquals("abc", field.text.toString())
         val oversized = ClipData.newPlainText("too long", article + "က")
         clipboard.setPrimaryClip(oversized)
@@ -2155,7 +2155,7 @@ class KeyboardTest {
         repeated = null
         clipboard.setPrimaryClip(ClipData.newPlainText("retry", article))
         assertNull(hint.parent)
-        tap("Quick Paste", "Undo paste")
+        tap("Quick Paste", "Undo")
         tap("Saved Text")
         assertTrue(historyRows().isEmpty())
     }
@@ -2290,7 +2290,7 @@ class KeyboardTest {
         clipboard.setPrimaryClip(ClipData.newPlainText("test", "again"))
         tap("Quick Paste", "Show toolbar")
         assertTrue(item("Hide keyboard").performLongClick())
-        tap("Close panel", "Undo paste")
+        tap("Close panel", "Undo")
         assertEquals("draft", field.text.toString())
         assertTrue(item("Translate & Listen").performLongClick())
         tap("Remove button")
@@ -2303,7 +2303,7 @@ class KeyboardTest {
         assertSame(logo, item("Keyboard tools"))
         copyText("paste")
         start()
-        tap("Quick Paste", "Keyboard tools", "Customize Toolbar", "Close panel", "Undo paste")
+        tap("Quick Paste", "Keyboard tools", "Customize Toolbar", "Close panel", "Undo")
         tap("Keyboard tools", "Customize Toolbar", "Slot 1, Add button", "လက်ရေး", "Close panel")
         assertTrue(item("လက်ရေး").performLongClick())
         tap("Reset to Default")
@@ -2320,7 +2320,7 @@ class KeyboardTest {
         field.setSelection(5)
         service.onUpdateSelection(0, 0, 5, 5, -1, -1)
         tap("Close panel")
-        assertFalse(view.descendants().any { it.contentDescription == "Undo paste" })
+        assertFalse(view.descendants().any { it.contentDescription == "Undo" })
         assertEquals("paste", field.text.toString())
     }
 
@@ -2335,7 +2335,7 @@ class KeyboardTest {
         field.setSelection(1, 2)
         tap("Quick Paste")
         assertEquals("aမင်္ဂလာပါ\nHello", field.text.toString())
-        tap("Undo paste")
+        tap("Undo")
         assertEquals("ab", field.text.toString())
         assertTrue(view.descendants().any { it.contentDescription == "Saved Text" })
         val url = start(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
@@ -2359,7 +2359,7 @@ class KeyboardTest {
         assertEquals("Hel", field.text.toString())
         tap("Quick Paste")
         assertEquals("Helsecond", field.text.toString())
-        tap("Undo paste", "l")
+        tap("Undo", "l")
         awaitSuggestion("Hello")
         clipboard.setPrimaryClip(ClipData.newPlainText("blank", " "))
         tap("Quick Paste")
@@ -2434,8 +2434,8 @@ class KeyboardTest {
         checkAccentIcon("Quick Paste")
         tap("Quick Paste")
         assertEquals("a.com", field.text.toString())
-        checkAccentIcon("Undo paste")
-        tap("Undo paste")
+        checkAccentIcon("Undo")
+        tap("Undo")
         assertEquals("", field.text.toString())
     }
 
@@ -2445,13 +2445,13 @@ class KeyboardTest {
         copyText("ကခ")
         val field = start()
         fun has(name: String) = view.descendants().any { it.contentDescription == name }
-        for (action in listOf("Quick Paste", "Undo paste", "Symbols")) {
+        for (action in listOf("Quick Paste", "Undo", "Symbols")) {
             layoutKeyboard(680, 800)
             if (action != "Symbols") checkAccentIcon(action)
             for (name in listOf("Move cursor left", "Move cursor right", "Open Emoji", "Open numpad"))
                 assertFalse(name, has(name))
             assertEquals(action == "Symbols", has("လက်ရေး"))
-            if (action == "Undo paste") {
+            if (action == "Undo") {
                 tap("Show toolbar")
                 assertTrue(has("လက်ရေး"))
                 // The full toolbar stays. The logo menu still leads back to Undo.
@@ -2625,7 +2625,7 @@ class KeyboardTest {
         val password = start(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)
         tap("b", "r", "b", "Space", "Switch to Burmese", "ေ", "က")
         assertEquals("brb ေက", password.text.toString())
-        assertTrue(view.descendants().none { it.contentDescription == "Undo edit" })
+        assertTrue(view.descendants().none { it.contentDescription == "Undo" })
     }
 
     private class ClampingHost(base: InputConnection) : InputConnectionWrapper(base, false) {
@@ -2646,7 +2646,7 @@ class KeyboardTest {
         val field = start(text = "other brb") { ClampingHost(it).apply { clamp = true } }
         tap("Space")
         assertEquals("other brb", field.text.toString())
-        assertTrue(view.descendants().none { it.contentDescription == "Undo edit" })
+        assertTrue(view.descendants().none { it.contentDescription == "Undo" })
     }
 
     @Test fun clampedUndoNeverFallsThroughToDelete() {
@@ -2661,7 +2661,7 @@ class KeyboardTest {
         tap("Delete")
         assertEquals(0, host.deletes)
         assertEquals("other Be right back ", field.text.toString())
-        assertTrue(view.descendants().none { it.contentDescription == "Undo edit" })
+        assertTrue(view.descendants().none { it.contentDescription == "Undo" })
     }
 
     @Test fun failedDoubleSpaceCannotReplaceHostSelection() {
@@ -2723,8 +2723,8 @@ class KeyboardTest {
         val field = start(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
         tap("H", "i", "Space", "Space")
         assertEquals("Hi. ", field.text.toString())
-        checkAccentIcon("Undo edit")
-        tap("Undo edit")
+        checkAccentIcon("Undo")
+        tap("Undo")
         assertEquals("Hi ", field.text.toString())
     }
 
@@ -2741,7 +2741,7 @@ class KeyboardTest {
         service.onUpdateSelection(end, end, end, end, -1, -1)
         shadowOf(android.os.Looper.getMainLooper()).idleFor(200, java.util.concurrent.TimeUnit.MILLISECONDS)
         learnedWords() // Wait behind the prediction on WordStore's serial worker.
-        tap("Keyboard tools", "Close panel", "Undo edit")
+        tap("Keyboard tools", "Close panel", "Undo")
         assertEquals("Zz", field.text.toString())
     }
 }
