@@ -69,6 +69,7 @@ final class WorkspacePanel: KeyboardToolPanel {
     private var local: LocalDictation?
     private var captured: TranslationField?
     private var pasted = false
+    private let modeRow = UIStackView()
     private let count = UILabel()
     weak var parentController: UIViewController?
     var prepareSpeech: () async -> Void = {}
@@ -213,9 +214,30 @@ final class WorkspacePanel: KeyboardToolPanel {
         translationGroup.addSubview(separator)
         refine.showsMenuAsPrimaryAction = online
         refine.preferredMenuElementOrder = .fixed
-        count.font = .preferredFont(forTextStyle: .caption2)
+        let modeCaption = UILabel()
+        modeCaption.text = online ? "Pro Mode" : "Offline Mode"
+        modeCaption.accessibilityIdentifier = "workspaceMode"
+        modeCaption.font = UIFontMetrics(forTextStyle: .caption2).scaledFont(
+            for: .systemFont(ofSize: 11, weight: .medium), maximumPointSize: 15)
+        modeCaption.textColor = .secondaryLabel
+        modeRow.alignment = .center
+        modeRow.spacing = 5
+        if online {
+            let dot = UIView()
+            dot.backgroundColor = UIColor.systemGreen.withAlphaComponent(0.72)
+            dot.layer.cornerRadius = 2.5
+            modeRow.addArrangedSubview(dot)
+            NSLayoutConstraint.activate([
+                dot.widthAnchor.constraint(equalToConstant: 5),
+                dot.heightAnchor.constraint(equalToConstant: 5)
+            ])
+        }
+        modeRow.addArrangedSubview(modeCaption)
+        count.font = modeCaption.font
+        count.adjustsFontSizeToFitWidth = true
+        count.minimumScaleFactor = 0.65
         count.textColor = .secondaryLabel
-        count.textAlignment = .center
+        count.textAlignment = .right
         count.accessibilityIdentifier = "workspaceCount"
         count.translatesAutoresizingMaskIntoConstraints = false
         addSubview(count)
@@ -259,7 +281,7 @@ final class WorkspacePanel: KeyboardToolPanel {
         commit.isHidden = true
         let topRule = UIView()
         topRule.backgroundColor = .separator
-        for view in [toolbar, topRule, scroll, activity, controls] {
+        for view in [toolbar, topRule, modeRow, scroll, activity, controls] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
@@ -276,9 +298,12 @@ final class WorkspacePanel: KeyboardToolPanel {
             topRule.trailingAnchor.constraint(equalTo: toolbar.trailingAnchor, constant: -8),
             topRule.heightAnchor.constraint(equalToConstant: 0.5),
             topRule.topAnchor.constraint(equalTo: toolbar.bottomAnchor),
-            count.centerXAnchor.constraint(equalTo: centerXAnchor),
-            count.topAnchor.constraint(equalTo: topRule.bottomAnchor, constant: 2),
-            scroll.topAnchor.constraint(equalTo: count.bottomAnchor, constant: 2),
+            modeRow.centerXAnchor.constraint(equalTo: centerXAnchor),
+            modeRow.topAnchor.constraint(equalTo: topRule.bottomAnchor, constant: 4),
+            count.centerYAnchor.constraint(equalTo: modeRow.centerYAnchor),
+            count.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
+            count.leadingAnchor.constraint(greaterThanOrEqualTo: modeRow.trailingAnchor, constant: 6),
+            scroll.topAnchor.constraint(equalTo: modeRow.bottomAnchor, constant: 2),
             scroll.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 22),
             scroll.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -22),
             activity.centerXAnchor.constraint(equalTo: centerXAnchor),
@@ -1121,9 +1146,10 @@ extension WorkspacePanel {
     private func cover(with view: UIView) {
         dismissApply()
         pasteRequest.cancel()
-        subviews.forEach { $0.isHidden = true }
+        subviews.forEach { $0.isHidden = $0 !== modeRow }
         view.translatesAutoresizingMaskIntoConstraints = false
         addSubview(view)
+        bringSubviewToFront(modeRow)
         NSLayoutConstraint.activate([
             view.leadingAnchor.constraint(equalTo: leadingAnchor), view.trailingAnchor.constraint(equalTo: trailingAnchor),
             view.topAnchor.constraint(equalTo: topAnchor), view.bottomAnchor.constraint(equalTo: bottomAnchor)

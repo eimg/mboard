@@ -208,7 +208,7 @@ xcodebuild test -scheme MBoard -destination "id=$device" -parallel-testing-enabl
 
 This covers microphone release, permission failure, interruption, stale inference callbacks, WebKit recording tokens, malformed audio, and loading/unloading the bundled quantized model with one-, fifteen- and twenty-second inputs. Lifecycle tests inject capture/audio and recognition responses to keep timing and permissions deterministic.
 
-Run `TypingTests/testMicrophoneAvailabilityAcrossTextFields` to verify web search, URL, email and numeric keyboard types. The three tests below use real WebKit capture in the keyboard and substitute a local speech clip for final inference. They cover insertion and Undo in a URL field, opening and closing the toolbar during live capture, and recovery after typing and dismissal. Run the native lifecycle tests separately without the sample flag so they use their own audio inputs. Use a dedicated simulator with MBoard enabled, grant Microphone access to MBoard, and end any companion session. Put a 0.45–15 second mono speech clip named `dictation-test.mp3` in the preferences App Group. Append the simulator-only sample flag through `OTHER_SWIFT_FLAGS` so the app keeps its `MSPEECH_LITE` compilation condition. The workspace test checks that an empty preview hides Translate and Insert, Stop stays at the mic location, and the final phrase waits for explicit Insert and supports Undo.
+Run `TypingTests/testMicrophoneAvailabilityAcrossTextFields` to verify web search, URL, email and numeric keyboard types. The four tests below use real WebKit capture in the keyboard and substitute a local speech clip for final inference. They cover insertion and Undo in a URL field, opening and closing the toolbar during live capture, and recovery after typing and dismissal. Run the native lifecycle tests separately without the sample flag so they use their own audio inputs. Use a dedicated simulator with MBoard enabled, grant Microphone access to MBoard, and end any companion session. Put a 0.45–15 second mono speech clip named `dictation-test.mp3` in the preferences App Group. Append the simulator-only sample flag through `OTHER_SWIFT_FLAGS` so the app keeps its `MSPEECH_LITE` compilation condition. The workspace test checks that an empty preview hides Translate and Insert, Stop stays at the mic location, and the final phrase waits for explicit Insert and supports Undo. The simulator sample build blocks Pro network calls. Its toolbar test uses a temporary marker in the preferences group to display Pro controls. Check drag cancellation, offline release on both marked icons, the mode caption after a draft scan and the return to Pro on the next tap.
 
 ```sh
 preferences_group=$(xcrun simctl get_app_container "$device" com.eimg.mboard group.com.eimg.mboard)
@@ -220,7 +220,8 @@ xcodebuild test -scheme MBoard -destination "id=$device" -parallel-testing-enabl
   OTHER_SWIFT_FLAGS='$(inherited) -DMBOARD_DICTATION_SAMPLE' \
   -only-testing:MBoardUITests/TypingTests/testDirectDictationInAddressBar \
   -only-testing:MBoardUITests/TypingTests/testDirectDictationRecoversAfterTypingAndKeyboardDismissal \
-  -only-testing:MBoardUITests/TypingTests/testWorkspaceDictationWaitsForInsert
+  -only-testing:MBoardUITests/TypingTests/testWorkspaceDictationWaitsForInsert \
+  -only-testing:MBoardUITests/TypingTests/testProToolbarHoldsUseOfflineOnce
 ```
 
 Each test restores the direct-dictation preference and Full Access setting. Remove the clip afterward and restore any microphone permission changed for testing. Build normally afterward to remove the simulator-only audio substitution.

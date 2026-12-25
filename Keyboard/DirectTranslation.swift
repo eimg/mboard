@@ -72,6 +72,7 @@ struct TranslationButton: UIViewRepresentable {
     static let headerTopInset: CGFloat = 12
     static let headerButtonSize: CGFloat = 44
     static let contentTop = headerTopInset + headerButtonSize + 6
+    static let workspaceContentTop = contentTop + 20 // Leave the mode caption visible during setup and translation.
     static let titleInset = headerSideInset + headerButtonSize + 6
 
     static func installHeaderButton(_ button: UIButton, image: String, in panel: UIView, leading: Bool) {
@@ -729,7 +730,7 @@ struct DirectTranslationView: View {
                     }
                 }
                 .padding(.horizontal, 18)
-                .padding(.top, TranslationButton.contentTop)
+                .padding(.top, workspaceTarget == nil ? TranslationButton.contentTop : TranslationButton.workspaceContentTop)
                 .padding(.bottom, 8)
             }
             GeometryReader { geometry in

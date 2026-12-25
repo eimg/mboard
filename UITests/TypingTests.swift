@@ -64,6 +64,8 @@ final class TypingTests: XCTestCase {
     }
 
     func translateDraft(in app: XCUIApplication) {
+        // Word suggestions can replace the shortcuts after typing a draft.
+        if app.buttons["expandToolbar"].exists { app.buttons["expandToolbar"].tap() }
         app.buttons["toolbarTranslate"].tap()
         let translate = app.buttons["workspaceTranslate"]
         XCTAssertTrue(translate.waitForExistence(timeout: 20))
@@ -1206,6 +1208,7 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue(play.waitForExistence(timeout: 6))
         try XCTSkipIf(app.buttons["saveAudio"].exists, "Use a simulator without downloaded voices")
         XCTAssertTrue(app.staticTexts["voiceSetup"].exists)
+        XCTAssertEqual(app.staticTexts["workspaceMode"].label, "Offline Mode")
         XCTAssertEqual(app.staticTexts["proPreview"].label, draft)
         XCTAssertTrue(app.buttons["proCopy"].isHittable)
         XCTAssertFalse(app.buttons["workspaceTranslate"].exists)
@@ -2182,6 +2185,70 @@ final class TypingTests: XCTestCase {
         try preferences.save(to: file)
         try enableDictationAccess(in: app)
         return companion
+    }
+
+    func testProToolbarHoldsUseOfflineOnce() throws {
+        let app = XCUIApplication()
+        _ = try prepareDirectDictation(in: app)
+        let folder = try XCTUnwrap(ProcessInfo.processInfo.environment["MBOARD_PREFERENCES_TEST_GROUP"])
+        let fixture = URL(fileURLWithPath: folder).appendingPathComponent("pro-toolbar-test")
+        try Data().write(to: fixture, options: .withoutOverwriting)
+        defer { try? FileManager.default.removeItem(at: fixture) }
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("Burmese", in: app)
+        let mic = app.buttons["speechMic"]
+        let translate = app.buttons["toolbarTranslate"]
+        let close = app.buttons["cancelTranslation"]
+        let continuous = app.buttons["proContinuous"]
+        let mode = app.staticTexts["workspaceMode"]
+        func checkPro() {
+            if app.buttons["expandToolbar"].exists { app.buttons["expandToolbar"].tap() }
+            XCTAssertTrue(translate.waitForExistence(timeout: 4))
+            XCTAssertEqual(translate.value as? String, "Online translation")
+            XCTAssertEqual(mic.label, "Dictate with Pro online")
+        }
+        checkPro()
+        // A drag away cancels before either action starts.
+        mic.press(forDuration: 0.8, thenDragTo: field)
+        checkPro()
+        translate.press(forDuration: 0.8, thenDragTo: field)
+        XCTAssertFalse(close.exists)
+        checkPro()
+        translate.press(forDuration: 0.8)
+        XCTAssertTrue(close.waitForExistence(timeout: 4))
+        XCTAssertEqual(mode.label, "Offline Mode")
+        XCTAssertFalse(continuous.exists)
+        XCTAssertTrue(app.buttons["proDictate"].isHittable)
+        close.tap()
+        checkPro()
+        mic.press(forDuration: 0.8)
+        expectation(for: NSPredicate(format: "label == %@", "Finish dictation"), evaluatedWith: mic)
+        waitForExpectations(timeout: 8)
+        mic.tap()
+        // Only offline recognition can insert the simulator speech sample.
+        let undo = app.buttons["speechPreview"]
+        expectation(for: NSPredicate(format: "label == %@", "Undo"), evaluatedWith: undo)
+        waitForExpectations(timeout: 15)
+        let draft = try XCTUnwrap(field.value as? String)
+        XCTAssertFalse(draft.isEmpty)
+        checkPro()
+        // The asynchronous draft scan must preserve the offline choice.
+        translate.press(forDuration: 0.8)
+        XCTAssertTrue(close.waitForExistence(timeout: 6))
+        XCTAssertEqual(app.staticTexts["proPreview"].label, draft)
+        XCTAssertEqual(mode.label, "Offline Mode")
+        XCTAssertFalse(continuous.exists)
+        XCTAssertFalse(app.buttons["workspaceTranslate"].label.contains("online"))
+        close.tap()
+        checkPro()
+        translate.tap()
+        XCTAssertTrue(continuous.waitForExistence(timeout: 6))
+        XCTAssertEqual(mode.label, "Pro Mode")
+        XCTAssertTrue(app.buttons["workspaceTranslate"].label.contains("online"))
+        close.tap()
+        XCTAssertEqual(field.value as? String, draft)
     }
 
     func testWorkspaceDictationWaitsForInsert() throws {
@@ -3897,6 +3964,7 @@ final class TypingTests: XCTestCase {
         translateDraft(in: app)
         let setup = app.buttons["requestTranslationSetup"]
         XCTAssertTrue(setup.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["workspaceMode"].label, "Offline Mode")
         XCTAssertFalse(app.buttons["replaceTranslation"].exists)
         setup.tap()
         XCTAssertTrue(app.buttons["downloadTranslationModel"].waitForExistence(timeout: 5))

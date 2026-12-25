@@ -49,7 +49,14 @@ enum ProConnection {
 
     private static let suite = UserDefaults(suiteName: "group.com.eimg.mboard")
     static var enabled: Bool {
-        get { suite?.bool(forKey: "pro.enabled.v1") == true }
+        get {
+            #if DEBUG && targetEnvironment(simulator) && MBOARD_DICTATION_SAMPLE
+            // Exercise the marked toolbar without enrolling or changing the Pro switch.
+            if let folder = KeyboardPreferences.sharedContainer,
+               FileManager.default.fileExists(atPath: folder.appendingPathComponent("pro-toolbar-test").path) { return true }
+            #endif
+            return suite?.bool(forKey: "pro.enabled.v1") == true
+        }
         set { suite?.set(newValue, forKey: "pro.enabled.v1") }
     }
 
@@ -131,6 +138,9 @@ enum ProConnection {
     }
 
     private static func send<T: Encodable>(_ request: T, path: String, checkingEnrollment: Bool = false) async throws -> ProReply {
+        #if DEBUG && targetEnvironment(simulator) && MBOARD_DICTATION_SAMPLE
+        throw Failure.unavailable
+        #else
         guard let url = URL(string: "https://\(defaultHost)\(path)") else { throw Failure.unavailable }
         try Task.checkCancellation()
         let key = try signingKey()
@@ -166,6 +176,7 @@ enum ProConnection {
         case 429, 503: throw Failure.busy
         default: throw Failure.unavailable
         }
+        #endif
     }
 }
 #endif

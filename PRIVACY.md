@@ -34,13 +34,13 @@ To prevent abuse, we may suspend online Pro access for an installation temporari
 
 MBoard keeps a hash of each code and links it to registered public keys to check access. These records have no scheduled deletion date. Revoking a code removes its associated registrations. The code hash remains to prevent reuse. Turning Pro off or deleting the app does not delete a server registration. For help with registration or deletion, email [eimg@fairwayweb.com](mailto:eimg@fairwayweb.com). Please leave out codes, recordings and private text.
 
-**Your controls.** Closing the panel discards its session history. Closing it or moving the cursor cancels queued work. Requests already sent may finish. Text you insert stays in the receiving app, and copies go to the system clipboard. Hold the Pro microphone for offline dictation. Turn Pro off in **MBoard → Pro** to stop new Pro requests. Offline dictation remains available.
+**Your controls.** Closing the panel discards its session history. Closing it or moving the cursor cancels queued work. Requests already sent may finish. Text you insert stays in the receiving app, and copies go to the system clipboard. Hold a marked toolbar icon until **Offline** appears, then release for one offline phrase or one offline Translate & Listen session. These actions keep speech and text processing on the device. Turn Pro off in **MBoard → Pro** to stop new Pro requests. Offline dictation remains available.
 
 ## Optional on-demand keyboard dictation
 
 Offline keyboard dictation starts off. Turn on **ကီးဘုတ်တွင် အသံဖြင့် စာရေးရန်** in MBoard or enable Pro, which also turns on this switch. Keyboard dictation requires Microphone permission and **Allow Full Access** in iOS Settings. Granting either iOS permission alone does not enable the feature. You can leave the app switch off or turn it off at any time and continue using ordinary typing, suggestions and emoji.
 
-Your switch choice is saved locally in the preferences shared container. Enabling it, granting permission or opening the keyboard does not start recording. Offline dictation records only after you tap the keyboard’s microphone icon. It does not listen between phrases; tap the microphone again to start another recording.
+Your switch choice is saved locally in the preferences shared container. Enabling it, granting permission or opening the keyboard does not start recording. Offline dictation starts when you tap an offline microphone or release a marked microphone after a hold. It does not listen between phrases.
 
 Recording stops automatically and the microphone closes when MBoard detects the end of your speech, after about 1.7 seconds of silence. You can also tap the waveform to stop early. A recording ends after at most 15 seconds, or after six seconds without enough speech. Leaving the keyboard also stops capture.
 

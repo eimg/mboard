@@ -114,7 +114,7 @@ struct WorkspaceTranslation: View {
             }
         }
         .multilineTextAlignment(.center)
-        .padding(.horizontal, 18).padding(.top, TranslationButton.contentTop)
+        .padding(.horizontal, 18).padding(.top, TranslationButton.workspaceContentTop)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
