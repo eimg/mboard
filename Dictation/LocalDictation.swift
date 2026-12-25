@@ -175,22 +175,20 @@ final class LocalDictation {
                 try Task.checkCancellation()
                 let text: String
                 if let online {
-                    guard capturedHasVoice else { throw SpeechProblem("စကားသံ မကြားရပါ။ ပြန်ပြောကြည့်ပါ။") }
+                    guard capturedHasVoice else { throw SpeechProblem.insufficientSpeech }
                     let pcm = capturedSamples.map { Int16(clamping: Int($0 * 32768)).littleEndian }
                     text = try await online(pcm.withUnsafeBytes { Data($0) })
                 } else {
                     #if DEBUG && targetEnvironment(simulator) && MBOARD_DICTATION_SAMPLE
                     let input = try Self.simulatorSample()
                     #else
-                    guard capturedHasVoice else {
-                        await unload()
-                        throw SpeechProblem("စကားသံ မကြားရပါ။ ပြန်ပြောကြည့်ပါ။")
-                    }
+                    guard capturedHasVoice else { throw SpeechProblem.insufficientSpeech }
                     let input = Utterance(mono: capturedSamples, sampleRate: WebAudioCapture.sampleRate)
                     #endif
                     text = try await transcribe(input, false).joined()
                 }
                 try Task.checkCancellation()
+                guard text.contains(where: { !$0.isWhitespace }) else { throw SpeechProblem.noTranscript }
                 let elapsed = ContinuousClock.now - started
                 let ms = Int(elapsed.components.seconds * 1000 + elapsed.components.attoseconds / 1_000_000_000_000_000)
                 guard let self else { return }

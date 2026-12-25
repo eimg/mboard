@@ -447,6 +447,22 @@ class ReviewTest {
         assertEquals(listOf("Copied message"), inserted)
     }
 
+    @Test fun quietCaptureStaysLocalAndDiffersFromAnEmptyTranscript() {
+        begin(online = true)
+        button("Dictate").performClick()
+        pro.captures.last().done(null)
+        assertTrue(pro.speech.isEmpty())
+        assertTrue(shows(VoiceUpdate.Problem.INSUFFICIENT_SPEECH))
+        pro.reply(" ")
+        button("Dictate").performClick()
+        pro.captures.last().segment(ByteArray(4))
+        pro.captures.last().done(null)
+        settle { shows(VoiceUpdate.Problem.NO_TRANSCRIPT) }
+        assertFalse(shows(VoiceUpdate.Problem.INSUFFICIENT_SPEECH))
+        assertTrue(shows("Thank you."))
+        assertEquals(1, pro.speech.size)
+    }
+
     @Test fun continuousDictationStopsWhenSpeechWaitsTooLong() {
         begin(online = true, draft = false)
         button("Continuous dictation").performClick()

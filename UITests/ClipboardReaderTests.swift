@@ -42,15 +42,24 @@ final class ClipboardReaderTests: XCTestCase {
         XCTAssertEqual(undo.accessibilityLabel, "Undo")
         XCTAssertTrue(undo.currentTitle?.contains("Undo") == true)
         XCTAssertNotNil(undo.currentImage)
+        let notices = [SpeechProblem.insufficientSpeech, .tooShort, .noTranscript].map { problem in
+            let button = SuggestionButton(type: .system)
+            button.showNotice(problem.message)
+            XCTAssertEqual(button.accessibilityLabel, problem.message)
+            return button
+        }
         for width: CGFloat in [320, 375, 390, 430] {
             toolbar.frame = CGRect(x: 0, y: 0, width: width - 8, height: 33)
-            for button: UIButton in [paste, undo] {
-                saved.isHidden = button === undo
+            for button: UIButton in [paste, undo] + notices {
+                saved.isHidden = button !== paste
                 toolbar.layoutIfNeeded()
                 action.addSubview(button)
                 button.frame = action.bounds
                 button.layoutIfNeeded()
                 XCTAssertLessThanOrEqual(button.intrinsicContentSize.width, action.bounds.width)
+                if let label = button.titleLabel, button !== paste && button !== undo {
+                    XCTAssertLessThanOrEqual(label.intrinsicContentSize.height, label.bounds.height)
+                }
                 button.removeFromSuperview()
             }
         }

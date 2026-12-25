@@ -209,6 +209,8 @@ Look for `smoke=PASS` and instrumentation code `-1` for each suite. The first co
 
 `VisualTest.workspaceFitsEveryStateOnNarrowKeyboards` checks each Language Tools row at phone and minimum floating widths. It also checks that the Japanese voice setup action opens the voice installer without sending any text.
 
+`VisualTest.recordingAndReviewFitTheNarrowToolbar` checks that the Burmese notices for quiet, short and unrecognized speech fit on one line at floating width. `ReviewTest` checks that silence stays local and shows a different notice from an empty Pro transcript.
+
 `ReviewTest` checks the wand menu after Paste, dictation, translation and Pro edits. Restoring the original draft must stay local, and Undo must recover the previous preview without granting pasted text permission to replace the field.
 
 Build `:app:assembleDebug :app:assembleDebugAndroidTest` and set `ANDROID_SERIAL` to a disposable emulator. `bash ci/smoke.sh missingVoice` checks refusal and cancellation during initialization. `bash ci/smoke.sh systemVoice` requires a functioning offline English system voice for playback, pause, speed and resume. Both reset MBoard data and enable its keyboard.

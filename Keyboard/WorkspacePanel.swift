@@ -822,7 +822,6 @@ final class WorkspacePanel: KeyboardToolPanel {
             local?.tearDown()
             local = nil
             mode = nil
-            guard !text.isEmpty else { render("အသံမကြားရပါ။"); return }
             let result = joined(text)
             guard ReadingLimit.keyboard.count(result) != nil else { render(ReadingLimit.keyboard.message); return }
             updateDraft(result)
@@ -903,7 +902,7 @@ final class WorkspacePanel: KeyboardToolPanel {
                 } else if pcm.count == 960000 || (spoken >= 3840 && silence >= 54400) {
                     finish()
                 } else if pcm.count >= 192000 && spoken < 3840 {
-                    finish("အသံမကြားရပါ။")
+                    finish(SpeechProblem.insufficientSpeech.message)
                 }
             }
             if mode != nil { updateTimer() }
@@ -967,7 +966,7 @@ final class WorkspacePanel: KeyboardToolPanel {
         }
         let audio = pcm
         pcm = Data()
-        guard spoken >= 3840 else { render("အသံမကြားရပါ။"); return }
+        guard spoken >= 3840 else { render(SpeechProblem.insufficientSpeech.message); return }
         run(kind, audio: audio)
     }
 
@@ -994,8 +993,10 @@ final class WorkspacePanel: KeyboardToolPanel {
                 // previous preview, transcript and Undo history in that case.
                 guard valid else { abort("Text changed. Reopen Language Tools."); return }
                 guard let text = reply.text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    let heardInstruction = op == "intent" && reply.raw?.contains(where: { !$0.isWhitespace }) == true
                     if reply.raw?.isEmpty == true && (mode == "continuous" || !queue.isEmpty) { drain() }
-                    else { abort(reply.raw?.isEmpty == true ? "အသံမကြားရပါ။" : "ခဏနေမှ ပြန်ကြိုးစားပါ။") }
+                    else if audio == nil || heardInstruction { abort("ခဏနေမှ ပြန်ကြိုးစားပါ။") }
+                    else { abort(SpeechProblem.noTranscript.message) }
                     return
                 }
                 let result = op == "dictate" ? joined(text) : text

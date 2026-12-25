@@ -45,7 +45,13 @@ internal sealed interface VoiceUpdate {
     data object Reading : VoiceUpdate
     class Result(val text: String, val saved: Note? = null, val interrupted: Boolean = false,
                  val audioFailed: Boolean = false) : VoiceUpdate
-    class Problem(val description: String, val pending: Boolean = false) : VoiceUpdate
+    class Problem(val description: String, val pending: Boolean = false) : VoiceUpdate {
+        companion object {
+            const val INSUFFICIENT_SPEECH = "မိုက်နားကပ်ပြောပါ။"
+            const val TOO_SHORT = "နည်းနည်းကြာကြာ ပြောပါ။"
+            const val NO_TRANSCRIPT = "စာမပြောင်းနိုင်ပါ။"
+        }
+    }
 }
 
 /** One foreground owner across the launcher and IME. Never queue a future recording. */
@@ -136,11 +142,12 @@ internal class Listening(context: Context, private val limit: Int, private val r
                 phrase
             }
             stop.checkActive()
-            if (!phrase.ready) return VoiceUpdate.Problem("စကားသံ မကြားရပါ။ နည်းနည်းကြာကြာ ပြောကြည့်ပါ။")
+            if (!phrase.hasSpeech) return VoiceUpdate.Problem(VoiceUpdate.Problem.INSUFFICIENT_SPEECH)
+            if (!phrase.ready) return VoiceUpdate.Problem(VoiceUpdate.Problem.TOO_SHORT)
             if (lowMemory()) return VoiceUpdate.Problem("မှတ်ဉာဏ် မလုံလောက်ပါ။ အခြား app များ ပိတ်ပြီး ပြန်စမ်းပါ။")
             update(VoiceUpdate.Reading)
             val text = passes.finalText(phrase)
-            return if (text.isBlank()) VoiceUpdate.Problem("စကားသံ မကြားရပါ။ ပြန်ပြောကြည့်ပါ။")
+            return if (text.isBlank()) VoiceUpdate.Problem(VoiceUpdate.Problem.NO_TRANSCRIPT)
                 else VoiceUpdate.Result(text)
         } finally {
             owned?.close()

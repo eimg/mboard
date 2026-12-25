@@ -2,6 +2,10 @@ import AVFoundation
 import Foundation
 
 struct SpeechProblem: LocalizedError {
+    static let insufficientSpeech = SpeechProblem("မိုက်နားကပ်ပြောပါ။")
+    static let tooShort = SpeechProblem("နည်းနည်းကြာကြာ ပြောပါ။")
+    static let noTranscript = SpeechProblem("စာမပြောင်းနိုင်ပါ။")
+
     let message: String
     init(_ message: String) { self.message = message }
     var errorDescription: String? { message }
@@ -18,7 +22,7 @@ struct Utterance {
     func modelInput() throws -> Data {
         let duration = Double(mono.count) / sampleRate
         guard sampleRate.isFinite, sampleRate > 0, duration >= 0.45, duration <= 21 else {
-            throw SpeechProblem("စကားသံ တိုလွန်းပါတယ်။ နည်းနည်းကြာကြာ ပြောကြည့်ပါ။")
+            throw SpeechProblem.tooShort
         }
         if sampleRate == 16_000 { return mono.withUnsafeBytes { Data($0) } }
         guard let source = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1),
@@ -86,7 +90,7 @@ actor Transcriber {
                 syllables.append(id == 1 ? "\u{FFFD}" : token)
             }
         }
-        guard !syllables.isEmpty else { throw SpeechProblem("စကားသံ မကြားရပါ။ ပြန်ပြောကြည့်ပါ။") }
+        guard !syllables.isEmpty else { throw SpeechProblem.noTranscript }
         return syllables
     }
 }

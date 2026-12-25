@@ -3993,17 +3993,7 @@ private extension KeyboardViewController {
             if let notice = translationStatus ?? inlineNotice?.message {
                 pendingPhrase = nil
                 clearSuggestions()
-                speechPreview.usesFullTitleHeight = true
-                speechPreview.titleLabel?.font = UIFontMetrics(forTextStyle: .footnote)
-                    .scaledFont(for: .systemFont(ofSize: 13), maximumPointSize: 16)
-                speechPreview.titleLabel?.numberOfLines = 1
-                speechPreview.titleLabel?.adjustsFontSizeToFitWidth = true
-                speechPreview.titleLabel?.minimumScaleFactor = 0.7
-                speechPreview.titleLabel?.lineBreakMode = .byTruncatingTail
-                speechPreview.setTitle(notice, for: .normal)
-                speechPreview.accessibilityLabel = notice
-                speechPreview.isEnabled = false
-                speechPreview.isHidden = false
+                speechPreview.showNotice(notice)
             }
             var undoID: UUID?
             if toolPanel == nil, speechPreview.isHidden, inlineNotice == nil,
@@ -4408,8 +4398,8 @@ private extension KeyboardViewController {
                         do {
                             let reply = try await ProConnection.call(.init(op: "dictate", audio: audio, cloud: true))
                             guard self?.onlinePhraseCurrent == true, !Task.isCancelled else { throw CancellationError() }
-                            guard let text = reply.text, text.contains(where: { !$0.isWhitespace }),
-                                  text.unicodeScalars.count <= 5000 else { throw SpeechProblem("အသံမကြားရပါ။") }
+                            guard let text = reply.text else { throw SpeechProblem.noTranscript }
+                            guard text.unicodeScalars.count <= 5000 else { throw SpeechProblem("စာရှည်လွန်းပါတယ်။") }
                             return text
                         } catch let error as SpeechProblem { throw error }
                         catch { throw SpeechProblem(ProConnection.message(error)) }

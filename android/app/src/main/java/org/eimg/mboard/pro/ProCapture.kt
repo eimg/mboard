@@ -7,6 +7,7 @@ import android.os.Looper
 import android.os.SystemClock
 import org.eimg.mboard.engine.Phrase
 import org.eimg.mboard.speech.Silero
+import org.eimg.mboard.speech.VoiceUpdate
 import org.eimg.mboard.speech.microphone
 import org.eimg.mboard.speech.occupied
 import kotlin.concurrent.thread
@@ -31,9 +32,8 @@ internal open class ProCapture(
         thread(name = "Pro capture") {
             val error = try {
                 Silero.open(app).use { vad ->
-                    if (!cancelled && !stopping) record(vad)
+                    if (!cancelled && !stopping) record(vad) else null
                 }
-                null
             } catch (_: Exception) {
                 "အသံဖမ်း၍ မရပါ။ ပြန်စမ်းပါ။"
             } finally {
@@ -43,7 +43,7 @@ internal open class ProCapture(
         }
     }
 
-    private fun record(vad: Silero?) {
+    private fun record(vad: Silero?): String? {
         val mic = app.microphone()
         val rate = mic.sampleRate
         val data = ShortArray(rate / 40)
@@ -72,6 +72,7 @@ internal open class ProCapture(
                             main.post { if (!cancelled) level(value) }
                         }
                     }
+                    if (!continuous && phrase.hasSpeech && !phrase.ready) return VoiceUpdate.Problem.TOO_SHORT
                     if (!cancelled && phrase.ready) {
                         val bytes = phrase.pcm16()
                         main.post { if (cancelled) bytes.fill(0) else segment(bytes) }
@@ -79,6 +80,7 @@ internal open class ProCapture(
                 }
                 if (!continuous) break
             }
+            return null
         } finally {
             data.fill(0)
             runCatching { mic.stop() }

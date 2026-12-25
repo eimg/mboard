@@ -379,7 +379,7 @@ final class KeyboardDictation: ObservableObject {
         }
     }
 
-    private func failPhrase(_ message: String = "အသံ မကြားရပါ။ ပြန်ပြောပါ။") {
+    private func failPhrase(_ message: String = SpeechProblem.insufficientSpeech.message) {
         clearErrorAt = Date().addingTimeInterval(3)
         deadline = Date().addingTimeInterval(120)
         state?.preview = message

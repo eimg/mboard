@@ -48,7 +48,7 @@ internal class ProPhrase(
         if (live) report(VoiceUpdate.Meter(((SystemClock.elapsedRealtime() - began) / 1000).toInt(), level))
     }, ::send, { problem ->
         if (problem != null) fail(problem)
-        else if (!heard) fail(NO_SPEECH)
+        else if (!heard) fail(VoiceUpdate.Problem.INSUFFICIENT_SPEECH)
     })
 
     override fun start() {
@@ -83,7 +83,7 @@ internal class ProPhrase(
             response.fold({ reply ->
                 val text = (reply.opt("text") as? String).orEmpty().trim()
                 when {
-                    text.isEmpty() -> fail(NO_SPEECH)
+                    text.isEmpty() -> fail(VoiceUpdate.Problem.NO_TRANSCRIPT)
                     !current() -> fail(CHANGED)
                     else -> {
                         live = false
@@ -95,7 +95,6 @@ internal class ProPhrase(
     }
 
     companion object {
-        const val NO_SPEECH = "စကားသံ မကြားရပါ။ ပြန်ပြောကြည့်ပါ။"
         const val CHANGED = "စာပြောင်းသွား၍ မထည့်ပါ။"
     }
 }

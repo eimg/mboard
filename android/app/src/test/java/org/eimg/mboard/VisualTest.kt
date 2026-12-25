@@ -281,6 +281,16 @@ class VisualTest {
             assertTrue(undo.width >= ctx.dp(48))
             assertEquals(stop.height, undo.height)
             undo.performClick()
+            for ((name, message) in listOf("Quiet" to VoiceUpdate.Problem.INSUFFICIENT_SPEECH,
+                "Short" to VoiceUpdate.Problem.TOO_SHORT, "Blank" to VoiceUpdate.Problem.NO_TRANSCRIPT)) {
+                action("Burmese dictation").performClick()
+                send(VoiceUpdate.Problem(message))
+                capture("Dictation$name", board, ctx.dp(280), board.boardHeight)
+                val notice = board.descendants().filterIsInstance<TextView>().single { it.text == message }
+                assertEquals(1, notice.lineCount)
+                assertEquals(0, notice.layout.getEllipsisCount(0))
+                assertTrue(notice.layout.height <= notice.height)
+            }
             service.onFinishInputView(true)
         }
     }

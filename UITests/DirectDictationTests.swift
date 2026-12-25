@@ -168,17 +168,17 @@ final class DirectDictationTests: XCTestCase {
                 XCTFail("Silence should not produce a transcript")
             } catch let problem as SpeechProblem {
                 // Distinguish successful inference with blank output from missing assets or invalid input.
-                XCTAssertEqual(problem.message, "စကားသံ မကြားရပါ။ ပြန်ပြောကြည့်ပါ။")
+                XCTAssertEqual(problem.message, SpeechProblem.noTranscript.message)
             }
         }
     }
 }
 
-final class DirectTranslationTests: XCTestCase {
-    @MainActor private func descendants(_ view: UIView) -> [UIView] {
-        [view] + view.subviews.flatMap { descendants($0) }
-    }
+@MainActor private func descendants(_ view: UIView) -> [UIView] {
+    [view] + view.subviews.flatMap { descendants($0) }
+}
 
+final class DirectTranslationTests: XCTestCase {
     func testQuickPasteWindowExpiresAndDismissalSurvivesReopening() {
         let suite = "QuickPaste-" + UUID().uuidString
         let defaults = UserDefaults(suiteName: suite)!
@@ -733,6 +733,16 @@ extension DirectDictationTests {
         var results = [String]()
         voice.onText = { _, text in results.append(text) }
         let host = UIView()
+        let quiet = expectation(description: "Quiet capture stays local")
+        voice.onFailure = { message, _ in
+            XCTAssertEqual(message, SpeechProblem.insufficientSpeech.message)
+            quiet.fulfill()
+        }
+        voice.start(in: host, phrase: UUID()) { _ in XCTFail("Uploaded silence"); return "" }
+        mic.onAudio?(Data(count: 192_000), 0)
+        await fulfillment(of: [quiet], timeout: 2)
+        XCTAssertTrue(mic.stopped)
+        voice.onFailure = nil
         for cancel in [true, false] {
             voice.start(in: host, phrase: UUID()) { audio in
                 XCTAssertTrue(mic.stopped)
@@ -980,6 +990,24 @@ extension DirectDictationTests {
         try refineDraft()
         try await Task.sleep(nanoseconds: 100_000_000)
         XCTAssertEqual(preview.text, "Version အသစ် Version အသစ်")
+        // The compact panel must distinguish silence from an empty transcript
+        // without hiding the draft or wrapping the retry message.
+        let status = try XCTUnwrap(descendants(panel).first { $0.accessibilityIdentifier == "proStatus" } as? UILabel)
+        XCTAssertNotEqual(SpeechProblem.noTranscript.message, SpeechProblem.insufficientSpeech.message)
+        var uploads = 0
+        panel.process = { _ in uploads += 1; return ProReply(text: "", raw: "") }
+        for (spoken, problem) in [(false, SpeechProblem.insufficientSpeech), (true, SpeechProblem.noTranscript)] {
+            dictate.sendActions(for: .touchUpInside)
+            if spoken { mic.speech() }
+            mic.onAudio?(Data(count: 192_000), 0)
+            for _ in 0..<80 where status.text != problem.message { try await Task.sleep(for: .milliseconds(10)) }
+            XCTAssertEqual(uploads, spoken ? 1 : 0)
+            XCTAssertEqual(status.text, problem.message)
+            panel.layoutIfNeeded()
+            let width = (problem.message as NSString).size(withAttributes: [.font: status.font!]).width
+            XCTAssertLessThanOrEqual(width, status.bounds.width + 1)
+            XCTAssertEqual(preview.text, "Version အသစ် Version အသစ်")
+        }
         panel.process = { _ in throw ProConnection.Failure.limited }
         intent.sendActions(for: .touchUpInside)
         mic.speech()

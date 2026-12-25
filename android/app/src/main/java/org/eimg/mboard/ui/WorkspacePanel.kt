@@ -23,7 +23,6 @@ import org.eimg.mboard.engine.isMyanmarWord
 import org.eimg.mboard.pro.ProCapture
 import org.eimg.mboard.pro.ProClient
 import org.eimg.mboard.pro.ProError
-import org.eimg.mboard.pro.ProPhrase
 import org.eimg.mboard.pro.ProService
 import org.eimg.mboard.pro.fitsPro
 import org.eimg.mboard.pro.proError
@@ -663,7 +662,7 @@ internal class WorkspacePanel(
             if (live && capture === active) {
                 capture = null
                 if (problem != null) abort(problem)
-                else if (!heard) abort(ProPhrase.NO_SPEECH)
+                else if (!heard) abort(VoiceUpdate.Problem.INSUFFICIENT_SPEECH)
                 else render()
             }
         })
@@ -674,7 +673,7 @@ internal class WorkspacePanel(
     }
 
     private fun dictated(text: String, transcript: String?) {
-        if (text.isEmpty()) return render("အသံမကြားရပါ။")
+        if (text.isEmpty()) return render(VoiceUpdate.Problem.NO_TRANSCRIPT)
         val value = joined(text)
         if (!fits(value)) return abort(ReadingLimit.KEYBOARD.message)
         replace(state.copy(text = value, transcript = transcript ?: state.transcript).directed())
@@ -693,7 +692,8 @@ internal class WorkspacePanel(
             val raw = (reply.opt("raw") as? String).orEmpty()
             when {
                 text.isEmpty() && key == Voice.CONTINUOUS && (capture != null || queue.isNotEmpty()) -> Unit
-                text.isEmpty() -> return@send abort(ProPhrase.NO_SPEECH)
+                text.isEmpty() && instruction && raw.isNotBlank() -> return@send abort("ခဏနေမှ ပြန်ကြိုးစားပါ။")
+                text.isEmpty() -> return@send abort(VoiceUpdate.Problem.NO_TRANSCRIPT)
                 instruction -> {
                     refined(text, raw)
                     return@send

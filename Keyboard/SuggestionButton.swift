@@ -10,6 +10,20 @@ final class SuggestionButton: UIButton {
     private var previewWidth: CGFloat?
     var displayedLabel: UILabel? { previewLabel ?? titleLabel }
 
+    func showNotice(_ message: String) {
+        usesFullTitleHeight = true
+        titleLabel?.font = UIFontMetrics(forTextStyle: .footnote)
+            .scaledFont(for: .systemFont(ofSize: 13), maximumPointSize: 16)
+        titleLabel?.numberOfLines = 1
+        titleLabel?.adjustsFontSizeToFitWidth = true
+        titleLabel?.minimumScaleFactor = 0.7
+        titleLabel?.lineBreakMode = .byTruncatingTail
+        setTitle(message, for: .normal)
+        accessibilityLabel = message
+        isEnabled = false
+        isHidden = false
+    }
+
     func showUndo(hint: String) {
         setTitle("  Undo", for: .normal)
         titleLabel?.adjustsFontSizeToFitWidth = true
