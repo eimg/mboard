@@ -44,7 +44,7 @@ internal object Shortcuts {
 /** A bounded decimal expression, never code evaluation. */
 internal object Calculator {
     private const val BOUNDARY = "([{\"“‘\"'"
-    private val INTERMEDIATE = MathContext(34, RoundingMode.HALF_EVEN)
+    private val DIVISION = MathContext(12, RoundingMode.HALF_EVEN)
     private fun decimal(raw: String): BigDecimal? {
         if (raw.count { isDigit(it) } > 12) return null
         return ascii(raw).toBigDecimalOrNull()
@@ -182,49 +182,44 @@ internal object Calculator {
         }
 
         val first = parseOperand() ?: return null
-        val values = mutableListOf(first.first)
-        val operators = mutableListOf<Char>()
+        // Keep products as fractions so recurring decimals cancel exactly.
+        var total = BigDecimal.ZERO
+        var denominator = BigDecimal.ONE
+        var term = first.first
+        var divisor = BigDecimal.ONE
+        var divided = false
+        var sawOperator = false
+        fun addTerm() {
+            total = total * divisor + term * denominator
+            denominator *= divisor
+        }
         while (true) {
             skipSpace()
             if (index >= expression.length) return null
-            if (expression[index] == '=') {
-                index++
-                skipSpace()
-                if (index != expression.length || operators.isEmpty()) return null
+            val op = expression[index++]
+            if (op == '=') {
+                if (index != expression.length || !sawOperator) return null
+                addTerm()
                 break
             }
-            val op = expression[index]
             if (!isOperator(op)) return null
-            index++
-            val operand = parseOperand() ?: return null
-            operators += op
-            values += operand.first
-        }
-
-        val reduced = mutableListOf(values[0])
-        val pending = mutableListOf<Char>()
-        var divided = false
-        for (i in operators.indices) {
-            val op = operators[i]
-            val value = values[i + 1]
+            val value = parseOperand()?.first ?: return null
+            sawOperator = true
             when (op) {
-                '*', '×' -> reduced[reduced.lastIndex] *= value
+                '*', '×' -> term *= value
                 '/', '÷' -> {
                     if (value.signum() == 0) return null
-                    reduced[reduced.lastIndex] = reduced.last().divide(value, INTERMEDIATE)
+                    divisor *= value
                     divided = true
                 }
                 else -> {
-                    pending += op
-                    reduced += value
+                    addTerm()
+                    term = if (op == '-') -value else value
+                    divisor = BigDecimal.ONE
                 }
             }
         }
-        var result = reduced[0]
-        for (i in pending.indices) {
-            result = if (pending[i] == '+') result + reduced[i + 1] else result - reduced[i + 1]
-        }
-        if (divided) result = result.round(MathContext(12, RoundingMode.HALF_EVEN))
+        val result = if (divided) total.divide(denominator, DIVISION) else total
         return result.stripTrailingZeros().toPlainString() to first.second
     }
 

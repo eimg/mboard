@@ -21,6 +21,10 @@ final class ArithmeticSuggestionTests: XCTestCase {
             ("1 +\u{00A0}2 * 3=", "7"), ("1\u{202F}+2*3=", "7"),
             ("2*3+4=", "10"), ("10-2-3=", "5"), ("8/2*2=", "8"), ("2+3*4-1=", "13"),
             ("1/2+1/2=", "1"), ("၁၂+၇+၃=", "၂၂"), ("၁ + ၂ × ၃=", "၇"),
+            ("1/3*3-1=", "0"), ("၁÷၃+၂÷၃-၁=", "၀"), ("1/3-1/6-1/6=", "0"),
+            ("1/3*3-0.99999999999=", "0.00000000001"),
+            ("200000000005/2=", "100000000002"), ("-200000000007/2=", "-100000000004"),
+            ("1/-3-1/3=", "-0.666666666667"),
             ("2*-3=", "-6"), ("1+1/2=", "1.5"), ("2/3+1/3=", "1"), ("10-2*3=", "4")
         ] {
             let calculation = ArithmeticSuggestion(at: caret("Lunch is " + input, after: ", today"))
@@ -31,8 +35,9 @@ final class ArithmeticSuggestionTests: XCTestCase {
     func testRequiresACompleteStandaloneCalculationAtTheCaret() {
         for input in ["12+7", "7=", "1+=", "1/၀=", "1+2/0=", "1^2+3=", "1 − 2+3=",
                       "12\u{202F}345+2=", "၁ ၀၀၀.၅+၂=", "(1+2)*3=",
-                      "abc12+7=", "1.2.3+4=", "1,000+2=", "12+7= ", "၁၂+၇==",
-                      String(repeating: "1", count: 75) + "+2=", "1234567890123+2="] {
+                      "abc12+7=", "1.2.3+4=", "1,000+2=", "12+7= ", "၁၂+၇==", "1️⃣2+7=",
+                      String(repeating: "1", count: 75) + "+2=", "1234567890123+2=",
+                      "999999999999*999999999999*999999999999*999999999999="] {
             XCTAssertNil(ArithmeticSuggestion(at: caret(input)), input)
         }
         XCTAssertNil(ArithmeticSuggestion(at: caret("12+7=", after: "8")))

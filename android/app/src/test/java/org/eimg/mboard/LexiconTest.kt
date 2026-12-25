@@ -140,6 +140,13 @@ class LexiconTest {
         assertEquals("-6", result("2*-3="))
         assertEquals("1.5", result("1+1/2="))
         assertEquals("1", result("2/3+1/3="))
+        assertEquals("0", result("1/3*3-1="))
+        assertEquals("၀", result("၁÷၃+၂÷၃-၁="))
+        assertEquals("0", result("1/3-1/6-1/6="))
+        assertEquals("0.00000000001", result("1/3*3-0.99999999999="))
+        assertEquals("100000000002", result("200000000005/2="))
+        assertEquals("-100000000004", result("-200000000007/2="))
+        assertEquals("-0.666666666667", result("1/-3-1/3="))
         assertEquals("4", result("10-2*3="))
         assertEquals("6", result("12+7=19 1+2+3="))
         for (s in listOf("9÷0=", "1234567890123+5=", "1+2/0=", "1 − 2+3=",

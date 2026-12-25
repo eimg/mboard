@@ -23,7 +23,9 @@ struct ArithmeticSuggestion {
     }
 
     private static func isDigit(_ character: Character) -> Bool {
-        ("0"..."9").contains(character) || myanmarDigits.contains(character) || shanDigits.contains(character)
+        // A keycap emoji can sort between ASCII digits, but Decimal would
+        // stop at its combining marks and silently ignore the rest of the number.
+        (character.isASCII && character.isNumber) || myanmarDigits.contains(character) || shanDigits.contains(character)
     }
 
     private static func isHorizontalSpace(_ character: Character) -> Bool {
@@ -107,15 +109,20 @@ struct ArithmeticSuggestion {
         character.unicodeScalars.allSatisfy { boundaries.contains($0) }
     }
 
-    private static func format(_ value: Decimal, divided: Bool) -> String? {
-        guard divided else { return NSDecimalNumber(decimal: value).stringValue }
-        let formatter = NumberFormatter()
-        formatter.locale = locale
-        formatter.numberStyle = .decimal
-        formatter.usesGroupingSeparator = false
-        formatter.usesSignificantDigits = true
-        formatter.maximumSignificantDigits = 12
-        return formatter.string(from: NSDecimalNumber(decimal: value))
+    // Decimal can silently drop low digits beyond its 38-digit precision.
+    // Check the unscaled product and the aligned addends before relying on them.
+    private static func product(_ lhs: Decimal, _ rhs: Decimal) -> Decimal? {
+        let limit = Decimal(sign: .plus, exponent: 38, significand: 1)
+        guard lhs.significand * rhs.significand < limit else { return nil }
+        return lhs * rhs
+    }
+
+    private static func sum(_ lhs: Decimal, _ rhs: Decimal) -> Decimal? {
+        if lhs == 0 { return rhs }
+        if rhs == 0 { return lhs }
+        let limit = Decimal(sign: .plus, exponent: 38 + min(lhs.exponent, rhs.exponent), significand: 1)
+        guard lhs.magnitude < limit, rhs.magnitude < limit, (lhs + rhs).magnitude < limit else { return nil }
+        return lhs + rhs
     }
 
     private static func evaluate(_ text: Substring) -> (answer: String, firstDigit: Character)? {
@@ -155,47 +162,50 @@ struct ArithmeticSuggestion {
         }
 
         guard let first = parseOperand() else { return nil }
-        var values = [first.0]
-        var operators: [Character] = []
+        // Keep each product as a fraction until the whole expression is
+        // combined. Rounding 1/3 before multiplying by 3 leaves a false residue.
+        var total: Decimal = 0, denominator: Decimal = 1
+        var term = first.0, divisor: Decimal = 1
+        var divided = false, sawOperator = false
+        func addTerm() -> Bool {
+            guard let left = product(total, divisor), let right = product(term, denominator),
+                  let next = sum(left, right), let bottom = product(denominator, divisor) else { return false }
+            total = next
+            denominator = bottom
+            return true
+        }
         while true {
             skipSpace()
             guard index < text.endIndex else { return nil }
-            if text[index] == "=" {
-                index = text.index(after: index)
-                skipSpace()
-                guard index == text.endIndex, !operators.isEmpty else { return nil }
+            let op = text[index]
+            index = text.index(after: index)
+            if op == "=" {
+                guard index == text.endIndex, sawOperator, addTerm() else { return nil }
                 break
             }
-            let op = text[index]
-            guard isOperator(op) else { return nil }
-            index = text.index(after: index)
-            guard let operand = parseOperand() else { return nil }
-            operators.append(op)
-            values.append(operand.0)
-        }
-
-        var reduced: [Decimal] = [values[0]]
-        var pending: [Character] = []
-        var divided = false
-        for (op, value) in zip(operators, values.dropFirst()) {
+            guard isOperator(op), let (value, _) = parseOperand() else { return nil }
+            sawOperator = true
             switch op {
             case "*", "×":
-                reduced[reduced.count - 1] *= value
+                guard let next = product(term, value) else { return nil }
+                term = next
             case "/", "÷":
-                guard value != 0 else { return nil }
-                reduced[reduced.count - 1] /= value
+                guard value != 0, let next = product(divisor, value) else { return nil }
+                divisor = next
                 divided = true
             default:
-                pending.append(op)
-                reduced.append(value)
+                guard addTerm() else { return nil }
+                term = op == "-" ? -value : value
+                divisor = 1
             }
         }
-        var result = reduced[0]
-        for (op, value) in zip(pending, reduced.dropFirst()) {
-            result = op == "+" ? result + value : result - value
+        var result = total
+        if divided && total != 0 {
+            var quotient = total / denominator
+            let digits = NSDecimalNumber(decimal: quotient.significand).stringValue.count
+            NSDecimalRound(&result, &quotient, 12 - digits - quotient.exponent, .bankers)
         }
-        guard let formatted = format(result, divided: divided) else { return nil }
-        return (formatted, first.1)
+        return (NSDecimalNumber(decimal: result).stringValue, first.1)
     }
 
     init?(at context: HostContext) {
