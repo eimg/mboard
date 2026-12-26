@@ -1,6 +1,6 @@
 MBoard’s white lowercase m on blue
 MBoard with four keys for voice typing, translation, Read Aloud and handwriting
 Burmese keyboard with Emoji Row below a greeting in Burmese and English
-Translation preview of နေကောင်းလား။ in English
-English suggestions and a number row in the Night tide theme
-Keyboard switcher with Burmese, English, Shan, Mon, S’gaw Karen and both Pwo Karen layouts
+Language Tools translates နေကောင်းလား။ into English in Offline Mode
+English keyboard moved to the right, with Night tide colors and a number row
+Keyboard picker with Burmese, English, Shan, Mon, S’gaw Karen, Ta’ang and Pa’O
