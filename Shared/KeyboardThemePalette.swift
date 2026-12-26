@@ -28,6 +28,19 @@ struct KeyboardPalette {
     var customInk: UIColor?
     var characterOpacity: CGFloat = 1
 
+    // The accent is a key fill. Keep its hue, but contrast the dot against
+    // the toolbar, which can follow the host even when the keys are themed.
+    var onlineDotTint: UIColor {
+        UIColor { [accent] traits in
+            let dark = traits.userInterfaceStyle == .dark
+            var hue: CGFloat = 0
+            var saturation: CGFloat = 0
+            accent.resolvedColor(with: traits).getHue(&hue, saturation: &saturation, brightness: nil, alpha: nil)
+            return UIColor(hue: hue, saturation: min(saturation * 3, dark ? 0.4 : 0.75),
+                           brightness: dark ? 1 : 0.4, alpha: 0.8)
+        }
+    }
+
     func fill(for surface: Surface) -> UIColor {
         if !showsKeycaps {
             return surface == .space ? pressed.withAlphaComponent(0.24) : .clear

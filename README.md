@@ -114,7 +114,7 @@ Tap outside the practice field or drag the list to hide the keyboard. Open **Hel
 
 To use optional online voice tools in a Pro-enabled build, open **MBoard → Pro**, read the Burmese notices and turn on **MBoard Pro**. On first use, enter your invitation code in the sheet and tap **Enable MBoard Pro**. Allow microphone access and enable Full Access in iOS keyboard settings. Once enrolled, use the switch on this same screen to turn Pro on or off. Turning it back on checks your device registration.
 
-- A small teal dot on the main keyboard marks online dictation and translation. Tap the microphone to start recording immediately. Watch the waveform, then pause or tap Stop. Pro inserts the finished phrase at the unchanged cursor. Check the words and tap Undo if needed.
+- A small dot in your theme color marks the toolbar microphone when dictation is online. Tap the microphone to start recording immediately. Watch the waveform, then pause or tap Stop. Pro inserts the finished phrase at the unchanged cursor. Check the words and tap Undo if needed.
 - Open **Language Tools** to review before inserting. The center mic adds a phrase to the preview. The speaking head writes or edits from an instruction. Tap **∞** for continuous dictation in segments, then Stop.
 - The workspace opens without recording. Paste or finish dictating to see translation controls in an empty preview. Paste, preview, language selection and playback stay local. Tap the blue translation icon to send the preview for translation, or tap the wand to choose a writing style.
 - Refine a translation with the wand or a spoken instruction. Undo steps back through each version. Tap the checkmark to insert a new preview or choose how to apply edits to an original draft. Check names, negations and numbers.
@@ -208,7 +208,7 @@ The shortcut stays offline and shares the preferred target with the keyboard. Ta
 
 ## Typing with MBoard
 
-Choose **MBoard → Customize Toolbar** or hold a toolbar shortcut without a teal dot. Select a position or **+**, then choose a tool. Pick a tool already on the row to swap positions. Tap the trash icon to remove it. Changes save immediately. The logo and microphone stay fixed. Tap the left chevron beside Paste or Undo to show your shortcuts. On iOS this dismisses the current offer. Use the logo menu to add buttons again or reset the layout.
+Choose **MBoard → Customize Toolbar** or hold any customizable toolbar shortcut. Select a position or **+**, then choose a tool. Pick a tool already on the row to swap positions. Tap the trash icon to remove it. Changes save immediately. The logo and microphone stay fixed. Tap the left chevron beside Paste or Undo to show your shortcuts. On iOS this dismisses the current offer. Use the logo menu to add buttons again or reset the layout.
 
 The default idle toolbar shows **MBoard Menu**, **Saved Text**, **Hide Keyboard**, **Language Tools** and **Dictation**. Tap the keyboard icon with the down arrow to dismiss the keyboard without losing text. Wide iPad keyboards keep these actions beside suggestions and calculations. In ordinary text fields, the idle iPad toolbar also offers လက်ရေး. Hold Space and drag to move the cursor. Wide draft reviews show the original and translation side by side. On smaller keyboards, tap the left chevron beside the microphone to reveal the actions. The next edit brings suggestions back. You can always find **Themes** and **Hide Keyboard** in the logo menu.
 

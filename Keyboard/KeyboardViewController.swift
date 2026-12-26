@@ -159,25 +159,20 @@ final class KeyboardViewController: UIInputViewController {
     }()
     private var offlineHold: (anchor: HostContext, hint: UILabel)?
     private let micOnlineDot = UIView()
-    private let translateOnlineDot = UIView()
 
-    private func addOnlineDot(_ dot: UIView, to button: UIButton, offset: CGFloat) {
-        let diameter: CGFloat = 4.5
-        dot.backgroundColor = UIColor { traits in
-            traits.userInterfaceStyle == .dark
-                ? UIColor(red: 0.42, green: 0.72, blue: 0.66, alpha: 1)
-                : UIColor(red: 0.20, green: 0.53, blue: 0.47, alpha: 1)
-        }
+    private func addMicOnlineDot() {
+        let dot = micOnlineDot
+        let diameter: CGFloat = 4
         dot.layer.cornerRadius = diameter / 2
         dot.isHidden = true
         dot.isUserInteractionEnabled = false
         dot.translatesAutoresizingMaskIntoConstraints = false
-        button.addSubview(dot)
+        speechButton.addSubview(dot)
         NSLayoutConstraint.activate([
             dot.widthAnchor.constraint(equalToConstant: diameter),
             dot.heightAnchor.constraint(equalToConstant: diameter),
-            dot.centerXAnchor.constraint(equalTo: button.centerXAnchor, constant: offset),
-            dot.centerYAnchor.constraint(equalTo: button.centerYAnchor, constant: -9)
+            dot.centerXAnchor.constraint(equalTo: speechButton.centerXAnchor, constant: 8),
+            dot.centerYAnchor.constraint(equalTo: speechButton.centerYAnchor, constant: -9)
         ])
     }
     private let speechPreview = SuggestionButton(type: .system)
@@ -604,7 +599,7 @@ final class KeyboardViewController: UIInputViewController {
         speechButton.accessibilityIdentifier = "speechMic"
         micHold.isEnabled = false
         speechButton.addGestureRecognizer(micHold)
-        addOnlineDot(micOnlineDot, to: speechButton, offset: 8)
+        addMicOnlineDot()
         speechPreview.accessibilityIdentifier = "speechPreview"
         speechButton.addAction(UIAction { [weak self] _ in self?.tapDictation() }, for: .touchUpInside)
         toolbar.addArrangedSubview(suggestionSlot)
@@ -617,7 +612,6 @@ final class KeyboardViewController: UIInputViewController {
             button.addAction(UIAction { [weak self] _ in self?.performToolbarAction(action) }, for: .touchUpInside)
             button.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(holdTool(_:))))
             button.isHidden = true
-            if action == .translate { addOnlineDot(translateOnlineDot, to: button, offset: 14) }
             actionButtons[action] = button
             actionWidths[action] = button.widthAnchor.constraint(equalTo: menuButton.widthAnchor)
             toolbar.addArrangedSubview(button)
@@ -2041,6 +2035,7 @@ final class KeyboardViewController: UIInputViewController {
         toolbar.overrideUserInterfaceStyle = toolbarTheme.toolbarStyle
         let ink = toolbarTheme.toolbarInk
         speechButton.tintColor = toolbarTheme.microphoneTint
+        micOnlineDot.backgroundColor = palette.onlineDotTint
         quickPaste?.applyTint(speechButton.tintColor)
         for button in actionButtons.values { button.tintColor = ink }
         expandToolbarButton.tintColor = ink
@@ -3996,10 +3991,9 @@ private extension KeyboardViewController {
                     return true
                 }] : nil
             }
-            let online = permitsLocalTextActions && workspaceOnline
-            if let button = actionButtons[.translate], translateOnlineDot.isHidden == online {
-                translateOnlineDot.isHidden = !online
-                button.accessibilityValue = online ? "Pro online" : nil
+            let mode = permitsLocalTextActions && workspaceOnline ? "Pro online" : nil
+            if let button = actionButtons[.translate], button.accessibilityValue != mode {
+                button.accessibilityValue = mode
             }
         }
         if reservation != pendingShortcutReservation { pendingShortcutReservation = nil }

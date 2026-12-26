@@ -143,7 +143,7 @@ Provide the working invitation code first in the private App Review field. Follo
 >
 > On a physical iPhone or iPad with internet access and App Attest support, open MBoard → Pro, turn on MBoard Pro, enter the code and tap Enable MBoard Pro. Allow microphone access. Add MBoard in Settings → General → Keyboard → Keyboards and enable Full Access.
 >
-> In the practice field, switch to MBoard. Tap the mic with a teal dot, speak and pause. Open Language Tools, tap the wand and choose Polite. Pro sends only requested recordings or drafts through OpenRouter for online processing. Hold the marked mic until Offline appears, then release to dictate offline once. In Language Tools, tap Pro Mode to use Offline for that session.
+> In the practice field, switch to MBoard. Tap the mic with a dot, speak and pause. Open Language Tools, tap the wand and choose Polite. Pro sends only requested recordings or drafts through OpenRouter for online processing. Hold the marked mic until Offline appears, then release to dictate offline once. In Language Tools, tap Pro Mode to use Offline for that session.
 >
 > Background audio supports user-started continuous MSpeech notes and the Dictate with MBoard shortcut with Live Activity.
 

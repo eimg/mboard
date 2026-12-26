@@ -929,8 +929,11 @@ class KeyboardTest {
             touch(MotionEvent.ACTION_UP, if (slide) -40f else button.width / 2f)
             shadowOf(android.os.Looper.getMainLooper()).idle()
         }
-        // Pro must not take the hold that every other shortcut uses for customizing.
         val tools = view.descendants().single { it.contentDescription?.toString() == "Language Tools, Pro online" }
+        val mic = view.descendants().single { it.contentDescription?.toString() == "Dictation, Pro online" }
+        assertNotNull(mic.foreground)
+        assertNull(tools.foreground)
+        // Pro must not take the hold that every other shortcut uses for customizing.
         assertTrue(tools.performLongClick())
         assertTrue(has("Remove button"))
         tap("Close panel")

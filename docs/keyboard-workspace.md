@@ -6,7 +6,7 @@ The keyboard has two entry points. Tap the **microphone** to type a phrase direc
 
 ## Voice typing
 
-A tap on the toolbar mic starts capture. Offline shows partial text while you speak. Small teal dots on the main keyboard mark online dictation and translation. Pro shows a waveform during recording. It waits for the finished phrase before returning text. Both insert once at a verified, unchanged caret and offer Undo after a verified insertion. Moving the caret cancels online work. Offline retains its existing recovery action. Hold the marked mic until **Offline** appears, then release and speak. To work offline in **Language Tools**, tap **Pro Mode** under the panel’s toolbar. Holding its icon customizes the toolbar, as with any other shortcut. Slide off before release to cancel. Both shortcuts leave Pro enabled for the next tap. The left chevron dismisses the current strip. Recording continues and new results appear automatically.
+A tap on the toolbar mic starts capture. Offline shows partial text while you speak. A small dot in the theme accent color marks the idle toolbar mic when dictation is online. Pro shows a waveform during recording. It waits for the finished phrase before returning text. Both insert once at a verified, unchanged caret and offer Undo after a verified insertion. Moving the caret cancels online work. Offline retains its existing recovery action. Hold the marked mic until **Offline** appears, then release and speak. To work offline in **Language Tools**, tap **Pro Mode** under the panel’s toolbar. Holding its icon customizes the toolbar, as with any other shortcut. Slide off before release to cancel. Both shortcuts leave Pro enabled for the next tap. The left chevron dismisses the current strip. Recording continues and new results appear automatically.
 
 ## Language Tools
 
@@ -40,7 +40,7 @@ The workspace opens in Pro Mode when Pro is on. Opening sends nothing. Tap the m
 ## Android differences
 
 - Panel controls use the keyboard theme and the same rounded card menus as the globe picker. Submenus open in place with Back. TalkBack reads full language names.
-- Mark the online mic and Language Tools with the same teal dots and add “Pro online” to their labels. Hold and release on the mic works as on iOS. TalkBack’s long-press action starts offline dictation directly.
+- Show the dot only on the online mic. Keep “Pro online” in the accessibility labels for both the mic and Language Tools. Hold and release on the mic works as on iOS. TalkBack’s long-press action starts offline dictation directly.
 - Offline Translate accepts up to 2,000 written units. The preview holds up to 5,000 for listening, pasting and Pro.
 - Add Below and Replace both offer a single Undo after a verified edit.
 - With the caret inside the text, show the complete field for listening and copying and hide edits. Moving the caret closes the session.

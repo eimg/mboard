@@ -92,11 +92,12 @@ internal class Tool(val caption: String, val name: String = caption, val weight:
     class Hold(val name: String, val release: String? = null, val action: () -> Unit)
 }
 
-/** Mark an idle toolbar action that sends audio or text online. */
+/** A tap on the marked mic starts online dictation immediately. */
 private class OnlineDot(palette: Palette, private val radius: Float, private val dx: Float, private val dy: Float) :
     android.graphics.drawable.Drawable() {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = if (android.graphics.Color.luminance(palette.base) > .4f) 0xff338778.toInt() else 0xff6bb8a8.toInt()
+        color = palette.accent
+        alpha = 204 // 80%
     }
     override fun draw(canvas: Canvas) =
         canvas.drawCircle(bounds.exactCenterX() + dx, bounds.exactCenterY() - dy, radius, paint)
@@ -584,7 +585,9 @@ internal class Keys(context: Context, private val prefs: Prefs, private val targ
                 } else context.iconButton(tool.icon, tool.name,
                     if (tool.accent) palette.accent else palette.ink, invoke).apply {
                     contentDescription = tool.description
-                    if (tool.online) foreground = OnlineDot(palette, context.dp(9) / 4f, context.dp(11).toFloat(), context.dp(9).toFloat())
+                    if (tool.online && tool.icon == R.drawable.ic_toolbar_mic) {
+                        foreground = OnlineDot(palette, context.dp(4) / 2f, context.dp(11).toFloat(), context.dp(9).toFloat())
+                    }
                     if (tablet) {
                         scaleType = ImageView.ScaleType.FIT_CENTER
                         val inset = context.dp(if (floating == null) 8 else 9)

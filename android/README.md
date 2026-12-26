@@ -18,7 +18,7 @@ The 0.8.0 candidate includes optional online tools. On a supported device, choos
 
 Run `PolicyTest` to check the challenge binding and `VisualTest.setupAndPalettes` to check that Done cannot activate Pro. Run `ProSetupTest` for returning users, microphone denial, retry, registration loss and disabling during a status check. Test initial enrollment on a supported device using a Play-signed build. A debug build cannot substitute for release verification.
 
-With Pro on, small teal dots mark the toolbar mic and **Language Tools**. Tap the mic to dictate a phrase online at the cursor. Hold the microphone until **Offline** appears, then release for offline dictation. In the panel, tap **Pro Mode** to use Offline for that session. In **Language Tools**, choose **∞** for continuous dictation, the microphone for a single phrase, or the speaking head to give an instruction. **Paste** previews text locally. Use the wand for tone and the translate icon for languages, then confirm with the checkmark. Close the panel to discard its history.
+A small dot in your theme color marks the toolbar mic when dictation is online. Tap the mic to dictate a phrase online at the cursor. Hold the microphone until **Offline** appears, then release for offline dictation. In **Language Tools**, tap **Pro Mode** to use Offline for that session. Choose **∞** for continuous dictation, the microphone for a single phrase, or the speaking head to give an instruction. **Paste** previews text locally. Use the wand for tone and the translate icon for languages, then confirm with the checkmark. Close the panel to discard its history.
 
 In either mode, choose **Restore original draft** from the wand menu to return to the text you started with. This changes only the preview. Tap **Undo** to bring back the previous version.
 
@@ -142,8 +142,8 @@ Work from this directory in the repository or the top level of the standalone ZI
 # Run from android/ or the extracted source root.
 ./gradlew :app:assembleDebug
 ./gradlew :app:testDebugUnitTest --tests '*SessionTest' --tests '*EditsTest'
-# Pro setup, access loss, local paste, language detection, editor changes and speech
-./gradlew :app:testDebugUnitTest --tests '*VisualTest.setupAndPalettes' --tests '*KeyboardTest.proWorkspace*' --tests '*KeyboardTest.workspaceOpens*' --tests '*ReviewTest' --tests '*EditsTest' --tests '*SpeechTest'
+# Pro setup, toolbar indicators, access loss, local paste, language detection, editor changes and speech
+./gradlew :app:testDebugUnitTest --tests '*VisualTest.setupAndPalettes' --tests '*KeyboardTest.holdingTheMarkedMicUsesOfflineOnlyWhenReleasedInside' --tests '*KeyboardTest.proWorkspace*' --tests '*KeyboardTest.workspaceOpens*' --tests '*ReviewTest' --tests '*EditsTest' --tests '*SpeechTest'
 # Burmese composition, Pa’O, Pali & Sanskrit, regional keyboards, Shift, Number Row and dictionaries
 ./gradlew :app:testDebugUnitTest --tests '*SessionTest' --tests '*TypingTest' --tests '*KeyboardTest' --tests '*LayoutsTest' --tests '*GestureTest' --tests '*LexiconTest'
 ```
