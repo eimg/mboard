@@ -56,7 +56,8 @@ internal class WorkspaceHost(
 /** One place to translate, refine, dictate and listen. With [pro] on, a session can switch to Offline and back. */
 @SuppressLint("ViewConstructor")
 internal class WorkspacePanel(
-    context: Context, private var pro: Boolean, private val leave: () -> Unit, private val host: WorkspaceHost
+    context: Context, private var pro: Boolean, private val leave: () -> Unit, private val host: WorkspaceHost,
+    onlineDotColor: Int = context.colors.onlineDotColor
 ) : Tray(context, "Language Tools", leave) {
     private data class Preview(
         val text: String = "", val source: WorkspaceDraft? = null, val transcript: String = "",
@@ -127,7 +128,7 @@ internal class WorkspacePanel(
     }
     private val caution = context.label("", 12f, palette.muted).apply { gravity = Gravity.CENTER }
     private val count = context.label("", 11f, palette.muted).apply { maxLines = 1 }
-    private val modeDot = View(context).apply { background = context.tile(0xff34a853.toInt(), 3).apply { alpha = 184 } }
+    private val modeDot = View(context).apply { background = context.tile(onlineDotColor, 3) }
     private val modeName = context.label("", 11f, palette.muted, true)
     private val modeArrows = ImageView(context).apply {
         setImageResource(R.drawable.ic_switch_mode)

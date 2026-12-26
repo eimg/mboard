@@ -123,6 +123,7 @@ final class WorkspacePanel: KeyboardToolPanel {
     var process: (ProRequest) async throws -> ProReply = { try await ProConnection.call($0) }
 
     init(online: Bool, fullAccess: Bool, microphone: Bool, canInsert: Bool,
+         onlineDotTint: UIColor = KeyboardPalette.system.onlineDotTint,
          proEnabled: @escaping () -> Bool,
          current: @escaping () -> Bool, capture: DictationAudioCapture? = nil,
          close: @escaping () -> Void) {
@@ -233,7 +234,7 @@ final class WorkspacePanel: KeyboardToolPanel {
         modeCaption.font = UIFontMetrics(forTextStyle: .caption2).scaledFont(
             for: .systemFont(ofSize: 11, weight: .medium), maximumPointSize: 15)
         modeCaption.textColor = .secondaryLabel
-        modeDot.backgroundColor = UIColor.systemGreen.withAlphaComponent(0.72)
+        modeDot.backgroundColor = onlineDotTint
         modeDot.layer.cornerRadius = 2.5
         modeArrows.image = UIImage(systemName: "chevron.up.chevron.down",
             withConfiguration: UIImage.SymbolConfiguration(pointSize: 9, weight: .semibold))

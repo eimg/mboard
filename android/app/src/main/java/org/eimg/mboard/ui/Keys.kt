@@ -96,8 +96,7 @@ internal class Tool(val caption: String, val name: String = caption, val weight:
 private class OnlineDot(palette: Palette, private val radius: Float, private val dx: Float, private val dy: Float) :
     android.graphics.drawable.Drawable() {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = palette.accent
-        alpha = 204 // 80%
+        color = palette.onlineDotColor
     }
     override fun draw(canvas: Canvas) =
         canvas.drawCircle(bounds.exactCenterX() + dx, bounds.exactCenterY() - dy, radius, paint)

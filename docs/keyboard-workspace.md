@@ -10,7 +10,7 @@ A tap on the toolbar mic starts capture. Offline shows partial text while you sp
 
 ## Language Tools
 
-Opening the workspace loads a verified draft locally. The caption under the toolbar shows **Offline Mode** or **Pro Mode** with a green dot beside Pro. Paste replaces the preview. The panel mic appends a phrase to the preview. Neither action edits the field. Tap the speaker to hear the visible text with on-device voices. Hold the speaker for playback controls without starting playback. The bottom row offers Back, voice, speed, Play or Pause and Save Audio when supported. Copy stays available. Back or the highlighted speaker stops playback and restores editing.
+Opening the workspace loads a verified draft locally. The caption under the toolbar shows **Offline Mode** alone or **Pro Mode** with a dot matching the toolbar mic’s theme color. Paste replaces the preview. The panel mic appends a phrase to the preview. Neither action edits the field. Tap the speaker to hear the visible text with on-device voices. Hold the speaker for playback controls without starting playback. The bottom row offers Back, voice, speed, Play or Pause and Save Audio when supported. Copy stays available. Back or the highlighted speaker stops playback and restores editing.
 
 The language button suggests Burmese for foreign text and the last supported foreign target for Burmese, initially English. The left side of the capsule shows a short target tag such as MY or EN and a chevron. The picker and VoiceOver use full names. Tap it to open the native menu. Burmese, English, Thai, Japanese and Korean appear first. **More Languages** lists the other targets for the current mode. Offline uses the device catalog and **From** corrects the detected source. Pro infers the source and offers Simplified Chinese, Traditional Chinese, Hindi, Indonesian, Vietnamese, Arabic, French, German, Spanish, Italian, Portuguese, Russian, Dutch, Polish, Turkish and Ukrainian. Only the blue translation icon starts translation. Close discards the session. A translation or voice failure leaves a way back to the source.
 
@@ -40,7 +40,7 @@ The workspace opens in Pro Mode when Pro is on. Opening sends nothing. Tap the m
 ## Android differences
 
 - Panel controls use the keyboard theme and the same rounded card menus as the globe picker. Submenus open in place with Back. TalkBack reads full language names.
-- Show the dot only on the online mic. Keep “Pro online” in the accessibility labels for both the mic and Language Tools. Hold and release on the mic works as on iOS. TalkBack’s long-press action starts offline dictation directly.
+- On the main toolbar, show the dot only on the online mic. Keep “Pro online” in the accessibility labels for both the mic and Language Tools. Hold and release on the mic works as on iOS. TalkBack’s long-press action starts offline dictation directly.
 - Offline Translate accepts up to 2,000 written units. The preview holds up to 5,000 for listening, pasting and Pro.
 - Add Below and Replace both offer a single Undo after a verified edit.
 - With the caret inside the text, show the complete field for listening and copying and hide edits. Moving the caret closes the session.

@@ -33,7 +33,9 @@ internal fun Context.ripple(fill: Int, radius: Int = 20): RippleDrawable {
 internal data class Palette(
     val base: Int, val card: Int, val ink: Int, val muted: Int, val accent: Int,
     val onAccent: Int, val soft: Int, val line: Int
-)
+) {
+    val onlineDotColor get() = androidx.core.graphics.ColorUtils.setAlphaComponent(accent, 204) // 80%
+}
 
 internal val light = Palette(0xfff3f5fc.toInt(), -1, 0xff181c24.toInt(), 0xff454b59.toInt(),
     0xff075ac6.toInt(), -1, 0xffdbe7ff.toInt(), 0xffc3c9d6.toInt())

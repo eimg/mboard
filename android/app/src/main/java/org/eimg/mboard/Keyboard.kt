@@ -787,7 +787,8 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             freeMemory = ::freeSpeechMemory, setup = { openScreen(Models::class.java) },
             translator = createTranslator(), record = createRecording, pro = pro
         )
-        panel = WorkspacePanel(this, at != null && proAllowed(), ::dismiss, host)
+        panel = WorkspacePanel(this, at != null && proAllowed(), ::dismiss, host,
+            onlineDotColor = (surface?.palette ?: panelPalette).onlineDotColor)
         showPanel(panel)
         anchored = at
         freeSpeechMemory()

@@ -1256,6 +1256,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         let panel = WorkspacePanel(online: online, fullAccess: access, microphone: microphone,
                                    canInsert: anchor.selection?.isEmpty != false && observesCurrentCaret,
+                                   onlineDotTint: theme.palette.onlineDotTint,
                                    proEnabled: { ProConnection.enabled },
                                    current: current, close: { [weak self] in self?.closeTool() })
         // As in EmojiPicker, keep the clear space around toolbar icons tappable

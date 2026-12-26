@@ -28,8 +28,8 @@ struct KeyboardPalette {
     var customInk: UIColor?
     var characterOpacity: CGFloat = 1
 
-    // The accent is a key fill. Keep its hue, but contrast the dot against
-    // the toolbar, which can follow the host even when the keys are themed.
+    // Keep the accent hue on both Pro dots. The toolbar and Language Tools
+    // can have different light or dark backdrops.
     var onlineDotTint: UIColor {
         UIColor { [accent] traits in
             let dark = traits.userInterfaceStyle == .dark
