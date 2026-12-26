@@ -4,6 +4,7 @@ import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.view.MotionEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.TextView
@@ -133,7 +134,7 @@ class VisualTest {
 
     private fun workspace(ctx: android.content.Context, text: String?, online: Boolean = false, translator: Translator = Translator { _, _, _, _ -> TranslationJob() },
                           record: ((VoiceUpdate) -> Unit) -> Unit = {}): WorkspacePanel {
-        val host = WorkspaceHost(text?.let { WorkspaceDraft(it, true, true) }, canInsert = true, microphone = { true }, proAllowed = { online },
+        val host = WorkspaceHost(microphone = { true }, proAllowed = { online },
             current = { true }, verified = { true }, insert = {}, apply = { _, _ -> }, freeMemory = {}, setup = {},
             translator = translator, record = { _, report ->
                 record(report)
@@ -143,7 +144,7 @@ class VisualTest {
                     override fun cancel() = Unit
                 }
             }, pro = org.eimg.mboard.pro.ProService())
-        return WorkspacePanel(ctx, online, {}, host).apply { begin() }
+        return WorkspacePanel(ctx, online, {}, host).apply { begin(text?.let { WorkspaceDraft(it, true, true) }, canInsert = true) }
     }
 
     private fun WorkspacePanel.control(name: String) = descendants().first { it.contentDescription?.toString() == name }
@@ -160,7 +161,7 @@ class VisualTest {
         for (control in controls) {
             val box = android.graphics.Rect(0, 0, control.width, control.height)
             row.offsetDescendantRectToMyCoords(control, box)
-            assertTrue("${control.contentDescription} overlaps", box.left >= end)
+            assertTrue("${control.contentDescription} overlaps at $box after $end in ${row.width}", box.left >= end)
             assertTrue("${control.contentDescription} is ${box.width()} by ${box.height()}",
                 box.width() >= minimum && box.height() >= minimum)
             end = box.right
@@ -189,6 +190,37 @@ class VisualTest {
             workspace(ctx, null, online = true).snapshot("WorkspaceProEmpty")
             val pro = workspace(ctx, burmese, online = true)
             pro.snapshot("WorkspacePro")
+            ctx.setContentView(pro)
+            pro.control("Refine").performClick()
+            for (width in listOf(280, 360)) {
+                capture("Refine$width", pro, ctx.dp(width), ctx.dp(264))
+                for (name in listOf("Natural", "Casual", "Sarcastic")) {
+                    pro.checkRow(pro.control(name).parent as android.view.ViewGroup, ctx.dp(44))
+                }
+            }
+            // Swiping across a button must switch pages without applying a style.
+            val picker = pro.descendants().filterIsInstance<RefinePicker>().single()
+            val down = android.os.SystemClock.uptimeMillis()
+            fun touch(action: Int, x: Float, elapsed: Long) {
+                val event = MotionEvent.obtain(down, down + elapsed, action, x * picker.width, picker.height / 2f, 0)
+                picker.dispatchTouchEvent(event)
+                event.recycle()
+            }
+            touch(MotionEvent.ACTION_DOWN, .85f, 0)
+            touch(MotionEvent.ACTION_MOVE, .68f, 40)
+            touch(MotionEvent.ACTION_MOVE, .24f, 100)
+            touch(MotionEvent.ACTION_UP, .12f, 130)
+            pro.control("Refine, page 2 of 2")
+            val pager = pro.descendants().filterIsInstance<androidx.viewpager.widget.ViewPager>().single()
+            org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(1))
+            pager.computeScroll()
+            assertEquals(pager.width, pager.scrollX)
+            capture("RefineSecond", pro, ctx.dp(360), ctx.dp(264))
+            for (name in listOf("Longer", "Romantic", "Gen Z")) {
+                pro.checkRow(pro.control(name).parent as android.view.ViewGroup, ctx.dp(44))
+            }
+            pro.control("Back to Language Tools").performClick()
+            pro.snapshot("WorkspaceAfterRefine")
             ctx.copyPrivate(english)
             pro.control("Paste").performClick()
             pro.snapshot("WorkspaceProPending")

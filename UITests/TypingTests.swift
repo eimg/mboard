@@ -74,10 +74,16 @@ final class TypingTests: XCTestCase {
         translate.tap()
     }
 
+    private func waitForDraft(in app: XCUIApplication) {
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND isEnabled == true"),
+                                              object: app.buttons["workspaceListen"])
+        wait(for: [ready], timeout: 8)
+    }
+
     private func openPlayback(in app: XCUIApplication) {
         app.buttons["toolbarTranslate"].tap()
         let listen = app.buttons["workspaceListen"]
-        XCTAssertTrue(listen.waitForExistence(timeout: 8))
+        waitForDraft(in: app)
         listen.press(forDuration: 0.8)
         app.buttons["Playback controls"].firstMatch.tap()
     }
@@ -143,8 +149,7 @@ final class TypingTests: XCTestCase {
         }
     }
 
-    func testCancelLongTranslationScanRestoresEnd() throws {
-        _ = try translationTestGroup()
+    func testCancelLongTranslationScanRestoresEnd() {
         continueAfterFailure = false
         let source = (0..<100).map { String(format: "%03d", $0) + " မြန်မာစာကို ရေးကြမယ်။" }.joined(separator: "\n")
         let app = XCUIApplication()
@@ -155,10 +160,9 @@ final class TypingTests: XCTestCase {
         field.tap()
         selectKeyboard("Burmese", in: app)
         app.buttons["toolbarTranslate"].tap()
-        let cancel = app.buttons["cancelTranslationCapture"]
-        let deadline = Date().addingTimeInterval(5)
-        while !cancel.exists && Date() < deadline { Thread.sleep(forTimeInterval: 0.04) }
-        XCTAssertTrue(cancel.exists)
+        let cancel = app.buttons["cancelTranslation"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["workspaceListen"].isEnabled)
         cancel.tap()
         XCTAssertTrue(app.buttons["key.က"].waitForExistence(timeout: 5))
         XCTAssertEqual(field.value as? String, source)
@@ -1208,7 +1212,7 @@ final class TypingTests: XCTestCase {
         if app.buttons["expandToolbar"].exists { app.buttons["expandToolbar"].tap() }
         app.buttons["toolbarTranslate"].tap()
         let listen = app.buttons["workspaceListen"]
-        XCTAssertTrue(listen.waitForExistence(timeout: 6))
+        waitForDraft(in: app)
         listen.tap()
         XCTAssertTrue(app.buttons["speechVoice"].waitForExistence(timeout: 6))
         try XCTSkipIf(app.buttons["saveAudio"].exists, "Use a simulator without downloaded voices")
@@ -1239,7 +1243,7 @@ final class TypingTests: XCTestCase {
         let draft = try XCTUnwrap(field.value as? String)
         if app.buttons["expandToolbar"].exists { app.buttons["expandToolbar"].tap() }
         app.buttons["toolbarTranslate"].tap()
-        XCTAssertTrue(listen.waitForExistence(timeout: 6))
+        waitForDraft(in: app)
         listen.tap()
         XCTAssertTrue(app.buttons["speechVoice"].waitForExistence(timeout: 6))
         try XCTSkipIf(app.buttons["saveAudio"].exists, "Use a simulator without downloaded voices")
@@ -1453,7 +1457,7 @@ final class TypingTests: XCTestCase {
         let translate = app.buttons["toolbarTranslate"]
         let draft = field.value as? String
         let wide = UIDevice.current.userInterfaceIdiom == .pad && app.frame.width >= 680
-        let count = wide ? 4 : 3
+        let count = wide ? 5 : 4
         func resetToolbar() {
             let reset = app.buttons["Reset to Default"]
             for _ in 0..<3 where !reset.isHittable {
@@ -1462,10 +1466,14 @@ final class TypingTests: XCTestCase {
             reset.tap()
             close.tap()
         }
-        if !translate.exists {
+        if !translate.exists || !app.buttons["toolbarRefine"].exists {
             menuChoice("Customize Toolbar", in: app).tap()
             resetToolbar()
         }
+        app.buttons["toolbarRefine"].press(forDuration: 0.8)
+        XCTAssertTrue(app.buttons["toolbarSlot.\(count - 2)"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["toolbarSlot.\(count - 2)"].isSelected)
+        close.tap()
         translate.press(forDuration: 0.8)
         XCTAssertTrue(close.waitForExistence(timeout: 4), app.debugDescription)
         XCTAssertTrue(app.buttons["toolbarSlot.\(count - 1)"].isSelected)
@@ -2292,6 +2300,12 @@ final class TypingTests: XCTestCase {
             XCTAssertEqual(mic.label, "Dictate with Pro online")
         }
         checkPro()
+        app.buttons["toolbarRefine"].tap()
+        let notice = app.buttons["speechPreview"]
+        XCTAssertTrue(notice.waitForExistence(timeout: 1))
+        XCTAssertFalse(notice.isEnabled)
+        XCTAssertFalse(app.buttons["cancelTranslation"].exists)
+        XCTAssertTrue(translate.waitForExistence(timeout: 4))
         // A drag away cancels before recording starts.
         mic.press(forDuration: 0.8, thenDragTo: field)
         checkPro()
@@ -2330,7 +2344,8 @@ final class TypingTests: XCTestCase {
         XCTAssertFalse(draft.isEmpty)
         checkPro()
         translate.tap()
-        XCTAssertTrue(continuous.waitForExistence(timeout: 6))
+        waitForDraft(in: app)
+        XCTAssertTrue(continuous.exists)
         XCTAssertEqual(mode.label, "Pro Mode")
         mode.tap()
         XCTAssertEqual(app.staticTexts["proPreview"].label, draft)
@@ -2340,8 +2355,21 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue(app.buttons["proDictate"].isHittable)
         close.tap()
         checkPro()
-        translate.tap()
-        XCTAssertTrue(continuous.waitForExistence(timeout: 6))
+        app.buttons["toolbarRefine"].tap()
+        XCTAssertTrue(app.buttons["refine.Funny"].waitForExistence(timeout: 4))
+        let casual = app.buttons["refine.Casual"]
+        XCTAssertTrue(casual.isHittable)
+        app.buttons["refine.Confident"].swipeLeft()
+        let longer = app.buttons["refine.Longer"]
+        XCTAssertTrue(longer.waitForExistence(timeout: 3))
+        XCTAssertTrue(longer.isHittable)
+        app.buttons["refine.Playful"].swipeRight()
+        XCTAssertTrue(casual.waitForExistence(timeout: 3))
+        XCTAssertTrue(casual.isHittable)
+        app.buttons["refineBack"].tap()
+        waitForDraft(in: app)
+        XCTAssertEqual(app.staticTexts["proPreview"].label, draft)
+        XCTAssertTrue(continuous.exists)
         XCTAssertEqual(mode.label, "Pro Mode")
         XCTAssertTrue(app.buttons["workspaceTranslate"].label.contains("online"))
         close.tap()
@@ -2380,7 +2408,13 @@ final class TypingTests: XCTestCase {
         let undo = app.buttons["speechPreview"]
         XCTAssertEqual(undo.label, "Undo")
         undo.tap()
-        XCTAssertEqual(field.value as? String ?? "", "")
+        waitForEmptyPracticeField(field)
+    }
+
+    private func waitForEmptyPracticeField(_ field: XCUIElement) {
+        // Undo can span multiple keyboard proxy edits before the host updates accessibility.
+        let empty = NSPredicate { _, _ in field.exists && (field.value as? String ?? "").isEmpty }
+        wait(for: [XCTNSPredicateExpectation(predicate: empty, object: field)], timeout: 5)
     }
 
     func testDirectDictationInAddressBar() throws {
@@ -2403,7 +2437,7 @@ final class TypingTests: XCTestCase {
         waitForExpectations(timeout: 10)
         XCTAssertFalse((field.value as? String ?? "").isEmpty)
         undo.tap()
-        XCTAssertEqual(field.value as? String ?? "", "")
+        waitForEmptyPracticeField(field)
     }
 
     func testDirectDictationRecoversAfterTypingAndKeyboardDismissal() throws {
@@ -3764,7 +3798,7 @@ final class TypingTests: XCTestCase {
             shift.tap()
             let manual = shift.value as? String
             app.buttons["toolbarTranslate"].tap()
-            XCTAssertTrue(app.buttons["workspaceListen"].waitForExistence(timeout: 4))
+            waitForDraft(in: app)
             XCTAssertFalse(prediction.exists)
             app.buttons["cancelTranslation"].tap()
             XCTAssertTrue(app.buttons["toolbarSavedText"].waitForExistence(timeout: 4))

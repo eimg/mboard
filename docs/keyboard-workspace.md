@@ -2,7 +2,7 @@
 
 This describes the iOS and Android keyboards. [Android differences](#android-differences) lists where the two diverge.
 
-The keyboard has two entry points. Tap the **microphone** to type a phrase directly. Open **Language Tools** to review text before applying it. Both work in the same place with Pro on or off. The only processing setting is in **MBoard → Pro**.
+Tap the **microphone** to type a phrase directly. Open **Language Tools** to review text before applying it. Both work in the same place with Pro on or off. The only processing setting is in **MBoard → Pro**.
 
 ## Voice typing
 
@@ -12,9 +12,41 @@ In both Pro and Offline modes, toolbar dictation stops after about 1.7 seconds o
 
 ## Language Tools
 
-Opening the workspace loads a verified draft locally. The caption under the toolbar shows **Offline Mode** alone or **Pro Mode** with a dot matching the toolbar mic’s theme color. Paste replaces the preview. The panel mic appends a phrase to the preview after a 1.7-second pause. Only unfinished speech appears lighter. If the connection fails, the panel stops recording and adds recoverable speech to the draft in order. Check the Offline result before inserting or tap Undo. A failed spoken instruction leaves the draft alone. Neither action edits the field. Tap the speaker to hear the visible text with on-device voices. Hold the speaker for playback controls without starting playback. The bottom row offers Back, voice, speed, Play or Pause and Save Audio when supported. Copy stays available. Back or the highlighted speaker stops playback and restores editing.
+The panel appears before MBoard reads the draft. Close remains available during loading. Opening **Language Tools** by itself only previews the draft.
 
-The language button suggests Burmese for foreign text and the last supported foreign target for Burmese, initially English. The left side of the capsule shows a short target tag such as MY or EN and a chevron. The picker and VoiceOver use full names. Tap it to open the native menu. Burmese, English, Thai, Japanese and Korean appear first. **More Languages** lists the other targets for the current mode. Offline uses the device catalog and **From** corrects the detected source. Pro infers the source and offers Simplified Chinese, Traditional Chinese, Hindi, Indonesian, Vietnamese, Arabic, French, German, Spanish, Italian, Portuguese, Russian, Dutch, Polish, Turkish and Ukrainian. Only the blue translation icon starts translation. Close discards the session. A translation or voice failure leaves a way back to the source.
+The default **Refine** wand opens a style picker in Pro. Choose a style to preview the result, or tap Back to see the draft without sending it. Swipe left or tap the page dots for nine more styles. Hold any shortcut to customize the toolbar. **Translate** immediately uses the suggested language, sending the verified draft online in Pro Mode. **Read Aloud** starts playback. With an empty field, these shortcuts and Refine briefly suggest typing first. Open **Language Tools** to paste or dictate. **Voice Instruction** starts recording so you can describe an edit or ask for new text in an empty field. Refine and Voice Instruction stay dimmed offline. Review changes before applying them.
+
+### Refine
+
+The toolbar wand and the wand inside Language Tools use the same temporary page. It covers the draft while you choose. Back returns to the preview. Choosing a style returns to the preview and starts one request once the draft is ready.
+
+| | | |
+| --- | --- | --- |
+| Natural | Polite | Professional |
+| Casual | Friendly | Confident |
+| Shorter | Funny | Sarcastic |
+
+**Natural** improves fluency while keeping your tone and formality. **Casual** makes the wording less formal. **Friendly** adds warmth.
+
+Swipe left for the second page.
+
+| | | |
+| --- | --- | --- |
+| Simpler | Longer | Formal |
+| Playful | Dramatic | Romantic |
+| Poetic | Gen Z | Add Emojis |
+
+Swipe right to return. The dots below **Refine** show the current page and let you change pages without swiping. Browsing styles never submits the draft.
+
+The history button in the header offers Transcript and Restore original draft when available. Offline or with an empty preview, the panel wand opens available draft actions directly.
+
+A shortcut waits for the field check. An unreadable draft or selection never starts a request or recording. Only Voice Instruction can start with a verified empty field. Pasting while a draft loads cancels the pending action. A later paste or dictation never triggers the shortcut.
+
+### Reviewing the draft
+
+The caption under the toolbar shows **Offline Mode** alone or **Pro Mode** with a dot matching the toolbar mic’s theme color. Paste replaces the preview. The panel mic appends a phrase to the preview after a 1.7-second pause. Only unfinished speech appears lighter. If the connection fails, the panel stops recording and adds recoverable speech to the draft in order. Check the Offline result before inserting or tap Undo. A failed spoken instruction leaves the draft alone. Neither action edits the field. Tap the speaker to hear the visible text with on-device voices. Hold the speaker for playback controls without starting playback. The bottom row offers Back, voice, speed, Play or Pause and Save Audio when supported. Copy stays available. Back or the highlighted speaker stops playback and restores editing.
+
+The language button suggests Burmese for foreign text and the last supported foreign target for Burmese, initially English. The left side of the capsule shows a short target tag such as MY or EN and a chevron. The picker and VoiceOver use full names. Tap it to open the native menu. Burmese, English, Thai, Japanese and Korean appear first. **More Languages** lists the other targets for the current mode. Offline uses the device catalog and **From** corrects the detected source. Pro infers the source and offers Simplified Chinese, Traditional Chinese, Hindi, Indonesian, Vietnamese, Arabic, French, German, Spanish, Italian, Portuguese, Russian, Dutch, Polish, Turkish and Ukrainian. Inside the panel, tap the blue translation icon to begin. Close discards the session. A translation or voice failure leaves a way back to the source.
 
 While translating, you can scroll the draft and see progress below it. Tap the red square in the language capsule to stop and keep editing. **Close** discards the session. A Pro request already sent may finish on the server, but its result will be ignored. If a language pack is missing, choose a setup option or tap **Back** to keep the draft. If a Pro translation loses its connection, tap **Pro Mode** to switch to offline processing. Check the target and tap Translate to try again.
 
@@ -37,7 +69,7 @@ The checkmark inserts an independent preview directly. For changes to a verified
 | Pasted over a reply | Copy or Insert. Tap Undo immediately after Paste to restore the reply, or choose **Restore original draft** from the wand. Pasted text never authorizes replacing the reply. |
 | Selection or incomplete field | Leave the selection alone. Allow local preview, listening and translation from an explicit source. Hide unsafe edits. |
 
-The top toolbar keeps Close, Paste, Undo, Copy, the speaker, the wand and Clear in that order. Controls stay in place and dim when unavailable. In either mode, the wand offers **Restore original draft** after Paste, Clear or a change to the captured text through translation, dictation or refinement. Restoring brings back the original text and edit permissions locally. Undo recovers the preview you just left. Offline, the wand is disabled when there is nothing to restore. Pro adds writing styles and the transcript when available.
+The top toolbar keeps Close, Paste, Undo, Copy, the speaker, the wand and Clear in that order. Controls stay in place and dim when unavailable. In either mode, the wand offers **Restore original draft** after Paste, Clear or a change to the captured text through translation, dictation or refinement. Restoring brings back the original text and edit permissions locally. Undo recovers the preview you just left. Offline, the wand is disabled when there is nothing to restore. In Pro, tap the history button when the style picker is open.
 
 An empty preview centers the available voice controls. Text adds the translation capsule, and the checkmark appears when an insertion or a change is ready to review. Stop stays where you tapped to record, even as text arrives. These controls use Liquid Glass on iOS 26 and later. Pro retains continuous capture and spoken instructions. Ordinary dictation sends only audio. A translation, refinement or spoken instruction can send the visible draft. Opening the panel, pasting, choosing a language and listening never send it.
 
@@ -45,7 +77,7 @@ An empty preview centers the available voice controls. Text adds the translation
 
 If Pro access expires, the panel stops online work and keeps the preview and Undo history offline. A failed action is never repeated automatically. Re-enable Pro in MBoard to use it in a new session.
 
-The workspace opens in Pro Mode when Pro is on. Opening sends nothing. Tap the mode label to use Offline for that session, and again to return to Pro. The switch keeps the preview and Undo history, and is dimmed while recording, processing or listening. If the target language is unavailable in the new mode, use Burmese, or English for Burmese text. The next session follows the Pro setting. With Pro off, the label is plain text. Changing Pro in the app requires leaving the keyboard. Reopening starts a fresh session. Closing or losing the verified context cancels capture, queued requests and playback. Ignore late results and never resubmit automatically. Already sent requests may finish remotely.
+The workspace opens in Pro Mode when Pro is on. Opening **Language Tools** itself sends nothing. Tap the mode label to use Offline for that session, and again to return to Pro. The switch keeps the preview and Undo history, and is dimmed while recording, processing or listening. If the target language is unavailable in the new mode, use Burmese, or English for Burmese text. The next session follows the Pro setting. With Pro off, the label is plain text. Changing Pro in the app requires leaving the keyboard. Reopening starts a fresh session. Closing or losing the verified context cancels capture, queued requests and playback. Ignore late results and never resubmit automatically. Already sent requests may finish remotely.
 
 ## Android differences
 

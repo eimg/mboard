@@ -686,7 +686,8 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
 }
 
 enum ToolbarAction: String, CaseIterable {
-    case saved, hide, translate, handwriting, emoji, themes, resize, labels
+    // The persisted "translate" identifier opens Language Tools, including on older layouts.
+    case saved, hide, translate, refine, translateNow, readAloud, instruction, handwriting, emoji, themes, resize, labels
 
     static let compactWidth: CGFloat = 44
     static let edgeInset: CGFloat = 8
@@ -696,6 +697,10 @@ enum ToolbarAction: String, CaseIterable {
         case .saved: ("Saved Text", "bookmark", "toolbarSavedText")
         case .hide: ("Hide Keyboard", "keyboard.chevron.compact.down", "hideKeyboard")
         case .translate: ("Language Tools", "LanguageBubble", "toolbarTranslate")
+        case .refine: ("Refine", "wand.and.stars", "toolbarRefine")
+        case .translateNow: ("Translate", "translate", "toolbarTranslateNow")
+        case .readAloud: ("Read Aloud", "speaker.wave.2", "toolbarReadAloud")
+        case .instruction: ("Voice Instruction", "person.wave.2", "toolbarInstruction")
         case .handwriting: (InkModel.title, "pencil.tip", "toolbarHandwriting")
         case .emoji: ("Emoji", "face.smiling", "toolbarEmoji")
         case .themes: ("Themes", "paintpalette", "toolbarThemes")
@@ -704,10 +709,19 @@ enum ToolbarAction: String, CaseIterable {
         }
     }
 
-    var image: UIImage? { self == .translate ? UIImage(named: details.symbol) : UIImage(systemName: details.symbol) }
+    @MainActor var image: UIImage? {
+        if self == .translate { return UIImage(named: details.symbol) }
+        if self == .instruction { return WorkspacePanel.instructionIcon }
+        if self == .translateNow { return UIImage(systemName: "translate") ?? UIImage(systemName: "character.bubble") }
+        return UIImage(systemName: details.symbol)
+    }
+
+    var requiresPro: Bool { self == .refine || self == .instruction }
+    var choiceTitle: String { requiresPro ? details.title + " · Pro" : details.title }
+    var needsProse: Bool { requiresPro || self == .translate || self == .translateNow || self == .readAloud || self == .handwriting }
 
     static func defaults(wide: Bool) -> [Self] {
-        wide ? [.saved, .handwriting, .hide, .translate] : [.saved, .hide, .translate]
+        wide ? [.saved, .handwriting, .hide, .refine, .translate] : [.saved, .hide, .refine, .translate]
     }
 
     static func capacity(wide: Bool) -> Int { wide ? 5 : 4 }
@@ -728,13 +742,23 @@ enum ToolbarAction: String, CaseIterable {
 
     private static func key(wide: Bool) -> String { wide ? "wideToolbarActions" : "toolbarActions" }
 
-    static func load(wide: Bool) -> [Self] {
-        guard let ids = UserDefaults.standard.stringArray(forKey: key(wide: wide)) else { return defaults(wide: wide) }
+    static func load(wide: Bool, from store: UserDefaults = .standard) -> [Self] {
+        let name = key(wide: wide)
+        guard let ids = store.stringArray(forKey: name) else { return defaults(wide: wide) }
+        // Reset used to persist the old defaults. A later deliberate removal must stick.
+        let previous = defaults(wide: wide).filter { $0 != .refine }.map(\.rawValue)
+        let released = defaults(wide: wide).map { $0 == .refine ? "aloud" : $0.rawValue }
+        if (ids == released || ids == previous) && !store.bool(forKey: name + ".custom") {
+            store.removeObject(forKey: name)
+            return defaults(wide: wide)
+        }
         return migrate(ids, wide: wide)
     }
 
-    static func save(_ actions: [Self], wide: Bool) {
-        UserDefaults.standard.set(actions.map(\.rawValue), forKey: key(wide: wide))
+    static func save(_ actions: [Self], wide: Bool, to store: UserDefaults = .standard) {
+        let name = key(wide: wide)
+        store.set(true, forKey: name + ".custom")
+        store.set(actions.map(\.rawValue), forKey: name)
     }
 }
 
@@ -806,7 +830,7 @@ final class ToolbarEditor: KeyboardToolPanel {
             }
             let button = UIButton(type: .system)
             button.accessibilityIdentifier = "toolbarChoice.\(action.rawValue)"
-            button.accessibilityLabel = action.details.title
+            button.accessibilityLabel = action.choiceTitle
             button.addAction(UIAction { [weak self] _ in self?.assign(action) }, for: .touchUpInside)
             button.heightAnchor.constraint(greaterThanOrEqualToConstant: 62).isActive = true
             choices[action] = button
@@ -865,7 +889,7 @@ final class ToolbarEditor: KeyboardToolPanel {
             config.imagePadding = 5
             config.titleAlignment = .center
             config.contentInsets = .init(top: 6, leading: 3, bottom: 6, trailing: 3)
-            config.title = action.details.title
+            config.title = action.choiceTitle
             config.titleTextAttributesTransformer = .init { attributes in
                 var result = attributes
                 result.font = .preferredFont(forTextStyle: .footnote)

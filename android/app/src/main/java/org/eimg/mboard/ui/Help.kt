@@ -269,7 +269,7 @@ class Help : MBoardActivity() {
                 "To verify this installation, Android Keystore supplies a one-time hardware proof and certificate chain. MBoard checks the app signature and boot state, then discards the proof. The private key stays in Android Keystore. MBoard remembers registration without saving your code. Turning Pro back on or opening Pro settings while enabled checks access and model names without audio or drafts. Unlocked devices repeat hardware verification when turning Pro back on.")
         step("What Pro sends",
             "Opening Language Tools does not record or send text. The microphone and ∞ send audio through MBoard and OpenRouter to ElevenLabs Scribe. Continuous mode sends clips as you speak. " +
-                "Voice to intent also sends the transcript and active draft for writing. Refine sends the draft and your choice, including for translation. " +
+                "Voice Instruction also sends the transcript and active draft for writing. Refine sends the draft and your choice, including for translation. " +
                 "These writing requests go through OpenRouter to DeepSeek V4.1 Flash on DigitalOcean or Fireworks AI. Providers may process requests outside Singapore. " +
                 "Paste and Restore original draft run on your device. Check the preview before requesting an online edit.")
         step("Pro privacy and controls",

@@ -269,7 +269,7 @@ internal class VoiceControls(
             is VoiceUpdate.Draft -> if (event.text.isNotBlank()) {
                 val accept = event.insertOffline
                 if (phase == Phase.READING && accept != null) {
-                    preview.text = event.text + "  · Offline"
+                    preview.text = preview.context.getString(R.string.mic_offline_result, event.text)
                     preview.contentDescription = "Insert offline dictation"
                     ViewCompat.setStateDescription(preview, event.text)
                     preview.setOnClickListener { accept() }

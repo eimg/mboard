@@ -1149,6 +1149,15 @@ class Smoke : Instrumentation() {
                     return@runCatching
                 }
                 if (suite == "assist") {
+                    // The offline wand still opens customization on a hold.
+                    tap("Refine", longPress = true)
+                    tap("Read Aloud")
+                    tap("Close panel")
+                    tap("Read Aloud")
+                    tap("က")
+                    expect("က")
+                    tap("Delete")
+                    expect("")
                     tap("Keyboard tools")
                     tap("Language Tools")
                     awaitResult("Empty workspace") {
@@ -1162,6 +1171,10 @@ class Smoke : Instrumentation() {
                     for (c in "3+4=") tap(c.toString())
                     expect("3+4=")
                     tap("Show toolbar")
+                    tap("Read Aloud")
+                    tap("Back to editing")
+                    tap("Close panel")
+                    expect("3+4=")
                     tap("Language Tools")
                     tap("Read Aloud", longPress = true)
                     tap("Back to editing")

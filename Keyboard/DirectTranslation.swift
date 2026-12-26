@@ -75,6 +75,11 @@ struct TranslationButton: UIViewRepresentable {
     static let titleInset = headerSideInset + headerButtonSize + 6
 
     static func installHeaderButton(_ button: UIButton, image: String, in panel: UIView, leading: Bool) {
+        configureHeaderButton(button, image: image)
+        positionHeaderControl(button, in: panel, leading: leading)
+    }
+
+    static func configureHeaderButton(_ button: UIButton, image: String) {
         if #available(iOS 26, *) {
             var config = UIButton.Configuration.glass()
             config.cornerStyle = .capsule
@@ -91,7 +96,6 @@ struct TranslationButton: UIViewRepresentable {
             config.image = UIImage(systemName: image)
             button.configuration = config
         }
-        positionHeaderControl(button, in: panel, leading: leading)
     }
 
     static func positionHeaderControl(_ button: UIView, in panel: UIView, leading: Bool) {

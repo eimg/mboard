@@ -85,7 +85,7 @@ internal class LetterRows(private val context: Context, private val my: Boolean,
 internal class Tool(val caption: String, val name: String = caption, val weight: Float = 1f,
     val accent: Boolean = false, val icon: Int = 0, val content: View? = null,
     val enabled: Boolean = true, val hold: Hold? = null, val offer: Offer? = null,
-    val copyTime: Long? = null, val online: Boolean = false,
+    val copyTime: Long? = null, val online: Boolean = false, val holdOnly: Boolean = false,
     val tap: () -> Unit = {}) {
     val word get() = offer != null && offer != Offer.CALC
     val description get() = if (online) "$name, Pro online" else name
@@ -394,10 +394,13 @@ internal class Keys(context: Context, private val prefs: Prefs, private val targ
                 init {
                     isClickable = true
                     addView(controls, -1, -2)
-                    if (controls.position != null) setOnTouchListener { _, event ->
-                        controls.drag(event)
-                        true
-                    }
+                }
+
+                // The preview only handles dragging. The sliders expose the same adjustments to TalkBack.
+                @SuppressLint("ClickableViewAccessibility")
+                override fun onTouchEvent(event: MotionEvent): Boolean {
+                    if (controls.position != null) controls.drag(event)
+                    return super.onTouchEvent(event)
                 }
 
                 override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
@@ -555,7 +558,7 @@ internal class Keys(context: Context, private val prefs: Prefs, private val targ
             a.caption == b.caption && a.name == b.name && a.icon == b.icon &&
                 a.weight == b.weight && a.accent == b.accent && a.copyTime == b.copyTime && a.content === b.content &&
                 a.enabled == b.enabled && a.hold?.name == b.hold?.name && a.offer == b.offer &&
-                a.online == b.online
+                a.online == b.online && a.holdOnly == b.holdOnly
         }
         this.tools = tools
         if (same) return
@@ -580,7 +583,7 @@ internal class Keys(context: Context, private val prefs: Prefs, private val targ
                 if (showingPanel || token != toolbarVersion) return null
                 return this.tools.getOrNull(index)?.takeIf { it.enabled }
             }
-            val invoke: () -> Unit = { currentTool()?.tap?.invoke() }
+            val invoke: () -> Unit = { currentTool()?.takeUnless { it.holdOnly }?.tap?.invoke() }
             fun View.bindHold() {
                 val hold = tool.hold ?: return
                 fun act() { currentTool()?.hold?.action?.invoke() }
@@ -656,7 +659,12 @@ internal class Keys(context: Context, private val prefs: Prefs, private val targ
                 }
                 button.isEnabled = tool.enabled
                 button.bindHold()
-                if (!tool.enabled) button.alpha = .38f
+                if (tool.holdOnly) {
+                    // Offline Refine can still be held to customize this slot.
+                    button.isClickable = false
+                    ViewCompat.setStateDescription(button, "Requires Pro")
+                }
+                if (!tool.enabled || tool.holdOnly) button.alpha = .38f
                 if (tool.weight == 0f) {
                     val width = if (tool.icon == R.drawable.ic_show_toolbar) 44 else 46
                     bar.addView(button, context.dp(width), -1)

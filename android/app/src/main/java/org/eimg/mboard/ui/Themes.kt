@@ -141,7 +141,7 @@ private class Sample(context: Context) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val path = Path()
     private val toolbar = listOf(R.drawable.mboard_mask, R.drawable.ic_saved_text, R.drawable.ic_hide_keyboard,
-        R.drawable.ic_language, R.drawable.ic_toolbar_mic).map { context.getDrawable(it)!!.mutate() }
+        R.drawable.ic_wand, R.drawable.ic_language, R.drawable.ic_toolbar_mic).map { context.getDrawable(it)!!.mutate() }
     private val shift = context.getDrawable(R.drawable.ic_shift_on)!!.mutate()
     private val delete = context.getDrawable(R.drawable.ic_delete)!!.mutate()
     private val letters = listOf(

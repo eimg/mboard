@@ -21,6 +21,7 @@ For an optional one-minute load check, run `.venv/bin/python -B load_check.py`. 
 
 - [pilot.py](pilot.py) defines the two public POST routes. It checks the signed host, route, timestamp, nonce and payload. It limits uploads, rejects replays and rechecks access before each paid call.
 - [enrollment.py](enrollment.py) handles invitation checks, one-time challenges and Apple App Attest. [android_attestation.py](android_attestation.py) verifies Android hardware proofs against the package, signer, verified boot state, certificate chain and current revocation information. Compare [the pinned roots](android-roots.json) with [Google’s Android attestation roots](https://android.googleapis.com/attestation/root) during maintenance.
+- Deploy [voice_schema.py](voice_schema.py) with the service before releasing clients that offer new Refine styles. Voice Instruction keeps the existing `intent` operation for compatibility.
 - [voice_schema.py](voice_schema.py) defines request types, allowed styles and models. [speech.py](speech.py) prepares audio in memory. [intent.py](intent.py) composes messages from spoken instructions and checks for repeated instructions.
 - [codes.py](codes.py) manages invitations. [clients.py](clients.py) lists installation usage and suspends or resumes one registration. Both are local commands. No HTTP administration API is needed.
 

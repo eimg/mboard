@@ -83,7 +83,7 @@ class ReviewTest {
 
     private fun begin(online: Boolean = false, draft: Boolean = true, canReplace: Boolean = true): WorkspacePanel {
         val at = if (draft) editor.draft()!! else null
-        val host = WorkspaceHost(at?.let { WorkspaceDraft(it.left, canReplace, true) }, canInsert = true,
+        val host = WorkspaceHost(
             microphone = { true }, proAllowed = { online }, current = { true }, verified = { verified }, insert = { inserted += it },
             apply = { value, replace ->
                 val result = if (replace) edits.apply(at!!, at.left.length, value) else edits.apply(at!!, 0, "\n\n" + value)
@@ -104,7 +104,7 @@ class ReviewTest {
             }, pro = pro.service)
         panel = WorkspacePanel(activity, online, { closes++ }, host)
         activity.addContentView(panel, android.widget.FrameLayout.LayoutParams(-1, -2, android.view.Gravity.BOTTOM))
-        panel.begin()
+        panel.begin(at?.let { WorkspaceDraft(it.left, canReplace, true) }, canInsert = true)
         return panel
     }
 
@@ -124,6 +124,11 @@ class ReviewTest {
 
     private fun choose(anchor: String, title: String) {
         button(anchor).performClick()
+        if (anchor == "Refine") {
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            find(title)?.let { it.performClick(); return }
+            button("Draft tools").performClick()
+        }
         val menu = ToolMenu.latest ?: error("No menu")
         if (!menu.choose(title)) {
             val opened = menu.choose("More Languages") || menu.choose("System Voices") ||
@@ -372,21 +377,21 @@ class ReviewTest {
         button("Undo").performClick()
         settle { shows("Thank you.") }
         pro.fail(503)
-        choose("Refine and more", "Natural")
+        choose("Refine", "Natural")
         settle { shows("Retry") }
-        assertEquals("Thank you." to "English", pro.styles.last())
+        assertEquals("Thank you." to "Natural", pro.styles.last())
         pro.reply("Thanks!")
         button("Retry").performClick()
         settle { shows("Thanks!") }
         assertEquals(4, pro.styles.size)
-        assertEquals("Thank you." to "English", pro.styles.last())
-        choose("Refine and more", "Restore original draft")
+        assertEquals("Thank you." to "Natural", pro.styles.last())
+        choose("Refine", "Restore original draft")
         assertTrue(shows(translated))
         button("Undo").performClick()
         assertTrue(shows("Thanks!"))
         assertEquals(4, pro.styles.size)
         pro.reply("Thanks!")
-        choose("Refine and more", "Shorter")
+        choose("Refine", "Shorter")
         settle { shows("စာအပြောင်းအလဲ မရှိပါ။") }
         button("Undo").performClick()
         assertTrue("An unchanged reply is not an Undo step", shows("Thank you."))
@@ -399,7 +404,7 @@ class ReviewTest {
         button("Continuous dictation")
         button("Pro Mode").performClick()
         assertTrue(shows("Offline Mode") && shows("Thank you."))
-        assertTrue(find("Continuous dictation") == null && find("Refine and more") == null)
+        assertTrue(find("Continuous dictation") == null && find("Refine") == null)
         button("Dictate").performClick()
         assertFalse("Recording keeps its mode", button("Offline Mode").isEnabled)
         phrase.last()(VoiceUpdate.Result(""))
@@ -432,7 +437,7 @@ class ReviewTest {
     @Test fun proStopsBeforeSendingAndDropsRepliesWhenTheFieldChanges() {
         begin(online = true)
         verified = false
-        choose("Refine and more", "Polite")
+        choose("Refine", "Polite")
         assertTrue(pro.styles.isEmpty())
         assertFalse(button("Paste").isEnabled)
         assertTrue(button("Copy").isEnabled)
@@ -442,7 +447,7 @@ class ReviewTest {
             verified = false
             org.json.JSONObject().put("text", "Late")
         }
-        choose("Refine and more", "Polite")
+        choose("Refine", "Polite")
         settle { !shows("စာပြင်နေသည်…") }
         assertFalse(shows("Late"))
         assertTrue(shows("Thank you."))
@@ -453,7 +458,7 @@ class ReviewTest {
             gate.await()
             org.json.JSONObject().put("text", "Late")
         }
-        choose("Refine and more", "Polite")
+        choose("Refine", "Polite")
         panel.dispose()
         assertEquals(1, pro.cancelled.get())
         gate.countDown()
@@ -470,12 +475,17 @@ class ReviewTest {
         activity.copyPrivate("Copied message")
         button("Paste").performClick()
         pro.fail(401)
-        choose("Refine and more", "Friendly")
+        button("Refine").performClick()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        button("Refine, page 1 of 2").performClick()
+        button("Refine, page 2 of 2")
+        assertTrue(pro.styles.isEmpty())
+        button("Romantic").performClick()
         settle { !prefs.proEnabled }
         assertTrue(shows("Copied message"))
         assertFalse(shows("Retry"))
         assertTrue(shows("Offline Mode"))
-        assertNull(find("Refine and more"))
+        assertNull(find("Refine"))
         assertFalse(button("Draft tools").isEnabled)
         assertNull(find("Continuous dictation"))
         translate()
@@ -518,7 +528,7 @@ class ReviewTest {
         button("Undo").performClick()
         assertTrue(shows("Thank you."))
         pro.fail(0)
-        button("Refine by voice").performClick()
+        button("Voice Instruction").performClick()
         pro.captures.last().segment(byteArrayOf(4))
         pro.captures.last().done(null)
         settle { button("Pro Mode").isEnabled }
@@ -555,11 +565,11 @@ class ReviewTest {
         pro.captures.last().segment(ByteArray(4))
         pro.captures.last().done(null)
         settle { shows("Hello") }
-        choose("Refine and more", "Transcript")
+        choose("Refine", "Transcript")
         assertTrue(shows("helo"))
         button("Back to draft").performClick()
         pro.reply("Hi", raw = "shorter")
-        button("Refine by voice").performClick()
+        button("Voice Instruction").performClick()
         pro.captures.last().preview!!("Instruction")
         assertTrue(shows("Hello\n\nInstruction"))
         pro.captures.last().segment(ByteArray(4))

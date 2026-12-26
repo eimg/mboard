@@ -13,7 +13,12 @@ import org.eimg.mboard.R
 internal enum class ToolbarAction(val title: String, val icon: Int) {
     SAVED("Saved Text", R.drawable.ic_saved_text),
     HIDE("Hide keyboard", R.drawable.ic_hide_keyboard),
+    // TRANSLATE is the persisted name of Language Tools on existing keyboards.
     TRANSLATE("Language Tools", R.drawable.ic_language),
+    REFINE("Refine", R.drawable.ic_wand),
+    TRANSLATE_NOW("Translate", R.drawable.ic_translate),
+    READ_ALOUD("Read Aloud", R.drawable.ic_read_aloud),
+    INSTRUCTION("Voice Instruction", R.drawable.ic_speaking),
     INK("လက်ရေး", R.drawable.ic_handwriting),
     EMOJI("Emoji", R.drawable.ic_smile),
     EDIT("Text editing", R.drawable.ic_edit),
@@ -21,11 +26,13 @@ internal enum class ToolbarAction(val title: String, val icon: Int) {
     RESIZE("Resize keyboard", R.drawable.ic_keyboard),
     LABELS("Key label size", R.drawable.ic_label_size);
 
+    val requiresPro get() = this == REFINE || this == INSTRUCTION
+
     companion object {
         // One workspace replaced three shortcuts. Keep the position of the first one saved.
         private val merged = setOf("ALOUD", "READER")
         fun capacity(wide: Boolean) = if (wide) 5 else 4
-        fun defaults(wide: Boolean) = if (wide) listOf(SAVED, INK, HIDE, TRANSLATE) else listOf(SAVED, HIDE, TRANSLATE)
+        fun defaults(wide: Boolean) = if (wide) listOf(SAVED, INK, HIDE, REFINE, TRANSLATE) else listOf(SAVED, HIDE, REFINE, TRANSLATE)
         private fun key(wide: Boolean) = if (wide) "wideToolbar" else "toolbar"
 
         fun load(prefs: Prefs, wide: Boolean): List<ToolbarAction> {
@@ -35,6 +42,14 @@ internal enum class ToolbarAction(val title: String, val icon: Int) {
                 null
             } ?: return defaults(wide)
             if (value.isEmpty()) return emptyList()
+            val name = key(wide)
+            val oldDefault = defaults(wide).filterNot { it == REFINE }.joinToString(",") { it.name }
+            // The 0.8.0 tablet row had a pen instead of Hide and only four slots.
+            val released = if (wide) "SAVED,INK,ALOUD,TRANSLATE" else "SAVED,HIDE,ALOUD,TRANSLATE"
+            if ((value == released || value == oldDefault) && !prefs.data.contains("$name.custom")) {
+                prefs.data.edit().remove(name).apply()
+                return defaults(wide)
+            }
             val saved = value.split(',')
             if (saved.size > capacity(wide) || saved.distinct() != saved) return defaults(wide)
             return saved.map { id ->
@@ -43,7 +58,8 @@ internal enum class ToolbarAction(val title: String, val icon: Int) {
         }
 
         fun save(prefs: Prefs, wide: Boolean, actions: List<ToolbarAction>) {
-            prefs.data.edit().putString(key(wide), actions.joinToString(",") { it.name }).apply()
+            val name = key(wide)
+            prefs.data.edit().putBoolean("$name.custom", true).putString(name, actions.joinToString(",") { it.name }).apply()
         }
     }
 }
@@ -105,7 +121,8 @@ internal class ToolbarEditor(
             val line = context.row()
             for (action in row) {
                 val icon = ImageView(context).apply { setImageResource(action.icon) }
-                val label = context.label(action.title, 13f, colors.ink).apply {
+                val title = if (action.requiresPro) "${action.title} · Pro" else action.title
+                val label = context.label(title, 13f, colors.ink).apply {
                     gravity = Gravity.CENTER
                     importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
                 }
@@ -113,7 +130,7 @@ internal class ToolbarEditor(
                     gravity = Gravity.CENTER
                     minimumHeight = context.dp(62)
                     setPadding(0, context.dp(6), 0, context.dp(6))
-                    contentDescription = action.title
+                    contentDescription = title
                     isFocusable = true
                     addView(icon, context.dp(24), context.dp(24))
                     item(label, 2)

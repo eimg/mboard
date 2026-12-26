@@ -8,7 +8,7 @@ import android.widget.LinearLayout
 import kotlin.math.ceil
 
 /** Three buttons arrive in display order (second, best, third or literal). */
-internal class SuggestionRow(context: Context, private val keepLiteral: Boolean) : LinearLayout(context) {
+internal class SuggestionRow @JvmOverloads constructor(context: Context, private val keepLiteral: Boolean = false) : LinearLayout(context) {
     private val gap = context.dp(6)
     private val start = context.dp(2)
     private var fittedWidth = -1

@@ -5,6 +5,7 @@ import android.inputmethodservice.InputMethodService
 import android.media.AudioManager
 import android.os.SystemClock
 import android.text.InputType
+import android.view.Choreographer
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowInsets
@@ -600,21 +601,26 @@ internal class Keyboard : InputMethodService(), TouchTarget {
 
     private fun allowed(action: ToolbarAction) = when (action) {
         ToolbarAction.SAVED -> rules.canInsertText
-        ToolbarAction.TRANSLATE, ToolbarAction.INK -> rules.assist
+        ToolbarAction.TRANSLATE, ToolbarAction.TRANSLATE_NOW, ToolbarAction.READ_ALOUD,
+        ToolbarAction.REFINE, ToolbarAction.INSTRUCTION, ToolbarAction.INK -> rules.assist
         ToolbarAction.EMOJI -> !rules.sensitive && rules.canInsertText
         else -> true
     }
 
-    private fun online(action: ToolbarAction) = action == ToolbarAction.TRANSLATE && proAllowed()
-
-    private fun shortcut(action: ToolbarAction) = Tool("", action.title, icon = action.icon,
+    private fun shortcut(action: ToolbarAction, online: Boolean) = Tool("", action.title, icon = action.icon,
         // Recording keeps the microphone. Only Hide can interrupt it.
-        enabled = listening == null || action == ToolbarAction.HIDE, online = online(action),
+        enabled = listening == null || action == ToolbarAction.HIDE,
+        online = online && (action.requiresPro || action == ToolbarAction.TRANSLATE || action == ToolbarAction.TRANSLATE_NOW),
+        holdOnly = action.requiresPro && !online,
         hold = Tool.Hold("Customize Toolbar") { customize(action) }) {
         if (active && allowed(action)) when (action) {
             ToolbarAction.SAVED -> savedText()
             ToolbarAction.HIDE -> requestHideSelf(0)
             ToolbarAction.TRANSLATE -> openWorkspace()
+            ToolbarAction.TRANSLATE_NOW -> openWorkspace(WorkspacePanel.Opening.TRANSLATE)
+            ToolbarAction.READ_ALOUD -> openWorkspace(WorkspacePanel.Opening.READ_ALOUD)
+            ToolbarAction.REFINE -> if (proAllowed()) openWorkspace(WorkspacePanel.Opening.REFINE)
+            ToolbarAction.INSTRUCTION -> if (proAllowed()) openWorkspace(WorkspacePanel.Opening.INSTRUCTION)
             ToolbarAction.INK -> handwriting()
             ToolbarAction.EMOJI -> openEmoji()
             ToolbarAction.EDIT -> editing()
@@ -759,59 +765,93 @@ internal class Keyboard : InputMethodService(), TouchTarget {
     }
 
     /** Copied text and the current draft share one panel. Only a verified draft can be replaced. */
-    private fun openWorkspace() {
+    private fun openWorkspace(opening: WorkspacePanel.Opening = WorkspacePanel.Opening.PREVIEW) {
         if (!active || !rules.assist) return
         session.finish()
         if (!active || !rules.assist || !editor.usable) return
         val epoch = editor.epoch
-        val review = editor.reviewDraft()
-        // With the caret inside the text, show the field but offer no edit that could misplace it.
-        val whole = review ?: editor.wholeField()
-        val at = whole ?: editor.read(256)
-        val text = whole?.let { it.left + it.right }.orEmpty()
-        val fits = try {
-            text.isBlank() || ReadingLimit.KEYBOARD.validate(text) > 0
-        } catch (_: Passage.Problem) { false }
-        val draft = if (text.isBlank() || !fits) null else
-            WorkspaceDraft(text, canReplace = review?.whole == true, canAppend = review != null)
-        val notice = when {
-            !fits -> ReadingLimit.KEYBOARD.message
-            draft != null -> if (review == null) "စာထည့်ရန် စာအဆုံးတွင် တစ်ချက်တို့ပါ။" else null
-            at != null && at.collapsed && at.left.isBlank() && at.right.isBlank() -> null
-            else -> "စာမရွေးဘဲ စာအဆုံးတွင် တစ်ချက်တို့ပါ။ စာရိုက်ကွက်က စာအပြည့်အစုံ ဖတ်ခွင့်ပြုရန် လိုပါသည်။"
+        val start = selectionStart
+        val end = selectionEnd
+        // Bind one-tap actions to the text at the tap. A host can replace the
+        // same number of characters before the first frame without moving the caret.
+        val initial = if (opening == WorkspacePanel.Opening.PREVIEW) null else editor.read(64)
+        if (!active || !rules.assist || editor.epoch != epoch || !editor.usable ||
+            start != selectionStart || end != selectionEnd) return
+        if (initial != null && initial.atEnd && initial.position == 0 && initial.left.isEmpty() &&
+            opening != WorkspacePanel.Opening.INSTRUCTION) {
+            showToolbarNotice("အရင်ဆုံး စာရိုက်ပါ။", duration = 2000)
+            return
         }
-        val caret = at?.takeIf { it.collapsed }
+        val action = if (initial == null) WorkspacePanel.Opening.PREVIEW else opening
+        val online = proAllowed()
+        var at = initial
         lateinit var panel: WorkspacePanel
         fun current() = active && tray === panel && editor.epoch == epoch && editor.usable && rules.assist &&
             anchored === at
         fun edit(before: Int, value: String, draftEdit: Boolean) {
-            if (caret == null || !current()) return panel.rejected(FIELD_CHANGED)
+            val caret = at
+            if (caret == null || !caret.collapsed || !current()) return panel.rejected(FIELD_CHANGED)
             applyReviewed(caret, before, value, draftEdit = draftEdit)
         }
         val host = WorkspaceHost(
-            draft, canInsert = caret != null, microphone = { at != null && voiceAllowed() },
-            proAllowed = ::proAllowed, current = ::current,
-            verified = { current() && at != null && at.matches(editor.read(maxOf(256, at.left.length, at.right.length))) && current() },
-            insert = { value -> edit(0, if (caret == null) value else Transcript.insertion(caret, value, prefs.spacing), false) },
+            microphone = { voiceAllowed() }, proAllowed = ::proAllowed, current = ::current,
+            verified = {
+                val window = at
+                current() && window != null &&
+                    window.matches(editor.read(maxOf(256, window.left.length, window.right.length))) && current()
+            },
+            insert = { value -> at?.let { edit(0, Transcript.insertion(it, value, prefs.spacing), false) } },
             apply = { value, replace ->
-                if (replace) edit(caret?.left?.length ?: 0, value, true) else edit(0, "\n\n" + value, true)
+                if (replace) edit(at?.left?.length ?: 0, value, true) else edit(0, "\n\n" + value, true)
             },
             freeMemory = ::freeSpeechMemory, setup = { openScreen(Models::class.java) },
             translator = createTranslator(), record = createRecording, pro = pro
         )
-        panel = WorkspacePanel(this, at != null && proAllowed(), ::dismiss, host,
-            onlineDotColor = (surface?.palette ?: panelPalette).onlineDotColor)
+        panel = WorkspacePanel(this, online, ::dismiss, host, onlineDotColor = (surface?.palette ?: panelPalette).onlineDotColor)
         showPanel(panel)
-        anchored = at
-        freeSpeechMemory()
-        panel.begin(notice)
+        anchored = initial
+        panel.prepareForDraft(action)
+        // Post from the frame callback so the panel draws before any whole-field reads.
+        Choreographer.getInstance().postFrameCallback {
+            main.post {
+                if (!current()) return@post
+                if (selectionStart != start || selectionEnd != end) return@post dismiss()
+                freeSpeechMemory()
+                val review = editor.reviewDraft()
+                if (!current()) return@post
+                val whole = review ?: editor.wholeField()
+                if (!current()) return@post
+                val window = whole ?: editor.read(256)
+                if (!current()) return@post
+                if (initial != null && !initial.matches(window)) return@post dismiss()
+                at = window
+                anchored = window
+                val text = whole?.let { it.left + it.right }.orEmpty()
+                val fits = try {
+                    text.isBlank() || ReadingLimit.KEYBOARD.validate(text) > 0
+                } catch (_: Passage.Problem) { false }
+                val draft = if (text.isBlank() || !fits) null else
+                    WorkspaceDraft(text, canReplace = review?.whole == true, canAppend = review != null)
+                val notice = when {
+                    !fits -> ReadingLimit.KEYBOARD.message
+                    draft != null -> if (review == null) "စာထည့်ရန် စာအဆုံးတွင် တစ်ချက်တို့ပါ။" else null
+                    // A blank surrounding window can be a clipped draft. Only a complete
+                    // field can authorize starting Voice Instruction with no source.
+                    whole != null -> null
+                    action != WorkspacePanel.Opening.INSTRUCTION && window != null &&
+                        window.collapsed && window.left.isBlank() && window.right.isBlank() -> null
+                    else -> "စာမရွေးဘဲ စာအဆုံးတွင် တစ်ချက်တို့ပါ။ စာရိုက်ကွက်က စာအပြည့်အစုံ ဖတ်ခွင့်ပြုရန် လိုပါသည်။"
+                }
+                panel.begin(draft, window?.collapsed == true, notice, action, readable = window != null)
+            }
+        }
     }
 
     private fun freeSpeechMemory() {
         savedAudio.reader?.releaseReaderResources() ?: BurmeseVoice.releaseWarmVoice()
     }
 
-    private fun showVoiceNotice(message: String, setup: Boolean = false) {
+    private fun showToolbarNotice(message: String, setup: Boolean = false, duration: Long = 0) {
         closePanel()
         voiceNotice = label(message, 14f, surface?.palette?.ink ?: panelPalette.ink).apply {
             setPadding(dp(5), 0, dp(5), 0)
@@ -833,6 +873,15 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             }
         }
         toolbar()
+        if (duration > 0) {
+            val notice = voiceNotice
+            main.postDelayed({
+                if (active && voiceNotice === notice) {
+                    voiceNotice = null
+                    toolbar()
+                }
+            }, duration)
+        }
     }
 
     private fun proAllowed() = rules.assist && prefs.proEnabled && voiceAllowed()
@@ -843,11 +892,11 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         clearInteractions()
         freeSpeechMemory()
         if (!prefs.keyboardDictation || !canRecord()) {
-            return showVoiceNotice(getString(R.string.mic_setup), setup = true)
+            return showToolbarNotice(getString(R.string.mic_setup), setup = true)
         }
         val at = editor.readForExplicitEdit(256)
         if (at == null || !at.collapsed || !editor.usable) {
-            return showVoiceNotice("စာမရွေးဘဲ တစ်ချက်တို့ပါ။")
+            return showToolbarNotice("စာမရွေးဘဲ တစ်ချက်တို့ပါ။")
         }
         anchored = at
         val online = !offline && proAllowed()
@@ -876,7 +925,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
                 }
             },
             feedback = { feedback(false) }, recovered = { offer(it, true) },
-            problem = { showVoiceNotice(it.substringBefore("။ ")) }) { text ->
+            problem = { showToolbarNotice(it.substringBefore("။ ")) }) { text ->
             when {
                 !voiceAllowed() || text.isBlank() -> dismiss()
                 unchanged() ->
@@ -960,7 +1009,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             }
             else -> {
                 val message = if (result == STALE) FIELD_CHANGED else CHECK_FIELD
-                (tray as? WorkspacePanel)?.rejected(message) ?: showVoiceNotice(message)
+                (tray as? WorkspacePanel)?.rejected(message) ?: showToolbarNotice(message)
             }
         }
     }
@@ -1042,9 +1091,10 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             }
         }
         // Suggestions keep their own Undo and replace the wide pen shortcut.
-        val besideSuggestions = if (wideSuggestions) shortcuts.filterNot { it == ToolbarAction.INK }.take(3)
+        val online = proAllowed()
+        val besideSuggestions = if (wideSuggestions) shortcuts.filterNot { it == ToolbarAction.INK }.take(4)
             else emptyList()
-        besideSuggestions.firstOrNull()?.let { tools += shortcut(it) }
+        besideSuggestions.firstOrNull()?.let { tools += shortcut(it, online) }
         if (minimal) tools += Tool("", content = emptyToolbarSpace)
         if (compact && voice != null) {
             tools += Tool("", content = voice.preview)
@@ -1097,11 +1147,11 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         } else if (customizable) {
             val remaining = if (wideSuggestions) besideSuggestions.drop(1)
                 else shortcuts
-            remaining.mapTo(tools, ::shortcut)
+            remaining.mapTo(tools) { shortcut(it, online) }
         }
         if (voice != null) {
             tools += Tool("", weight = 0f, content = voice.microphone)
-        } else if (proAllowed()) {
+        } else if (online) {
             tools += Tool("", "Dictation", 0f, icon = R.drawable.ic_toolbar_mic, online = true,
                 hold = Tool.Hold("Offline Dictation", release = "Offline") { dictate(offline = true) }) { dictate() }
         } else {

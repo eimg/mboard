@@ -257,7 +257,7 @@ final class KeyboardViewController: UIInputViewController {
         didSet {
             readingIndicator?.cancel()
             readingIndicator = nil
-            if translationCaretTask != nil && translationPanel == nil {
+            if translationCaretTask != nil && translationPanel == nil && toolPanel == nil {
                 clearSuggestions()
                 updateToolbarLayout()
                 readingIndicator = Task { [weak self] in
@@ -1202,7 +1202,11 @@ final class KeyboardViewController: UIInputViewController {
 
     private func closeTool() {
         guard let panel = toolPanel else { return }
-        (panel as? WorkspacePanel)?.retire()
+        if let workspace = panel as? WorkspacePanel {
+            // A cooperative stop lets the scanner reverse its last caret move.
+            if workspace.loadingDraft { stopReading = true }
+            workspace.retire()
+        }
         (panel as? HandwritingPanel)?.retire()
         clearSavedTextUndo()
         toolPanel = nil
@@ -1255,7 +1259,7 @@ final class KeyboardViewController: UIInputViewController {
         (toolPanel as? SavedTextPanel)?.undoID = nil
     }
 
-    private func openWorkspace() {
+    private func openWorkspace(_ opening: WorkspacePanel.Opening = .preview) {
         guard availableToolDocument != nil, translationEligible else { return }
         playKeyFeedback()
         // Keep one mode through the asynchronous whole-field scan.
@@ -1264,15 +1268,12 @@ final class KeyboardViewController: UIInputViewController {
         clearTranslation()
         finishComposition()
         let anchor = editHost.context
-        if fieldIsEmpty || anchor.selection?.isEmpty == false {
-            presentWorkspace(at: anchor, online: online)
-        } else {
-            let request = TranslationBridge.Request(id: UUID(), invoked: Date(), includesWholeField: true, supportsLongDrafts: true)
-            captureTranslation(request, via: nil, context: anchor, workspaceOnline: online)
+        let empty = fieldIsEmpty
+        if empty && (opening == .refine || opening == .translate || opening == .readAloud) {
+            showTranslationNotice("အရင်ဆုံး စာရိုက်ပါ။", duration: 2)
+            return
         }
-    }
-
-    private func presentWorkspace(at anchor: HostContext, online: Bool, field: TranslationField? = nil, notice: String? = nil) {
+        let scan = !empty && anchor.selection?.isEmpty != false
         guard let document = availableToolDocument, translationEligible, anchor.document == document,
               anchor.matchesWorkspace(editHost.context) else { return }
         releaseTypingCaches()
@@ -1319,8 +1320,24 @@ final class KeyboardViewController: UIInputViewController {
             didType()
             refreshDictation()
         }
+        guard scan else {
+            presentTool(panel, document: document)
+            panel.begin(nil, opening: anchor.selection?.isEmpty == false ? .preview : opening)
+            return
+        }
+        panel.prepareForDraft(opening: opening)
+        // Commit the panel before the first proxy move, even for short drafts.
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak self, weak panel] in
+            Task { @MainActor in
+                guard let self, let panel, self.toolPanel === panel else { return }
+                guard current() else { self.closeTool(); return }
+                let request = TranslationBridge.Request(id: UUID(), invoked: Date(), includesWholeField: true, supportsLongDrafts: true)
+                self.captureTranslation(request, via: nil, context: anchor, workspace: panel, opening: opening)
+            }
+        }
         presentTool(panel, document: document)
-        panel.begin(field, notice: notice)
+        CATransaction.commit()
     }
 
     private func openHandwriting() {
@@ -3052,6 +3069,10 @@ final class KeyboardViewController: UIInputViewController {
         case .saved: openSavedText()
         case .hide: hideKeyboard()
         case .translate: openWorkspace()
+        case .translateNow: openWorkspace(.translate)
+        case .readAloud: openWorkspace(.readAloud)
+        case .refine: if workspaceOnline { openWorkspace(.refine) }
+        case .instruction: if workspaceOnline { openWorkspace(.instruction) }
         case .handwriting: openHandwriting()
         case .emoji: openEmoji()
         case .themes: openToolbarThemes()
@@ -3187,7 +3208,7 @@ final class KeyboardViewController: UIInputViewController {
         expandToolbarButton.isHidden = !compact
         actionButtons[.saved]?.isEnabled = textDocumentProxy.permitsDictationInput && (!stripDismissed || localVoice.phase == .idle)
         let prose = textDocumentProxy.permitsPersonalSuggestions
-        var actions = toolbarActions.filter { prose || ($0 != .handwriting && $0 != .translate) }
+        var actions = toolbarActions.filter { prose || !$0.needsProse }
         if compact {
             actions = showingPaste ? [.saved] : []
         } else if wideSuggestions {
@@ -3413,7 +3434,7 @@ private extension KeyboardViewController {
         }) == NOTIFY_STATUS_OK { translationObserver = token }
     }
 
-    func showTranslationNotice(_ text: String) {
+    func showTranslationNotice(_ text: String, duration: TimeInterval = 4) {
         guard translationEligible else { return }
         translationNoticeTimer?.invalidate()
         inlineNotice = nil
@@ -3422,7 +3443,7 @@ private extension KeyboardViewController {
         translationNoticeAnchor = editHost.context
         refreshDictation()
         UIAccessibility.post(notification: .announcement, argument: text)
-        translationNoticeTimer = Timer.scheduledTimer(withTimeInterval: 4, repeats: false) { [weak self] _ in
+        translationNoticeTimer = Timer.scheduledTimer(withTimeInterval: duration, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.dismissTranslationNotice() }
         }
     }
@@ -3499,7 +3520,8 @@ private extension KeyboardViewController {
         captureTranslation(request, via: bridge, context: context)
     }
 
-    func captureTranslation(_ request: TranslationBridge.Request, via bridge: TranslationBridge?, context: HostContext, workspaceOnline: Bool? = nil) {
+    func captureTranslation(_ request: TranslationBridge.Request, via bridge: TranslationBridge?, context: HostContext,
+                            workspace: WorkspacePanel? = nil, opening: WorkspacePanel.Opening = .preview) {
         var anchor = context
         if editor.isMarked {
             guard request.includesWholeField == true, context.selection?.isEmpty != false else {
@@ -3527,22 +3549,20 @@ private extension KeyboardViewController {
                     if editHost.context != field.anchor, editHost.context.document == field.anchor.document {
                         showTranslationNotice("စာရိုက်မည့်နေရာ စစ်ဆေးပါ")
                     }
-                } else if translationEligible {
-                    if let online = workspaceOnline {
-                        if case .selected(let text) = reply {
+                } else if let workspace {
+                    if toolPanel === workspace {
+                        if !translationContextEligible || !field.anchor.matchesWorkspace(editHost.context) {
+                            closeTool()
+                        } else if case .selected(let text) = reply {
                             let verified = TranslationField(anchor: field.anchor, source: text, canReplace: fullyVisible, allowsLongDrafts: true)
-                            presentWorkspace(at: field.anchor, online: online, field: verified)
-                        } else if editHost.context == field.anchor {
-                            presentWorkspace(at: field.anchor, online: online, notice: reply == .tooLong ? ReadingLimit.draft.message : "Couldn’t read the full draft. Paste text instead.")
+                            workspace.begin(verified, opening: opening)
                         } else {
-                            showTranslationNotice("စာရိုက်မည့်နေရာ စစ်ဆေးပါ")
+                            workspace.begin(nil, notice: reply == .tooLong ? ReadingLimit.draft.message : "Couldn’t read the full draft. Paste text instead.")
                         }
-                    } else {
-                        answerTranslation(request, via: bridge, at: editHost.context, reply: reply, canReplace: fullyVisible)
                     }
-                } else {
-                    bridge?.finish(request)
-                }
+                } else if translationEligible {
+                    answerTranslation(request, via: bridge, at: editHost.context, reply: reply, canReplace: fullyVisible)
+                } else { bridge?.finish(request) }
                 let restored = editHost.context == field.anchor
                 if !restored || stopReading { hostDidChange(selectionChanged: !restored) }
                 finishQueuedInput(apply: restored)
@@ -3819,12 +3839,15 @@ private extension KeyboardViewController {
     }
 
     func trackSpeechContext(_ context: HostContext) {
-        (toolPanel as? WorkspacePanel)?.observe(context)
+        let workspace = toolPanel as? WorkspacePanel
+        let scanning = workspace?.loadingDraft == true && translationCaretTask != nil
+        if !scanning { workspace?.observe(context) }
         if let panel = toolPanel as? SavedTextPanel, savedTextUndo.observe(context, eligible: hostIsActive) {
             panel.undoID = nil
         }
         if translationNotice != nil, translationNoticeAnchor != context || !translationEligible { dismissTranslationNotice() }
-        if translationCaretTask != nil && !translationEligible
+        if scanning && !translationContextEligible { closeTool() }
+        if translationCaretTask != nil && !scanning && !translationEligible
             || translationRequest != nil && (translationAnchor != context || !translationEligible) {
             clearTranslation()
         }
@@ -4009,7 +4032,7 @@ private extension KeyboardViewController {
             let enabled = permitsLocalTextActions && hostIsActive && localVoice.phase == .idle
                 && pendingSpeechStart == nil && translationRequest == nil && reservation == nil
                 && (state == nil || state?.microphoneReleased == true)
-            for action in [ToolbarAction.translate, .handwriting] {
+            for action in ToolbarAction.allCases where action.needsProse {
                 actionButtons[action]?.isEnabled = enabled
             }
             actionButtons[.emoji]?.isEnabled = textDocumentProxy.permitsDictationInput
@@ -4024,8 +4047,15 @@ private extension KeyboardViewController {
                 }] : nil
             }
             let mode = permitsLocalTextActions && workspaceOnline ? "Pro online" : nil
-            if let button = actionButtons[.translate], button.accessibilityValue != mode {
-                button.accessibilityValue = mode
+            for action in [ToolbarAction.translate, .translateNow, .refine, .instruction] {
+                guard let button = actionButtons[action] else { continue }
+                if button.accessibilityValue != mode { button.accessibilityValue = mode }
+                // Leave the hold gesture and VoiceOver customization available offline.
+                if action.requiresPro {
+                    button.alpha = mode == nil ? 0.35 : 1
+                    if enabled && mode == nil { button.accessibilityTraits.insert(.notEnabled) }
+                    else if enabled { button.accessibilityTraits.remove(.notEnabled) }
+                }
             }
         }
         if reservation != pendingShortcutReservation { pendingShortcutReservation = nil }

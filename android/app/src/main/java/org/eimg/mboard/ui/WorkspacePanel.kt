@@ -47,7 +47,7 @@ internal class WorkspaceDraft(val text: String, val canReplace: Boolean, val can
 
 /** What the keyboard allows in one session. The panel never reads or edits the field itself. */
 internal class WorkspaceHost(
-    val draft: WorkspaceDraft?, val canInsert: Boolean, val microphone: () -> Boolean, val proAllowed: () -> Boolean,
+    val microphone: () -> Boolean, val proAllowed: () -> Boolean,
     val current: () -> Boolean,
     /** Reads the field again. Require it before anything leaves the device. */
     val verified: () -> Boolean,
@@ -65,6 +65,14 @@ internal class WorkspacePanel(
     context: Context, private var pro: Boolean, private val leave: () -> Unit, private val host: WorkspaceHost,
     onlineDotColor: Int = context.colors.onlineDotColor
 ) : Tray(context, "Language Tools", leave) {
+    enum class Opening { PREVIEW, TRANSLATE, READ_ALOUD, REFINE, INSTRUCTION }
+    private var stylePicker: RefinePicker? = null
+    private var pendingStyle: String? = null
+    private var loadingDraft = true
+    private var pendingPaste: (() -> Unit)? = null
+    private var captured: WorkspaceDraft? = null
+    private var canInsert = false
+    private var fieldReadable = true
     private data class Preview(
         val text: String = "", val source: WorkspaceDraft? = null, val transcript: String = "",
         val input: String = "my", val target: String = "en",
@@ -77,7 +85,7 @@ internal class WorkspacePanel(
     private enum class Voice(val icon: Int, val title: String) {
         CONTINUOUS(R.drawable.ic_infinity, "Continuous dictation"),
         MIC(R.drawable.ic_toolbar_mic, "Dictate"),
-        INTENT(R.drawable.ic_speaking, "Speak an instruction")
+        INSTRUCTION(R.drawable.ic_speaking, "Voice Instruction")
     }
     private class Capture(val voice: Voice, val stop: () -> Unit, val cancel: () -> Unit) {
         var starting = true
@@ -119,13 +127,13 @@ internal class WorkspacePanel(
     private var chosenVoice: String? = null
     private var rate = 1f
 
-    private val idle get() = live && !locked && capture == null && client == null && recovery == null && (row == Row.EDIT || row == Row.APPLY)
+    private val idle get() = live && !loadingDraft && !locked && capture == null && client == null && recovery == null && (row == Row.EDIT || row == Row.APPLY)
     private val editable get() = idle && !inspecting && host.current()
     // Restore also reconnects an identical paste to the captured field.
-    private val canRestore get() = host.draft != null && (state.source == null || state.text != host.draft.text)
+    private val canRestore get() = captured != null && (state.source == null || state.text != captured?.text)
     private val shown get() = if (inspecting) state.transcript else state.text
     private val pending get() = state.text.isNotBlank() && state.text != state.source?.text &&
-        (state.source?.let { it.canReplace || it.canAppend } ?: host.canInsert)
+        (state.source?.let { it.canReplace || it.canAppend } ?: canInsert)
 
     private var previewHint = true
     private var fittedViewport: Pair<Int, Int>? = null
@@ -270,19 +278,53 @@ internal class WorkspacePanel(
         prefs.haptics.play(this)
     }
 
-    /** Opening only shows verified local text. It never records, pastes or sends. */
-    fun begin(notice: String? = null) {
-        state = Preview(host.draft?.text.orEmpty(), host.draft).directed()
+    fun prepareForDraft(opening: Opening) {
+        render()
+        if (opening == Opening.REFINE && online) showStyles()
+    }
+
+    fun begin(draft: WorkspaceDraft?, canInsert: Boolean, notice: String? = null,
+              opening: Opening = Opening.PREVIEW, readable: Boolean = true) {
+        if (!loadingDraft || !live || !host.current()) return
+        loadingDraft = false
+        captured = draft
+        fieldReadable = readable
+        if (!readable) {
+            if (pro) disablePro()
+            arranged = null
+        }
+        this.canInsert = canInsert
+        state = Preview(draft?.text.orEmpty(), draft).directed()
+        pendingPaste?.let { paste ->
+            pendingPaste = null
+            return paste()
+        }
+        // A visible picker stays in place until the user makes a choice.
+        if (stylePicker != null && draft != null) return
         render(notice)
+        val chosen = pendingStyle
+        pendingStyle = null
+        if (!readable) return
+        when (opening) {
+            Opening.PREVIEW -> Unit
+            Opening.TRANSLATE -> if (state.text.isNotBlank()) translate()
+            Opening.READ_ALOUD -> if (state.text.isNotBlank()) listen(autoplay = true)
+            Opening.REFINE -> if (state.text.isNotBlank()) chosen?.let(::refine)
+            Opening.INSTRUCTION -> if (canInsert && (draft != null || notice == null)) record(Voice.INSTRUCTION)
+        }
     }
 
     override fun dispose() {
         super.dispose()
+        hideStyles()
+        pendingStyle = null
         cancelWork()
         endPlayback()
         popup?.dismiss()
         main.removeCallbacks(expire)
         history.clear()
+        captured = null
+        pendingPaste = null
         state = Preview()
         preview.text = ""
     }
@@ -306,7 +348,7 @@ internal class WorkspacePanel(
         if (live) lock(message)
     }
 
-    /** Opening sends nothing, so a session can go offline before any request. Pro itself stays on. */
+    /** Switch modes for this session only. */
     private fun switchMode() {
         if (!pro || !editable) return
         if (!host.proAllowed()) return endPro()
@@ -320,6 +362,12 @@ internal class WorkspacePanel(
 
     /** A rejected registration ends online work for the rest of this session. */
     private fun endPro(message: String = ProError(401).explanation) {
+        disablePro()
+        state = state.supported()
+        abort(message)
+    }
+
+    private fun disablePro() {
         pro = false
         online = false
         ViewCompat.removeAccessibilityAction(mode, AccessibilityActionCompat.ACTION_CLICK.id)
@@ -329,8 +377,6 @@ internal class WorkspacePanel(
         mode.isFocusable = false
         mode.contentDescription = null
         modeArrows.visibility = GONE
-        state = state.supported()
-        abort(message)
     }
 
     /** A target chosen in one mode, or restored by Undo, may not exist in the other. */
@@ -390,9 +436,16 @@ internal class WorkspacePanel(
     private fun joined(text: String) = if (state.text.isEmpty()) text else state.text + " " + text
 
     private fun pasteText() {
-        if (!editable) return
+        if (!editable && !(loadingDraft && live && host.current())) return
         var oversized = false
         val value = context.explicitPaste(ReadingLimit.KEYBOARD.bytes) { oversized = true }
+        // Use the clipboard item from the tap. Load the original first for Undo.
+        if (loadingDraft) pendingPaste = { acceptPaste(value, oversized) }
+        else acceptPaste(value, oversized)
+    }
+
+    private fun acceptPaste(value: String?, oversized: Boolean) {
+        if (!editable) return
         when {
             oversized -> render(ReadingLimit.KEYBOARD.message)
             value.isNullOrBlank() -> render("ကူးထားသောစာ မရှိပါ။")
@@ -406,7 +459,7 @@ internal class WorkspacePanel(
     }
 
     private fun restoreDraft() {
-        val draft = host.draft ?: return
+        val draft = captured ?: return
         if (!editable || !canRestore) return
         replace(Preview(draft.text, draft).directed())
         render()
@@ -497,14 +550,56 @@ internal class WorkspacePanel(
         render()
     }
 
+    private fun draftTools() = buildList {
+        if (online && state.transcript.isNotEmpty()) add(ToolMenu.Item("Transcript") { inspecting = true; render() })
+        if (canRestore) add(ToolMenu.Item("Restore original draft", run = ::restoreDraft))
+    }
+
     private fun refineMenu() {
         if (!editable || !more.isEnabled) return
-        menu(more, buildList {
-            if (online && state.text.isNotBlank()) for (style in listOf("Natural", "Polite", "Professional", "Friendly", "Shorter"))
-                add(ToolMenu.Item(style) { refine(style) })
-            if (online && state.transcript.isNotEmpty()) add(ToolMenu.Item("Transcript") { inspecting = true; render() })
-            if (canRestore) add(ToolMenu.Item("Restore original draft", run = ::restoreDraft))
-        })
+        if (online && state.text.isNotBlank()) showStyles() else menu(more, draftTools())
+    }
+
+    private fun showStyles() {
+        if (stylePicker != null) return
+        revision++
+        popup?.dismiss()
+        val picker = RefinePicker(context)
+        stylePicker = picker
+        picker.choose = choice@{ style ->
+            if (stylePicker !== picker || !live || !host.current()) return@choice
+            tapFeedback()
+            hideStyles()
+            if (loadingDraft) {
+                pendingStyle = style
+            } else {
+                render()
+                if (style != null) refine(style)
+            }
+        }
+        val tools = draftTools()
+        if (tools.isEmpty()) picker.tools.visibility = INVISIBLE
+        picker.tools.setOnClickListener {
+            if (live && stylePicker === picker) menu(it, tools)
+        }
+        for (index in 0 until childCount) {
+            val child = getChildAt(index)
+            if (child.visibility == VISIBLE) {
+                picker.hidden += child
+                child.visibility = GONE
+            }
+        }
+        addView(picker, LayoutParams(-1, -1))
+    }
+
+    private fun hideStyles() {
+        val picker = stylePicker ?: return
+        stylePicker = null
+        revision++
+        popup?.dismiss()
+        removeView(picker)
+        picker.hidden.forEach { it.visibility = VISIBLE }
+        picker.hidden.clear()
     }
 
     private fun translate() {
@@ -622,7 +717,7 @@ internal class WorkspacePanel(
         if (!editable || (!online && key != Voice.MIC)) return
         if (online && !host.proAllowed()) return endPro()
         if (!host.microphone()) return abort(context.getString(R.string.mic_setup))
-        if (online && key == Voice.INTENT && !state.text.fitsPro()) return render(PRO_LIMIT)
+        if (online && key == Voice.INSTRUCTION && !state.text.fitsPro()) return render(PRO_LIMIT)
         if (!host.verified()) return changed()
         tapFeedback()
         host.freeMemory()
@@ -728,7 +823,7 @@ internal class WorkspacePanel(
         val words = (pendingPreviews + liveWords).filter { it.isNotEmpty() }.joinToString(" ")
         partial = when {
             words.isEmpty() -> null
-            key == Voice.INTENT && state.text.isNotEmpty() -> state.text + "\n\n" + words
+            key == Voice.INSTRUCTION && state.text.isNotEmpty() -> state.text + "\n\n" + words
             else -> joined(words)
         }
     }
@@ -736,7 +831,7 @@ internal class WorkspacePanel(
     private fun drain(key: Voice) {
         if (client != null) return
         val audio = queue.removeFirstOrNull() ?: return render()
-        val instruction = key == Voice.INTENT
+        val instruction = key == Voice.INSTRUCTION
         if (!instruction) inFlight = audio.copyOf()
         val draft = state.text
         send(if (instruction) REFINING else WAITING, audio, null, {
@@ -771,13 +866,10 @@ internal class WorkspacePanel(
         if (!online || !editable || state.text.isBlank()) return
         if (!state.text.fitsPro()) return render(PRO_LIMIT)
         val target = PRO_STYLES.entries.firstOrNull { it.value == style }?.key
-        // Natural asks for Burmese. Keep a translated reply in its own language.
-        val wording = if (style == "Natural" && state.translated && state.input != "my")
-            PRO_STYLES[state.input] ?: style else style
         val draft = state.text
         steps = emptyList()
         row = if (target == null) Row.EDIT else Row.WORK
-        send(if (target == null) REFINING else TRANSLATING, null, style, { refine(draft, wording) }) { reply ->
+        send(if (target == null) REFINING else TRANSLATING, null, style, { refine(draft, style) }) { reply ->
             row = Row.EDIT
             val text = (reply.opt("text") as? String).orEmpty().trim()
             when {
@@ -1023,6 +1115,7 @@ internal class WorkspacePanel(
 
     private fun render(message: String? = null, retryStyle: String? = null, reading: Status.Reading? = null) {
         if (!live) return
+        hideStyles()
         revision++
         popup?.dismiss()
         popup = null
@@ -1032,7 +1125,7 @@ internal class WorkspacePanel(
         val listening = row == Row.LISTEN
         val canEdit = editable
         val empty = state.text.isEmpty()
-        paste.available(canEdit)
+        paste.available(loadingDraft || canEdit)
         undo.available(canEdit && history.isNotEmpty())
         val readable = shown.isNotBlank() && partial == null
         copy.available(readable && (idle || listening || locked))
@@ -1048,7 +1141,7 @@ internal class WorkspacePanel(
             mode.isEnabled = canEdit
             modeArrows.alpha = if (canEdit) 1f else .38f
         }
-        more.contentDescription = if (online) "Refine and more" else "Draft tools"
+        more.contentDescription = if (online) "Refine" else "Draft tools"
         more.available(canEdit && (canRestore || (online && (!empty || state.transcript.isNotEmpty()))))
         clear.available(idle && (inspecting || (!empty && canEdit)))
         clear.setImageResource(if (inspecting) R.drawable.ic_back else R.drawable.ic_trash)
@@ -1058,7 +1151,7 @@ internal class WorkspacePanel(
         val text = message ?: progress ?: if (capture != null) context.getString(R.string.mic_recording) else ""
         val hint = shown.isEmpty() && partial == null
         val content = partial ?: shown.ifEmpty {
-            if (text.isNotEmpty()) "" else if (host.microphone()) "မိုက်ကိုနှိပ်ပြီး ပြောပါ သို့မဟုတ် စာကူးထည့်ပါ။" else "စာကူးထည့်ပါ။"
+            if (loadingDraft || text.isNotEmpty()) "" else if (fieldReadable && host.microphone()) "မိုက်ကိုနှိပ်ပြီး ပြောပါ သို့မဟုတ် စာကူးထည့်ပါ။" else "စာကူးထည့်ပါ။"
         }
         val changed = preview.text.toString() != content
         if (changed || previewHint != hint) {
@@ -1115,7 +1208,6 @@ internal class WorkspacePanel(
             button.setImageResource(if (recording) R.drawable.ic_speech_stop else key.icon)
             button.contentDescription = when {
                 recording -> "Stop recording"
-                key == Voice.INTENT && !empty -> "Refine by voice"
                 else -> key.title
             } + if (online && !recording) ", Pro online" else ""
             button.setColorFilter(if (recording) palette.onAccent else palette.accent)
@@ -1171,7 +1263,7 @@ internal class WorkspacePanel(
                     buttons.addView(capsule, context.dp(116), context.dp(48))
                     buttons.addView(View(context), LayoutParams(0, 1, 1f))
                 }
-                for ((key, button) in voiceButtons) if (online || key == Voice.MIC) buttons.addView(button, circle())
+                for ((key, button) in voiceButtons) if (fieldReadable && (online || key == Voice.MIC)) buttons.addView(button, circle())
                 if (actions == Actions.PENDING) buttons.addView(commit, circle())
             }
             Row.APPLY -> {
@@ -1202,6 +1294,7 @@ internal class WorkspacePanel(
 
     // Keep a readable capsule on the narrowest floating keyboard, then enlarge the circles.
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (stylePicker != null) return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         if (row == Row.EDIT) {
             val width = MeasureSpec.getSize(widthMeasureSpec)
             val room = if (context.tabletWindow && width >= context.dp(Dimensions.WIDE_PANEL_WIDTH)) context.dp(actionWidth)
@@ -1217,6 +1310,8 @@ internal class WorkspacePanel(
                     this.width = diameter
                     height = diameter
                     marginStart = if (empty && index == 0) 0 else gap
+                    // An attached row may have resolved the previous width's margins already.
+                    resolveLayoutDirection(buttons.layoutDirection)
                 }
             }
             if (!empty) {

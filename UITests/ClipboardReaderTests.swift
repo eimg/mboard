@@ -109,6 +109,21 @@ final class ClipboardReaderTests: XCTestCase {
     }
 
     func testWorkspaceToolbarMigration() {
+        let name = "Toolbar-" + UUID().uuidString
+        let store = UserDefaults(suiteName: name)!
+        defer { store.removePersistentDomain(forName: name) }
+        store.set(["saved", "hide", "aloud", "translate"], forKey: "toolbarActions")
+        store.set(["saved", "handwriting", "hide", "aloud", "translate"], forKey: "wideToolbarActions")
+        for wide in [false, true] {
+            XCTAssertEqual(ToolbarAction.load(wide: wide, from: store), ToolbarAction.defaults(wide: wide))
+        }
+        store.set(["saved", "hide", "translate"], forKey: "toolbarActions")
+        XCTAssertEqual(ToolbarAction.load(wide: false, from: store), ToolbarAction.defaults(wide: false))
+        ToolbarAction.save([.saved, .hide, .translate], wide: false, to: store)
+        XCTAssertEqual(ToolbarAction.load(wide: false, from: store), [.saved, .hide, .translate])
+        XCTAssertEqual(ToolbarAction.defaults(wide: false), [.saved, .hide, .refine, .translate])
+        XCTAssertEqual(ToolbarAction.migrate(["readAloud", "translateNow", "refine", "translate"], wide: false),
+                       [.readAloud, .translateNow, .refine, .translate])
         XCTAssertEqual(ToolbarAction.migrate(["saved", "hide", "aloud", "translate"], wide: false),
                        [.saved, .hide, .translate])
         XCTAssertEqual(ToolbarAction.migrate(["reader", "emoji", "aloud"], wide: false), [.translate, .emoji])

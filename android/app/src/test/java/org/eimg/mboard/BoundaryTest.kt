@@ -377,6 +377,15 @@ class BoundaryTest {
     @Test fun toolbarRejectsMalformedAndOversizedLayouts() {
         val prefs = Prefs(activity)
         val defaults = ToolbarAction.defaults(false)
+        prefs.data.edit().putString("toolbar", "SAVED,HIDE,ALOUD,TRANSLATE")
+            .putString("wideToolbar", "SAVED,INK,ALOUD,TRANSLATE").apply()
+        assertEquals(defaults, ToolbarAction.load(prefs, false))
+        assertEquals(ToolbarAction.defaults(true), ToolbarAction.load(prefs, true))
+        prefs.data.edit().putString("toolbar", "SAVED,HIDE,TRANSLATE").apply()
+        assertEquals(defaults, ToolbarAction.load(prefs, false))
+        val withoutWand = defaults.filterNot { it == ToolbarAction.REFINE }
+        ToolbarAction.save(prefs, false, withoutWand)
+        assertEquals(withoutWand, ToolbarAction.load(prefs, false))
         prefs.data.edit().putInt("toolbar", 1).apply()
         assertEquals(defaults, ToolbarAction.load(prefs, false))
         for (value in listOf("SAVED,UNKNOWN", "SAVED,SAVED", "SAVED,HIDE,ALOUD,TRANSLATE,INK")) {
@@ -385,7 +394,7 @@ class BoundaryTest {
         }
         // The three earlier speech and translation shortcuts became one.
         for ((value, expected) in listOf(
-            "SAVED,HIDE,ALOUD,TRANSLATE" to listOf(ToolbarAction.SAVED, ToolbarAction.HIDE, ToolbarAction.TRANSLATE),
+            "HIDE,SAVED,ALOUD,TRANSLATE" to listOf(ToolbarAction.HIDE, ToolbarAction.SAVED, ToolbarAction.TRANSLATE),
             "READER,INK,ALOUD" to listOf(ToolbarAction.TRANSLATE, ToolbarAction.INK))) {
             prefs.data.edit().putString("toolbar", value).apply()
             assertEquals(value, expected, ToolbarAction.load(prefs, false))

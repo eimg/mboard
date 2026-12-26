@@ -1,4 +1,5 @@
 import AVFoundation
+import Combine
 import UIKit
 import WebKit
 import XCTest
@@ -105,8 +106,11 @@ final class SpeechPreviewTests: XCTestCase {
         let url = try store.folder(item.id).appendingPathComponent(SavedAudioStore.audioName)
         try Data("incomplete".utf8).write(to: url)
         library.setListening(true)
+        let indexed = expectation(description: "Indexed saved requests despite damaged audio")
+        let observation = library.$items.dropFirst().prefix(1).sink { _ in indexed.fulfill() }
+        defer { observation.cancel() }
         library.activate()
-        for _ in 0..<100 where library.items.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+        await fulfillment(of: [indexed], timeout: 15)
         XCTAssertEqual(library.items, [item])
         XCTAssertNil(library.files[item.id])
         XCTAssertNil(library.rendering)

@@ -191,7 +191,12 @@ class PrivatePilot(unittest.TestCase):
         self.assertFalse(self.state.inflight.active)
         self.assertIsNone(self.db.execute("SELECT * FROM budget").fetchone())
 
-    def test_style_allowlist_accepts_extra_languages(self):
+    def test_style_allowlist_accepts_refinements_and_extra_languages(self):
+        for style in ("Natural", "Polite", "Professional", "Casual", "Friendly", "Confident", "Shorter", "Funny",
+                      "Sarcastic", "Romantic", "Simpler", "Longer", "Formal",
+                      "Playful", "Dramatic", "Poetic", "Gen Z", "Add Emojis"):
+            with self.subTest(style=style):
+                self.assertEqual(pilot.validate(pilot.Payload(op="style", style=style, draft="က")), b"")
         self.assertEqual(
             self.post(b'{"op":"style","style":"Klingon","draft":"test"}').status_code, 400
         )

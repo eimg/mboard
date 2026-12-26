@@ -77,7 +77,13 @@ final class WorkspacePanel: KeyboardToolPanel {
     private let fullAccess: Bool, microphone: Bool, canInsert: Bool
     private var pro: Bool
     private let proEnabled: () -> Bool
-    // Opening sends nothing, so a Pro session can go offline before any request.
+    enum Opening { case preview, translate, readAloud, refine, instruction }
+    private var workspaceViews = [UIView]()
+    private var stylePicker: RefinePicker?
+    private var pendingStyle: String?
+    private(set) var loadingDraft = false
+    private var pendingPaste: (items: [NSItemProvider], change: Int)?
+    private var loadingIndicator: Task<Void, Never>?
     private(set) var online: Bool
     private let dismiss: () -> Void
     private var local: LocalDictation?
@@ -94,7 +100,7 @@ final class WorkspacePanel: KeyboardToolPanel {
     private var queue: [Data] = []
     private var sending: Data?
     private var totalBytes = 0
-    private let mic = UIButton(type: .system), intent = UIButton(type: .system), commit = UIButton(type: .system)
+    private let mic = UIButton(type: .system), instruction = UIButton(type: .system), commit = UIButton(type: .system)
     private let meter = UIImageView(), spinner = UIActivityIndicatorView(style: .medium)
     private let activity = UIStackView()
     private let retry = UIButton(type: .system)
@@ -241,7 +247,7 @@ final class WorkspacePanel: KeyboardToolPanel {
         separator.backgroundColor = .separator
         separator.translatesAutoresizingMaskIntoConstraints = false
         translationGroup.addSubview(separator)
-        refine.showsMenuAsPrimaryAction = true
+        refine.addTarget(self, action: #selector(openStyles), for: .touchUpInside)
         refine.preferredMenuElementOrder = .fixed
         modeCaption.font = UIFontMetrics(forTextStyle: .caption2).scaledFont(
             for: .systemFont(ofSize: 11, weight: .medium), maximumPointSize: 15)
@@ -267,7 +273,6 @@ final class WorkspacePanel: KeyboardToolPanel {
         count.textAlignment = .right
         count.accessibilityIdentifier = "workspaceCount"
         count.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(count)
         preview.numberOfLines = 0
         preview.textAlignment = .center
         preview.adjustsFontForContentSizeCategory = true
@@ -296,7 +301,7 @@ final class WorkspacePanel: KeyboardToolPanel {
         activity.axis = .horizontal
         spinner.hidesWhenStopped = true
         for (button, id, action) in [(continuous, "Continuous", #selector(keepListening)),
-                                     (mic, "Dictate", #selector(dictate)), (intent, "Intent", #selector(instruct))] {
+                                     (mic, "Dictate", #selector(dictate)), (instruction, "Instruction", #selector(instruct))] {
             button.accessibilityIdentifier = "pro" + id
             button.addTarget(self, action: action, for: .touchUpInside)
             if microphone && (pro || button === mic) { controls.addSubview(button) }
@@ -307,7 +312,8 @@ final class WorkspacePanel: KeyboardToolPanel {
         commit.isHidden = true
         let topRule = UIView()
         topRule.backgroundColor = .separator
-        for view in [toolbar, topRule, scroll, activity, controls, modeSwitch] {
+        workspaceViews = [count, toolbar, topRule, scroll, activity, controls, modeSwitch]
+        for view in workspaceViews {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
@@ -366,6 +372,9 @@ final class WorkspacePanel: KeyboardToolPanel {
     }
 
     // A side profile with speech waves. Keep the symbol monochrome for tinted glass.
+    static let instructionIcon = UIGraphicsImageRenderer(size: CGSize(width: 22, height: 21)).image { _ in
+        speakingHead.draw(in: CGRect(x: 0, y: 0, width: 22, height: 21))
+    }.withRenderingMode(.alwaysTemplate)
     private static let speakingHead = UIGraphicsImageRenderer(size: CGSize(width: 30, height: 28)).image { _ in
         let head = UIBezierPath()
         head.move(to: CGPoint(x: 4, y: 25))
@@ -392,12 +401,30 @@ final class WorkspacePanel: KeyboardToolPanel {
         }
     }.withRenderingMode(.alwaysTemplate)
 
-    func begin(_ field: TranslationField?, notice: String? = nil) {
+    func prepareForDraft(opening: Opening = .preview) {
+        loadingDraft = true
+        render()
+        if opening == .refine && online { showStyles() }
+        loadingIndicator = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(150))
+            guard let self, !Task.isCancelled, loadingDraft else { return }
+            showStatus("Reading draft…")
+            spinner.startAnimating()
+        }
+    }
+
+    func begin(_ field: TranslationField?, notice: String? = nil, opening: Opening = .preview) {
+        guard !retired else { return }
+        loadingIndicator?.cancel()
+        loadingDraft = false
         captured = field
         source = field
         draft = field?.source ?? ""
         detectDirection()
-        render(notice)
+        let chosen = pendingStyle
+        pendingStyle = nil
+        // Keep the same buttons under the finger when capture completes mid-choice.
+        if stylePicker == nil || field == nil || pendingPaste != nil { render(notice) }
         loadLanguages()
         timeout = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] timer in
             MainActor.assumeIsolated {
@@ -408,6 +435,27 @@ final class WorkspacePanel: KeyboardToolPanel {
                     self.deadline = Date().addingTimeInterval(Self.idleInterval)
                 } else if Date() >= self.deadline { self.dismiss() }
             }
+        }
+        // An explicit Paste during the scan supersedes any requested shortcut.
+        if let pendingPaste {
+            self.pendingPaste = nil
+            if pendingPaste.change == UIPasteboard.general.changeCount {
+                paste(itemProviders: pendingPaste.items)
+            }
+            return
+        }
+        guard valid else { return }
+        if opening == .instruction {
+            // A confirmed empty field can start a new message. An unreadable field cannot.
+            if field != nil || (notice == nil && canInsert) { instruct() }
+            return
+        }
+        guard field != nil, !draft.isEmpty else { return }
+        switch opening {
+        case .translate: translateDraft()
+        case .readAloud: listen()
+        case .refine: if let chosen { run("style", style: chosen) }
+        case .preview, .instruction: break
         }
     }
 
@@ -440,9 +488,9 @@ final class WorkspacePanel: KeyboardToolPanel {
         modeDot.isHidden = !online
         modeSwitch.accessibilityLabel = modeCaption.text
         modeSwitch.accessibilityHint = !pro ? nil : online ? "Switches this session to Offline." : "Switches this session to Pro."
-        refine.accessibilityLabel = online ? "Refine and more" : "Draft tools"
-        voiceKeys = !microphone ? [] : online ? [continuous, mic, intent] : [mic]
-        for button in [continuous, intent] { button.isHidden = !online }
+        refine.accessibilityLabel = online ? "Refine" : "Draft tools"
+        voiceKeys = !microphone ? [] : online ? [continuous, mic, instruction] : [mic]
+        for button in [continuous, instruction] { button.isHidden = !online }
         layoutActions()
     }
 
@@ -472,6 +520,10 @@ final class WorkspacePanel: KeyboardToolPanel {
 
     func retire() {
         retired = true
+        hideStyles()
+        pendingStyle = nil
+        loadingIndicator?.cancel()
+        pendingPaste = nil
         timeout?.invalidate()
         lookup?.cancel()
         local?.tearDown()
@@ -499,7 +551,7 @@ final class WorkspacePanel: KeyboardToolPanel {
 
     private static let idleInterval: TimeInterval = 15 * 60
     private var valid: Bool { !retired && current() && (!online || proEnabled()) }
-    private var idle: Bool { mode == nil && job == nil && stage == nil }
+    private var idle: Bool { !loadingDraft && mode == nil && job == nil && stage == nil }
     private var pending: Bool { !draft.isEmpty && !draft.utf8.elementsEqual((source?.source ?? "").utf8) }
     // A paste detaches the field even if the text is identical. Edits can
     // change the preview while keeping its original field permissions.
@@ -584,6 +636,7 @@ final class WorkspacePanel: KeyboardToolPanel {
     }
 
     private func render(_ message: String? = nil, retryStyle: String? = nil) {
+        hideStyles()
         dismissApply()
         pasteRequest.cancel()
         menuRevision = UUID()
@@ -594,9 +647,11 @@ final class WorkspacePanel: KeyboardToolPanel {
         let canEdit = idle && !inspecting
         updateModeSwitch()
         refine.isEnabled = canEdit && (canRestore || (online && (!empty || !transcript.isEmpty)))
-        pasteButton.target = canEdit && fullAccess ? self : nil
+        pasteButton.target = (canEdit || loadingDraft) && fullAccess ? self : nil
         undoButton.isEnabled = canEdit && !history.isEmpty
-        refine.menu = refine.isEnabled ? refinementMenu() : nil
+        let toolsOnly = refine.isEnabled && (!online || empty)
+        refine.menu = toolsOnly ? UIMenu(children: draftTools()) : nil
+        refine.showsMenuAsPrimaryAction = toolsOnly
         speaker.isEnabled = (idle || listening) && (!empty || inspecting)
         speaker.menu = idle && speaker.isEnabled ? playbackMenu() : nil
         speaker.configuration?.baseForegroundColor = listening ? .systemBlue : .label
@@ -615,7 +670,7 @@ final class WorkspacePanel: KeyboardToolPanel {
         clear.configuration?.image = UIImage(systemName: inspecting ? "arrow.uturn.backward" : "trash")
         let hint = !fullAccess ? "စာအရင်ရေးပါ။ စာကူးထည့်ရန် Allow Full Access ဖွင့်ပါ။" :
             microphone ? "မိုက်ကိုနှိပ်ပြီး ပြောပါ သို့မဟုတ် စာကူးထည့်ပါ။" : "စာကူးထည့်ပါ။"
-        let content = inspecting ? transcript : empty ? (message == nil ? hint : "") : draft
+        let content = loadingDraft ? "" : inspecting ? transcript : empty ? (message == nil ? hint : "") : draft
         let limit: ReadingLimit = pasted || pending ? .keyboard : .draft
         count.text = nil
         if !empty, idle || listening, let units = limit.count(content), units >= limit.units * 9 / 10 {
@@ -626,7 +681,7 @@ final class WorkspacePanel: KeyboardToolPanel {
         showStatus(message)
         meter.isHidden = mode == nil || UIAccessibility.isReduceMotionEnabled
         if job == nil { spinner.stopAnimating() } else { spinner.startAnimating() }
-        for (button, key) in [(continuous, "continuous"), (mic, "dictate"), (intent, "intent")] {
+        for (button, key) in [(continuous, "continuous"), (mic, "dictate"), (instruction, "instruction")] {
             let recording = mode == key
             var config = Self.glass(prominent: recording)
             config.baseForegroundColor = recording ? .white : button === mic ? .systemBlue : .label
@@ -637,7 +692,7 @@ final class WorkspacePanel: KeyboardToolPanel {
                     button === mic ? UIImage(systemName: "mic.fill")?.withTintColor(.systemBlue, renderingMode: .alwaysOriginal) : Self.speakingHead)
             button.configuration = config
             let label = button === continuous ? "Continuous dictation" : button === mic ? "Dictate" :
-                (empty ? "Speak an instruction" : "Refine by voice")
+                "Voice Instruction"
             button.accessibilityLabel = recording ? "Stop recording" : label + (online ? " with Pro online" : "")
             button.isEnabled = canEdit || recording
         }
@@ -729,7 +784,12 @@ final class WorkspacePanel: KeyboardToolPanel {
 
     // Clipboard content stays in the preview until a separate edit or insert action.
     override func paste(itemProviders: [NSItemProvider]) {
-        guard fullAccess, valid, idle, !inspecting else { return }
+        guard fullAccess, !retired else { return }
+        if loadingDraft {
+            pendingPaste = (itemProviders, UIPasteboard.general.changeCount)
+            return
+        }
+        guard valid, idle, !inspecting else { return }
         pasteRequest.load(itemProviders) { [weak self] text in
             guard let self, valid, idle, !inspecting else { return }
             guard let text, !text.utf8.contains(0), text.contains(where: { !$0.isWhitespace }) else {
@@ -910,7 +970,7 @@ final class WorkspacePanel: KeyboardToolPanel {
 
     @objc private func keepListening() { record("continuous") }
     @objc private func dictate() { record("dictate") }
-    @objc private func instruct() { record("intent") }
+    @objc private func instruct() { record("instruction") }
     private func record(_ kind: String) {
         guard microphone else { return }
         if let local {
@@ -921,10 +981,10 @@ final class WorkspacePanel: KeyboardToolPanel {
         if mode == kind { finish(); return }
         guard idle, !inspecting, valid else { render("Text changed. Reopen Language Tools."); return }
         guard online else { if kind == "dictate" { recordOffline() }; return }
-        if kind == "intent" && draft.unicodeScalars.count > 5000 { render("Pro accepts up to 5,000 characters."); return }
+        if kind == "instruction" && draft.unicodeScalars.count > 5000 { render("Pro accepts up to 5,000 characters."); return }
         totalBytes = 0
         levels = SpeechLevels()
-        previewingInstruction = kind == "intent"
+        previewingInstruction = kind == "instruction"
         mode = kind
         phrase = UUID()
         pcm = Data()
@@ -1133,15 +1193,13 @@ final class WorkspacePanel: KeyboardToolPanel {
         guard online, stage == nil else { return }
         guard op == "dictate" || draft.unicodeScalars.count <= 5000 else { render("Pro accepts up to 5,000 characters."); return }
         guard valid, job == nil, (mode == nil || mode == "continuous"), !inspecting else { render("Text changed. Reopen Language Tools."); return }
-        // The generic Natural preset asks for Burmese. For translated text, use
-        // the service's idiomatic wording preset in the known output language.
-        let natural = style == "Natural" && translated && input != CopiedTextLanguage.burmese
-        let request = ProRequest(op: op, audio: audio.map(SpeechLevels.recognitionPCM), draft: op == "dictate" ? nil : draft,
-                                 style: natural ? (Self.proTargets[input] ?? style) : style,
+        // Keep the deployed service's operation name for Voice Instruction.
+        let request = ProRequest(op: op == "instruction" ? "intent" : op, audio: audio.map(SpeechLevels.recognitionPCM), draft: op == "dictate" ? nil : draft,
+                                 style: style,
                                  cloud: audio != nil ? true : nil)
         let destination = op == "style" ? Self.proTargets.first(where: { $0.value == style })?.key : nil
         translatingOnline = destination != nil
-        let refining = op == "intent" || (op == "style" && !translatingOnline)
+        let refining = op == "instruction" || (op == "style" && !translatingOnline)
         let send = process
         sending = op == "dictate" ? audio : nil
         job = Task { [weak self] in
@@ -1161,7 +1219,7 @@ final class WorkspacePanel: KeyboardToolPanel {
                     previewingInstruction = false
                 }
                 guard let text = reply.text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                    let heardInstruction = op == "intent" && reply.raw?.contains(where: { !$0.isWhitespace }) == true
+                    let heardInstruction = op == "instruction" && reply.raw?.contains(where: { !$0.isWhitespace }) == true
                     if reply.raw?.isEmpty == true && (mode == "continuous" || !queue.isEmpty) { drain() }
                     else if audio == nil || heardInstruction { abort("ခဏနေမှ ပြန်ကြိုးစားပါ။") }
                     else { abort(SpeechProblem.noTranscript.message) }
@@ -1277,18 +1335,13 @@ extension WorkspacePanel {
         languages.menu = UIMenu(children: entries)
     }
 
-    private func refinementMenu() -> UIMenu {
-        var items: [UIMenuElement] = []
+    private func draftTools() -> [UIAction] {
+        var items: [UIAction] = []
         func item(_ title: String, _ id: String, action: @escaping (WorkspacePanel) -> Void) {
             items.append(UIAction(title: title, identifier: .init(id)) { [weak self, menuRevision] _ in
                 guard let self, self.menuRevision == menuRevision, valid, idle, !inspecting else { return }
                 action(self)
             })
-        }
-        if online && !draft.isEmpty {
-            for style in ["Natural", "Polite", "Professional", "Friendly", "Shorter"] {
-                item(style, "refine." + style) { $0.run("style", style: style) }
-            }
         }
         if online && !transcript.isEmpty {
             item("Transcript", "workspaceTranscript") { $0.inspect(true) }
@@ -1296,7 +1349,48 @@ extension WorkspacePanel {
         if canRestore {
             item("Restore original draft", "workspaceRestore") { $0.restoreDraft() }
         }
-        return UIMenu(children: items)
+        return items
+    }
+
+    @objc private func openStyles() {
+        guard valid, idle, online, !draft.isEmpty, !inspecting else { return }
+        showStyles()
+    }
+
+    private func hideStyles() {
+        guard let picker = stylePicker else { return }
+        picker.removeFromSuperview()
+        stylePicker = nil
+        workspaceViews.forEach { $0.alpha = 1 }
+        UIAccessibility.post(notification: .screenChanged, argument: refine)
+    }
+
+    private func showStyles() {
+        guard stylePicker == nil else { return }
+        pasteRequest.cancel()
+        menuRevision = UUID()
+        let picker = RefinePicker()
+        stylePicker = picker
+        // Keep the scroll view directly in the panel so draft measurements and
+        // the live transcription viewport use the current layout pass.
+        dismissApply()
+        workspaceViews.forEach { $0.alpha = 0 }
+        picker.frame = bounds
+        picker.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        addSubview(picker)
+        picker.choose = { [weak self, weak picker] style in
+            guard let self, let picker, stylePicker === picker, !retired else { return }
+            hideStyles()
+            if loadingDraft {
+                pendingStyle = style
+                return
+            }
+            guard valid, online, idle, !inspecting else { return }
+            render()
+            if let style { run("style", style: style) }
+        }
+        picker.configure(tools: draftTools())
+        UIAccessibility.post(notification: .screenChanged, argument: picker.heading)
     }
 
     @objc private func translateDraft() {
@@ -1442,5 +1536,170 @@ extension WorkspacePanel {
         clearStage()
         render()
         UIAccessibility.post(notification: .screenChanged, argument: preview)
+    }
+}
+
+// A temporary full-keyboard picker keeps the draft and its scroll position intact.
+private final class RefinePicker: UIView, UIScrollViewDelegate {
+    let heading = UILabel()
+    var choose: ((String?) -> Void)?
+    private let back = UIButton(type: .system), tools = UIButton(type: .system)
+    private let pager = UIScrollView()
+    // Extend the page control's tap area upward through the noninteractive title.
+    private final class PageControl: UIPageControl {
+        override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+            bounds.inset(by: UIEdgeInsets(top: -20, left: 0, bottom: 0, right: 0)).contains(point)
+        }
+    }
+    private let dots = PageControl()
+    private var pages: [(view: UIScrollView, buttons: [UIButton])] = []
+    private var inlineIcons: Bool?
+
+    init() {
+        super.init(frame: .zero)
+        accessibilityViewIsModal = true
+        TranslationButton.configureHeaderButton(back, image: "chevron.backward")
+        back.accessibilityIdentifier = "refineBack"
+        back.accessibilityLabel = "Back to Language Tools"
+        back.addAction(UIAction { [weak self] _ in self?.choose?(nil) }, for: .touchUpInside)
+        TranslationButton.configureHeaderButton(tools, image: "clock.arrow.circlepath")
+        tools.accessibilityIdentifier = "refineDraftTools"
+        tools.accessibilityLabel = "Draft tools"
+        tools.showsMenuAsPrimaryAction = true
+        tools.preferredMenuElementOrder = .fixed
+        heading.text = "Refine"
+        heading.textAlignment = .center
+        heading.font = UIFontMetrics(forTextStyle: .headline).scaledFont(for: .systemFont(ofSize: 17, weight: .semibold), maximumPointSize: 20)
+        heading.adjustsFontSizeToFitWidth = true
+        heading.accessibilityTraits = .header
+        dots.accessibilityIdentifier = "refinePages"
+        dots.accessibilityLabel = "Style pages"
+        dots.pageIndicatorTintColor = .tertiaryLabel
+        dots.currentPageIndicatorTintColor = .label
+        dots.addTarget(self, action: #selector(changePage), for: .valueChanged)
+        pager.isPagingEnabled = true
+        pager.showsHorizontalScrollIndicator = false
+        pager.contentInsetAdjustmentBehavior = .never
+        pager.delegate = self
+        [pager, back, heading, dots, tools].forEach(addSubview)
+
+        addPage([
+            [("Natural", "leaf"), ("Polite", "hands.clap"), ("Professional", "briefcase")],
+            [("Casual", "bubble.left"), ("Friendly", "face.smiling"), ("Confident", "checkmark.seal")],
+            [("Shorter", "text.alignleft"), ("Funny", "theatermasks"), ("Sarcastic", "quote.bubble")]
+        ])
+        addPage([
+            [("Simpler", "textformat.size.smaller"), ("Longer", "text.justify"), ("Formal", "doc.text")],
+            [("Playful", "sparkles"), ("Dramatic", "bolt"), ("Romantic", "heart")],
+            [("Poetic", "pencil.line"), ("Gen Z", "number"), ("Add Emojis", "face.smiling.inverse")]
+        ])
+        dots.numberOfPages = pages.count
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    func configure(tools actions: [UIAction]) {
+        tools.isHidden = actions.isEmpty
+        tools.menu = UIMenu(children: actions)
+    }
+
+    private func addPage(_ rows: [[(String, String)]]) {
+        let page = UIScrollView()
+        page.contentInsetAdjustmentBehavior = .never
+        page.accessibilityElementsHidden = !pages.isEmpty
+        var buttons = [UIButton]()
+        for (name, icon) in rows.joined() {
+            var config = UIButton.Configuration.plain()
+            config.title = name
+            config.image = UIImage(systemName: icon)
+            config.baseForegroundColor = .systemBlue
+            config.background.backgroundColor = UIColor { traits in
+                traits.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.12) :
+                    UIColor.white.withAlphaComponent(0.8)
+            }
+            config.cornerStyle = .fixed
+            config.background.cornerRadius = 12
+            config.contentInsets = .init(top: 0, leading: 3, bottom: 0, trailing: 3)
+            config.titleTextAttributesTransformer = .init { incoming in
+                var attributes = incoming
+                attributes.font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(
+                    for: .systemFont(ofSize: 14, weight: .medium), maximumPointSize: 17)
+                attributes.foregroundColor = .label
+                return attributes
+            }
+            let button = UIButton(configuration: config)
+            button.addAction(UIAction { [weak self] _ in self?.choose?(name) }, for: .touchUpInside)
+            button.accessibilityIdentifier = "refine." + name
+            button.accessibilityLabel = name
+            button.titleLabel?.adjustsFontSizeToFitWidth = true
+            button.titleLabel?.minimumScaleFactor = 0.7
+            button.titleLabel?.numberOfLines = 1
+            buttons.append(button)
+            page.addSubview(button)
+        }
+        pager.addSubview(page)
+        pages.append((page, buttons))
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let width = bounds.width, height = bounds.height
+        let compact = height < 230
+        let header: CGFloat = compact ? 52 : 60
+        let inset: CGFloat = compact ? 8 : 12
+        let gap: CGFloat = compact ? 5 : 7
+        back.frame = CGRect(x: inset, y: (header - 44) / 2, width: 44, height: 44)
+        tools.frame = back.frame.offsetBy(dx: width - 2 * inset - 44, dy: 0)
+        heading.frame = CGRect(x: 64, y: header / 2 - 19, width: max(0, width - 128), height: 24)
+        dots.frame = CGRect(x: width / 2 - 54, y: header / 2, width: 108, height: 24)
+        let resized = pager.bounds.width != width
+        pager.frame = CGRect(x: 0, y: header, width: width, height: max(0, height - header - gap))
+        pager.contentSize = CGSize(width: width * CGFloat(pages.count), height: pager.bounds.height)
+        if resized { pager.contentOffset.x = CGFloat(dots.currentPage) * width }
+
+        // Short landscape keyboards fit two rows. Scroll vertically if needed to preserve tap targets.
+        let short = width >= 490 && pager.bounds.height < 3 * 44 + 2 * gap
+        let rows = short ? 2 : 3
+        let columns = short ? 4 : 3
+        let rowHeight = max(44, (pager.bounds.height - CGFloat(rows - 1) * gap) / CGFloat(rows))
+        let inline = width >= (short ? 690 : 490)
+        for (index, page) in pages.enumerated() {
+            page.view.frame = CGRect(x: CGFloat(index) * width, y: 0, width: width, height: pager.bounds.height)
+            page.view.contentSize = CGSize(width: width, height: CGFloat(rows) * (rowHeight + gap) - gap)
+            for (i, button) in page.buttons.enumerated() {
+                let row = min(i / columns, rows - 1)
+                let col = i - row * columns
+                let count = row == rows - 1 ? page.buttons.count - row * columns : columns
+                let cellWidth = max(0, (width - 2 * inset - CGFloat(count - 1) * gap) / CGFloat(count))
+                button.frame = CGRect(x: inset + CGFloat(col) * (cellWidth + gap), y: CGFloat(row) * (rowHeight + gap),
+                                      width: cellWidth, height: rowHeight)
+                if inlineIcons != inline {
+                    var config = button.configuration
+                    config?.imagePlacement = inline ? .leading : .top
+                    config?.imagePadding = inline ? 8 : 3
+                    config?.preferredSymbolConfigurationForImage = .init(pointSize: 16, weight: .medium)
+                    button.configuration = config
+                }
+            }
+        }
+        inlineIcons = inline
+    }
+
+    @objc private func changePage() {
+        pager.setContentOffset(CGPoint(x: CGFloat(dots.currentPage) * pager.bounds.width, y: 0),
+                               animated: !UIAccessibility.isReduceMotionEnabled)
+        updateAccessibility()
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        guard pager.bounds.width > 0, pager.isDragging || pager.isDecelerating else { return }
+        dots.currentPage = Int((pager.contentOffset.x / pager.bounds.width).rounded())
+        updateAccessibility()
+    }
+
+    private func updateAccessibility() {
+        for (index, page) in pages.enumerated() {
+            page.view.accessibilityElementsHidden = index != dots.currentPage
+        }
     }
 }

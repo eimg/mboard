@@ -18,9 +18,7 @@
     <string name="app_name">MBoard</string>
     <string name="languages">မြန်မာ • English</string>
     <string name="hint">ဒီနေရာမှာ စာရိုက်စမ်းကြည့်ပါ။</string>
-    <string name="translation_language">%1$s  ▾</string>
     <string name="copy_translation">Copy translation</string>
-    <string name="translation_copied">Translation copied</string>
     <string name="copied_check">✓ Copied</string>
     <string name="handwriting_title">လက်ရေး</string>
     <string name="burmese_handwriting">မြန်မာလက်ရေး</string>
@@ -34,6 +32,7 @@
     <string name="mic_toggle">ကီးဘုတ်တွင် အသံဖြင့် စာရေးရန်</string>
     <string name="mic_allow">မိုက်ခရိုဖုန်း အသုံးပြုခွင့် ပေးရန်</string>
     <string name="mic_stop">Stop</string>
+    <string name="mic_offline_result">%1$s  · Offline</string>
     <string name="mic_reading">စာပြောင်းနေသည်…</string>
     <string name="note_recovering">Recovering unfinished note…</string>
     <string name="mic_recording">နားထောင်နေသည်…</string>

@@ -95,6 +95,9 @@ class KeyboardTest {
             }
                 ?: error("Missing key $key")
             assertTrue(button.performClick())
+            if (key.removeSuffix(", Pro online") in listOf("Language Tools", "Refine", "Read Aloud", "Translate", "Voice Instruction")) {
+                shadowOf(android.os.Looper.getMainLooper()).idleFor(32, java.util.concurrent.TimeUnit.MILLISECONDS)
+            }
         }
     }
 
@@ -901,6 +904,7 @@ class KeyboardTest {
         lateinit var draft: (String) -> Unit
         var cancels = 0
         @Volatile var uploads = 0
+        @Volatile var refinement: Pair<String, String>? = null
         val service = org.eimg.mboard.pro.ProService({ context, continuous, level, segment, done ->
             object : org.eimg.mboard.pro.ProCapture(context, continuous, level, segment, done) {
                 override fun start() { segments += segment; draft = checkNotNull(preview); level(40) }
@@ -909,6 +913,11 @@ class KeyboardTest {
             }
         }, {
             object : org.eimg.mboard.pro.ProClient() {
+                override fun refine(draft: String, style: String): org.json.JSONObject {
+                    refinement = draft to style
+                    uploads++
+                    return answer()
+                }
                 override fun voice(audio: ByteArray, instruction: Boolean, draft: String): org.json.JSONObject {
                     uploads++
                     assertEquals("", draft)
@@ -1091,7 +1100,7 @@ class KeyboardTest {
         clipboard.setPrimaryClip(ClipData.newPlainText("", "Hello"))
         tap("Language Tools, Pro online", "Paste")
         assertTrue(has("Read Aloud") && has("Translate to မြန်မာ"))
-        assertFalse(has("Refine and more") || has("Dictate") || has("Dictate, Pro online") || has("Insert"))
+        assertFalse(has("Refine") || has("Dictate") || has("Dictate, Pro online") || has("Insert"))
         tap("Close panel")
         start(options = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)
         assertFalse(has("Dictation, Pro online"))
@@ -1435,6 +1444,81 @@ class KeyboardTest {
         assertFalse(has("Insert dictation"))
         assertTrue(has("Language Tools"))
         assertEquals(typed, field.text.toString())
+    }
+
+    @Test fun workspaceShortcutsWaitForTheDraftAndIgnoreClosedPanels() {
+        val pro = online("Revised")
+        val field = start(text = "Original")
+        activity.addContentView(view, android.widget.FrameLayout.LayoutParams(-1, -2))
+        fun layoutStyles() {
+            val picker = view.descendants().filterIsInstance<org.eimg.mboard.ui.RefinePicker>().single()
+            picker.measure(View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(500, View.MeasureSpec.EXACTLY))
+            picker.layout(0, 0, 720, 500)
+        }
+        val wand = view.descendants().single { it.contentDescription == "Refine, Pro online" }
+        assertTrue(wand.performClick())
+        layoutStyles()
+        assertTrue((view as Keys).showingPanel)
+        assertTrue(has("Funny"))
+        tap("Funny", "Close panel")
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(32, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(0, pro.uploads)
+        assertTrue(view.descendants().single { it.contentDescription == "Refine, Pro online" }.performClick())
+        tap("Back to Language Tools")
+        copyText("Pasted")
+        tap("Paste")
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(32, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertTrue(view.descendants().filterIsInstance<TextView>().any { it.text.toString() == "Pasted" })
+        tap("Undo", "Close panel")
+        assertEquals(0, pro.uploads)
+        tap("Refine, Pro online")
+        layoutStyles()
+        assertEquals(0, pro.uploads)
+        tap("Casual")
+        settle { has("Apply changes") }
+        assertEquals("Original" to "Casual", pro.refinement)
+        tap("Undo", "Close panel")
+        assertEquals("Original", field.text.toString())
+        assertTrue(view.descendants().single { it.contentDescription == "Refine, Pro online" }.performLongClick())
+        tap("Translate", "Close panel")
+        // No selection callback when the host silently swaps a same-length draft.
+        assertTrue(view.descendants().single { it.contentDescription == "Translate, Pro online" }.performClick())
+        field.text.replace(0, field.length(), "Switched")
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(32, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertFalse((view as Keys).showingPanel)
+        assertEquals(1, pro.uploads)
+        field.text.replace(0, field.length(), "Original")
+        tap("Translate, Pro online")
+        settle { has("Apply changes") }
+        assertEquals("Original", pro.refinement?.first)
+        assertNotEquals("Casual", pro.refinement?.second)
+        tap("Close panel")
+        start()
+        // Quick Paste offers the earlier clip. Revealing Translate must leave it untouched.
+        tap("Show toolbar", "Translate, Pro online")
+        assertFalse((view as Keys).showingPanel)
+        assertTrue(has("Show toolbar"))
+        assertEquals(2, pro.uploads)
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(2100, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertTrue(has("Translate, Pro online"))
+        assertTrue(view.descendants().single { it.contentDescription == "Translate, Pro online" }.performLongClick())
+        tap("Voice Instruction · Pro", "Close panel", "Voice Instruction, Pro online")
+        assertEquals(1, pro.segments.size)
+        tap("Close panel")
+        assertEquals(1, pro.cancels)
+        assertEquals(2, pro.uploads)
+
+        // An empty surrounding window alone cannot authorize recording.
+        start { host ->
+            object : InputConnectionWrapper(host, false) {
+                override fun getExtractedText(request: android.view.inputmethod.ExtractedTextRequest?, flags: Int) = null
+            }
+        }
+        if (has("Show toolbar")) tap("Show toolbar")
+        tap("Voice Instruction, Pro online")
+        assertEquals(1, pro.segments.size)
+        tap("Close panel")
     }
 
     @Test fun workspaceOpensEmptyAndOffersNoEditFromInsideTheText() {
@@ -2472,6 +2556,11 @@ class KeyboardTest {
         prefs.set("suggest", false)
         val field = start(text = "draft")
         fun item(name: String) = view.descendants().single { it.contentDescription == name }
+        val wand = item("Refine")
+        assertFalse(wand.isClickable)
+        assertTrue(wand.performLongClick())
+        assertTrue(item("Slot 3, Refine").isSelected)
+        tap("Remove button", "Close panel")
         assertTrue(item("Language Tools").performLongClick())
         val second = item("Slot 2, Hide keyboard")
         val panel = view.descendants().filterIsInstance<ToolbarEditor>().single()

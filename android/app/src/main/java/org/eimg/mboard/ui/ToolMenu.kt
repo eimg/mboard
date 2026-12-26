@@ -13,6 +13,7 @@ import android.widget.ListPopupWindow
 import android.widget.ListView
 import android.widget.TextView
 import androidx.core.view.ancestors
+import java.lang.ref.WeakReference
 import org.eimg.mboard.R
 
 /** Keyboard-themed card menu for Language Tools. Submenus open in place with Back. */
@@ -51,12 +52,12 @@ internal class ToolMenu(private val anchor: View, private val palette: Palette) 
         popup.setOnItemClickListener { _, _, position, _ -> tap(position) }
         popup.setOnDismissListener {
             surface?.overlay?.remove(shade)
-            if (latest === this) latest = null
+            if (latest === this) lastShown.clear()
         }
         render()
         try {
             popup.show()
-            latest = this
+            lastShown = WeakReference(this)
             decorate()
             if (surface != null && popup.isShowing) {
                 shade.setBounds(0, 0, surface.width, surface.height - surface.paddingBottom)
@@ -193,7 +194,7 @@ internal class ToolMenu(private val anchor: View, private val palette: Palette) 
 
     companion object {
         const val BACK = "Back"
-        var latest: ToolMenu? = null
-            private set
+        private var lastShown = WeakReference<ToolMenu>(null)
+        val latest: ToolMenu? get() = lastShown.get()
     }
 }
