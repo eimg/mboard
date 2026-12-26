@@ -49,7 +49,7 @@ final class ClipboardReaderTests: XCTestCase {
             return button
         }
         for width: CGFloat in [320, 375, 390, 430] {
-            toolbar.frame = CGRect(x: 0, y: 0, width: width - 8, height: 33)
+            toolbar.frame = CGRect(x: 0, y: 0, width: width - 2 * ToolbarAction.edgeInset, height: 33)
             for button: UIButton in [paste, undo] + notices {
                 saved.isHidden = button !== paste
                 toolbar.layoutIfNeeded()

@@ -192,6 +192,23 @@ class VisualTest {
             ctx.copyPrivate(english)
             pro.control("Paste").performClick()
             pro.snapshot("WorkspaceProPending")
+            val preview = pro.body.getChildAt(0) as TextView
+            val large = preview.textSize
+            val lines = List(12) { "ကျောင်းသို့ သွားကြမယ်။" }.joinToString("\n")
+            ctx.copyPrivate(lines)
+            pro.control("Paste").performClick()
+            layout(pro, ctx.dp(280), ctx.dp(264))
+            assertEquals(lines, preview.text.toString())
+            assertTrue(preview.textSize < large)
+            assertTrue(pro.scroll.canScrollVertically(1))
+            layout(pro, ctx.dp(640), ctx.dp(780))
+            assertEquals(large, preview.textSize, .1f)
+            layout(pro, ctx.dp(280), ctx.dp(264))
+            assertTrue(preview.textSize < large)
+            pro.control("Undo").performClick()
+            layout(pro, ctx.dp(280), ctx.dp(264))
+            assertEquals(english, preview.text.toString())
+            assertEquals(large, preview.textSize, .1f)
 
             val panel = workspace(ctx, burmese, translator = translator) { speak = it }
             panel.snapshot("WorkspaceDraft")

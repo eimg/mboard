@@ -37,6 +37,7 @@ final class WorkspacePanel: KeyboardToolPanel {
         return UIPasteControl(configuration: config)
     }()
     private let preview = UILabel(), status = UILabel(), scroll = UIScrollView()
+    private var previewViewport: CGSize = .zero
     private let refine = UIButton(type: .system), clear = UIButton(type: .system), copyButton = UIButton(type: .system)
     private let continuous = UIButton(type: .system)
     private let translate = UIButton(type: .system), languages = UIButton(type: .system)
@@ -509,7 +510,10 @@ final class WorkspacePanel: KeyboardToolPanel {
         // Measure the entire multiline label at the viewport width before centering
         // short replies. Long replies need enough scroll range for the last marks.
         let width = scroll.bounds.width - 8
-        guard width > 0 else { return }
+        guard width > 0, scroll.bounds.height > 0 else { return }
+        if previewViewport != scroll.bounds.size, let content = preview.text {
+            formatPreview(content)
+        }
         let height = ceil(preview.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)
         let extent = max(scroll.bounds.height, height + 12)
         preview.frame = CGRect(x: 4, y: floor((extent - height) / 2), width: width, height: height)
@@ -521,7 +525,9 @@ final class WorkspacePanel: KeyboardToolPanel {
 
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
-        if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory,
+        if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory ||
+            previousTraitCollection?.accessibilityContrast != traitCollection.accessibilityContrast ||
+            previousTraitCollection?.userInterfaceStyle != traitCollection.userInterfaceStyle,
            let content = preview.text, !retired {
             updatePreview(content)
         }
@@ -529,31 +535,47 @@ final class WorkspacePanel: KeyboardToolPanel {
 
     private func updatePreview(_ content: String) {
         setNeedsLayout()
-        let hint = draft.isEmpty && !inspecting && local == nil && liveText.isEmpty
-        let font = UIFontMetrics(forTextStyle: .body).scaledFont(
-            for: .systemFont(ofSize: hint ? 15 : 19), maximumPointSize: 30, compatibleWith: traitCollection)
         if preview.text != content {
-            scroll.setContentOffset(.zero, animated: false)
+            if liveText.isEmpty { scroll.setContentOffset(.zero, animated: false) }
             if feedback != nil { resetCopyFeedback() }
         }
-        preview.font = font
-        preview.textColor = hint ? .secondaryLabel : .label
-        // Only the display needs extra space for stacked marks. Copy and insertion stay plain.
+        formatPreview(content)
+    }
+
+    // Fit the actual wrapped lines, including the extra space for stacked marks.
+    // The smallest reading size still scrolls. Never scale the stored draft.
+    private func formatPreview(_ content: String) {
+        previewViewport = scroll.bounds.size
+        let hint = draft.isEmpty && !inspecting && local == nil && liveText.isEmpty
+        let myanmar = TranslationTypography.containsMyanmar(content)
         let text = NSMutableAttributedString(string: content, attributes: [
-            .font: font, .foregroundColor: hint ? UIColor.secondaryLabel : UIColor.label
+            .foregroundColor: hint ? UIColor.secondaryLabel : UIColor.label
         ])
-        if TranslationTypography.containsMyanmar(content) {
-            text.addAttribute(.paragraphStyle, value: TranslationTypography.paragraph(font, alignment: .center),
-                              range: NSRange(location: 0, length: text.length))
-        }
-        if !liveText.isEmpty || local?.previewText.isEmpty == false {
+        if !liveText.isEmpty {
             let start = draft.utf16.count
             if text.length > start, content.hasPrefix(draft), !UIAccessibility.isDarkerSystemColorsEnabled {
-                text.addAttribute(.foregroundColor, value: UIColor.label.withAlphaComponent(0.65),
+                let opacity = KeyColors.speechDraftOpacity(online: online, traits: traitCollection)
+                text.addAttribute(.foregroundColor, value: UIColor.label.withAlphaComponent(opacity),
                                   range: NSRange(location: start, length: text.length - start))
             }
         }
-        preview.attributedText = text
+        let range = NSRange(location: 0, length: text.length)
+        let available = CGSize(width: previewViewport.width - 8, height: .greatestFiniteMagnitude)
+        let sizes: [CGFloat] = hint ? [15] : [19, 16, 14]
+        for size in sizes {
+            let font = UIFontMetrics(forTextStyle: .body).scaledFont(
+                for: .systemFont(ofSize: size), maximumPointSize: 30, compatibleWith: traitCollection)
+            text.addAttribute(.font, value: font, range: range)
+            if myanmar {
+                text.addAttribute(.paragraphStyle, value: TranslationTypography.paragraph(font, alignment: .center),
+                                  range: range)
+            }
+            preview.font = font
+            preview.textColor = hint ? .secondaryLabel : .label
+            preview.attributedText = text
+            if available.width <= 0 || previewViewport.height <= 0 || size == sizes.last ||
+                ceil(preview.sizeThatFits(available).height) + 12 <= previewViewport.height { break }
+        }
     }
 
     @objc private func retryEdit() {
@@ -842,9 +864,9 @@ final class WorkspacePanel: KeyboardToolPanel {
             guard let self, let recognizer, valid else { return }
             meter.image = waveform.image(phrase: phrase, rms: recognizer.meterRMS)
         }
-        recognizer.onPreviewChange = { [weak self, weak recognizer] in
-            guard let self, let recognizer, valid else { return }
-            updatePreview(joined(recognizer.previewText))
+        recognizer.onPreviewChange = { [weak self] in
+            guard let self, valid else { return }
+            updatePreview(liveText)
         }
         recognizer.onFailure = { [weak self] message, _ in self?.abort(message) }
         recognizer.onText = { [weak self] _, text in
@@ -953,6 +975,9 @@ final class WorkspacePanel: KeyboardToolPanel {
     // Keep speculative text separate from the editable source, including
     // when one or more earlier continuous clips still await their replies.
     private var liveText: String {
+        // Reflow and follow the newest words in either mode, including when
+        // dictating after a pasted draft that already fills the viewport.
+        if let local { return local.previewText.isEmpty ? "" : joined(local.previewText) }
         let words = (pendingPreviews + [partial]).filter { !$0.isEmpty }.joined(separator: " ")
         guard !words.isEmpty else { return "" }
         if previewingInstruction { return draft.isEmpty ? words : draft + "\n\n" + words }

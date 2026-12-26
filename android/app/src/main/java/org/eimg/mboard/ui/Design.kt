@@ -35,6 +35,12 @@ internal data class Palette(
     val onAccent: Int, val soft: Int, val line: Int
 ) {
     val onlineDotColor get() = androidx.core.graphics.ColorUtils.setAlphaComponent(accent, 204) // 80%
+
+    fun speechDraftOpacity(online: Boolean) = when {
+        !online -> .65f
+        android.graphics.Color.luminance(card) < .4f -> .52f
+        else -> .60f
+    }
 }
 
 internal val light = Palette(0xfff3f5fc.toInt(), -1, 0xff181c24.toInt(), 0xff454b59.toInt(),

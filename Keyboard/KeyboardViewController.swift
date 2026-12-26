@@ -114,6 +114,14 @@ private final class KeyboardInputView: UIInputView, UIInputViewAudioFeedback {
     var enableInputClicksWhenVisible: Bool { true }
 }
 
+private final class ToolbarChevron: UIButton {
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        // Move only the glyph. The button still owns its whole compact slot.
+        imageView?.center.x = bounds.midX + 10
+    }
+}
+
 final class KeyboardViewController: UIInputViewController {
     private let board = UIView()
     private let touchSurface = UIView()
@@ -129,16 +137,17 @@ final class KeyboardViewController: UIInputViewController {
     private var bottomHeight: NSLayoutConstraint?
     private var toolbarActions = ToolbarAction.load(wide: false)
     private var actionButtons = [ToolbarAction: UIButton]()
-    private var actionWidths = [ToolbarAction: NSLayoutConstraint]()
+    private enum ShortcutLayout { case idle, paste, wideSuggestions }
+    private var shortcutLayout = ShortcutLayout.idle
+    private var actionWidths = [NSLayoutConstraint]()
     private var visibleActions = [ToolbarAction]()
-    private lazy var minimalMenuWidth = menuButton.widthAnchor.constraint(equalToConstant: 52)
     private static var copyWindow = QuickPasteWindow()
     private var quickPaste: QuickPasteTarget?
     private var pasteExpiry: Timer?
     private var pasteMonitor: Timer?
     private var pasteCount: Int?
     private var savedTextUndo = KeyboardEditUndo()
-    private let expandToolbarButton = UIButton(type: .system)
+    private let expandToolbarButton = ToolbarChevron(type: .system)
     // A meter refresh must not reopen a dismissed recording strip.
     private var stripDismissed = false
     private var onlineAnchor: HostContext?
@@ -146,9 +155,6 @@ final class KeyboardViewController: UIInputViewController {
     private var readAloud: ReadAloud?
     private let suggestionSlot = UIView()
     private var wideToolbar = false
-    // Six persistent tools and three slots shared by shortcuts and suggestions.
-    private lazy var tabletMenuWidth = menuButton.widthAnchor.constraint(equalTo: toolbar.widthAnchor, multiplier: 1.0 / 9)
-    private lazy var compactMenuWidth = menuButton.widthAnchor.constraint(equalToConstant: ToolbarAction.compactWidth)
     private let speechButton = UIButton(type: .system)
     private lazy var micHold: UILongPressGestureRecognizer = {
         let hold = UILongPressGestureRecognizer(target: self, action: #selector(holdMic(_:)))
@@ -252,6 +258,8 @@ final class KeyboardViewController: UIInputViewController {
             readingIndicator?.cancel()
             readingIndicator = nil
             if translationCaretTask != nil && translationPanel == nil {
+                clearSuggestions()
+                updateToolbarLayout()
                 readingIndicator = Task { [weak self] in
                     try? await Task.sleep(for: .milliseconds(400))
                     guard let self, !Task.isCancelled, self.translationPanel == nil else { return }
@@ -283,7 +291,7 @@ final class KeyboardViewController: UIInputViewController {
     private var menuAllowsProse = false
     private var displayedPendingPhrase: UUID?
     private var speechRequest: (session: UUID, phrase: UUID)?
-    private let candidates = UIStackView()
+    private let candidates = SuggestionRow()
     private weak var highlightedSuggestion: UIButton?
     private var theme = KeyboardTheme.current
     private let typingBackdrop = ThemePhotoBackdrop()
@@ -298,8 +306,8 @@ final class KeyboardViewController: UIInputViewController {
     private let menuButton = UIButton(type: .system)
     private var height: NSLayoutConstraint?
     private var keyAreaTop: NSLayoutConstraint?
-    private lazy var keysLeft = keyArea.leftAnchor.constraint(equalTo: board.safeAreaLayoutGuide.leftAnchor, constant: 4)
-    private lazy var keysRight = keyArea.rightAnchor.constraint(equalTo: board.safeAreaLayoutGuide.rightAnchor, constant: -4)
+    private lazy var keysLeft = keyArea.leftAnchor.constraint(equalTo: board.safeAreaLayoutGuide.leftAnchor)
+    private lazy var keysRight = keyArea.rightAnchor.constraint(equalTo: board.safeAreaLayoutGuide.rightAnchor)
     private lazy var keysBottom = keyArea.bottomAnchor.constraint(equalTo: board.safeAreaLayoutGuide.bottomAnchor, constant: -4)
     private var landscape: Bool {
         guard let bounds = view.window?.windowScene?.coordinateSpace.bounds else { return false }
@@ -416,6 +424,7 @@ final class KeyboardViewController: UIInputViewController {
         let capitalizePrediction: Bool
     }
     private var suggestionRequest: SuggestionRequest?
+    private var dismissedSuggestionsAt: HostContext?
     private var lookup: Task<Void, Never>?
     private var cachedEnglishCompletions: EnglishWordCompletions?
     private var englishCompletions: EnglishWordCompletions {
@@ -538,6 +547,7 @@ final class KeyboardViewController: UIInputViewController {
         touchSurface.translatesAutoresizingMaskIntoConstraints = false
         board.addSubview(touchSurface)
         keyArea.axis = .vertical
+        keyArea.alignment = .center
         keyArea.spacing = KeyboardSizing.toolbarSpacing
         keyArea.translatesAutoresizingMaskIntoConstraints = false
         typingBackdrop.isUserInteractionEnabled = false
@@ -561,12 +571,13 @@ final class KeyboardViewController: UIInputViewController {
             backdropAtKeys,
             typingBackdrop.bottomAnchor.constraint(equalTo: board.safeAreaLayoutGuide.bottomAnchor),
             keysLeft, keysRight, top, keysBottom,
+            toolbar.widthAnchor.constraint(equalTo: keyArea.widthAnchor, constant: -2 * ToolbarAction.edgeInset),
+            typingRows.widthAnchor.constraint(equalTo: keyArea.widthAnchor, constant: -8),
+            emojiRow.widthAnchor.constraint(equalTo: typingRows.widthAnchor),
             toolbarHeight
         ])
         rows.axis = .vertical
         rows.distribution = .fillEqually
-        candidates.distribution = .fillEqually
-        for _ in 0..<3 { candidates.addArrangedSubview(UIView()) }
         let mark = menuMark
         mark.translatesAutoresizingMaskIntoConstraints = false
         mark.layer.cornerRadius = 6
@@ -623,12 +634,11 @@ final class KeyboardViewController: UIInputViewController {
             button.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(holdTool(_:))))
             button.isHidden = true
             actionButtons[action] = button
-            actionWidths[action] = button.widthAnchor.constraint(equalTo: menuButton.widthAnchor)
             toolbar.addArrangedSubview(button)
         }
         sizeToolbarIcons()
         expandToolbarButton.setImage(UIImage(systemName: "chevron.left"), for: .normal)
-        expandToolbarButton.setPreferredSymbolConfiguration(.init(pointSize: 16, weight: .semibold), forImageIn: .normal)
+        expandToolbarButton.setPreferredSymbolConfiguration(.init(pointSize: 16, weight: .regular), forImageIn: .normal)
         expandToolbarButton.accessibilityLabel = "Show toolbar"
         expandToolbarButton.accessibilityIdentifier = "expandToolbar"
         expandToolbarButton.isHidden = true
@@ -653,11 +663,10 @@ final class KeyboardViewController: UIInputViewController {
                 updateToolbarLayout()
                 return
             }
-            // Also cancel lookups started by dismissing a notice. Ignore
-            // duplicate callbacks for this edit until the context changes.
-            let request = suggestionRequest
+            // Panel dismissal and late lexicon results can force a fresh lookup
+            // without the user ever moving the caret.
+            if !candidates.isHidden { dismissedSuggestionsAt = suggestionContext }
             clearSuggestions()
-            suggestionRequest = request
             updateToolbarLayout()
         }, for: .touchUpInside)
         toolbar.addArrangedSubview(expandToolbarButton)
@@ -680,6 +689,7 @@ final class KeyboardViewController: UIInputViewController {
             mark.heightAnchor.constraint(equalTo: mark.widthAnchor),
             chevronEdge,
             menuChevron.centerYAnchor.constraint(equalTo: mark.centerYAnchor),
+            menuButton.widthAnchor.constraint(equalToConstant: ToolbarAction.compactWidth),
             speechButton.widthAnchor.constraint(equalTo: menuButton.widthAnchor)
         ])
         let preferences = KeyboardPreferences.load(from: KeyboardPreferences.sharedFile)
@@ -798,9 +808,7 @@ final class KeyboardViewController: UIInputViewController {
                 guard self.hostIsActive, self.viewIfLoaded?.window != nil, self.extensionContext != nil else { return }
                 // Do not replace a target while a finger is tracking it. The
                 // refreshed lexicon will be used on the next input/context change.
-                guard !self.candidates.arrangedSubviews.flatMap(\.subviews).contains(where: {
-                    ($0 as? UIButton)?.isTracking == true
-                }) else { return }
+                guard !self.candidates.isTracking else { return }
                 self.updateSuggestions(force: true)
             }
         }
@@ -823,7 +831,7 @@ final class KeyboardViewController: UIInputViewController {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let wide = traitCollection.userInterfaceIdiom == .pad
-            && keyArea.bounds.width + 8 >= KeyboardPanelLayout.wideWidth
+            && keyArea.bounds.width >= KeyboardPanelLayout.wideWidth
         if wide != wideToolbar {
             wideToolbar = wide
             markWidth.constant = wide ? 30 : 25
@@ -903,8 +911,8 @@ final class KeyboardViewController: UIInputViewController {
         let limit = DockPosition.liftLimit(availableHeight: availableHeight, content: content,
                                           pad: traitCollection.userInterfaceIdiom == .pad)
         let lift = CGFloat(min(position.lift, limit))
-        if keysLeft.constant != 4 + margins.left { keysLeft.constant = 4 + margins.left }
-        if keysRight.constant != -4 - margins.right { keysRight.constant = -4 - margins.right }
+        if keysLeft.constant != margins.left { keysLeft.constant = margins.left }
+        if keysRight.constant != -margins.right { keysRight.constant = -margins.right }
         if keysBottom.constant != -4 - lift { keysBottom.constant = -4 - lift }
         (toolPanel as? SizePanel)?.setSpace(width: width, lift: limit, horizontal: margins.left + margins.right)
         let requestedHeight = content + lift
@@ -1039,6 +1047,7 @@ final class KeyboardViewController: UIInputViewController {
         closeEmoji()
         finishComposition()
         cancelGestures()
+        dismissedSuggestionsAt = nil
         clearSuggestions()
         updateToolbarLayout()
     }
@@ -3128,26 +3137,34 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     // Keep the same controls mounted during lookups and speech updates.
-    private func showActions(_ actions: [ToolbarAction], leadingShortcut: Bool) {
-        if visibleActions != actions {
-            for action in visibleActions where !actions.contains(action) {
-                guard let button = actionButtons[action] else { continue }
-                if button.isTracking { button.cancelTracking(with: nil) }
-                actionWidths[action]?.isActive = false
-                button.isHidden = true
-            }
-            for (index, action) in actions.enumerated() {
-                guard let button = actionButtons[action] else { continue }
-                toolbar.insertArrangedSubview(button, at: index + 1)
-                button.isHidden = false
-                actionWidths[action]?.isActive = true
-            }
-            visibleActions = actions
+    private func showActions(_ actions: [ToolbarAction], layout: ShortcutLayout) {
+        guard actions != visibleActions || layout != shortcutLayout else { return }
+        NSLayoutConstraint.deactivate(actionWidths)
+        for action in visibleActions where !actions.contains(action) {
+            guard let button = actionButtons[action] else { continue }
+            if button.isTracking { button.cancelTracking(with: nil) }
+            button.isHidden = true
         }
-        let index = leadingShortcut && !actions.isEmpty ? 2 : 1
+        let buttons = actions.compactMap { actionButtons[$0] }
+        for (index, button) in buttons.enumerated() {
+            toolbar.insertArrangedSubview(button, at: index + 1)
+            button.isHidden = false
+        }
+        visibleActions = actions
+        shortcutLayout = layout
+        let index = layout != .idle && !buttons.isEmpty ? 2 : 1
         if toolbar.arrangedSubviews[index] !== suggestionSlot {
             toolbar.insertArrangedSubview(suggestionSlot, at: index)
         }
+        // Only the middle changes width. The menu and mic stay anchored.
+        guard let first = buttons.first else { actionWidths = []; return }
+        actionWidths = buttons.dropFirst().map { $0.widthAnchor.constraint(equalTo: first.widthAnchor) }
+        switch layout {
+        case .idle: break
+        case .paste: actionWidths.append(first.widthAnchor.constraint(equalTo: menuButton.widthAnchor))
+        case .wideSuggestions: actionWidths.append(first.widthAnchor.constraint(equalTo: toolbar.widthAnchor, multiplier: 1.0 / 9))
+        }
+        NSLayoutConstraint.activate(actionWidths)
     }
 
     private var showsSpeechStrip: Bool {
@@ -3177,12 +3194,7 @@ final class KeyboardViewController: UIInputViewController {
             actions = Array(actions.filter { $0 != .handwriting }.prefix(4))
         }
         let minimal = !compact && !wideSuggestions && actions.isEmpty
-        if !minimal { minimalMenuWidth.isActive = false }
-        if !wideSuggestions { tabletMenuWidth.isActive = false }
-        compactMenuWidth.isActive = compact
-        minimalMenuWidth.isActive = minimal
-        tabletMenuWidth.isActive = wideSuggestions
-        showActions(actions, leadingShortcut: showingPaste || wideSuggestions)
+        showActions(actions, layout: showingPaste ? .paste : wideSuggestions ? .wideSuggestions : .idle)
         suggestionSlot.isHidden = (idle || stripDismissed) && !minimal
         updateSpeechPreviewContrast()
     }
@@ -3191,31 +3203,33 @@ final class KeyboardViewController: UIInputViewController {
         let provisional = !localVoice.previewText.isEmpty || localVoice.offlineOffer != nil
         let soften = provisional && inlineNotice == nil && translationStatus == nil
             && !UIAccessibility.isDarkerSystemColorsEnabled
-        speechPreview.alpha = stripDismissed ? 0 : (soften ? 0.65 : 1)
+        let opacity = KeyColors.speechDraftOpacity(online: localVoice.isOnline, traits: toolbar.traitCollection)
+        speechPreview.alpha = stripDismissed ? 0 : (soften ? opacity : 1)
     }
 
     private func clearSuggestions() {
         lookup?.cancel()
         lookup = nil
         suggestionRequest = nil
-        candidates.isHidden = true
-        for slot in candidates.arrangedSubviews {
-            slot.subviews.forEach { $0.removeFromSuperview() }
-            slot.isHidden = false
-        }
+        candidates.clear()
     }
 
     private func updateSuggestions(at observedContext: HostContext? = nil, force: Bool = false) {
         defer { updateToolbarLayout() }
         guard textDocumentProxy.permitsPersonalSuggestions else {
+            dismissedSuggestionsAt = nil
             typingHistory = EnglishTypingHistory()
             deferredSpace = DeferredEnglishSpace()
             clearSuggestions()
             return
         }
-        // Candidates sit outside keyArea. Keep them out of all panel headers.
-        guard toolPanel == nil, translationPanel == nil, speechPreview.isHidden, quickPaste == nil,
-              wordSuggestions, emojiPicker == nil, !isMovingCursor else {
+        guard translationCaretTask == nil else { return }
+        if let dismissedSuggestionsAt {
+            guard !dismissedSuggestionsAt.matchesWorkspace(observedContext ?? suggestionContext) else { return }
+            self.dismissedSuggestionsAt = nil
+        }
+        guard toolPanel == nil, translationPanel == nil,
+              speechPreview.isHidden, quickPaste == nil, wordSuggestions, emojiPicker == nil, !isMovingCursor else {
             clearSuggestions()
             return
         }
@@ -3236,7 +3250,6 @@ final class KeyboardViewController: UIInputViewController {
         clearSuggestions()
         suggestionRequest = request
         if allowsEnglishWordEdits, let calculation = ArithmeticSuggestion(at: context) {
-            candidates.arrangedSubviews[2].isHidden = true
             for choice in calculation.completions {
                 addSuggestion(choice, context: context, language: mode)
             }
@@ -3302,37 +3315,23 @@ final class KeyboardViewController: UIInputViewController {
             let additional = results.filter {
                 $0 != immediate && ((immediate == nil && replacements.isEmpty) || !$0.keepsSpelling)
             }
-            guard !additional.isEmpty else { return }
-            let onlyChoice = immediate == nil && replacements.isEmpty && additional.count == 1
+            guard !additional.isEmpty, !self.candidates.isTracking else { return }
             for candidate in additional {
-                self.addSuggestion(candidate, context: context, language: mode, onlyChoice: onlyChoice)
+                self.addSuggestion(candidate, context: context, language: mode)
             }
         }
     }
 
-    private func addSuggestion(_ candidate: Completion, context: HostContext, language mode: Language, onlyChoice: Bool = false) {
-        guard !candidates.arrangedSubviews.flatMap(\.subviews).contains(where: {
-            ($0 as? UIButton)?.accessibilityIdentifier == "completion." + candidate.title
-        }) else { return }
+    private func addSuggestion(_ candidate: Completion, context: HostContext, language mode: Language) {
+        guard candidates.canAdd(candidate) else { return }
         let extra = regional
         let button = SuggestionButton(type: .system)
         button.visualInsets = UIEdgeInsets(top: contentTopInset, left: 0, bottom: keyArea.spacing, right: 0)
         button.accessibilityIdentifier = "completion." + candidate.title
-        let font = UIFont.systemFont(ofSize: mode == .burmese ? 16 : 17)
-        if candidate.isArithmetic {
-            button.showArithmetic(candidate, font: font)
-        } else {
-            button.setTitle(candidate.keepsSpelling ? "“" + candidate.title + "”" : candidate.title, for: .normal)
-            button.titleLabel?.font = font
-            button.titleLabel?.adjustsFontSizeToFitWidth = true
-        }
+        candidates.add(button, choice: candidate, size: mode == .burmese ? 16 : 17)
         if candidate.keepsSpelling { button.accessibilityLabel = "Keep " + candidate.title }
         if candidate.teachesSpelling { button.accessibilityHint = "Remember this spelling for future suggestions." }
         if candidate.isTextReplacement { button.accessibilityHint = "Insert text replacement." }
-        if candidate.isTextReplacement {
-            button.titleLabel?.minimumScaleFactor = 0.85
-            button.titleLabel?.lineBreakMode = .byTruncatingTail
-        }
         button.addAction(UIAction { [weak self, weak button] _ in
             self?.clearRecentTap()
             guard let self, let button, self.wordSuggestions, self.emojiPicker == nil, self.language == mode, self.regional == extra,
@@ -3348,14 +3347,6 @@ final class KeyboardViewController: UIInputViewController {
             }
             button.menu = UIMenu(children: [forget])
         }
-        // A later result must never move the suggestion already under a finger.
-        let slots = candidate.keepsSpelling && !onlyChoice ? [2] : [1, 0, 2]
-        guard let slot = slots.map({ candidates.arrangedSubviews[$0] }).first(where: { $0.subviews.isEmpty })
-        else { return }
-        button.frame = slot.bounds
-        button.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        slot.addSubview(button)
-        candidates.isHidden = false
     }
 
     override func selectionDidChange(_ textInput: UITextInput?) {
@@ -3365,36 +3356,31 @@ final class KeyboardViewController: UIInputViewController {
            translationAnchor?.selection?.isEmpty == false || translationAnchor != editHost.context {
             clearTranslation()
         }
-        // A host tap can reaffirm the same insertion point. It still returns focus
-        // to the document, even when its before/after context has not changed.
-        if isSearchingEmoji, !isInsertingEmoji { closeEmoji() }
-        let context = HostContext(textDocumentProxy)
-        observeSpeechField(context)
-        if let recentTap, recentTap.context != editor.contextForSuggestions(context) { clearRecentTap() }
-        if automaticUndoTask != nil || isAutomaticUndoProbe(context) { return }
-        automaticReplacement.observe(context)
-        if caseChoice?.caret != context { caseChoice = nil }
-        typingHistory.observe(context)
-        deferredSpace.observe(context)
-        doubleSpace.selectionChanged(to: context)
-        editor.check(context, in: editHost)
-        updateHostLayout(document: context.document)
-        updateEnglishShift()
-        updateSuggestions()
+        hostDidChange(selectionChanged: true)
     }
+
     override func textDidChange(_ textInput: UITextInput?) {
         guard isViewLoaded else { return }
+        hostDidChange(selectionChanged: false)
+    }
+
+    private func hostDidChange(selectionChanged: Bool) {
         // UIKit also sends text-change callbacks when a tap reaffirms the host's
         // existing caret (including an empty field), without changing its context.
         if isSearchingEmoji, !isInsertingEmoji { closeEmoji() }
         let context = HostContext(textDocumentProxy)
+        if translationCaretTask != nil, context.document != fieldDocument { clearTranslation() }
         observeSpeechField(context)
+        // A draft scan walks to the beginning and back. Keep observing field
+        // eligibility, but never feed those temporary positions to typing.
+        guard translationCaretTask == nil else { return }
         if let recentTap, recentTap.context != editor.contextForSuggestions(context) { clearRecentTap() }
         if automaticUndoTask != nil || isAutomaticUndoProbe(context) { return }
         automaticReplacement.observe(context)
         if caseChoice?.caret != context { caseChoice = nil }
         typingHistory.observe(context)
         deferredSpace.observe(context)
+        if selectionChanged { doubleSpace.selectionChanged(to: context) }
         editor.check(context, in: editHost)
         updateHostLayout(document: context.document)
         updateEnglishShift()
@@ -3557,7 +3543,9 @@ private extension KeyboardViewController {
                 } else {
                     bridge?.finish(request)
                 }
-                finishQueuedInput(apply: editHost.context == field.anchor)
+                let restored = editHost.context == field.anchor
+                if !restored || stopReading { hostDidChange(selectionChanged: !restored) }
+                finishQueuedInput(apply: restored)
             }
         } else {
             // selectedText can silently splice the first and last sentences.
@@ -3742,6 +3730,7 @@ private extension KeyboardViewController {
                     refreshDictation()
                 }
             } else if editHost.context.document == current.document {
+                hostDidChange(selectionChanged: editHost.context != current)
                 showTranslationNotice(action == .append
                     ? "စာအပြည့်အစုံ ဝင်မဝင် စစ်ပါ"
                     : "အစားထိုး၍ မရပါ။ မူရင်းစာကို စစ်ဆေးပါ")
@@ -3983,7 +3972,7 @@ private extension KeyboardViewController {
             } else if let id = pendingPhrase,
                       (localVoice.phraseID == id && localVoice.offlineOffer != nil ||
                        directResult.pending()?.id == id && directResult.pending()?.recoveredOffline == true) {
-                speechPreview.setImage(UIImage(systemName: "arrow.down.to.line"), for: .normal)
+                speechPreview.setImage(nil, for: .normal)
                 speechPreview.accessibilityLabel = "Insert offline dictation"
                 speechPreview.accessibilityValue = localVoice.offlineOffer ?? directResult.pending()?.text
             } else if speechPreview.currentImage != nil {

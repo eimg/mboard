@@ -17,6 +17,11 @@ enum KeyColors {
                                          dark: UIColor(red: 0.13, green: 0.29, blue: 0.45, alpha: 1))
     static let pressed = adaptive(light: .systemGray3, dark: .systemGray2)
     static let ink = UIColor.label
+
+    static func speechDraftOpacity(online: Bool, traits: UITraitCollection) -> CGFloat {
+        guard online else { return 0.65 }
+        return traits.userInterfaceStyle == .dark ? 0.52 : 0.60
+    }
 }
 
 struct KeyboardPalette {

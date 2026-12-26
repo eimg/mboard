@@ -161,7 +161,9 @@ internal class VoiceControls(
     private val context: Context, private val cancel: () -> Unit,
     private val create: (Context, (VoiceUpdate) -> Unit) -> Recording = ::Listening,
     palette: Palette = context.colors,
+    online: Boolean = false,
     private val feedback: () -> Unit = {},
+    private val showOfflineOffer: () -> Unit = {},
     private val recovered: (String) -> Unit = {},
     private val problem: (String) -> Unit,
     private val ready: (String) -> Unit
@@ -171,8 +173,9 @@ internal class VoiceControls(
     private var session: Recording? = null
     private var generation = 0L
     private var draft = false
+    private val draftOpacity = palette.speechDraftOpacity(online)
     val preview = context.label("", 16f, palette.ink).apply {
-        setPadding(context.dp(5), 0, context.dp(5), 0)
+        setPadding(context.dp(5), 0, 0, 0)
         gravity = Gravity.CENTER
         maxLines = 1
         ellipsize = android.text.TextUtils.TruncateAt.START
@@ -266,16 +269,17 @@ internal class VoiceControls(
             is VoiceUpdate.Draft -> if (event.text.isNotBlank()) {
                 val accept = event.insertOffline
                 if (phase == Phase.READING && accept != null) {
-                    preview.text = event.text + "  · Offline ↓"
+                    preview.text = event.text + "  · Offline"
                     preview.contentDescription = "Insert offline dictation"
                     ViewCompat.setStateDescription(preview, event.text)
                     preview.setOnClickListener { accept() }
+                    showOfflineOffer()
                 } else if (phase != Phase.READING) {
                     recording()
                     draft = true
                     preview.text = event.text
                 } else return
-                preview.alpha = .65f
+                preview.alpha = draftOpacity
             }
             VoiceUpdate.Reading -> reading()
             is VoiceUpdate.Problem -> {

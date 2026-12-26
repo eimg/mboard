@@ -34,12 +34,14 @@ internal class Writing(
     }
     private var offers: List<Candidate> = emptyList()
     private var shownAt: Window? = null
+    private var dismissedAt: Window? = null
     var insertedGap = false
         private set
     private var expanded = false
     private val learningEnabled get() = !dictionaryOnly && prefs.learn
 
     fun cursorChanged(position: Int) {
+        if (dismissedAt?.position != position) dismissedAt = null
         // An acknowledgement at the expected caret is normal. Moving away and
         // back must not revive pending spacing or a spelling choice.
         if (deferred?.position != position) deferred = null
@@ -82,6 +84,8 @@ internal class Writing(
             deleting = false
             val at = editor.read(320)
             if (revision != id) return@postDelayed
+            if (dismissedAt?.matches(at) == true) return@postDelayed
+            dismissedAt = null
             if (at == null || !at.collapsed || at.left.isEmpty() || dictionaryOnly && at.left.endsWith('=') ||
                 keep?.matches(at) == true && deferred == null) {
                 if (offers.isNotEmpty()) {
@@ -100,7 +104,11 @@ internal class Writing(
     }
 
     // Remove stale labels without resetting composition or spacing history.
-    fun hideCandidates() = invalidate()
+    fun hideCandidates(dismiss: Boolean = false) {
+        // Opening a tool clears the lookup. Keep the user's dismissal for this caret.
+        if (dismiss) dismissedAt = shownAt ?: editor.read(320)
+        invalidate()
+    }
 
     fun candidates() = offers
 
@@ -130,6 +138,7 @@ internal class Writing(
 
     /** Returns true if a shortcut handled this key, including an uncertain commit. */
     fun before(value: String, my: Boolean, at: Window): Boolean {
+        dismissedAt = null
         deleting = false
         val literal = keep?.matches(at) == true
         val separate = pendingSpace(at) && !my && value.first().isLatinLetter()

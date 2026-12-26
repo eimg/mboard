@@ -74,7 +74,106 @@ final class SuggestionButton: UIButton {
                 // UIButton's system-font height can clip Myanmar fallback descenders.
                 label.bounds.size.height = usesFullTitleHeight ? band.height : max(label.bounds.height, band.height)
             }
+            if visualInsets.left > 0 || visualInsets.right > 0 {
+                label.bounds.size.width = min(label.bounds.width, max(0, band.width))
+                label.center.x = band.midX
+            }
             label.center.y = band.midY
+        }
+    }
+}
+
+/// Keep ranking separate from the visible order so resizing can restore the third choice.
+final class SuggestionRow: UIView {
+    private var choices: [(choice: Completion, button: SuggestionButton)] = []
+    private var normalSize: CGFloat = 16
+    var isTracking: Bool { choices.contains { $0.button.isTracking } }
+
+    func clear() {
+        isHidden = true
+        choices.forEach { $0.button.removeFromSuperview() }
+        choices.removeAll(keepingCapacity: true)
+    }
+
+    func canAdd(_ choice: Completion) -> Bool {
+        choices.count < 3 && !choices.contains {
+            $0.choice.title == choice.title || ($0.choice.keepsSpelling && choice.keepsSpelling)
+        }
+    }
+
+    func add(_ button: SuggestionButton, choice: Completion, size: CGFloat) {
+        normalSize = size
+        if choice.isArithmetic {
+            button.showArithmetic(choice, font: .systemFont(ofSize: size))
+        } else {
+            button.setTitle(choice.keepsSpelling ? "“" + choice.title + "”" : choice.title, for: .normal)
+            button.titleLabel?.lineBreakMode = .byTruncatingMiddle
+            button.usesFullTitleHeight = true
+        }
+        // A shortcut or split can be followed by dictionary results after the typed spelling.
+        let index = choices.firstIndex { $0.choice.keepsSpelling } ?? choices.count
+        choices.insert((choice, button), at: index)
+        addSubview(button)
+        isHidden = false
+        setNeedsLayout()
+    }
+
+    private func fit(_ buttons: [SuggestionButton]) -> [CGFloat]? {
+        let equal = bounds.width / CGFloat(buttons.count)
+        let minimum = min(equal, max(44, ceil(equal * 0.7)))
+        for (i, button) in buttons.enumerated() {
+            button.visualInsets.left = i == 0 ? 2 : 6
+            button.visualInsets.right = i == buttons.count - 1 ? 0 : 6
+        }
+        for size in stride(from: normalSize, through: 14, by: -1) {
+            let font = UIFont.systemFont(ofSize: size)
+            let needs = buttons.map { button -> CGFloat in
+                let text = (button.currentTitle ?? "") as NSString
+                let width = ceil(text.size(withAttributes: [.font: font]).width)
+                return max(minimum, width + button.visualInsets.left + button.visualInsets.right)
+            }
+            let fits = needs.reduce(0, +) <= bounds.width
+            guard fits || (size == 14 && buttons.count < 3) else { continue }
+            var widths = Array(repeating: equal, count: buttons.count)
+            // Allocate the widest labels first. When two overflow, protect the shorter
+            // label up to half the row so it never needs an unnecessary ellipsis.
+            var remaining = bounds.width
+            for (n, i) in needs.indices.sorted(by: { needs[$0] > needs[$1] }).enumerated() {
+                let count = CGFloat(needs.count - n)
+                let share = floor(remaining / count)
+                let limit = count == 2 ? remaining - min(share, needs.min() ?? share) : remaining
+                widths[i] = min(max(needs[i], share), limit)
+                remaining -= widths[i]
+                buttons[i].titleLabel?.font = font
+                buttons[i].setNeedsLayout()
+            }
+            return widths
+        }
+        return nil
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard let first = choices.first, bounds.width > 0 else { return }
+        let arithmetic = first.choice.isArithmetic
+        var visible = choices.map(\.button)
+        if (arithmetic && visible.count == 2) || visible.count == 3 { visible.swapAt(0, 1) }
+        let widths: [CGFloat]
+        if arithmetic {
+            widths = Array(repeating: bounds.width / CGFloat(visible.count), count: visible.count)
+        } else if let fitted = fit(visible) {
+            widths = fitted
+        } else {
+            visible.remove(at: choices.last?.choice.keepsSpelling == true ? 0 : 2)
+            guard let pair = fit(visible) else { return }
+            widths = pair
+        }
+        for (_, button) in choices { button.isHidden = !visible.contains(button) }
+        var x: CGFloat = 0
+        for (i, button) in visible.enumerated() {
+            let end = i == visible.count - 1 ? bounds.width : x + widths[i]
+            button.frame = CGRect(x: x, y: 0, width: end - x, height: bounds.height)
+            x = end
         }
     }
 }

@@ -152,6 +152,10 @@ Work from this directory in the repository or the top level of the standalone ZI
 
 For Rawang and Parauk Wa entry on the English keyboard, `LayoutsTest` covers both cases, `GestureTest` checks previous slide centers and new **ā ī ō ū** targets at narrow widths with and without Number Row, and `KeyboardTest` checks double taps and deletion between letters. Run `bash ci/smoke.sh` on a disposable emulator to verify holding V and O and deleting both letters in the practice field.
 
+Run `KeyboardTest.offlineSpeechNeedsATapAndLateRepliesCannotInsertTwice` to check that an offline result reappears after expanding the toolbar, waits for a tap and ignores a late Pro reply.
+
+Run `KeyboardTest.narrowSuggestionsKeepTheLiteralAndRestoreThreeAtFullWidth` for shared sizing, separation and the quoted spelling during resizing. Use `KeyboardTest.tabletSuggestionsShareTheToolbarAndSurviveNarrowing` for the shortcut layout and `KeyboardTest.newCopiesReplaceSuggestionsAndExpandedToolsWithoutChangingTheDraft` for stable menu and mic positions and dismissal across panel visits.
+
 The dictionary tests replay [shared suggestion examples](app/src/test/resources/Suggestions.tsv) with empty history. In the full MBoard checkout, run `python3 Scripts/check-suggestions.py` from the repository root after building both test projects to compare ordered titles and insertions with iOS. The standalone Android tests work without Swift.
 
 With Pali, Pa’O and Ta’ang enabled, the default emulator smoke test switches to Ta’ang, types ◌ဴ and ႎေႏ, deletes the tone, tries all three tone holds and types သ with Shift and a hold. It switches to Pa’O, types and deletes ႏ, then returns to Burmese to check သ and ◌ုံ. `KeyboardTest` checks double-taps, the previous tone slides and the separate Pa’O keys. `GestureTest` checks tapping ◌ဴ and holding it for ◌ုံ. `SessionTest` checks ◌ဴ ordering and deletion. `LayoutsTest` checks Burmese, Ta’ang and Pa’O coverage with Pali and Number Row on and off. `VisualTest.tabletLandscapeCentersKeysAndKeepsRowsStableDuringEmojiSearch` verifies that opening emoji search from Pa’O shows the standard Burmese keys and preserves the selected keyboard.
@@ -212,7 +216,7 @@ Look for `smoke=PASS` and instrumentation code `-1` for each suite. The first co
 
 ## Verify speech
 
-`VisualTest.workspaceFitsEveryStateOnNarrowKeyboards` checks each Language Tools row at phone and minimum floating widths, including Stop and section progress during translation. It also checks that the Japanese voice setup action opens the voice installer without sending any text. `ReviewTest.lateTranslationCannotReturnAfterStopOrClose` checks cancellation and late results in Offline and Pro modes.
+`VisualTest.workspaceFitsEveryStateOnNarrowKeyboards` checks each Language Tools row at phone and minimum floating widths, including Stop and section progress during translation. It checks that a multiline Burmese paste shrinks and scrolls, then returns to larger text on resize or Undo. It also checks that the Japanese voice setup action opens the voice installer without sending any text. `ReviewTest.lateTranslationCannotReturnAfterStopOrClose` checks cancellation and late results in Offline and Pro modes.
 
 `VisualTest.recordingAndReviewFitTheNarrowToolbar` checks that the Burmese notices for quiet, short and unrecognized speech fit on one line at floating width. `ReviewTest` checks that silence stays local and shows a different notice from an empty Pro transcript.
 

@@ -40,6 +40,7 @@ import org.eimg.mboard.speech.VoiceUpdate
 import org.eimg.mboard.translation.*
 import org.json.JSONObject
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /** Text read from the field, with only the edits that its verified window supports. */
 internal class WorkspaceDraft(val text: String, val canReplace: Boolean, val canAppend: Boolean)
@@ -126,7 +127,9 @@ internal class WorkspacePanel(
     private val pending get() = state.text.isNotBlank() && state.text != state.source?.text &&
         (state.source?.let { it.canReplace || it.canAppend } ?: host.canInsert)
 
-    private val preview = context.label("").apply {
+    private var previewHint = true
+    private var fittedViewport: Pair<Int, Int>? = null
+    private val preview = context.label("", 18f).apply {
         gravity = Gravity.CENTER
         setLineSpacing(context.dp(2).toFloat(), 1f)
     }
@@ -1057,19 +1060,25 @@ internal class WorkspacePanel(
         val content = partial ?: shown.ifEmpty {
             if (text.isNotEmpty()) "" else if (host.microphone()) "မိုက်ကိုနှိပ်ပြီး ပြောပါ သို့မဟုတ် စာကူးထည့်ပါ။" else "စာကူးထည့်ပါ။"
         }
+        val changed = preview.text.toString() != content
+        if (changed || previewHint != hint) {
+            fittedViewport = null
+            previewHint = hint
+        }
         if (partial != null) {
-            val color = androidx.core.graphics.ColorUtils.setAlphaComponent(palette.ink, 166)
+            val color = androidx.core.graphics.ColorUtils.setAlphaComponent(palette.ink,
+                (255 * palette.speechDraftOpacity(online)).roundToInt())
             val start = state.text.length.coerceAtMost(content.length)
             preview.text = SpannableString(content).apply {
                 setSpan(ForegroundColorSpan(color), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
-        } else if (preview.text.toString() != content || preview.text is Spanned) {
-            if (preview.text.toString() != content) scroll.scrollTo(0, 0)
+        } else if (changed || preview.text is Spanned) {
+            if (changed) scroll.scrollTo(0, 0)
             preview.text = content
         }
         preview.visibility = if (content.isEmpty()) GONE else VISIBLE
         preview.setTextColor(if (hint) palette.muted else palette.ink)
-        preview.textSize = if (hint) 14f else if (content.length > 240) 16f else 18f
+        if (hint) preview.textSize = 14f
         credit.visibility = if (state.credit && !inspecting && partial == null) VISIBLE else GONE
         caution.text = state.caution.orEmpty()
         caution.visibility = if (state.caution != null && !inspecting && partial == null) VISIBLE else GONE
@@ -1217,6 +1226,20 @@ internal class WorkspacePanel(
             }
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        // The scrolling child has unlimited height. Fit its wrapped lines to
+        // the viewport instead, leaving the full passage scrollable at 14 sp.
+        val width = preview.measuredWidth
+        val height = scroll.measuredHeight - body.paddingTop - body.paddingBottom
+        if (previewHint || width <= 0 || height <= 0 || fittedViewport == (width to height)) return
+        fittedViewport = width to height
+        val originalSize = preview.textSize
+        for (size in floatArrayOf(18f, 16f, 14f)) {
+            preview.textSize = size
+            preview.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            if (preview.measuredHeight <= height) break
+        }
+        if (preview.textSize != originalSize) super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
     private companion object {

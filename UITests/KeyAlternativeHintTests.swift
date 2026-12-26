@@ -209,6 +209,45 @@ final class KeyAlternativeHintTests: XCTestCase {
         }
     }
 
+    func testWordSuggestionsFitTogetherAndKeepTheLiteralOnNarrowRows() throws {
+        let row = SuggestionRow()
+        let titles = ["မြန်မာနိုင်ငံတော်", "မ", "မြန်မာနိုင်ငံသား"]
+        let buttons = titles.enumerated().map { index, title in
+            let button = SuggestionButton(type: .system)
+            row.add(button, choice: Completion(title: title, suffix: "", action: index == 2 ? .keep : .append), size: 16)
+            return button
+        }
+        for width: CGFloat in [400, 160, 400] {
+            row.frame = CGRect(x: 0, y: 0, width: width, height: 44)
+            row.layoutIfNeeded()
+            let visible = buttons.filter { !$0.isHidden }.sorted { $0.frame.minX < $1.frame.minX }
+            XCTAssertEqual(visible, width == 160 ? [buttons[0], buttons[2]] : [buttons[1], buttons[0], buttons[2]])
+            XCTAssertEqual(Set(visible.map { $0.titleLabel?.font.pointSize }).count, 1)
+            for button in visible {
+                let label = try XCTUnwrap(button.displayedLabel)
+                XCTAssertGreaterThanOrEqual(label.font.pointSize, 14)
+                XCTAssertTrue(button.bounds.inset(by: button.visualInsets).contains(label.frame))
+                XCTAssertTrue(row.hitTest(button.center, with: nil) === button)
+            }
+            for (left, right) in zip(visible, visible.dropFirst()) {
+                let a = left.convert(try XCTUnwrap(left.displayedLabel).frame, to: row)
+                let b = right.convert(try XCTUnwrap(right.displayedLabel).frame, to: row)
+                XCTAssertGreaterThanOrEqual(b.minX - a.maxX, 10)
+            }
+        }
+
+        row.clear()
+        let ranked = ["international", "internationally", "internationalization"].map { title in
+            let button = SuggestionButton(type: .system)
+            row.add(button, choice: Completion(title: title, suffix: ""), size: 17)
+            return button
+        }
+        row.frame.size.width = 260
+        row.layoutIfNeeded()
+        XCTAssertEqual(ranked.filter { !$0.isHidden }, Array(ranked.prefix(2)))
+        XCTAssertEqual(ranked.first?.titleLabel?.font.pointSize, 17)
+    }
+
     func testLongArithmeticPreviewsFitNarrowSlotsAndExpandWithMoreRoom() throws {
         let context = HostContext(document: UUID(), before: "၁၂၃၄၅၆၇၈၉၀-၀.၂၅=", after: nil, selection: nil)
         let calculation = try XCTUnwrap(ArithmeticSuggestion(at: context))

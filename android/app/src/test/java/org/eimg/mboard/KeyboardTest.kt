@@ -28,6 +28,7 @@ import android.widget.EditText
 import android.widget.ImageView
 import android.widget.TextView
 import org.eimg.mboard.editor.WordStore
+import org.eimg.mboard.engine.Offer
 import org.eimg.mboard.engine.RegionalLanguage
 import org.eimg.mboard.engine.Shortcut
 import org.eimg.mboard.ui.Prefs
@@ -35,6 +36,7 @@ import org.eimg.mboard.ui.Keys
 import org.eimg.mboard.ui.OpeningBarSpace
 import org.eimg.mboard.ui.SavedText
 import org.eimg.mboard.ui.Snippet
+import org.eimg.mboard.ui.Tool
 import org.eimg.mboard.ui.ToolbarAction
 import org.eimg.mboard.ui.ToolbarEditor
 import org.eimg.mboard.ui.Translator
@@ -982,7 +984,8 @@ class KeyboardTest {
         val gate = java.util.concurrent.CountDownLatch(1)
         pro.answer = { gate.await(); org.json.JSONObject().put("text", "late") }
         try {
-            tap("Dictation, Pro online")
+            tap("Dictation, Pro online", "Show toolbar")
+            assertTrue(has("Language Tools, Pro online"))
             pro.speak()
             shadowOf(android.os.Looper.getMainLooper()).idleFor(2, java.util.concurrent.TimeUnit.SECONDS)
             settle { has("Insert offline dictation") }
@@ -2549,7 +2552,25 @@ class KeyboardTest {
         val clipboard = historyClipboard()
         prefs.myanmar = false
         val field = start()
+        fun edges(): List<Int> {
+            layoutKeyboard()
+            val bar = view.descendants().first { it.contentDescription == "Keyboard tools" }.parent as ViewGroup
+            return listOf(bar.getChildAt(0).right, bar.getChildAt(bar.childCount - 1).left)
+        }
+        val idle = edges()
         tap("H", "e", "l")
+        awaitSuggestion("Hello")
+        assertEquals(idle, edges())
+        tap("Show toolbar", "Language Tools", "Close panel", "Saved Text", "Close panel")
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(200, java.util.concurrent.TimeUnit.MILLISECONDS)
+        learnedWords()
+        assertTrue(has("Language Tools"))
+        assertFalse(has("Hello"))
+        assertEquals(idle, edges())
+        field.setSelection(2)
+        service.onUpdateSelection(3, 3, 2, 2, -1, -1)
+        field.setSelection(3)
+        service.onUpdateSelection(2, 2, 3, 3, -1, -1)
         awaitSuggestion("Hello")
         clipboard.setPrimaryClip(ClipData.newPlainText("test", "first"))
         checkAccentIcon("Quick Paste")
@@ -2674,21 +2695,61 @@ class KeyboardTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun narrowSuggestionsKeepTheLiteralAndRestoreThreeAtFullWidth() {
+        start()
+        val titles = listOf("မြန်", "မြန်မာနိုင်ငံတော်", "“မြန်မာနိုင်ငံသား”")
+        fun display(items: List<String>, literal: Boolean) {
+            val choices = items.mapIndexed { i, title ->
+                Tool(title, offer = if (literal && i == items.lastIndex) Offer.KEEP else Offer.WORD)
+            }
+            (view as Keys).toolbar(listOf(Tool("", "Menu", 0f, icon = R.drawable.mboard_mask)) +
+                choices + listOf(Tool("", "Show toolbar", 0f, icon = R.drawable.ic_show_toolbar),
+                    Tool("", "Dictation", 0f, icon = R.drawable.ic_toolbar_mic)))
+        }
+        display(titles, literal = true)
+        for (width in listOf(600, 300, 600)) {
+            layoutKeyboard(width)
+            val visible = view.descendants().filterIsInstance<TextView>().filter {
+                it.visibility == View.VISIBLE && it.contentDescription in titles
+            }.toList()
+            assertEquals(if (width == 300) titles.drop(1) else titles, visible.map { it.contentDescription })
+            assertEquals(1, visible.map { it.textSize }.distinct().size)
+            for (button in visible) {
+                assertTrue(button.textSize >= service.dp(14))
+                assertTrue(button.width >= service.dp(44))
+            }
+            for ((a, b) in visible.zipWithNext()) assertTrue(a.paddingRight + b.paddingLeft >= service.dp(10))
+        }
+        val words = listOf("internationally", "international", "internationalization")
+        display(words, literal = false)
+        layoutKeyboard(420)
+        val pair = view.descendants().filterIsInstance<TextView>().filter {
+            it.visibility == View.VISIBLE && it.contentDescription in words
+        }.toList()
+        assertEquals(words.take(2), pair.map { it.contentDescription })
+        assertEquals(service.dp(17).toFloat(), pair.first().textSize, 0.1f)
+    }
+
+    @Test
     @org.robolectric.annotation.Config(qualifiers = "w1280dp-h800dp-land-mdpi")
     fun tabletSuggestionsShareTheToolbarAndSurviveNarrowing() {
         prefs.myanmar = false
         val field = start()
         layoutKeyboard(1280, 800)
         fun toolbarItem(name: String) = view.descendants().first { it.contentDescription == name }
-        val anchors = listOf("Keyboard tools", "Saved Text", "Hide keyboard", "Language Tools")
-        val slot = toolbarItem("Keyboard tools").width
+        val anchors = listOf("Saved Text", "Hide keyboard", "Language Tools")
+        val menu = toolbarItem("Keyboard tools").right
+        val slot = toolbarItem("Saved Text").width
         assertTrue(slot > 0)
         for (key in anchors + "လက်ရေး") assertTrue(kotlin.math.abs(slot - toolbarItem(key).width) <= 1)
         tap("H", "e", "l")
         awaitSuggestion("Hello")
         layoutKeyboard(1280, 800)
-        assertTrue(toolbarItem("Saved Text").right <= toolbarItem("Hello").left)
-        assertTrue(toolbarItem("Hello").right <= toolbarItem("Hide keyboard").left)
+        val suggestions = toolbarItem("Hello").parent as View
+        assertEquals(menu, toolbarItem("Keyboard tools").right)
+        assertTrue(toolbarItem("Saved Text").right <= suggestions.left)
+        assertTrue(suggestions.right <= toolbarItem("Hide keyboard").left)
         fun has(name: String) = view.descendants().any { it.contentDescription == name }
         for (width in listOf(1280, 679, 680)) {
             layoutKeyboard(width, 800)

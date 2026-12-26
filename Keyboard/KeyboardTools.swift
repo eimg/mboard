@@ -688,7 +688,8 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
 enum ToolbarAction: String, CaseIterable {
     case saved, hide, translate, handwriting, emoji, themes, resize, labels
 
-    static let compactWidth: CGFloat = 50
+    static let compactWidth: CGFloat = 44
+    static let edgeInset: CGFloat = 8
 
     var details: (title: String, symbol: String, id: String) {
         switch self {

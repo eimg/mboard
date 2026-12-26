@@ -546,6 +546,38 @@ final class DirectTranslationTests: XCTestCase {
         }
     }
 
+    @MainActor func testWorkspaceFitsPastedLinesAndRestoresShortText() async throws {
+        let panel = WorkspacePanel(online: false, fullAccess: true, microphone: false, canInsert: true,
+                                   proEnabled: { false }, current: { true }, close: {})
+        defer { panel.retire() }
+        panel.frame = CGRect(x: 0, y: 0, width: 320, height: 245)
+        panel.begin(TranslationField(anchor: ProTestField().context))
+        panel.layoutIfNeeded()
+        let label = try XCTUnwrap(descendants(panel).first { $0.accessibilityIdentifier == "proPreview" } as? UILabel)
+        let scroll = try XCTUnwrap(label.superview as? UIScrollView)
+        let original = label.text
+        let large = label.font.pointSize
+        let passage = Array(repeating: "ကျောင်းသို့ သွားကြမယ်။", count: 12).joined(separator: "\n")
+        panel.paste(itemProviders: [NSItemProvider(object: passage as NSString)])
+        for _ in 0..<80 where label.text != passage { try await Task.sleep(for: .milliseconds(10)) }
+        panel.layoutIfNeeded()
+        XCTAssertEqual(label.text, passage)
+        XCTAssertLessThan(label.font.pointSize, large)
+        XCTAssertGreaterThan(scroll.contentSize.height, scroll.bounds.height)
+        XCTAssertGreaterThanOrEqual(scroll.contentSize.height, label.frame.maxY)
+        panel.frame.size = CGSize(width: 640, height: 780)
+        panel.layoutIfNeeded()
+        XCTAssertEqual(label.font.pointSize, large)
+        panel.frame.size = CGSize(width: 320, height: 245)
+        panel.layoutIfNeeded()
+        XCTAssertLessThan(label.font.pointSize, large)
+        let undo = try XCTUnwrap(descendants(panel).first { $0.accessibilityIdentifier == "workspaceUndo" } as? UIControl)
+        undo.sendActions(for: .touchUpInside)
+        panel.layoutIfNeeded()
+        XCTAssertEqual(label.text, original)
+        XCTAssertEqual(label.font.pointSize, large)
+    }
+
     @MainActor func testPreviewMeasuresRenderedTextAndReflows() {
         let scroll = TranslationResultScroll(frame: CGRect(x: 0, y: 0, width: 360, height: 150))
         let body = UIFont.preferredFont(forTextStyle: .body)
@@ -941,7 +973,8 @@ extension DirectDictationTests {
         XCTAssertNil(dictate.configuration?.title)
         XCTAssertFalse(clear.isEnabled)
         XCTAssertFalse(undo.isEnabled)
-        panel.transcribePreview = { _, _ in ["Local draft"] }
+        let liveDraft = Array(repeating: "Local draft", count: 15).joined(separator: "\n")
+        panel.transcribePreview = { _, _ in [liveDraft] }
         let liveLabel = try XCTUnwrap(descendants(panel).first { $0.accessibilityIdentifier == "proPreview" } as? UILabel)
         for button in [dictate, dictate, intent] {
             button.sendActions(for: .touchUpInside)
@@ -951,7 +984,11 @@ extension DirectDictationTests {
                 for _ in 0..<100 where liveLabel.text?.hasSuffix("Local draft") != true {
                     try await Task.sleep(for: .milliseconds(20))
                 }
-                XCTAssertEqual(liveLabel.text, "Version အသစ် Local draft")
+                XCTAssertEqual(liveLabel.text, "Version အသစ် " + liveDraft)
+                panel.layoutIfNeeded()
+                let viewport = try XCTUnwrap(liveLabel.superview as? UIScrollView)
+                XCTAssertGreaterThan(viewport.contentSize.height, viewport.bounds.height)
+                XCTAssertGreaterThanOrEqual(viewport.bounds.maxY, liveLabel.frame.maxY)
                 XCTAssertFalse(insert.isEnabled)
                 XCTAssertEqual(requests.count, 1)
                 let text = try XCTUnwrap(liveLabel.attributedText)

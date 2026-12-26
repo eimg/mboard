@@ -1577,14 +1577,16 @@ final class TypingTests: XCTestCase {
         for letter in ["h", "e", "l"] {
             app.buttons.matching(NSPredicate(format: "identifier =[c] %@", "key." + letter)).firstMatch.tap()
         }
-        let hello = app.buttons.matching(NSPredicate(format: "identifier =[c] 'completion.hello'")).firstMatch
-        XCTAssertTrue(hello.waitForExistence(timeout: 4))
+        // Learning and the system checker can change which words rank for "Hel".
+        let completion = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'completion.'")).firstMatch
+        XCTAssertTrue(completion.waitForExistence(timeout: 4))
         let draft = try XCTUnwrap(field.value as? String)
+        XCTAssertEqual(draft.lowercased(), "hel")
         // A different app owns this clip. Some simulator runtimes deny it
         // before showing the permission sheet. Neither path may insert twice.
         clipboard.setItems([["public.utf8-plain-text": "first copy"]], options: [.localOnly: true])
         XCTAssertTrue(paste.waitForExistence(timeout: 4))
-        XCTAssertFalse(hello.exists)
+        XCTAssertFalse(completion.exists)
         chevron.tap()
         XCTAssertTrue(hide.isHittable)
         let external = "မင်္ဂလာပါ 👋"
@@ -3750,6 +3752,32 @@ final class TypingTests: XCTestCase {
         app.buttons["Space"].tap()
         let prediction = app.buttons.matching(NSPredicate(format: "identifier =[c] %@", "completion.you")).firstMatch
         XCTAssertTrue(prediction.waitForExistence(timeout: 4))
+        let expand = app.buttons["expandToolbar"]
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            let menu = app.buttons["MBoard Menu"], mic = app.buttons["speechMic"]
+            let left = menu.frame.midX, right = mic.frame.midX
+            expand.tap()
+            XCTAssertEqual(menu.frame.midX, left, accuracy: 1)
+            XCTAssertEqual(mic.frame.midX, right, accuracy: 1)
+            // Even a temporary trip to the start would discard manual Shift.
+            let shift = app.buttons["Shift"]
+            shift.tap()
+            let manual = shift.value as? String
+            app.buttons["toolbarTranslate"].tap()
+            XCTAssertTrue(app.buttons["workspaceListen"].waitForExistence(timeout: 4))
+            XCTAssertFalse(prediction.exists)
+            app.buttons["cancelTranslation"].tap()
+            XCTAssertTrue(app.buttons["toolbarSavedText"].waitForExistence(timeout: 4))
+            XCTAssertEqual(shift.value as? String, manual)
+            app.buttons["toolbarSavedText"].tap()
+            app.buttons["Close panel"].tap()
+            XCTAssertTrue(app.buttons["toolbarTranslate"].waitForExistence(timeout: 4))
+            XCTAssertFalse(expand.exists)
+            XCTAssertEqual((field.value as? String)?.lowercased(), "thank ")
+            app.buttons["Delete"].tap()
+            app.buttons["Space"].tap()
+            XCTAssertTrue(prediction.waitForExistence(timeout: 4))
+        }
         app.buttons["Show symbols"].tap()
         XCTAssertFalse(prediction.exists)
         app.buttons["Show letters"].tap()

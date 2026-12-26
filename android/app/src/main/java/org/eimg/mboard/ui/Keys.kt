@@ -19,6 +19,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import org.eimg.mboard.engine.Dimensions
 import org.eimg.mboard.engine.Calculator
+import org.eimg.mboard.engine.Offer
 import org.eimg.mboard.engine.Layout
 import org.eimg.mboard.engine.Layer
 import kotlin.math.roundToInt
@@ -83,9 +84,10 @@ internal class LetterRows(private val context: Context, private val my: Boolean,
 
 internal class Tool(val caption: String, val name: String = caption, val weight: Float = 1f,
     val accent: Boolean = false, val icon: Int = 0, val content: View? = null,
-    val enabled: Boolean = true, val hold: Hold? = null, val calculation: Boolean = false,
+    val enabled: Boolean = true, val hold: Hold? = null, val offer: Offer? = null,
     val copyTime: Long? = null, val online: Boolean = false,
     val tap: () -> Unit = {}) {
+    val word get() = offer != null && offer != Offer.CALC
     val description get() = if (online) "$name, Pro online" else name
 
     /** With [release] set, show the name while held and act only when the finger lifts inside the button. */
@@ -150,6 +152,9 @@ internal class Keys(context: Context, private val prefs: Prefs, private val targ
                 wideToolbar = wide
                 toolbarWidthChanged?.invoke()
             }
+            // Preserve the full minimum floating width for Burmese voice notices.
+            val inset = ((width - context.dp(280)) / 2).coerceIn(0, context.dp(8))
+            if (bar.paddingLeft != inset) bar.setPadding(inset, 0, inset, 0)
             val spec = MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY)
             // The floating frame is user-sized. Protect the typing targets as it shrinks.
             if (floating != null && emojiRow != null) {
@@ -549,7 +554,7 @@ internal class Keys(context: Context, private val prefs: Prefs, private val targ
             val b = tools[i]
             a.caption == b.caption && a.name == b.name && a.icon == b.icon &&
                 a.weight == b.weight && a.accent == b.accent && a.copyTime == b.copyTime && a.content === b.content &&
-                a.enabled == b.enabled && a.hold?.name == b.hold?.name && a.calculation == b.calculation &&
+                a.enabled == b.enabled && a.hold?.name == b.hold?.name && a.offer == b.offer &&
                 a.online == b.online
         }
         this.tools = tools
@@ -562,6 +567,8 @@ internal class Keys(context: Context, private val prefs: Prefs, private val targ
         val microphone = tools.lastOrNull()?.takeIf { it.weight == 0f }?.content
             ?.takeIf { it.parent === bar && it === bar.getChildAt(bar.childCount - 1) }
         if (microphone != null) bar.removeViews(0, bar.childCount - 1) else bar.removeAllViews()
+        val words = tools.filter { it.word }
+        val suggestions = if (words.isEmpty()) null else SuggestionRow(context, words.last().offer == Offer.KEEP)
         for ((index, tool) in tools.withIndex()) {
             if (tool.content != null) {
                 if (tool.content === microphone) bar.bringChildToFront(tool.content)
@@ -642,19 +649,25 @@ internal class Keys(context: Context, private val prefs: Prefs, private val targ
                         val inset = context.dp(if (floating == null) 8 else 9)
                         setPadding(inset, inset, inset, inset)
                     }
+                    if (tool.icon == R.drawable.ic_show_toolbar) {
+                        // Offset the glyph 10 dp toward the mic inside its own hit area.
+                        setPadding(context.dp(20), paddingTop, 0, paddingBottom)
+                    }
                 }
                 button.isEnabled = tool.enabled
                 button.bindHold()
                 if (!tool.enabled) button.alpha = .38f
-                if (tool.weight == 0f) bar.addView(button, context.dp(46), -1)
-                else bar.weighted(button, tool.weight, height = -1)
+                if (tool.weight == 0f) {
+                    val width = if (tool.icon == R.drawable.ic_show_toolbar) 44 else 46
+                    bar.addView(button, context.dp(width), -1)
+                } else bar.weighted(button, tool.weight, height = -1)
                 continue
             }
             val button = Button(context).apply {
                 isAllCaps = false
                 contentDescription = tool.name
                 text = tool.caption
-                if (tool.calculation) {
+                if (tool.offer == Offer.CALC) {
                     addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
                         if (right - left == oldRight - oldLeft) return@addOnLayoutChangeListener
                         val available = right - left - compoundPaddingLeft - compoundPaddingRight
@@ -663,12 +676,13 @@ internal class Keys(context: Context, private val prefs: Prefs, private val targ
                     }
                 }
                 setTextColor(palette.ink)
-                setAutoSizeTextTypeUniformWithConfiguration(12, 18, 1, TypedValue.COMPLEX_UNIT_DIP)
+                if (!tool.word) setAutoSizeTextTypeUniformWithConfiguration(12, 18, 1, TypedValue.COMPLEX_UNIT_DIP)
                 minWidth = 0
                 minHeight = 0
                 maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
-                setPadding(context.dp(3), 0, context.dp(3), 0)
+                ellipsize = if (tool.word) android.text.TextUtils.TruncateAt.MIDDLE else android.text.TextUtils.TruncateAt.END
+                val beforeChevron = tools.getOrNull(index + 1)?.icon == R.drawable.ic_show_toolbar
+                setPadding(context.dp(3), 0, if (beforeChevron) 0 else context.dp(3), 0)
                 gravity = Gravity.CENTER
                 background = context.ripple(0, 24)
                 stateListAnimator = null
@@ -678,7 +692,10 @@ internal class Keys(context: Context, private val prefs: Prefs, private val targ
                 setOnClickListener { invoke() }
                 bindHold()
             }
-            bar.weighted(button, tool.weight, height = -1)
+            if (tool.word && suggestions != null) {
+                if (suggestions.parent == null) bar.weighted(suggestions, words.size * tool.weight, height = -1)
+                suggestions.addView(button, 0, -1)
+            } else bar.weighted(button, tool.weight, height = -1)
         }
     }
 }
