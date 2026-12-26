@@ -4,13 +4,15 @@ The current answers cover org.eimg.mboard 0.8.0 (27). The earlier 0.4.2 (11) dec
 
 ## Release review
 
+For 0.8.5 (28), check the direct toolbar shortcuts against the [Pro disclosure](web/privacy.html). In Pro Mode, Translate sends the verified draft, Voice Instruction starts recording, and Refine waits for a style selection. Opening Language Tools alone keeps the draft local.
+
 0.8.0 (27) includes MBoard Pro with automatic hardware-backed enrollment on supported Android devices. The current declaration includes Pro. The historical answers below predate it.
 
 In 0.7.2 (22), word learning remains off by default. Enabled regional layouts rank accepted words separately within the same on-device limit. Verify that Clear learned words includes every layout. Check all four optional voice downloads, including Htet Myat, and confirm that previews work without a network connection.
 
 The development build adds ML Kit Digital Ink Recognition 19.0.0. Recheck [Google’s disclosures](https://developers.google.com/ml-kit/android-data-disclosure) for SDK diagnostics, usage analytics and the configured language before publishing. Verify that only an explicit request downloads the Burmese model. The app and keyboard use the same local model. Strokes and recognition results are processed on the device. The keyboard supplies no editor context to the recognizer.
 
-Read Aloud and translation run locally. Save Audio stores the chosen reading and its generated M4A privately on the device. A user can explicitly share the text or audio through the Android chooser. Optional voice and translation downloads use GitHub and its delivery service. Requests include the file name, IP address and any resume position. Check the downloads separately from offline playback. Reassess the disclosures below before submission.
+Read Aloud and offline translation run locally. Save Audio stores the chosen reading and its generated M4A privately on the device. A user can explicitly share the text or audio through the Android chooser. Optional voice and translation downloads use GitHub and its delivery service. Requests include the file name, IP address and any resume position. Check the downloads separately from offline playback. Reassess the disclosures below before submission.
 
 Saved Text persists only entries the user saves. Clipboard history is on by default. Users can turn it off in Keyboard Preferences. While enabled, it can read newly copied text even when the keyboard is hidden. Formatted copies contribute only their text. From 0.7.1, this includes captions paired with a link or image. Standalone HTTP and HTTPS links are also kept as text. The keyboard never opens these links or attachments. It keeps up to ten copies in memory for up to an hour and clears them on disable or service shutdown. Verify the notice, exclusions and deletion controls with synthetic data.
 

@@ -1,9 +1,10 @@
 # MBoard Android device pass
 
-Hardware test checklist for 0.8.0 (build 27). Record results separately for each device and build. Use authorized test hardware and invented text. Record the device, OS build, ABI, page size, locale, navigation mode, app build hash and editor for every finding. Do not include personal content, audio, notes, clipboard history or production credentials. The adb scripts in ci/ are for disposable emulators only.
+Hardware test checklist for 0.8.5 (build 28). Record results separately for each device and build. Use authorized test hardware and invented text. Record the device, OS build, ABI, page size, locale, navigation mode, app build hash and editor for every finding. Do not include personal content, audio, notes, clipboard history or production credentials. The adb scripts in ci/ are for disposable emulators only.
 
 ## First regression checks
 
+- Upgrade from 0.8.0 (27). Verify the default toolbar gains Refine and customized rows keep their other tools. Remove Refine and restart. Check enabled Ta’ang and Pa’O layouts, voice downloads, notes, saved audio and Pro registration. Switch to Offline in Language Tools and check that Close leaves the field untouched.
 - Upgrade from 0.7.2 (22) with a custom toolbar, recent emoji and a downloaded voice. Check that the toolbar and voice are unchanged and Emoji Row and Pro are off. Enable Emoji Row, hold an emoji and repeat a tap. Check that private fields hide the row.
 - On a supported device, verify a fresh Play-signed installation and the official direct APK can enroll with an invitation code without manual pairing. Confirm a wrong code, untrusted build or unsupported device stays offline. Switch Pro off and back on without re-entering the code. Check offline retry, suspension, revocation, the offline microphone hold and cancellation on a field change. In continuous mode, pause for six seconds and speak across a clip boundary. Check for missing words. Verify that disabling Pro restores the offline microphone.
 

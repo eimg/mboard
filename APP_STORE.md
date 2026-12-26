@@ -7,12 +7,21 @@
 | Bundle ID | com.eimg.mboard |
 | Subtitle | Voice Typing & Translation |
 | Public version | [0.7.2 (36)](https://apps.apple.com/mm/app/id6839504034), verified December 24, 2026 |
+| Release candidate | 0.8.5 (43) |
 | Submitted | 0.8.0 (42), automatic release after approval |
 | Support | https://github.com/eimg/mboard/blob/main/SUPPORT.md |
 | Privacy policy | https://github.com/eimg/mboard/blob/main/PRIVACY.md |
 | App Privacy | [Published responses](https://appstoreconnect.apple.com/apps/6839504034/distribution/privacy), updated December 24, 2026. No tracking. |
 
 Follow the [store copy guide](CONTRIBUTING.md#store-copy) when revising the listing or review notes.
+
+## Release candidate · 0.8.5 (43)
+
+The unsigned Release build reports 0.8.5 (43) for the app, keyboard and Live Activity. All 232 Swift package tests passed with the four local voice packs.
+
+Across the simulator runs, 47 keyboard and app tests and 38 shortcut and audio tests passed. These covered WebKit capture, offline inference and recovery, Undo, toolbar upgrades, long draft cancellation and iPad controls. The full offline translation comparison was skipped because the reference corpus was unavailable.
+
+Before submission, verify all 18 Refine styles against the deployed [Pro service](server/README.md). Check a signed upgrade from build 42 on a device, including custom toolbar positions, saved notes, downloaded voices, WebKit microphone capture and recovery when Pro is unavailable.
 
 ## Submission · 0.8.0 (42)
 
@@ -86,6 +95,13 @@ Built-in MSpeech Lite lets you take voice notes and turn speech into text. MBoar
 
 Download handwriting, translation and Read Aloud voices as needed for offline use.
 
+## What’s New in 0.8.5
+
+- Translate, dictate and listen in Language Tools. Review changes before putting them into your message.
+- Choose separate Ta’ang and Pa’O keyboards, or keep one keyboard for a wider Space key.
+- Lift the keyboard or move it to either side for easier one-handed typing.
+- With MBoard Pro, tap the Refine wand to try 18 writing styles.
+
 ## What’s New in 0.8.0
 
 - Add eight emoji above the toolbar. Hold a hand emoji to choose a skin tone.
@@ -135,7 +151,7 @@ Copy a message, open the MBoard logo menu and tap Read in Burmese. Check the det
 
 Shift and Delete are wider. Key vibrations now default to Gentle. Choose Normal in Keyboard Preferences under Haptic Strength for the previous feel.
 
-## App Review notes for 0.8.0
+## App Review notes for 0.8.5
 
 Provide the working invitation code first in the private App Review field. Follow the [store copy guide](CONTRIBUTING.md#store-copy) for the next submission.
 
@@ -143,18 +159,22 @@ Provide the working invitation code first in the private App Review field. Follo
 >
 > On a physical iPhone or iPad with internet access and App Attest support, open MBoard → Pro, turn on MBoard Pro, enter the code and tap Enable MBoard Pro. Allow microphone access. Add MBoard in Settings → General → Keyboard → Keyboards and enable Full Access.
 >
-> In the practice field, switch to MBoard. Tap the mic with a dot, speak and pause. Open Language Tools, tap the wand and choose Polite. Pro sends only requested recordings or drafts through OpenRouter for online processing. Hold the marked mic until Offline appears, then release to dictate offline once. In Language Tools, tap Pro Mode to use Offline for that session.
+> In the practice field, switch to MBoard. Type a short message, open Language Tools and tap the wand. Choose Casual to preview the rewrite. Close to leave the original unchanged. Pro sends requested recordings and drafts through OpenRouter for online processing.
 >
 > Background audio supports user-started continuous MSpeech notes and the Dictate with MBoard shortcut with Live Activity.
 
-## 0.8.0 store gallery
+## 0.8.5 store gallery
 
-Use the four numbered images in [iPhone](docs/images/iphone/) (1320 × 2868) and [13-inch iPad](docs/images/ipad/) (2064 × 2752). All are opaque portrait PNGs. Slots 01–03 use build 42. Slot 04 keeps the MSpeech Lite example from build 33.
+Use four opaque portrait PNGs each for [iPhone](docs/images/iphone/) (1320 × 2868) and [13-inch iPad](docs/images/ipad/) (2064 × 2752). Build 43 updates typing, Language Tools and the keyboard picker. The MSpeech Lite example from build 33 still matches the current layout.
 
-1. Type in Burmese and English with Emoji Row enabled.
-2. Hold the globe to show the regional keyboard menu.
-3. Translate နေကောင်းလား into English inside the keyboard with the installed model.
-4. Open a sample note and its saved translation in MSpeech Lite.
+The release folder numbers images in upload order. The source filenames stay stable for existing links.
+
+| Upload order | Source image | Feature |
+| --- | --- | --- |
+| 01 | `01-burmese-light.png` | Burmese and English typing with Emoji Row |
+| 02 | `03-translation.png` | Offline translation of နေကောင်းလား into English in Language Tools |
+| 03 | `04-voice-notes.png` | MSpeech Lite note with its saved translation |
+| 04 | `02-languages.png` | Keyboard picker with Ta’ang and Pa’O |
 
 Use the [capture guide](CONTRIBUTING.md) for replacement UI images.
 

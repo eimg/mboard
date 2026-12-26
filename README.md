@@ -15,7 +15,7 @@ MBoard is a native Burmese and English keyboard for iPhone, iPad and Android. Bo
 
 [MBoard Pro’s server source and tests](server/) cover the optional online features on both platforms. See [how Pro handles speech and drafts](PRIVACY.md#optional-mboard-pro).
 
-**MBoard 0.8.0** is in preparation for iOS and Android. The latest released version is 0.7.2. See the [changelog](CHANGELOG.md) for changes by version.
+**MBoard 0.8.5** is in preparation for iOS and Android. See the [changelog](CHANGELOG.md) for changes by version.
 
 From 0.7.2, choose regional languages on the MBoard tab. In 0.7.0 and 0.7.1, open Keyboard Preferences. Hold the globe to switch layouts. If you used the included Htet Myat voice, download it once after upgrading. All four samples play offline.
 
@@ -39,19 +39,19 @@ The [0.4.2 App Store submission](APP_STORE.md) (build 28) added Read in Burmese 
 
 <p>
   <a href="docs/images/iphone/01-burmese-light.png"><img src="docs/images/iphone/01-burmese-light.png" width="24%" alt="Burmese and English typing with Emoji Row on iPhone"></a>
-  <a href="docs/images/iphone/02-languages.png"><img src="docs/images/iphone/02-languages.png" width="24%" alt="Regional keyboard menu on iPhone"></a>
   <a href="docs/images/iphone/03-translation.png"><img src="docs/images/iphone/03-translation.png" width="24%" alt="English translation inside the keyboard on iPhone"></a>
   <a href="docs/images/iphone/04-voice-notes.png"><img src="docs/images/iphone/04-voice-notes.png" width="24%" alt="MSpeech Lite voice notes on iPhone"></a>
+  <a href="docs/images/iphone/02-languages.png"><img src="docs/images/iphone/02-languages.png" width="24%" alt="Regional keyboard menu on iPhone"></a>
 </p>
 
 <details>
-<summary>0.8.0 iPad gallery</summary>
+<summary>iPad gallery</summary>
 
 <p>
   <a href="docs/images/ipad/01-burmese-light.png"><img src="docs/images/ipad/01-burmese-light.png" width="24%" alt="Burmese and English typing with Emoji Row on iPad"></a>
-  <a href="docs/images/ipad/02-languages.png"><img src="docs/images/ipad/02-languages.png" width="24%" alt="Regional keyboard menu on iPad"></a>
   <a href="docs/images/ipad/03-translation.png"><img src="docs/images/ipad/03-translation.png" width="24%" alt="English translation inside the keyboard on iPad"></a>
   <a href="docs/images/ipad/04-voice-notes.png"><img src="docs/images/ipad/04-voice-notes.png" width="24%" alt="MSpeech Lite voice notes on iPad"></a>
+  <a href="docs/images/ipad/02-languages.png"><img src="docs/images/ipad/02-languages.png" width="24%" alt="Regional keyboard menu on iPad"></a>
 </p>
 </details>
 
@@ -188,7 +188,7 @@ Open **Language Tools** beside the microphone or in the logo menu. Tap the speak
 
 With **Allow Full Access**, open **Language Tools** and tap **Paste**. Check the suggested target, then tap the blue translation icon. Tap the speaker on the result to listen. Your reply stays in the field. Undo returns to the pasted message. Tap Undo again to restore the preview you had before pasting, if any.
 
-To return directly to the reply you started with, tap the wand and choose **Restore original draft**. This works in both modes after pasting, clearing, translating, dictating or editing a draft. Tap **Undo** to bring back the previous preview.
+To return directly to the reply you started with, tap the wand and choose **Restore original draft** (under the history button when the style picker opens). This works in both modes after pasting, clearing, translating, dictating or editing a draft. Tap **Undo** to bring back the previous preview.
 
 Copy the result, or tap the checkmark to insert it at the current cursor. Closing the panel leaves your field alone. For offline translation into Burmese, install the model under **MBoard → Offline Tools → Translation**. Other supported languages use Apple Translation on iOS 18 or later and may need a one-time language download.
 
@@ -216,7 +216,9 @@ The shortcut stays offline and shares the preferred target with the keyboard. Ta
 
 Choose **MBoard → Customize Toolbar** or hold any customizable toolbar shortcut. Select a position or **+**, then choose a tool. Pick a tool already on the row to swap positions. Tap the trash icon to remove it. Changes save immediately. The logo and microphone stay fixed. Tap the left chevron beside Paste or Undo to show your shortcuts. On iOS this dismisses the current offer. Use the logo menu to add buttons again or reset the layout.
 
-The default idle toolbar shows **MBoard Menu**, **Saved Text**, **Hide Keyboard**, **Language Tools** and **Dictation**. Tap the keyboard icon with the down arrow to dismiss the keyboard without losing text. Wide iPad keyboards keep these actions beside suggestions and calculations. In ordinary text fields, the idle iPad toolbar also offers လက်ရေး. Hold Space and drag to move the cursor. Wide draft reviews show the original and translation side by side. On smaller keyboards, tap the left chevron beside the microphone to reveal the actions. The next edit brings suggestions back. You can always find **Themes** and **Hide Keyboard** in the logo menu.
+The default **Refine** wand opens a style picker in Pro. Choose a style to preview the result, or tap Back to see the draft without sending it. Swipe left or tap the page dots for nine more styles. Hold any shortcut to customize the toolbar. **Translate** immediately uses the suggested language, sending the verified draft online in Pro Mode. **Read Aloud** starts playback. With an empty field, these shortcuts and Refine briefly suggest typing first. Open **Language Tools** to paste or dictate. **Voice Instruction** starts recording so you can describe an edit or ask for new text in an empty field. Refine and Voice Instruction stay dimmed offline. Review changes before applying them.
+
+The default idle toolbar shows **MBoard Menu**, **Saved Text**, **Hide Keyboard**, **Refine**, **Language Tools** and **Dictation**. Tap the keyboard icon with the down arrow to dismiss the keyboard without losing text. Wide iPad keyboards keep these actions beside suggestions and calculations. In ordinary text fields, the idle iPad toolbar also offers လက်ရေး. Hold Space and drag to move the cursor. Wide draft reviews show the original and translation side by side. On smaller keyboards, tap the left chevron beside the microphone to reveal the actions. The next edit brings suggestions back. You can always find **Themes** and **Hide Keyboard** in the logo menu.
 
 **Quick Paste** is on by default. With **Allow Full Access**, the bookmark and **Paste** button appear together for up to a minute after the keyboard first detects copied text. Tap it to insert one text item. iOS may ask permission. After a successful paste, tap **Undo** if available on iOS or **Undo paste** on Android. Typing dismisses the offer. To turn it off, tap **MBoard → Keyboard Options → Quick Paste**.
 
@@ -228,12 +230,12 @@ The default idle toolbar shows **MBoard Menu**, **Saved Text**, **Hide Keyboard*
 - Use **ကီးဘုတ်အမြင့်** (Keyboard Height) in Keyboard Preferences to adjust the same height from 75% to 150%. The slider saves immediately. Short windows limit the extra height. App settings, tips and privacy text use a centered, readable column on wide iPads.
 - Hold **ဝ** for **◌ွ** or slide for **ကျပ်**. With double-tap alternates enabled, tap **ဝ** twice quickly for **◌ွ**.
 - Hold **◌ော** and slide to **◌ေါ်**, **◌ော့** or **◌ေါ့**. Try **န** + **◌ဲ့** (hold **◌ါ**) for **နဲ့**, or **ပ** + **◌ြီး** (hold **◌ြ**) for **ပြီး**. Hold **◌ုံ** for **◌ုံး**. Slide on **◌ူ** for **◌ူး** or **◌ူ့**. For kinzi (**င်္**), hold **င** and slide. Hold **အ** for **ဤ**. Use the symbol pages or numpad for arithmetic.
-- In **0.8.0**, open **MBoard → ကီးဘုတ်ဘာသာစကားများ → အပိုအက္ခရာများ** and turn on **ပါဠိနှင့် သက္ကတ အက္ခရာများ** (Pali & Sanskrit) for more long-press choices. Enable Burmese, Ta’ang or Pa’O to use this setting. In 0.7.2, find the switch on the MBoard tab. Hold **မ** and slide to **မ္ဖ**, or hold **ရ**, **လ** or **ယ** for Sanskrit characters. For ရေဖ (repha), hold **ရ** and slide to the mark above the dotted circle between **◌ၗ** and **ၑ**, then type the consonant. The setting starts off. You can always stack manually with **◌္**.
-- In **0.8.0**, open **MBoard → ကီးဘုတ်ဘာသာစကားများ** to choose keyboards. **ဗမာ (မြန်မာ)** and **English** start on. Keep just one keyboard for a wider Space key. If you turn off the last one, MBoard restores Burmese.
+- In **0.8.5**, open **MBoard → ကီးဘုတ်ဘာသာစကားများ → အပိုအက္ခရာများ** and turn on **ပါဠိနှင့် သက္ကတ အက္ခရာများ** (Pali & Sanskrit) for more long-press choices. Enable Burmese, Ta’ang or Pa’O to use this setting. In 0.7.2 and 0.8.0, find the switch on the MBoard tab. Hold **မ** and slide to **မ္ဖ**, or hold **ရ**, **လ** or **ယ** for Sanskrit characters. For ရေဖ (repha), hold **ရ** and slide to the mark above the dotted circle between **◌ၗ** and **ၑ**, then type the consonant. The setting starts off. You can always stack manually with **◌္**.
+- In **0.8.5**, open **MBoard → ကီးဘုတ်ဘာသာစကားများ** to choose keyboards. **ဗမာ (မြန်မာ)** and **English** start on. Keep just one keyboard for a wider Space key. If you turn off the last one, MBoard restores Burmese.
 - In **MBoard → ကီးဘုတ်ဘာသာစကားများ**, enable **ရှမ်း · တႆး**, **မွန် · မန်** or **စကောကရင် · ကညီ**. Hold the globe beside Space to choose an enabled keyboard directly. Hold a letter for more choices. With Word Suggestions on, try **မ → မႂ်ႇသုင်** in Shan, **တ → တ္ၚဲ** in Mon or **တ → တၢ်ဘျုး** in S’gaw Karen. Suggestions work offline.
 - Starting in **0.7.1**, you can also enable **အရှေ့ပိုးကရင် · ဖၠုံ** (Eastern Pwo Karen) or **အနောက်ပိုးကရင် · ဖျိၩ့** (Western Pwo Karen) there. Both start off and support typing without dictionary suggestions. In Eastern Pwo, hold **ၯ** for **ၮ**. In Western Pwo, hold **ထ** for **ၦ**.
-- In **0.8.0**, enable **MBoard → ကီးဘုတ်ဘာသာစကားများ → တအာင်း**, then hold the globe and choose **ဟံမ်းတအာင်း**. Space shows the same name. If you had Ta’ang enabled, it stays enabled as a separate keyboard. Tap the fourth key on the top letter row for **◌ဴ**, hold it for **◌ုံ** or slide to **◌ုံး**. Use Shift or a short hold for **ည → ◌ႇ**, **ယ → ◌ႈ**, **◌း → ◌ႏ** and **ႎ → သ**. Slide on those keys for **ဉ**, **ဧ**, **ဏ္ဌ** and **ဿ** respectively. The slides from **◌့** to **◌ႇ** and **◌း** to **◌ႈ** still work. Ta’ang supports typing without dictionary suggestions.
-- In **0.8.0**, enable **MBoard → ကီးဘုတ်ဘာသာစကားများ → ပအိုဝ်ႏ**. Hold the globe and choose **ပအိုဝ်ႏ**. Space shows the same name. If you used Pa’O on Burmese in 0.7.x, the new keyboard is already enabled. Tap **ႏ** (third key on the top letter row) and **ꩻ** (last key) to type **နီခွိုꩻပအိုဝ်ႏ**. Hold them for **ဋ** and **၏** respectively. Hold **ရ** and slide to **◌့ႏ**, or hold **ဂ** and slide to **◌ုဲ**. Tap **၊** and **။** for punctuation. Hold **၊** for emoji.
+- In **0.8.5**, enable **MBoard → ကီးဘုတ်ဘာသာစကားများ → တအာင်း**, then hold the globe and choose **ဟံမ်းတအာင်း**. Space shows the same name. If you had Ta’ang enabled, it stays enabled as a separate keyboard. Tap the fourth key on the top letter row for **◌ဴ**, hold it for **◌ုံ** or slide to **◌ုံး**. Use Shift or a short hold for **ည → ◌ႇ**, **ယ → ◌ႈ**, **◌း → ◌ႏ** and **ႎ → သ**. Slide on those keys for **ဉ**, **ဧ**, **ဏ္ဌ** and **ဿ** respectively. The slides from **◌့** to **◌ႇ** and **◌း** to **◌ႈ** still work. Ta’ang supports typing without dictionary suggestions.
+- In **0.8.5**, enable **MBoard → ကီးဘုတ်ဘာသာစကားများ → ပအိုဝ်ႏ**. Hold the globe and choose **ပအိုဝ်ႏ**. Space shows the same name. If you used Pa’O on Burmese in an earlier version, the new keyboard is already enabled. Tap **ႏ** (third key on the top letter row) and **ꩻ** (last key) to type **နီခွိုꩻပအိုဝ်ႏ**. Hold them for **ဋ** and **၏** respectively. Hold **ရ** and slide to **◌့ႏ**, or hold **ဂ** and slide to **◌ုဲ**. Tap **၊** and **။** for punctuation. Hold **၊** for emoji.
 - With **Number Row** off, hold the top Burmese letters to choose **၁–၀**. With it on, Burmese **Shift** shows symbols above the top row of shortcuts, including **ကျပ်** on **ဝ**. English automatic capitals and Caps Lock keep digits; manual one-shot Shift shows symbols.
 - Tap **?123** or **?၁၂၃** for numbers and common symbols, including `= % < > [ ] { }`. **÷×** opens more symbols such as `\ | ≤ ≥ ≠ ± … —`. Tap the digit-labeled key to return, or **abc** / **ကခ** for letters.
 - Hold **?123** or **?၁၂၃** for the numpad, or tap the **3×3 grid** key on the first symbols page. Tap **!?#** to return to symbols. Switch between **123** and **၁၂၃** without changing your typing language. Hold **00** for three zeros or **ကျပ်** for more currencies.

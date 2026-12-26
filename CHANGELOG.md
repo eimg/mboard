@@ -1,26 +1,31 @@
 # Changelog
 
-## 0.8.0 · iOS build 42 · Android build 27 · Unreleased
+## 0.8.5 · iOS build 43 · Android build 28 · Unreleased
 
+- **Language Tools** brings translation, pasted text, dictation and playback into one preview. Tap the checkmark to review changes before applying them. Use **Undo** to step back or **Restore original draft** to start over.
+- Hold a toolbar shortcut to add **Translate**, **Read Aloud** or **Voice Instruction**. In Pro, the new **Refine** wand offers 18 styles across two pages. Choose a style to send the draft. Back returns to the preview without sending it.
+- Hold the marked microphone and release for one offline phrase. Tap **Pro Mode** inside Language Tools to switch that session to Offline. Turning Pro back on in the app checks your existing registration before asking for another invitation.
+- Lighter text shows speech in progress. If Pro is slow or unreachable, tap the available Offline result to insert it. Language Tools recovers dictation in the draft when possible. On iOS, dictation adapts to quiet voices and keeps speech that arrives while the previous continuous phrase is being inserted.
+- Pro translation adds **More Languages**, including Simplified and Traditional Chinese, Hindi, Indonesian, Vietnamese, Arabic, French, German, Spanish, Italian, Portuguese, Russian, Dutch, Polish, Turkish and Ukrainian.
 - Open **MBoard → Offline Tools** to manage translation, reading voices and handwriting. Burmese voice typing is included.
 - On iOS and Android, open **Resize Keyboard** to lift the keys or narrow them and move them to either side. Portrait and landscape remember their own positions.
 - Choose all keyboards, including **ဗမာ (မြန်မာ)** and **English**, in **MBoard → ကီးဘုတ်ဘာသာစကားများ**. Keep one for a wider Space key. Turning off the last keyboard restores Burmese.
 - **တအာင်း** now has its own keyboard on iOS and Android. Existing selections carry over. Hold the globe and choose **ဟံမ်းတအာင်း**. Tap **◌ဴ** on the top row or hold it for **◌ုံ**. Use Shift or a short hold on **ည**, **ယ** and **◌း** for **◌ႇ**, **◌ႈ** and **◌ႏ**.
 - **ပအိုဝ်ႏ** now has its own keyboard. Existing Pa’O users can select it from the globe menu. Burmese keeps **ဋ** and **၏**.
 - Find Pali & Sanskrit under **ကီးဘုတ်ဘာသာစကားများ → အပိုအက္ခရာများ**. It works with Burmese, Ta’ang and Pa’O.
-- Turn on **Emoji တန်း (Emoji Row)** below Number Row in Keyboard Preferences for eight shortcuts above the toolbar. Hold an emoji for available variations.
-- **MBoard Pro** adds optional online dictation, voice instructions and draft editing. It starts off and requires an invitation code. Android verifies supported installations automatically. On both platforms, turning Pro back on checks your registration without asking for the code again while access is still valid. Standard dictation and MSpeech Lite still work offline.
-- Lighter text shows speech in progress. Toolbar dictation finishes sooner after a pause. When Pro is slow or unreachable, tap the available Offline result to insert it. Language Tools recovers dictation in the draft if the connection fails. On iOS, dictation adapts to quiet voices and continuous shortcut dictation can keep speech that arrives while the previous phrase is being inserted.
-- In **Language Tools**, Pro translation keeps the five main targets and adds **More Languages** for Chinese, Hindi, Indonesian, Vietnamese, Arabic, French, German, Spanish, Italian, Portuguese, Russian, Dutch, Polish, Turkish and Ukrainian.
 - On Android, Language Tools menus use the same rounded keyboard card as the globe picker. More Languages, From and System Voices open in place with Back.
-- On iOS and Android, **Language Tools** brings translation, copied text, dictation and playback into one keyboard panel, offline or with Pro. It replaces the separate Translate Draft, Read in Burmese and Read Aloud buttons. With Pro on, hold the microphone and release to dictate offline, or tap **Pro Mode** in the panel to use Offline for that session.
-- On Android, replacing a draft waits for editors that report selections late and checks the replacement before offering Undo. On iOS, the Back and Delete controls in the emoji picker are easier to tap.
-- On iOS and Android, a fresh copy brings up **Paste** beside the Saved Text bookmark, even while word suggestions are visible. Tap the left chevron to reveal your shortcuts. **Undo** follows a paste while the edit is still available.
+- On iOS and Android, arithmetic suggestions evaluate a full typed equation such as **1+2*3=**. Multiplication and division come before addition and subtraction.
+- With **Key Alternatives** on, English letter labels stay aligned, including keys that have no hold alternate.
+
+## 0.8.0 · iOS build 42 · Android build 27 · iOS submitted · Android released on Google Play
+
+- Turn on **Emoji တန်း (Emoji Row)** below Number Row in Keyboard Preferences for eight shortcuts above the toolbar. Hold an emoji for available variations.
+- **MBoard Pro** adds optional online dictation, voice instructions and draft editing. It starts off and requires an invitation code. Android verifies supported installations automatically. Standard dictation and MSpeech Lite still work offline.
+- On Android, Translate Draft waits for editors that report selections late and checks the replacement before offering Undo. On iOS, the Back and Delete controls in the emoji picker are easier to tap.
+- On iOS and Android, a fresh copy brings up **Paste** beside the Saved Text bookmark, even while word suggestions are visible. Tap the left chevron to reveal your shortcuts. After pasting, the right chevron brings back **Undo paste** while the edit is still available.
 - On Android, the Paste button can show a short preview for up to ten seconds when Clipboard history captures a copy while the keyboard is open.
 - On iOS and Android, type adjacent syllables without Space in Shan, S’gaw Karen and both Pwo layouts. In Shan, type **ေ**, **ႄ** and **ြ** before the consonant they belong to. For **သေၵမ်း**, start with **ေ + သ**. In S’gaw Karen, **ပ + ဲ + ြ + တ + ီ** gives **ပဲတြီ**.
 - In Mon on iOS and Android, type **ပ + ါ + ေ + ရ + ာ** to get **ပါရော** without pressing Space. The next **ေ** can also start a syllable after a stack or medial.
-- On iOS and Android, arithmetic suggestions evaluate a full typed equation such as **1+2*3=**. Multiplication and division come before addition and subtraction.
-- With **Key Alternatives** on, English letter labels stay aligned, including keys that have no hold alternate.
 
 ## 0.7.2 · iOS build 36 · Android build 22
 
