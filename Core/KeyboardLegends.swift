@@ -129,6 +129,7 @@ enum KeyboardLayout {
     }
     // Keep the original top-row keys on a short hold of the corresponding tone.
     static let paOTones = ["ဋ": "ႏ", "၏": "ꩻ"]
+    static let taAngKeys = ["သ": "ႎ", "ုံ": "ဴ"]
     static let taAngTones = ["ည": "ႇ", "ယ": "ႈ", "း": "ႏ"]
     private static let paOShortcuts = ["ရ": "့ႏ", "ဂ": "ုဲ"]
 
@@ -177,30 +178,36 @@ enum KeyboardLayout {
     }
 
     static func letters(_ language: Language, shift: Bool, numberRow: Bool = false,
-                        paliSanskrit: Bool = false, paO: Bool = false, taAng: Bool = false) -> [[LetterKey]] {
+                        paliSanskrit: Bool = false, paO: Bool = false) -> [[LetterKey]] {
         if language == .english { return shift ? englishUppercase : englishLowercase }
+        return myanmarRows(shift: shift, numberRow: numberRow, paliSanskrit: paliSanskrit, paO: paO, taAng: false)
+    }
+
+    static func taAngRows(shift: Bool, numberRow: Bool, paliSanskrit: Bool) -> [[LetterKey]] {
+        myanmarRows(shift: shift, numberRow: numberRow, paliSanskrit: paliSanskrit, paO: false, taAng: true)
+    }
+
+    private static func myanmarRows(shift: Bool, numberRow: Bool, paliSanskrit: Bool,
+                                    paO: Bool, taAng: Bool) -> [[LetterKey]] {
         let holds = paliSanskrit ? additionalBurmeseHolds : everydayBurmeseHolds
         return base.enumerated().map { row, letters in
             letters.enumerated().map { col, letter in
-                let taAngLetter = taAng && letter == "သ"
                 let taAngTone = taAng ? taAngTones[letter] : nil
                 if shift {
-                    if taAngLetter { return LetterKey(letter) }
+                    if taAng && letter == "သ" { return LetterKey(letter) }
                     if row == 0 && numberRow { return LetterKey(topShift[col]) }
                     return LetterKey(taAngTone ?? shifted[row][col])
                 }
                 let existing = row == 0 ? topHolds[col] : [shifted[row][col]]
                 var choices = existing + (holds[letter] ?? [])
-                // Ta’ang puts ႏ on ◌း even when Pa’O is also enabled.
-                let tone = paO && !(taAng && letter == "ဋ") ? paOTones[letter] : nil
-                if tone != nil || taAngLetter { choices.insert(letter, at: 0) }
+                let replacement = taAng ? taAngKeys[letter] : (paO ? paOTones[letter] : nil)
+                if replacement != nil { choices.insert(letter, at: 0) }
                 if let taAngTone { choices.insert(taAngTone, at: 0) }
                 if paO, let shortcut = paOShortcuts[letter] { choices.append(shortcut) }
-                if taAng && letter == "ု" { choices.append("ဴ") }
                 if taAng && letter == "့" { choices.append("ႇ") }
                 if taAng && letter == "း" { choices.append("ႈ") }
                 if row == 0 && !numberRow { choices.append(shifted[0][col]) }
-                var key = LetterKey(taAngLetter ? "ႎ" : tone ?? letter, alternatives: choices)
+                var key = LetterKey(replacement ?? letter, alternatives: choices)
                 key.singleRowHold = row == 0
                 // A fourth column shifts the original stacks left at the right edge.
                 // Keep their horizontal gestures and put the extra choice above.

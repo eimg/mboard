@@ -22,9 +22,14 @@ internal data class TypingLanguage(val my: Boolean, val regional: RegionalLangua
     val title get() = regional?.title ?: if (my) "မြန်မာ" else "English"
     val label get() = regional?.label ?: if (my) "Burmese" else "English"
 
+    val preference get() = regional?.preference ?: if (my) "ဗမာ (မြန်မာ)" else "English"
+    val preferenceKey get() = regional?.code ?: if (my) "burmeseEnabled" else "englishEnabled"
+
     companion object {
         val Burmese = TypingLanguage(true)
         val English = TypingLanguage(false)
+        val primary = listOf(Burmese, English)
+        val all = primary + RegionalLanguage.entries.map { TypingLanguage(true, it) }
     }
 }
 
@@ -40,7 +45,7 @@ internal class LanguageMenu(private val anchor: View, private val target: TouchT
     private val location = IntArray(2)
 
     fun show(onDismiss: () -> Unit) {
-        // Build upward from the globe in cycle order, keeping Burmese within easy reach.
+        // Build upward from the globe in cycle order, starting with the first enabled layout.
         addOtherKeyboards()
         val firstLayout = rows.size
         for (language in target.languages.asReversed()) {

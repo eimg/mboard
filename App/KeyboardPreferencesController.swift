@@ -3,7 +3,7 @@ import UIKit
 final class KeyboardPreferencesController: UIViewController, UITableViewDataSource, UITableViewDelegate {
     enum Page: String {
         case preferences = "Keyboard Preferences"
-        case languages = "တိုင်းရင်းသားဘာသာစကားများ"
+        case languages = "ကီးဘုတ်ဘာသာစကားများ"
     }
 
     private let page: Page
@@ -21,6 +21,7 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
     private lazy var hapticPreview = KeyboardHaptics(view: view)
     private var scale = KeyboardScale()
     private var preferences = KeyboardPreferences()
+    private var languageNotice: String?
     private var activeChoices = KeyboardPreferences.Choices()
 
     private enum Section: Int, CaseIterable {
@@ -65,11 +66,11 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
     }
 
     private enum LanguageOption {
-        case keyboard(RegionalLanguage)
-        case paO, taAng
+        case keyboard(TypingLayout)
+        case paO
     }
 
-    private static let languageOptions = RegionalLanguage.allCases.map(LanguageOption.keyboard) + [.paO, .taAng]
+    private static let languageOptions = TypingLayout.all.map(LanguageOption.keyboard) + [.paO]
 
     private static let preferenceSections: [Section] = [
         .capitalization, .keyAlternatives, .alternateGesture, .numberRow, .emojiRow,
@@ -168,14 +169,11 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
         case .languages:
             switch Self.languageOptions[indexPath.row] {
             case .keyboard(let language):
-                return (Choice(id: language.rawValue, title: language.preference, example: nil),
-                        activeChoices.languages.contains(language.rawValue))
+                return (Choice(id: language.code, title: language.preference, example: language == .burmese ? languageNotice : nil),
+                        activeChoices.layouts.contains(language))
             case .paO:
                 return (Choice(id: "paO", title: "ပအိုဝ်ႏ", example: "မြန်မာကီးဘုတ်တွင် ꩻ နှင့် ႏ ထည့်ရန်"),
                         activeChoices.paO)
-            case .taAng:
-                return (Choice(id: "taAng", title: "တအာင်း", example: "မြန်မာကီးဘုတ်တွင် ႎ၊ ◌ဴ၊ ◌ႇ၊ ◌ႈ နှင့် ◌ႏ ထည့်ရန်"),
-                        activeChoices.taAng)
             }
         case .aaCorrection:
             let enabled = enabledStates[indexPath.row]
@@ -377,6 +375,10 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
         if hasSwitch {
             let toggle = UISwitch()
             toggle.isOn = selected
+            if case .paO = Self.languageOptions[indexPath.row], !activeChoices.layouts.contains(.burmese) {
+                toggle.isEnabled = false
+                stack.alpha = 0.45
+            }
             toggle.accessibilityLabel = choice.title
             toggle.accessibilityHint = choice.example
             toggle.accessibilityIdentifier = choice.id
@@ -450,17 +452,22 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
 
     private func setToggle(at indexPath: IndexPath, enabled: Bool) {
         var updated = preferences
+        languageNotice = nil
         switch Self.languageOptions[indexPath.row] {
         case .paO:
+            guard activeChoices.layouts.contains(.burmese) else { return }
             updated.paO = enabled
-        case .taAng:
-            updated.taAng = enabled
         case .keyboard(let language):
-            var languages = activeChoices.languages
-            if enabled { languages.insert(language.rawValue) } else { languages.remove(language.rawValue) }
-            updated.languages = languages
+            if updated.setLayout(language, enabled: enabled, current: activeChoices) {
+                languageNotice = "အနည်းဆုံး ဘာသာစကားတစ်ခု ဖွင့်ထားရန် လိုအပ်ပါတယ်။"
+            }
         }
-        save(updated)
+        if updated == preferences { reloadChoices() }
+        else { save(updated) }
+        if let languageNotice {
+            tableView.scrollToRow(at: IndexPath(row: 0, section: 0), at: .top, animated: false)
+            UIAccessibility.post(notification: .announcement, argument: languageNotice)
+        }
     }
 
     private func setStrength(_ percent: Int) {

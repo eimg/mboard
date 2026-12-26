@@ -493,7 +493,7 @@ final class TypingTests: XCTestCase {
             }
             var settings = KeyboardPreferences.load(from: file)
             settings.emojiRow = true
-            settings.languages = ["shn", "mnw", "ksw", "kjp", "pwo"]
+            settings.languages = ["shn", "mnw", "ksw", "kjp", "pwo", "taAng"]
             try settings.save(to: file)
         }
         app.launch()
@@ -3120,7 +3120,7 @@ final class TypingTests: XCTestCase {
     }
 
     @discardableResult
-    private func setBurmeseOption(_ name: String, enabled: Bool, in app: XCUIApplication) -> Bool {
+    private func setTypingOption(_ name: String, enabled: Bool, in app: XCUIApplication) -> Bool {
         let regional = name != "paliSanskrit"
         if regional { visibleChoice("openLanguages", in: app.tables.firstMatch).tap() }
         let table = regional ? app.tables["regionalLanguages"] : app.tables.firstMatch
@@ -3143,7 +3143,7 @@ final class TypingTests: XCTestCase {
         func languages(_ values: [Bool]) -> [Bool] {
             visibleChoice("openLanguages", in: app.tables.firstMatch).tap()
             var old = [Bool]()
-            for (code, enabled) in zip(["shn", "mnw", "ksw", "kjp", "pwo"], values) {
+            for (code, enabled) in zip(["shn", "mnw", "ksw", "kjp", "pwo", "taAng"], values) {
                 _ = visibleChoice(code + "Row", in: app.tables["regionalLanguages"])
                 let toggle = app.switches[code]
                 let previous = toggle.value as? String == "1"
@@ -3160,7 +3160,7 @@ final class TypingTests: XCTestCase {
         }
         selectKeyboard("Burmese", in: app)
         let suggestions = setMenuChoice("Word Suggestions", enabled: true, in: app)
-        let old = languages([true, true, true, true, true])
+        let old = languages([true, true, true, true, true, true])
         defer {
             _ = languages(old)
             if !suggestions { setMenuChoice("Word Suggestions", enabled: false, in: app) }
@@ -3264,27 +3264,75 @@ final class TypingTests: XCTestCase {
         app.buttons["key.ြ"].tap()
         app.buttons["key.က"].tap()
         text += "ၦၧၪကြ"
+        app.buttons["Switch to Ta’ang"].tap()
+        app.buttons["key.ႎ"].tap()
+        text += "ႎ"
         XCTAssertEqual(field.value as? String, text)
         app.buttons["Switch to Burmese"].tap()
         app.buttons["key.က"].tap()
         XCTAssertEqual(field.value as? String, text + "က")
     }
 
-    func testTaAngExtension() {
+    func testSingleKeyboardAndFallback() {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
         let field = app.textViews["practice"]
         field.tap()
         selectKeyboard("Burmese", in: app)
-        let previous = ["paliSanskrit", "paO", "taAng"].map { ($0, setBurmeseOption($0, enabled: true, in: app)) }
+        let original = ["paO", "taAng"].map { ($0, setTypingOption($0, enabled: true, in: app)) }
+        defer {
+            setTypingOption("my", enabled: true, in: app)
+            setTypingOption("en", enabled: true, in: app)
+            for (name, enabled) in original.reversed() where !enabled {
+                setTypingOption(name, enabled: false, in: app)
+            }
+        }
+        setTypingOption("my", enabled: false, in: app)
+        app.buttons["Switch to Ta’ang"].tap()
+        let bilingualWidth = app.buttons["Space"].frame.width
+        setTypingOption("en", enabled: false, in: app)
+        XCTAssertTrue(app.buttons["key.ႎ"].waitForExistence(timeout: 3))
+        XCTAssertGreaterThan(app.buttons["Space"].frame.width, bilingualWidth)
+        app.buttons["Space"].swipeLeft()
+        app.buttons["key.က"].tap()
+        app.buttons["key.ဴ"].tap()
+        XCTAssertEqual(field.value as? String, "ကဴ")
+        openEmoji(in: app)
+        app.buttons["emoji.search.query"].tap()
+        let english = app.buttons["Switch to English"]
+        if english.exists { english.tap() }
+        app.buttons["Switch to Burmese"].tap()
+        app.buttons["Back to emoji list"].tap()
+        app.buttons["Back to Keyboard"].tap()
+        XCTAssertTrue(app.buttons["key.ႎ"].waitForExistence(timeout: 3))
+        setTypingOption("taAng", enabled: false, in: app)
+        XCTAssertTrue(app.buttons["key.သ"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["key.ႏ"].exists)
+        XCTAssertFalse(english.exists)
+    }
+
+    func testTaAngKeyboard() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("Burmese", in: app)
+        let previous = ["paliSanskrit", "paO", "taAng"].map { ($0, setTypingOption($0, enabled: true, in: app)) }
         defer {
             for (name, enabled) in previous.reversed() where !enabled {
-                setBurmeseOption(name, enabled: false, in: app)
+                setTypingOption(name, enabled: false, in: app)
             }
         }
         let delay = selectLongPressDelay("short", in: app)
         defer { selectLongPressDelay(delay, in: app) }
+        XCTAssertTrue(app.buttons["key.သ"].exists)
+        XCTAssertTrue(app.buttons["key.ုံ"].exists)
+        XCTAssertTrue(app.buttons["key.ႏ"].exists)
+        app.buttons["Switch to English"].press(forDuration: 0.8)
+        visibleMenuItem("ဟံမ်းတအာင်း", in: app).tap()
+        XCTAssertTrue(app.buttons["key.ဴ"].waitForExistence(timeout: 3))
         for text in ["ေ", "ႎ"] { app.buttons["key." + text].tap() }
         app.buttons["Shift"].tap()
         app.buttons["key.ႏ"].tap()
@@ -3306,8 +3354,16 @@ final class TypingTests: XCTestCase {
         app.buttons["key.ႎ"].press(forDuration: 0.3)
         XCTAssertEqual(field.value as? String, "ႎေ သူသည်သ")
         app.buttons["key.ဋ"].tap()
-        app.buttons["key.ꩻ"].press(forDuration: 1.1)
-        XCTAssertEqual(field.value as? String, "ႎေ သူသည်သဋ၏")
+        app.buttons["key.က"].tap()
+        app.buttons["key.ဴ"].tap()
+        XCTAssertEqual(field.value as? String, "ႎေ သူသည်သဋကဴ")
+        app.buttons["Delete"].firstMatch.tap()
+        app.buttons["key.ဴ"].press(forDuration: 0.3)
+        XCTAssertEqual(field.value as? String, "ႎေ သူသည်သဋကုံ")
+        app.buttons["Space"].swipeLeft()
+        XCTAssertTrue(app.buttons["key.သ"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["key.ုံ"].exists)
+        XCTAssertTrue(app.buttons["key.ꩻ"].exists)
     }
 
     func testPaOTonesPunctuationAndEmoji() {
@@ -3317,12 +3373,10 @@ final class TypingTests: XCTestCase {
         let field = app.textViews["practice"]
         field.tap()
         selectKeyboard("Burmese", in: app)
-        let taAng = setBurmeseOption("taAng", enabled: false, in: app)
-        let previous = setBurmeseOption("paO", enabled: true, in: app)
+        let previous = setTypingOption("paO", enabled: true, in: app)
         defer {
             if app.buttons["Back to Keyboard"].exists { app.buttons["Back to Keyboard"].tap() }
-            setBurmeseOption("paO", enabled: previous, in: app)
-            if taAng { setBurmeseOption("taAng", enabled: true, in: app) }
+            setTypingOption("paO", enabled: previous, in: app)
         }
         for text in ["ပ", "အ", "ိ", "ု", "ဝ", "်", "ႏ"] { app.buttons["key." + text].tap() }
         XCTAssertEqual(field.value as? String, "ပအိုဝ်ႏ")
@@ -3352,8 +3406,8 @@ final class TypingTests: XCTestCase {
         let originalDelay = selectLongPressDelay("short", in: app)
         defer { selectLongPressDelay(originalDelay, in: app) }
 
-        let originalPali = setBurmeseOption("paliSanskrit", enabled: true, in: app)
-        defer { setBurmeseOption("paliSanskrit", enabled: originalPali, in: app) }
+        let originalPali = setTypingOption("paliSanskrit", enabled: true, in: app)
+        defer { setTypingOption("paliSanskrit", enabled: originalPali, in: app) }
 
         let ka = app.buttons["key.က"]
         ka.press(forDuration: 0.6)

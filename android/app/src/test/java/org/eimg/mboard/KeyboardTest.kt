@@ -752,8 +752,8 @@ class KeyboardTest {
         assertFalse(view.descendants().any { it.contentDescription == "Select keyboard" })
         tap("Keyboard tools")
         val toggles = view.descendants().filterIsInstance<android.widget.Switch>().toList()
-        assertEquals(listOf("English keyboard", "Quick Paste", "Word suggestions", "Auto text replacement"), toggles.map { it.text })
-        toggles.drop(1).forEach { it.performClick() }
+        assertEquals(listOf("Quick Paste", "Word suggestions", "Auto text replacement"), toggles.map { it.text })
+        toggles.forEach { it.performClick() }
         assertFalse(prefs.quickPaste)
         assertFalse(prefs.suggest)
         assertTrue(prefs.autoReplace)
@@ -761,7 +761,7 @@ class KeyboardTest {
         assertTrue(view.descendants().any { it.contentDescription == "Cursor left" })
         start(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
         toggles.forEach { it.performClick() }
-        assertTrue(prefs.englishEnabled)
+        assertTrue(prefs.flag("englishEnabled", true))
         assertFalse(prefs.suggest)
         assertTrue(prefs.autoReplace)
         tap("Keyboard tools")
@@ -1728,14 +1728,59 @@ class KeyboardTest {
         tap("တၢ်ဘျုး", "Space", "Switch to Eastern Pwo Karen", "ၯ", "ာ", "င", "်", "ႋ")
         tap("Space", "Switch to Western Pwo Karen", "Shift", "ၦ", "ၧ", "ၪ", "့")
         assertTrue(field.text.endsWith("ၦၧၪ့"))
-        tap("Delete", "Switch to Burmese", "က")
+        tap("Delete", "Switch to Ta’ang", "Switch to Burmese", "က")
         assertEquals("မႂ်ႇသုင်ꧦၹႄ႟ တ္ၚဲ တၢ်ဘျုး ၯာင်ႋ ၦၧၪက", field.text.toString())
+    }
+
+    @Test fun singleLayoutAndEmptySelectionRestoreBurmese() {
+        prefs.set("englishEnabled", false) // From the former Keyboard tools switch.
+        prefs.set("paO", true)
+        Robolectric.buildActivity(org.eimg.mboard.ui.RegionalLanguages::class.java).setup().use { activity ->
+            fun toggle(name: String) = activity.get().window.decorView.descendants()
+                .filterIsInstance<android.widget.Switch>().single { it.text.startsWith(name) }
+            val burmese = toggle("ဗမာ")
+            val english = toggle("English")
+            val paO = toggle("ပအိုဝ်ႏ")
+            val taAng = toggle("တအာင်း")
+            assertFalse(english.isChecked)
+            taAng.performClick()
+            burmese.performClick()
+            assertFalse(paO.isEnabled)
+            assertTrue(paO.isChecked)
+            assertFalse(prefs.paO)
+            val field = start()
+            assertEquals(listOf("Ta’ang"), service.languages.map { it.label })
+            assertFalse(view.descendants().any { it.contentDescription?.startsWith("Switch to ") == true })
+            tap("က", "ဴ")
+            assertEquals("ကဴ", field.text.toString())
+            start(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+            assertEquals("English", service.currentLanguage.label)
+            assertTrue(service.languages.any { it.label == "Burmese" })
+            start()
+            assertEquals("Ta’ang", service.currentLanguage.label)
+            english.performClick()
+            service.onStartInputView(service.currentInputEditorInfo, false)
+            assertEquals(listOf("English", "Ta’ang"), service.languages.map { it.label })
+            tap("Switch to English", "Switch to Ta’ang")
+            taAng.performClick()
+            service.onStartInputView(service.currentInputEditorInfo, false)
+            assertEquals("English", service.currentLanguage.label)
+            assertEquals(1, service.languages.size)
+            english.performClick()
+            assertTrue(burmese.isChecked)
+            assertTrue(paO.isEnabled && prefs.paO)
+            burmese.performClick()
+            assertTrue(burmese.isChecked)
+            service.onStartInputView(service.currentInputEditorInfo, false)
+            assertEquals(listOf("Burmese"), service.languages.map { it.label })
+            tap("သ", "ႏ")
+        }
     }
 
     @Test fun regionalTypingWithoutEnglishAndDisablingTheCurrentKeyboard() {
         prefs.set("shn", true)
         prefs.set("mnw", true)
-        prefs.englishEnabled = false
+        prefs.set("englishEnabled", false)
         val field = start()
         assertEquals(listOf("Burmese", "Shan", "Mon"), service.languages.map { it.label })
         service.switchLanguage(service.adjacentLanguage(previous = true))
@@ -1785,14 +1830,19 @@ class KeyboardTest {
     }
 
     @Test fun taAngCompositionAndToneDeletion() {
-        assertFalse(prefs.taAng)
+        assertFalse(prefs.flag("taAng"))
         Robolectric.buildActivity(org.eimg.mboard.ui.RegionalLanguages::class.java).setup().use { controller ->
             controller.get().window.decorView.descendants().filterIsInstance<android.widget.Switch>()
                 .single { it.text.contains("တအာင်း") }.performClick()
             prefs.set("paO", true)
             prefs.set("paliSanskrit", true)
             prefs.set("alternates", 1)
+            assertTrue(prefs.flag("taAng"))
             val field = start()
+            assertTrue(view.descendants().any { it.contentDescription == "သ" })
+            assertTrue(view.descendants().any { it.contentDescription == "ႏ" })
+            tap("Switch to English", "Switch to Ta’ang")
+            assertEquals("ဟံမ်းတအာင်း", service.currentLanguage.title)
             tap("ေ", "ႎ", "Shift", "ႏ")
             assertEquals("ႎေႏ", field.text.toString())
             tap("Delete")
@@ -1812,15 +1862,18 @@ class KeyboardTest {
             tap("Space", "Shift", "သ", "ူ", "Shift", "သ", "ည", "်")
             assertEquals("ႎေ သူသည်", field.text.toString())
             assertTrue(view.descendants().single { it.contentDescription == "ႎ" }.performLongClick())
-            tap("ဋ")
-            assertTrue(view.descendants().single { it.contentDescription == "ꩻ" }.performLongClick())
-            assertEquals("ႎေ သူသည်သဋ၏", field.text.toString())
+            tap("ဋ", "က", "ဴ", "Shift", "ႈ")
+            assertEquals("ႎေ သူသည်သဋကဴႈ", field.text.toString())
+            tap("Delete", "Delete")
+            assertEquals("ႎေ သူသည်သဋက", field.text.toString())
             val cap = view.descendants().single { it.contentDescription == "ႎ" }
             val ssa = cap.createAccessibilityNodeInfo().actionList.single { it.label == "ဿ" }
             assertTrue(cap.performAccessibilityAction(ssa.id, null))
-            assertEquals("ႎေ သူသည်သဋ၏ဿ", field.text.toString())
+            assertEquals("ႎေ သူသည်သဋကဿ", field.text.toString())
             tap("Space", "ႎ", "ႎ", "ူ")
-            assertEquals("ႎေ သူသည်သဋ၏ဿ သူ", field.text.toString())
+            assertEquals("ႎေ သူသည်သဋကဿ သူ", field.text.toString())
+            tap("Switch to Burmese", "သ", "ုံ", "ႏ", "ꩻ")
+            assertTrue(field.text.endsWith("သုံႏꩻ"))
         }
     }
 

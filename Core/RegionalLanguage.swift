@@ -1,12 +1,47 @@
 import Foundation
 
+/// The enabled layouts and the last keyboard used for typing are separate choices.
+enum TypingLayout: Equatable {
+    case burmese, english, regional(RegionalLanguage)
+
+    static let primary: [Self] = [.burmese, .english]
+    static let all = primary + RegionalLanguage.allCases.map(Self.regional)
+
+    var language: Language { self == .english ? .english : .burmese }
+    var extra: RegionalLanguage? {
+        if case .regional(let value) = self { return value }
+        return nil
+    }
+    var code: String { extra?.rawValue ?? language.rawValue }
+    var title: String { extra?.title ?? language.title }
+    var name: String { extra?.name ?? (self == .english ? "English" : "Burmese") }
+    var preference: String { extra?.preference ?? (self == .english ? "English" : "ဗမာ (မြန်မာ)") }
+
+    static func saved(in enabled: [Self], defaults: UserDefaults = .standard) -> Self {
+        let english = defaults.string(forKey: "language") == Language.english.rawValue
+        let code = english ? Language.english.rawValue : defaults.string(forKey: "regionalKeyboard") ?? Language.burmese.rawValue
+        if let layout = enabled.first(where: { $0.code == code }) { return layout }
+        // The enabled list follows switch order, with Burmese first when available.
+        let fallback = enabled.first ?? .burmese
+        fallback.save(defaults: defaults)
+        return fallback
+    }
+
+    func save(defaults: UserDefaults = .standard) {
+        defaults.set(language.rawValue, forKey: "language")
+        defaults.set(extra?.rawValue, forKey: "regionalKeyboard")
+    }
+}
+
 /// Opt-in Myanmar-script keyboards. Burmese still owns the default layout.
 enum RegionalLanguage: String, CaseIterable, Sendable {
     case shan = "shn", mon = "mnw", karen = "ksw"
-    case easternPwo = "kjp", westernPwo = "pwo"
+    case easternPwo = "kjp", westernPwo = "pwo", taAng = "taAng"
 
-    var hasDictionary: Bool { self != .easternPwo && self != .westernPwo }
-    var fourRows: Bool { self == .easternPwo }
+    // A nil composer selects the shared Burmese editing rules.
+    var composer: RegionalLanguage? { self == .taAng ? nil : self }
+    var hasDictionary: Bool { self == .shan || self == .mon || self == .karen }
+    var fourRows: Bool { self == .easternPwo || self == .taAng }
 
     var title: String {
         switch self {
@@ -15,6 +50,7 @@ enum RegionalLanguage: String, CaseIterable, Sendable {
         case .karen: return "ကညီ"
         case .easternPwo: return "အရှေ့ပိုး"
         case .westernPwo: return "အနောက်ပိုး"
+        case .taAng: return "ဟံမ်းတအာင်း"
         }
     }
 
@@ -25,6 +61,7 @@ enum RegionalLanguage: String, CaseIterable, Sendable {
         case .karen: return "S’gaw Karen"
         case .easternPwo: return "Eastern Pwo Karen"
         case .westernPwo: return "Western Pwo Karen"
+        case .taAng: return "Ta’ang"
         }
     }
 
@@ -35,6 +72,7 @@ enum RegionalLanguage: String, CaseIterable, Sendable {
         case .karen: return "စကောကရင် · ကညီ"
         case .easternPwo: return "အရှေ့ပိုးကရင် · ဖၠုံ"
         case .westernPwo: return "အနောက်ပိုးကရင် · ဖျိၩ့"
+        case .taAng: return "တအာင်း"
         }
     }
 
@@ -44,10 +82,13 @@ enum RegionalLanguage: String, CaseIterable, Sendable {
         let extra: [String: String]
     }
 
-    private var keys: Map {
+    func rows(shift: Bool, numberRow: Bool, paliSanskrit: Bool = false) -> [[LetterKey]] {
+        let map: Map
         switch self {
+        case .taAng:
+            return KeyboardLayout.taAngRows(shift: shift, numberRow: numberRow, paliSanskrit: paliSanskrit)
         case .shan:
-            return Map(base: [
+            map = Map(base: [
                 "ၸ တ ၼ မ ဢ ပ ၵ င ဝ ႁ",
                 "ေ ႄ ိ ် ွ ႉ ႇ ု ူ ႈ",
                 "ၽ ထ ၶ လ ယ ၺ ၢ"
@@ -65,7 +106,7 @@ enum RegionalLanguage: String, CaseIterable, Sendable {
                 "ႄ": "ႄႇ"
             ])
         case .mon:
-            return Map(base: [
+            map = Map(base: [
                 "ဆ တ န မ အ ပ က ၚ သ စ ဟ",
                 "ေ ျ ိ ် ါ ဴ ြ ု ူ း ဍ",
                 "ဖ ထ ခ လ ဘ ည ာ ယ"
@@ -89,7 +130,7 @@ enum RegionalLanguage: String, CaseIterable, Sendable {
                 "ခ": "ၚ် ၚ်္"
             ])
         case .karen:
-            return Map(base: [
+            map = Map(base: [
                 "ပ န ယ မ က ါ ၢ ီ လဲၣ် ဧါ",
                 "တ ခ ဆ လ ိ ု ူ ဲ မ့ၢ် လီၤ",
                 "အ ဂ ၢ် ၣ် ၤ း စ"
@@ -112,7 +153,7 @@ enum RegionalLanguage: String, CaseIterable, Sendable {
             ])
         // Eastern Pwo Karen Unicode Team positions adapted to ten columns. See PwoKeyboards.txt.
         case .easternPwo:
-            return Map(base: [
+            map = Map(base: [
                 "ဍ ဝ ဏ ရ ၜ ဟ ္ ႋ ၯ ၰ",
                 "ဆ တ န မ အ ပ က င သ စ",
                 "ေ ျ ိ ် ါ ့ ြ ု ူ း",
@@ -130,7 +171,7 @@ enum RegionalLanguage: String, CaseIterable, Sendable {
             ])
         // Western Pwo keeps the mobile consonant rows and puts compound tones on holds.
         case .westernPwo:
-            return Map(base: [
+            map = Map(base: [
                 "ဆ တ န မ အ ပ က င ၥ စ",
                 "ၪ ၩ ီ ၫ ါ ့ ဲ ု ဒ ၧ",
                 "ဖ ထ ခ လ ဘ ယ ၭ"
@@ -144,6 +185,7 @@ enum RegionalLanguage: String, CaseIterable, Sendable {
                 "ၫ": "ၫ့"
             ])
         }
+        return rows(map, shift: shift, numberRow: numberRow)
     }
 
     // Mon Anonta 1.0.5 (see RegionalWords-LICENSE).
@@ -157,8 +199,7 @@ enum RegionalLanguage: String, CaseIterable, Sendable {
 
     var digits: String { self == .shan ? "႑႒႓႔႕႖႗႘႙႐" : "၁၂၃၄၅၆၇၈၉၀" }
 
-    func rows(shift: Bool, numberRow: Bool) -> [[LetterKey]] {
-        let map = keys
+    private func rows(_ map: Map, shift: Bool, numberRow: Bool) -> [[LetterKey]] {
         let numbers = digits.map(String.init)
         // Spaces followed by combining signs are part of the same Swift Character.
         func split(_ row: String) -> [String] {
@@ -220,7 +261,7 @@ enum RegionalLanguage: String, CaseIterable, Sendable {
         case .shan: return first == "ေ" || first == "ႄ" || first == "ြ"
         case .easternPwo: return first == "ေ" || first == "ြ"
         case .karen, .westernPwo: return first == "ြ"
-        case .mon: return false // Anonta has its own rules.
+        case .mon, .taAng: return false // These use separate composition rules.
         }
     }
 

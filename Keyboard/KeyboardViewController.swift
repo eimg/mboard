@@ -310,54 +310,28 @@ final class KeyboardViewController: UIInputViewController {
     }
     private var emojiSearchContext: HostContext?
     private var isInsertingEmoji = false
-    private enum LanguageChoice: String {
-        // Keep the saved values used by earlier bilingual keyboards.
-        case burmese = "my", english = "en", burmeseOnly
-
-        static var saved: Self { Self(rawValue: UserDefaults.standard.string(forKey: "language") ?? "") ?? .burmese }
-        var language: Language { self == .english ? .english : .burmese }
-    }
-    private var languageChoice = LanguageChoice.saved
-    private var enabledLanguages = [RegionalLanguage]()
-    private var regionalChoice: RegionalLanguage?
-    private var regional: RegionalLanguage? { isSearchingEmoji ? nil : regionalChoice }
-    private var typingCode: String { regional?.rawValue ?? language.rawValue }
+    private var enabledLayouts = TypingLayout.primary
+    private var activeLayout = TypingLayout.burmese
+    private var regional: RegionalLanguage? { isSearchingEmoji ? nil : activeLayout.extra }
+    // Keep the dedicated layout identity for switching and suggestions. Ta’ang
+    // shares Burmese composition, including alternate taps and pretyped ေ.
+    private var usesBurmeseComposition: Bool { regional?.composer == nil }
+    private var typingCode: String { regional == .taAng ? "und-Mymr-x-taang" : regional?.rawValue ?? language.rawValue }
     private var rowGeometry: Language {
         regional?.fourRows == false ? .english : language
     }
-    private var showsSwitch: Bool { isSearchingEmoji || languageChoice != .burmeseOnly || !enabledLanguages.isEmpty }
-    private struct TypingLayout: Equatable {
-        let choice: LanguageChoice
-        var extra: RegionalLanguage? = nil
-        var title: String { extra?.title ?? choice.language.title }
-        var name: String { extra?.name ?? (choice == .english ? "English" : "Burmese") }
-    }
-
-    private var typingLayouts: [TypingLayout] {
-        let local: LanguageChoice = !isSearchingEmoji && languageChoice == .burmeseOnly ? .burmeseOnly : .burmese
-        var layouts = [TypingLayout(choice: local)]
-        if local != .burmeseOnly { layouts.append(TypingLayout(choice: .english)) }
-        if !isSearchingEmoji {
-            layouts += enabledLanguages.map { TypingLayout(choice: local, extra: $0) }
-        }
-        return layouts
-    }
+    private var typingLayouts: [TypingLayout] { isSearchingEmoji ? TypingLayout.primary : enabledLayouts }
+    private var showsSwitch: Bool { typingLayouts.count > 1 }
 
     private func adjacentLayout(previous: Bool = false) -> TypingLayout {
         let layouts = typingLayouts
-        let index = layouts.firstIndex { $0.choice.language == language && $0.extra == regional } ?? 0
+        let index = layouts.firstIndex { $0.language == language && $0.extra == regional } ?? 0
         return layouts[(index + (previous ? layouts.count - 1 : 1)) % layouts.count]
     }
 
-    private func reloadLanguages(_ codes: Set<String>) {
-        enabledLanguages = RegionalLanguage.allCases.filter { codes.contains($0.rawValue) }
-        let raw = UserDefaults.standard.string(forKey: "regionalKeyboard")
-        regionalChoice = LanguageChoice.saved == .english ? nil : enabledLanguages.first { $0.rawValue == raw }
-        if raw != nil && regionalChoice == nil { UserDefaults.standard.removeObject(forKey: "regionalKeyboard") }
-    }
     private var emojiSearchLanguage = Language.burmese
     private var language: Language {
-        isSearchingEmoji && (languageChoice == .burmeseOnly || regionalChoice != nil) ? emojiSearchLanguage : languageChoice.language
+        isSearchingEmoji ? emojiSearchLanguage : activeLayout.language
     }
     private var capitalizationStyle = KeyboardPreferences.defaultCapitalization
     private var wordSuggestions = UserDefaults.standard.object(forKey: "wordSuggestions") as? Bool ?? true
@@ -412,7 +386,6 @@ final class KeyboardViewController: UIInputViewController {
     private var numberRow = false
     private var paliSanskrit = false
     private var paO = false
-    private var taAng = false
     private var keyboardScale = KeyboardScale()
     private var sizeDraft: KeyboardScale?
     private var toolPanel: KeyboardToolPanel?
@@ -719,9 +692,9 @@ final class KeyboardViewController: UIInputViewController {
         numberRow = choices.numberRow
         emojiRowEnabled = choices.emojiRow
         paliSanskrit = choices.paliSanskrit
-        paO = choices.paO
-        taAng = choices.taAng
-        reloadLanguages(choices.languages)
+        paO = choices.paO && choices.layouts.contains(.burmese)
+        enabledLayouts = choices.layouts
+        activeLayout = .saved(in: enabledLayouts)
         keyboardScale = .current(choices)
         themeBehindToolbar = choices.themeBehindToolbar
         primaryLanguage = typingCode
@@ -761,18 +734,12 @@ final class KeyboardViewController: UIInputViewController {
         let savedDelay = choices.longPressDelay
         let savedNumberRow = choices.numberRow
         let savedDigits = UserDefaults.standard.bool(forKey: Self.numpadDigitsKey)
-        let oldLanguages = enabledLanguages
-        let oldRegional = regionalChoice
-        reloadLanguages(choices.languages)
-        if oldRegional != regionalChoice {
-            finishComposition()
-            clearSuggestions()
-            shift = false
-            primaryLanguage = typingCode
-        }
-        let rebuildKeys = oldLanguages != enabledLanguages || oldRegional != regionalChoice ||
+        let oldLayouts = enabledLayouts
+        enabledLayouts = choices.layouts
+        let savedLayout = TypingLayout.saved(in: enabledLayouts)
+        let rebuildKeys = oldLayouts != enabledLayouts || activeLayout != savedLayout ||
             longPressDelay != savedDelay || numberRow != savedNumberRow
-            || paliSanskrit != choices.paliSanskrit || paO != choices.paO || taAng != choices.taAng
+            || paliSanskrit != choices.paliSanskrit || paO != (choices.paO && enabledLayouts.contains(.burmese))
             || (symbolPage == .numpad && myanmarDigits != savedDigits)
             || previousSwitchRequirement != needsInputModeSwitchKey
         myanmarDigits = savedDigits
@@ -784,8 +751,7 @@ final class KeyboardViewController: UIInputViewController {
         emojiRowEnabled = choices.emojiRow
         emojiRow.refresh()
         paliSanskrit = choices.paliSanskrit
-        paO = choices.paO
-        taAng = choices.taAng
+        paO = choices.paO && choices.layouts.contains(.burmese)
         let savedSuggestions = UserDefaults.standard.object(forKey: "wordSuggestions") as? Bool ?? true
         if savedSuggestions != wordSuggestions {
             wordSuggestions = savedSuggestions
@@ -798,7 +764,7 @@ final class KeyboardViewController: UIInputViewController {
         let savedAlternatives = choices.keyAlternatives
         let alternativesChanged = showKeyAlternatives != savedAlternatives
         showKeyAlternatives = savedAlternatives
-        applyLanguageChoice(.saved, extra: regionalChoice)
+        applyLanguageChoice(savedLayout)
         configureSettingsMenu()
         manualShiftContext = nil
         updateHostLayout(document: HostContext.identifier(textDocumentProxy), rebuildKeys: rebuildKeys)
@@ -1061,10 +1027,6 @@ final class KeyboardViewController: UIInputViewController {
 
     private func configureSettingsMenu() {
         menuAllowsProse = textDocumentProxy.permitsPersonalSuggestions
-        let english = UIAction(title: "English Keyboard", state: languageChoice == .burmeseOnly ? .off : .on) { [weak self] _ in
-            guard let self else { return }
-            chooseLanguage(languageChoice == .burmeseOnly ? .burmese : .burmeseOnly, extra: regionalChoice)
-        }
         let paste = UIAction(title: "Quick Paste", state: Self.copyWindow.enabled ? .on : .off) { [weak self] _ in
             guard let self else { return }
             Self.copyWindow.enabled.toggle()
@@ -1135,7 +1097,7 @@ final class KeyboardViewController: UIInputViewController {
             resizeKeyboard(.labels(for: language))
         }
         let options = UIMenu(title: "Keyboard Options", image: UIImage(systemName: "slider.horizontal.3"), children: [
-            UIMenu(options: .displayInline, children: [english, paste, suggestions, replacements]),
+            UIMenu(options: .displayInline, children: [paste, suggestions, replacements]),
             learned
         ])
         let customize = UIAction(title: "Customize Toolbar", image: UIImage(systemName: "rectangle.and.pencil.and.ellipsis")) { [weak self] _ in
@@ -1483,43 +1445,32 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
 
-    private func chooseLanguage(_ choice: LanguageChoice, extra: RegionalLanguage? = nil) {
-        if deferDuringCaretAdjustment({ [weak self] in self?.chooseLanguage(choice, extra: extra) }) { return }
-        UserDefaults.standard.set(choice.rawValue, forKey: "language")
-        UserDefaults.standard.set(extra?.rawValue, forKey: "regionalKeyboard")
-        applyLanguageChoice(choice, extra: extra)
-        configureSettingsMenu()
-    }
-
     private func switchTypingLanguage(to layout: TypingLayout) {
         let wasSearching = isSearchingEmoji
         endEmojiSearchIfHostChanged()
         guard wasSearching == isSearchingEmoji, typingLayouts.contains(layout),
-              layout.choice.language != language || layout.extra != regional else { return }
-        if isSearchingEmoji && (languageChoice == .burmeseOnly || regionalChoice != nil) {
+              layout.language != language || layout.extra != regional else { return }
+        if deferDuringCaretAdjustment({ [weak self] in self?.switchTypingLanguage(to: layout) }) { return }
+        if isSearchingEmoji {
             emojiPicker?.commitQueryComposition()
-            emojiSearchLanguage = layout.choice.language
+            emojiSearchLanguage = layout.language
             UserDefaults.standard.set(emojiSearchLanguage.rawValue, forKey: "emojiSearchLanguage")
             resetLanguageKeys()
         } else {
-            chooseLanguage(layout.choice, extra: layout.extra)
+            layout.save()
+            applyLanguageChoice(layout)
+            configureSettingsMenu()
         }
     }
 
-    private func applyLanguageChoice(_ choice: LanguageChoice, extra: RegionalLanguage?) {
-        guard choice != languageChoice || extra != regionalChoice else { return }
-        if language == choice.language && extra == regionalChoice {
-            languageChoice = choice
-            rebuild()
-            return
-        }
+    private func applyLanguageChoice(_ layout: TypingLayout) {
+        guard layout != activeLayout else { return }
         cancelAutomaticUndo()
         finishTypingHistory()
         deferredSpace = DeferredEnglishSpace()
         if isSearchingEmoji { emojiPicker?.commitQueryComposition() }
         else { finishComposition() }
-        languageChoice = choice
-        regionalChoice = extra
+        activeLayout = layout
         clearSuggestions()
         // Updating the system's input language emits an asynchronous host callback.
         // Search changes only our query keyboard; publish its language on exit.
@@ -1642,7 +1593,7 @@ final class KeyboardViewController: UIInputViewController {
             playKeyFeedback(for: .alternatesOnly)
             return
         }
-        guard regional == nil, symbolPage != .numpad, !letter.holdOnly,
+        guard usesBurmeseComposition, symbolPage != .numpad, !letter.holdOnly,
               alternateGesture.enablesDoubleTap(for: language), !UIAccessibility.isVoiceOverRunning,
               letter.alternatives.indices.contains(letter.defaultIndex),
               automaticUndoTask == nil, cursorMoveTask == nil, translationCaretTask == nil else {
@@ -1868,9 +1819,9 @@ final class KeyboardViewController: UIInputViewController {
         case .numpad: letterRows = KeyboardLayout.numpad(myanmar: myanmarDigits)
         case .first, .more: letterRows = KeyboardLayout.symbols(language, second: symbolPage == .more, regional: regional)
         case nil:
-            letterRows = regional?.rows(shift: shift, numberRow: numberRow) ??
+            letterRows = regional?.rows(shift: shift, numberRow: numberRow, paliSanskrit: paliSanskrit) ??
                 KeyboardLayout.letters(language, shift: shift, numberRow: numberRow,
-                                       paliSanskrit: paliSanskrit, paO: paO, taAng: taAng)
+                                       paliSanskrit: paliSanskrit, paO: paO)
         }
         if numberRow && symbolPage == nil {
             let buttons = KeyboardLayout.numberKeys(language, punctuation: numberRowShowsPunctuation, regional: regional).map { digit in
@@ -2027,7 +1978,7 @@ final class KeyboardViewController: UIInputViewController {
                 languages.accessibilityHint = "Hold to choose a keyboard."
                 languages.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(holdGlobe(_:))))
                 languages.accessibilityCustomActions = typingLayouts.compactMap { layout in
-                    guard layout.choice.language != language || layout.extra != regional else { return nil }
+                    guard layout.language != language || layout.extra != regional else { return nil }
                     return UIAccessibilityCustomAction(name: "Switch to " + layout.name) { [weak self] _ in
                         self?.switchTypingLanguage(to: layout)
                         return true
@@ -2042,7 +1993,8 @@ final class KeyboardViewController: UIInputViewController {
         space.accessibilityLabel = "Space"
         space.surface = .space
         var spaceSwipes: [UISwipeGestureRecognizer] = []
-        if symbolPage != .numpad && showsSwitch {
+        // Consume a flick even with one layout so it cannot insert a space.
+        if symbolPage != .numpad {
             for direction: UISwipeGestureRecognizer.Direction in [.left, .right] {
                 let swipe = UISwipeGestureRecognizer(target: self, action: #selector(swipeSpace(_:)))
                 swipe.direction = direction
@@ -2050,7 +2002,7 @@ final class KeyboardViewController: UIInputViewController {
                 spaceSwipes.append(swipe)
             }
         }
-        let switchHint = spaceSwipes.isEmpty ? "" : "Swipe left for the next keyboard or right for the previous one. "
+        let switchHint = !showsSwitch || spaceSwipes.isEmpty ? "" : "Swipe left for the next keyboard or right for the previous one. "
         if isSearchingEmoji { space.accessibilityHint = switchHint + "Adds a space to the emoji search." }
         if !isSearchingEmoji {
             space.accessibilityHint = switchHint + "Hold and drag left or right to move the cursor by character."
@@ -2224,8 +2176,10 @@ final class KeyboardViewController: UIInputViewController {
             clearRecentTap()
             capsLockDocument = nil
             isSearchingEmoji = picker.isSearching
-            if isSearchingEmoji && (languageChoice == .burmeseOnly || regionalChoice != nil) {
-                emojiSearchLanguage = Language(rawValue: UserDefaults.standard.string(forKey: "emojiSearchLanguage") ?? "") ?? .burmese
+            if isSearchingEmoji {
+                let previous = UserDefaults.standard.string(forKey: "emojiSearchLanguage")
+                emojiSearchLanguage = activeLayout.extra == nil && TypingLayout.primary.allSatisfy(enabledLayouts.contains)
+                    ? activeLayout.language : Language(rawValue: previous ?? "") ?? activeLayout.language
             }
             emojiSearchContext = isSearchingEmoji ? HostContext(textDocumentProxy) : nil
             if !isSearchingEmoji, primaryLanguage != typingCode { primaryLanguage = typingCode }
@@ -2433,7 +2387,7 @@ final class KeyboardViewController: UIInputViewController {
         playKeyFeedback()
         doubleSpace = DoubleSpaceShortcut()
         if symbolPage != nil { typedOnSymbols = true }
-        let composes = language == .burmese && symbolPage == nil && (regional != nil
+        let composes = language == .burmese && symbolPage == nil && (!usesBurmeseComposition
             ? value.unicodeScalars.first.map(RegionalLanguage.isLetterOrMark) == true
             : (BurmeseComposition.canCompose(value) || (isSearchingEmoji
                 ? BurmeseComposition.isDigit(value)
@@ -2453,7 +2407,7 @@ final class KeyboardViewController: UIInputViewController {
             _ = capitalizePronoun(before: " ", at: editHost.context)
             editHost.insert(" ")
         }
-        editor.type(value, correctingAA: regional == nil && correctsAA, mayReviseWa: mayReviseWa,
+        editor.type(value, correctingAA: usesBurmeseComposition && correctsAA, mayReviseWa: mayReviseWa,
                     regional: regional, in: editHost)
         didType()
     }
@@ -2464,7 +2418,7 @@ final class KeyboardViewController: UIInputViewController {
         case .began:
             cancelGestures()
             let layouts = typingLayouts
-            let current = layouts.firstIndex { $0.choice.language == language && $0.extra == regional }
+            let current = layouts.firstIndex { $0.language == language && $0.extra == regional }
             let menu = LanguageMenu(in: board, above: key, titles: layouts.map(\.title), selected: current) { [weak self] index in
                 self?.switchTypingLanguage(to: layouts[index])
             }
@@ -2480,7 +2434,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     @objc private func swipeSpace(_ gesture: UISwipeGestureRecognizer) {
-        guard gesture.state == .ended else { return }
+        guard gesture.state == .ended, showsSwitch else { return }
         clearRecentTap()
         playKeyFeedback()
         switchTypingLanguage(to: adjacentLayout(previous: gesture.direction == .right))

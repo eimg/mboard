@@ -245,8 +245,21 @@ struct KeyboardPreferences: Codable, Equatable {
         var emojiRow = false
         var paliSanskrit = false
         var paO = false
-        var taAng = false
         var languages = Set<String>()
+        var burmeseEnabled = true
+        var englishEnabled = true
+
+        var layouts: [TypingLayout] {
+            let enabled = TypingLayout.all.filter { layout in
+                switch layout {
+                case .burmese: return burmeseEnabled
+                case .english: return englishEnabled
+                case .regional(let value): return languages.contains(value.rawValue)
+                }
+            }
+            return enabled.isEmpty ? [.burmese] : enabled
+        }
+
         var keyboardHeight = KeyboardHeight.default
         var keycapFontSize = KeycapFontSize.default
         var haptics = HapticMode.everyKeypress
@@ -275,8 +288,10 @@ struct KeyboardPreferences: Codable, Equatable {
     var emojiRow: Bool?
     var paliSanskrit: Bool?
     var paO: Bool?
-    var taAng: Bool?
+    var taAng: Bool? // Former Burmese extension, folded into languages on load.
     var languages: Set<String>?
+    var burmeseEnabled: Bool?
+    var englishEnabled: Bool?
     var keyboardHeight: KeyboardHeight?
     var keycapFontSize: KeycapFontSize?
     var haptics: HapticMode?
@@ -290,7 +305,11 @@ struct KeyboardPreferences: Codable, Equatable {
 
     static func load(from file: URL?) -> Self {
         guard let file, let data = try? Data(contentsOf: file),
-              let preferences = try? JSONDecoder().decode(Self.self, from: data) else { return Self() }
+              var preferences = try? JSONDecoder().decode(Self.self, from: data) else { return Self() }
+        if preferences.taAng == true {
+            preferences.languages = (preferences.languages ?? []).union([RegionalLanguage.taAng.rawValue])
+        }
+        preferences.taAng = nil
         return preferences
     }
 
@@ -308,8 +327,9 @@ struct KeyboardPreferences: Codable, Equatable {
                 emojiRow: emojiRow ?? false,
                 paliSanskrit: paliSanskrit ?? false,
                 paO: paO ?? false,
-                taAng: taAng ?? false,
                 languages: languages ?? [],
+                burmeseEnabled: burmeseEnabled ?? true,
+                englishEnabled: englishEnabled ?? legacy?.englishEnabled ?? true,
                 keyboardHeight: keyboardHeight ?? legacy?.keyboardHeight ?? .default,
                 keycapFontSize: keycapFontSize ?? .default,
                 haptics: haptics ?? legacy?.haptics ?? .everyKeypress,
@@ -319,6 +339,21 @@ struct KeyboardPreferences: Codable, Equatable {
                 tapSoundVolume: tapSoundVolume ?? .normal,
                 longPressDelay: longPressDelay ?? legacy?.longPressDelay ?? .short,
                 themeBehindToolbar: themeBehindToolbar ?? false)
+    }
+
+    // Persist the fallback together with the switch that would leave the list empty.
+    mutating func setLayout(_ layout: TypingLayout, enabled: Bool, current: Choices) -> Bool {
+        switch layout {
+        case .burmese: burmeseEnabled = enabled
+        case .english: englishEnabled = enabled
+        case .regional(let value):
+            var codes = current.languages
+            if enabled { codes.insert(value.rawValue) } else { codes.remove(value.rawValue) }
+            languages = codes
+        }
+        let restored = !enabled && current.layouts == [layout]
+        if restored { burmeseEnabled = true }
+        return restored
     }
 
     func activeChoices(from file: URL?) -> Choices {

@@ -918,8 +918,9 @@ struct BurmeseHostEditor {
     }
 
     mutating func type(_ key: String, correctingAA: Bool = false, mayReviseWa: Bool = false,
-                       regional: RegionalLanguage? = nil,
+                       regional layout: RegionalLanguage? = nil,
                        in host: BurmeseEditHost) {
+        let regional = layout?.composer
         intermediateContexts.removeAll()
         check(host.context, in: host)
         let digit = BurmeseComposition.isDigit(key)

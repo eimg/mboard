@@ -488,7 +488,7 @@ internal class KeyCap(
                 when {
                     repeatOnHold -> Unit
                     long && language -> languageMenu?.release(event)
-                    swipe != 0 -> target.switchLanguage(target.adjacentLanguage(previous = swipe > 0))
+                    swipe != 0 -> if (target.languages.size > 1) target.switchLanguage(target.adjacentLanguage(previous = swipe > 0))
                     long && smile != null -> target.openEmoji()
                     long && !space -> target.accept(key, key.choices[choice])
                     !long -> performClick()

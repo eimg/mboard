@@ -931,7 +931,7 @@ class Smoke : Instrumentation() {
             if (suite == "store") {
                 Prefs(targetContext).apply {
                     set("systemColors", false)
-                    for (code in listOf("shn", "mnw", "ksw", "kjp", "pwo", "emojiRow")) set(code, true)
+                    for (code in listOf("shn", "mnw", "ksw", "kjp", "pwo", "taAng", "emojiRow")) set(code, true)
                 }
             }
             if (suite == "assist") {
@@ -1244,11 +1244,16 @@ class Smoke : Instrumentation() {
                     tap("က")
                     expect("B ၯာင်ႋကြောၦၧၪကြ A")
                     runOnMainSync { activity.field.setSelection(2, activity.field.length() - 2) }
+                    tap("Switch to Ta’ang")
+                } else {
+                    tap("Switch to Burmese")
                 }
-                tap("Switch to Burmese")
                 tap("ခ")
                 expect("B ခ A")
                 if (suite == "smoke") {
+                    tap("ဴ")
+                    expect("B ခဴ A")
+                    tap("Delete")
                     tap("ေ")
                     tap("ႎ")
                     tap("Shift")
@@ -1267,6 +1272,10 @@ class Smoke : Instrumentation() {
                     expect("B ခႎေသူ A")
                     tap("ႎ", longPress = true)
                     expect("B ခႎေသူသ A")
+                    tap("Switch to Burmese")
+                    tap("သ")
+                    tap("ုံ")
+                    expect("B ခႎေသူသသုံ A")
                 }
             } finally {
                 runOnMainSync { activity.finish() }

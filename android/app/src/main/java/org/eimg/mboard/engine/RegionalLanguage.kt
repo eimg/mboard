@@ -6,14 +6,17 @@ internal enum class RegionalLanguage(val code: String, val title: String, val la
     MON("mnw", "မန်", "Mon", "မွန် · မန်"),
     KAREN("ksw", "ကညီ", "S’gaw Karen", "စကောကရင် · ကညီ"),
     EASTERN_PWO("kjp", "အရှေ့ပိုး", "Eastern Pwo Karen", "အရှေ့ပိုးကရင် · ဖၠုံ"),
-    WESTERN_PWO("pwo", "အနောက်ပိုး", "Western Pwo Karen", "အနောက်ပိုးကရင် · ဖျိၩ့");
+    WESTERN_PWO("pwo", "အနောက်ပိုး", "Western Pwo Karen", "အနောက်ပိုးကရင် · ဖျိၩ့"),
+    // The existing extension preference now enables this layout in the language switcher.
+    TA_ANG("taAng", "ဟံမ်းတအာင်း", "Ta’ang", "တအာင်း");
 
-    val hasDictionary get() = this != EASTERN_PWO && this != WESTERN_PWO
-    val fourRows get() = this == EASTERN_PWO
+    val hasDictionary get() = this == SHAN || this == MON || this == KAREN
+    val fourRows get() = this == EASTERN_PWO || this == TA_ANG
 
     private class Keys(val base: List<String>, val shift: List<String>, val extra: Map<String, String>)
 
     private val keys by lazy { when (this) {
+        TA_ANG -> null // Shares the Burmese row builder.
         SHAN -> Keys(listOf(
                 "ၸ တ ၼ မ ဢ ပ ၵ င ဝ ႁ",
                 "ေ ႄ ိ ် ွ ႉ ႇ ု ူ ႈ",
@@ -110,13 +113,18 @@ internal enum class RegionalLanguage(val code: String, val title: String, val la
 
     val digits get() = if (this == SHAN) "႑႒႓႔႕႖႗႘႙႐" else "၁၂၃၄၅၆၇၈၉၀"
 
-    fun rows(shift: Boolean, numberRow: Boolean): List<List<Key>> = keys.base.mapIndexed { row, line ->
-        val upper = keys.shift[row].split(' ')
+    fun rows(shift: Boolean, numberRow: Boolean, paliSanskrit: Boolean = false): List<List<Key>> {
+        val map = keys ?: return Layouts.taAngRows(shift, numberRow, paliSanskrit)
+        return map.rows(shift, numberRow)
+    }
+
+    private fun Keys.rows(shifted: Boolean, numberRow: Boolean): List<List<Key>> = base.mapIndexed { row, line ->
+        val upper = shift[row].split(' ')
         line.split(' ').mapIndexed { col, key ->
             val alternate = upper[col]
-            if (shift) Key(alternate) else Key(key, buildList {
+            if (shifted) Key(alternate) else Key(key, buildList {
                 if (alternate != key) add(alternate)
-                keys.extra[key]?.let { addAll(it.split(' ')) }
+                extra[key]?.let { addAll(it.split(' ')) }
                 if (row == 0 && !numberRow && col < digits.length) add(digits[col].toString())
             }, singleRowHold = row == 0)
         }
@@ -159,7 +167,7 @@ internal enum class RegionalLanguage(val code: String, val title: String, val la
         SHAN -> first in "ေႄြ"
         EASTERN_PWO -> first in "ေြ"
         KAREN, WESTERN_PWO -> first == 'ြ'
-        MON -> false // Anonta has its own rules.
+        MON, TA_ANG -> false // These use separate composition rules.
     }
 
     private fun medial(c: Char) = c in "ျြွှၞၟၠႂ"

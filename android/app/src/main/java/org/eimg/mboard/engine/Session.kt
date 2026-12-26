@@ -18,6 +18,8 @@ internal class Session(private val editor: Editor) {
     private val monTail get() = text.drop(monPrefix.length)
     private var markedText = ""
     var regional: RegionalLanguage? = null
+    private val regionalComposer get() = regional?.takeUnless { it == RegionalLanguage.TA_ANG }
+    val usesBurmeseComposition get() = regionalComposer == null
     private var start = -1
     private var literal = true
     private var prior = ""
@@ -104,7 +106,7 @@ internal class Session(private val editor: Editor) {
              allowDigits: Boolean = true) {
         if (key.isEmpty()) return
         if (literal) return commitLiteral(key)
-        regional?.let { language ->
+        regionalComposer?.let { language ->
             if (!RegionalLanguage.letterOrMark(key.first())) return commitLiteral(key)
             return typeRegional(language, key, context)
         }

@@ -145,7 +145,14 @@ extension CapitalizationStyle {
 
 extension KeyboardPreferences {
     static func legacyChoices(defaults: UserDefaults) -> Self? {
-        guard defaults.object(forKey: CapitalizationStyle.preferenceKey) != nil ||
+        // Older keyboards encoded English availability in the active language.
+        // Keep the legacy value available after a regional switch rewrites "language".
+        if defaults.string(forKey: "language") == "burmeseOnly" {
+            defaults.set(true, forKey: "legacyEnglishDisabled")
+            defaults.set(Language.burmese.rawValue, forKey: "language")
+        }
+        let englishDisabled = defaults.bool(forKey: "legacyEnglishDisabled")
+        guard englishDisabled || defaults.object(forKey: CapitalizationStyle.preferenceKey) != nil ||
             defaults.object(forKey: "autoCapitalize") != nil ||
             defaults.object(forKey: "showKeyAlternatives") != nil ||
             defaults.object(forKey: "numberRow") != nil ||
@@ -155,6 +162,7 @@ extension KeyboardPreferences {
         return Self(capitalization: CapitalizationStyle(defaults: defaults),
                     keyAlternatives: defaults.bool(forKey: "showKeyAlternatives"),
                     numberRow: defaults.bool(forKey: "numberRow"),
+                    englishEnabled: englishDisabled ? false : nil,
                     keyboardHeight: KeyboardHeight(defaults: defaults),
                     haptics: HapticMode(defaults: defaults), longPressDelay: LongPressDelay(defaults: defaults))
     }

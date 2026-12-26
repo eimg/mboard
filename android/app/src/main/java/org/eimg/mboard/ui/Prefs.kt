@@ -31,21 +31,36 @@ internal class Prefs(context: Context) {
     val theme get() = choice("theme", 0, BoardStyle.names.size)
     val focus get() = choice("focus", 50, 101)
     val caps get() = Caps.entries[choice("caps", Caps.MIXED.ordinal, Caps.entries.size)]
-    var englishEnabled: Boolean
-        get() = flag("englishEnabled", true)
-        set(value) {
-            data.edit().apply {
-                putBoolean("englishEnabled", value)
-                if (!value) putBoolean("my", true)
-            }.apply()
-        }
+    fun enabledLayouts(restricted: Boolean = false): List<TypingLanguage> =
+        TypingLanguage.all.filter { layout ->
+            (restricted && layout.regional == null) || flag(layout.preferenceKey, layout.regional == null)
+        }.ifEmpty { listOf(TypingLanguage.Burmese) }
+
+    fun setLayout(layout: TypingLanguage, enabled: Boolean): Boolean {
+        val restoreBurmese = !enabled && enabledLayouts() == listOf(layout)
+        data.edit().apply {
+            putBoolean(layout.preferenceKey, enabled)
+            if (restoreBurmese) putBoolean(TypingLanguage.Burmese.preferenceKey, true)
+        }.apply()
+        return restoreBurmese
+    }
+
+    fun savedLayout(enabled: List<TypingLanguage>): TypingLanguage {
+        val code = data.getString("regionalKeyboard", null)
+        val my = myanmar
+        return enabled.firstOrNull { it.my == my && it.regional?.code == code }
+            ?: enabled.first().also { saveLayout(it) }
+    }
+
+    fun saveLayout(layout: TypingLanguage) {
+        data.edit().putBoolean("my", layout.my).putString("regionalKeyboard", layout.regional?.code).apply()
+    }
     val correctAA get() = flag("correctAA")
     val spacing get() = flag("spacing", true)
     val doubleSpace get() = flag("doubleSpace", true)
     val alternates get() = choice("alternates", 0, 3)
     val paliSanskrit get() = flag("paliSanskrit")
-    val taAng get() = flag("taAng")
-    val paO get() = flag("paO")
+    val paO get() = flag("paO") && TypingLanguage.Burmese in enabledLayouts()
     val numbers get() = flag("numbers")
     val emojiRow get() = flag("emojiRow")
     val recentEmoji get() = if (flag("rememberEmoji", true))

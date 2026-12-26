@@ -13,7 +13,7 @@ When reporting a bug, include your device model, iOS or iPadOS version, and the 
 
 To dismiss the keyboard, tap the keyboard with the down arrow on the idle toolbar. When suggestions or a speech message appear, use **MBoard logo → Hide Keyboard**. Both options preserve typed text.
 
-From 0.7.2, open **MBoard → တိုင်းရင်းသားဘာသာစကားများ** to enable regional layouts or add Pa’O and Ta’ang characters to the Burmese keyboard. In 0.7.0 and 0.7.1, find regional layouts in **Keyboard Preferences**. Hold the globe beside Space to choose a layout. Swipe left on Space for the next one and right for the previous one. To move the cursor, hold Space before dragging.
+In 0.8.0, choose your keyboards in **MBoard → ကီးဘုတ်ဘာသာစကားများ**. With one keyboard enabled, Space widens and the globe disappears. Turning off the last keyboard restores Burmese. In 0.7.2, the language page is called **တိုင်းရင်းသားဘာသာစကားများ**. In 0.8.0, **တအာင်း** moves from Burmese to its own keyboard. If it was already enabled, hold the globe and choose **ဟံမ်းတအာင်း**. In 0.7.0 and 0.7.1, find regional layouts in **Keyboard Preferences**. Hold the globe beside Space to choose a layout. Swipe left on Space for the next one and right for the previous one. To move the cursor, hold Space before dragging.
 
 From 0.8.0, enable **Emoji တန်း (Emoji Row)** below Number Row in Keyboard Preferences. If there is too little room, the keyboard hides the row to keep the keys usable.
 

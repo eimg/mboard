@@ -184,7 +184,9 @@ final class HostEditingTests: XCTestCase {
             (.easternPwo, ["ေါ", "က", "္", "က"], "က္ကေါ", "က္ကေ"),
             (.easternPwo, ["ၯ", "ာ", "င", "်", "ႋ"], "ၯာင်ႋ", "ၯာင်"),
             (.westernPwo, ["ခ", "ၧ", "ၪ့"], "ခၧၪ့", "ခၧၪ"),
-            (.westernPwo, ["ၦ", "ၨ", "ၬ"], "ၦၨၬ", "ၦၨ")
+            (.westernPwo, ["ၦ", "ၨ", "ၬ"], "ၦၨၬ", "ၦၨ"),
+            (.taAng, ["ေ", "ႎ", "ႏ"], "ႎေႏ", "ႎေ"),
+            (.taAng, ["က", "ု", "ဴ", "ျ", "ႇ"], "ကျဴုႇ", "ကျဴု")
         ]
         for (language, keys, expected, shorter) in cases {
             let host = EditingHost("abc ")

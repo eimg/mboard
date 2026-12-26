@@ -124,9 +124,12 @@ class LayoutsTest {
         for (numbers in flags) {
             val base = normal.copy(numberRow = numbers)
             val standard = base.outputs()
-            for (pali in flags) for (paO in flags) for (taAng in flags) {
-                val layout = base.copy(paliSanskrit = pali, paO = paO, taAng = taAng)
-                assertEquals(layout.toString(), emptySet<String>(), standard - layout.outputs())
+            for (pali in flags) for (paO in flags) {
+                val layout = base.copy(paliSanskrit = pali, paO = paO)
+                val values = layout.outputs()
+                assertEquals(layout.toString(), emptySet<String>(), standard - values)
+                assertEquals(emptySet<String>(), values.intersect(setOf("ႎ", "ဴ", "ႇ", "ႈ")))
+                assertEquals(paO, "ႏ" in values)
             }
         }
     }
@@ -139,9 +142,13 @@ class LayoutsTest {
             val original = base.rows()
             val rows = paO.rows()
             for (layout in listOf(base, paO)) {
-                val enabled = layout.copy(taAng = true)
+                val enabled = layout.copy(regional = RegionalLanguage.TA_ANG)
                 val keys = enabled.rows().drop(index)
-                assertEquals(layout.rows()[index].toMutableList().apply { this[2] = original[index][2] }, keys[0])
+                assertEquals("ဟံမ်းတအာင်း", keys.last().single { it.command == Command.SPACE }.label)
+                assertEquals("ဈ ဝ ဋ ဴ ော ဪ ရ ဂ ဟ ၏".split(" "), keys[0].map { it.label })
+                assertEquals(listOf("ုံ") + original[index][3].choices, keys[0][3].choices)
+                assertEquals(original[index][6], keys[0][6])
+                assertEquals(original[index][7], keys[0][7])
                 assertEquals(0, keys.flatten().count { it.label == "ႏ" })
                 assertEquals(1, keys.flatten().flatMap { it.choices }.count { it == "ႏ" })
                 assertEquals("ႎ", keys[1][8].label)
@@ -152,7 +159,8 @@ class LayoutsTest {
                 }
                 assertEquals("သ", enabled.copy(shift = Shift.ONCE).rows()[index + 1][8].label)
                 assertEquals(original[index + 2][5].choices + "ႇ", keys[2][5].choices)
-                assertEquals(original[index + 2][7].choices + "ဴ", keys[2][7].choices)
+                assertEquals(original[index + 2][7], keys[2][7])
+                assertEquals(if (numbers) "င်္" else "၄", shifted[0][3].label)
                 assertEquals(listOf("ႏ") + original[index + 2][9].choices + "ႈ", keys[2][9].choices)
                 for ((key, tone) in listOf("ည" to "ႇ", "ယ" to "ႈ")) {
                     val prior = original[index + 3].single { it.label == key }

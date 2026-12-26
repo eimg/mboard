@@ -90,15 +90,11 @@ internal class Keyboard : InputMethodService(), TouchTarget {
     private var writing: Writing? = null
     private var surface: Keys? = null
     private var rules = FieldRules(Field.LITERAL, true)
-    private var enabledLanguages = emptyList<RegionalLanguage>()
-    private val languageSwitch get() = !rules.prose || prefs.englishEnabled || enabledLanguages.isNotEmpty()
+    override var languages = TypingLanguage.primary
+        private set
+    private val languageSwitch get() = languages.size > 1
     private val regional get() = session.regional
     override val currentLanguage get() = TypingLanguage(my, regional)
-    override val languages get() = buildList {
-        add(TypingLanguage.Burmese)
-        if (!rules.prose || prefs.englishEnabled) add(TypingLanguage.English)
-        enabledLanguages.forEach { add(TypingLanguage(true, it)) }
-    }
     private var my = true
     private var shift = Shift.OFF
     private var layer = Layer.LETTERS
@@ -190,7 +186,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         session.begin(minOf(selectionStart, selectionEnd), rules.sensitive)
         my = when (rules.field) {
             Field.PASSWORD, Field.EMAIL, Field.URL -> false
-            else -> !prefs.englishEnabled || prefs.myanmar
+            else -> prefs.myanmar
         }
         session.regional = null
         layer = Layer.LETTERS
@@ -212,13 +208,13 @@ internal class Keyboard : InputMethodService(), TouchTarget {
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         // Returning from Preferences may reopen the same input view without a new field.
-        enabledLanguages = if (rules.numeric) emptyList() else RegionalLanguage.entries.filter { prefs.flag(it.code) }
-        val code = if (my && rules.prose) prefs.data.getString("regionalKeyboard", null) else regional?.code
-        val selected = enabledLanguages.firstOrNull { it.code == code }
-        if (code != null && selected == null && rules.prose) prefs.data.edit().remove("regionalKeyboard").apply()
-        if (selected != regional) {
+        languages = if (rules.numeric) TypingLanguage.primary else prefs.enabledLayouts(restricted = !rules.prose)
+        val selected = if (rules.prose) prefs.savedLayout(languages)
+            else currentLanguage.takeIf { it in languages } ?: languages.first()
+        if (selected != currentLanguage) {
             session.finish()
-            session.regional = selected
+            my = selected.my
+            session.regional = selected.regional
             layer = Layer.LETTERS
             shift = Shift.OFF
         }
@@ -483,7 +479,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
     private fun currentLayout(): Layout {
         val decimal = DecimalFormatSymbols.getInstance(Locale.getDefault()).decimalSeparator.toString()
         return Layout(my, layer, shift, rules, prefs.numbers, returnLabel, decimal, languageSwitch,
-            prefs.myanmarDigits, prefs.paliSanskrit, prefs.paO, prefs.taAng, regional,
+            prefs.myanmarDigits, prefs.paliSanskrit, prefs.paO, regional,
             adjacentLanguage().label)
     }
 
@@ -648,20 +644,9 @@ internal class Keyboard : InputMethodService(), TouchTarget {
                 getString(R.string.size_percent, minOf(labels.read(prefs), surface?.limit(labels) ?: 150))) { resize(labels) }
             option(R.drawable.ic_edit, "Text editing") { editing() }
             option(R.drawable.ic_brush, "Keyboard themes") { themes() }
-            if (rules.prose) {
-                toggle("English keyboard", prefs.englishEnabled) { enabled ->
-                    prefs.englishEnabled = enabled
-                    if (!enabled && !my) {
-                        my = true
-                        layer = Layer.LETTERS
-                        shift = Shift.OFF
-                    }
-                    dismiss()
-                }
-                if (!languageSwitch) option(R.drawable.ic_globe, "Select keyboard") {
-                    dismiss()
-                    getSystemService(android.view.inputmethod.InputMethodManager::class.java).showInputMethodPicker()
-                }
+            if (rules.prose && !languageSwitch) option(R.drawable.ic_globe, "Select keyboard") {
+                dismiss()
+                getSystemService(android.view.inputmethod.InputMethodManager::class.java).showInputMethodPicker()
             }
             if (rules.canInsertText) toggle("Quick Paste", prefs.quickPaste) {
                 prefs.set("quickPaste", it)
@@ -1245,7 +1230,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             }
         }
         if (manualLower && value == "i" && at != null) lowerIAt = at.position + if (spaced) 2 else 1
-        val canRevise = regional == null && tap && !key.holdOnly && at?.collapsed == true && key.choices.isNotEmpty() &&
+        val canRevise = session.usesBurmeseComposition && tap && !key.holdOnly && at?.collapsed == true && key.choices.isNotEmpty() &&
             (prefs.alternates == 2 || my && prefs.alternates == 1)
         session.type(value, prefs.correctAA && rules.prose, at?.left.orEmpty(), mayReviseWa = canRevise,
             allowDigits = my && layer == Layer.LETTERS && rules.prose && at?.collapsed == true)
@@ -1283,9 +1268,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         clearInteractions(keepSpeech = listening != null || pendingPhrase != null)
         my = destination.my
         session.regional = destination.regional
-        if (rules.prose) {
-            prefs.data.edit().putBoolean("my", my).putString("regionalKeyboard", regional?.code).apply()
-        }
+        if (rules.prose) prefs.saveLayout(destination)
         shift = Shift.OFF
         layer = Layer.LETTERS
         autoShift()

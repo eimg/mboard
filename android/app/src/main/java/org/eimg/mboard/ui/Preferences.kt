@@ -1,7 +1,7 @@
 package org.eimg.mboard.ui
 
 import android.app.AlertDialog
-import org.eimg.mboard.engine.RegionalLanguage
+import android.widget.Toast
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.media.AudioManager
@@ -33,19 +33,35 @@ private fun LinearLayout.preferenceGroup(heading: String? = null, content: Linea
 }
 
 class RegionalLanguages : MBoardActivity() {
-    companion object { const val TITLE = "တိုင်းရင်းသားဘာသာစကားများ" }
+    companion object { const val TITLE = "ကီးဘုတ်ဘာသာစကားများ" }
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         val prefs = Prefs(this)
         page(TITLE, titleAppearance = android.R.style.TextAppearance_Material_Title) {
             preferenceGroup {
-                fun toggle(key: String, caption: CharSequence) {
-                    item(settingSwitch(caption, prefs.flag(key)) { prefs.set(key, it) }, 0)
+                val enabled = prefs.enabledLayouts()
+                val paO = settingSwitch(settingText("ပအိုဝ်ႏ", "မြန်မာကီးဘုတ်တွင် ꩻ နှင့် ႏ ထည့်ရန်"),
+                    prefs.flag("paO")) { prefs.set("paO", it) }
+                fun updatePaO(available: Boolean) {
+                    paO.isEnabled = available
+                    paO.alpha = if (available) 1f else 0.45f
                 }
-                for (language in RegionalLanguage.entries) toggle(language.code, language.preference)
-                toggle("paO", settingText("ပအိုဝ်ႏ", "မြန်မာကီးဘုတ်တွင် ꩻ နှင့် ႏ ထည့်ရန်"))
-                toggle("taAng", settingText("တအာင်း", "မြန်မာကီးဘုတ်တွင် ႎ၊ ◌ဴ၊ ◌ႇ၊ ◌ႈ နှင့် ◌ႏ ထည့်ရန်"))
+                updatePaO(TypingLanguage.Burmese in enabled)
+                lateinit var burmese: android.widget.Switch
+                for (layout in TypingLanguage.all) {
+                    val toggle = settingSwitch(layout.preference, layout in enabled) { checked ->
+                        if (prefs.setLayout(layout, checked)) {
+                            burmese.isChecked = true
+                            Toast.makeText(this@RegionalLanguages,
+                                "အနည်းဆုံး ဘာသာစကားတစ်ခု ဖွင့်ထားရန် လိုအပ်ပါတယ်။", Toast.LENGTH_SHORT).show()
+                        }
+                        updatePaO(burmese.isChecked)
+                    }
+                    if (layout == TypingLanguage.Burmese) burmese = toggle
+                    item(toggle, 0)
+                }
+                item(paO, 0)
             }
         }
     }

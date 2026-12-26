@@ -486,7 +486,7 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(fresh.longPressDelay, .short)
         XCTAssertFalse(fresh.paliSanskrit)
         XCTAssertFalse(fresh.paO)
-        XCTAssertFalse(fresh.taAng)
+        XCTAssertTrue(fresh.languages.isEmpty)
         XCTAssertFalse(fresh.numberRow)
         XCTAssertFalse(fresh.emojiRow)
         XCTAssertEqual(fresh.keyboardHeight, .default)
@@ -514,7 +514,8 @@ final class CoreTests: XCTestCase {
         XCTAssertFalse(choices.correctsAA)
         preferences.paliSanskrit = true
         preferences.paO = true
-        preferences.taAng = true
+        preferences.languages = ["shn"]
+        preferences.taAng = true // Legacy Boolean alongside an existing regional selection.
         preferences.correctsAA = true
         preferences.alternateGesture = .doubleTap
         preferences.haptics = .alternatesOnly
@@ -534,14 +535,19 @@ final class CoreTests: XCTestCase {
         try preferences.save(to: file)
         XCTAssertEqual(KeyboardPreferences.load(from: file).activeChoices(legacy: legacy).tapSound, .mboard)
         XCTAssertEqual(KeyboardPreferences.load(from: file).activeChoices(legacy: legacy).tapSoundVolume, .normal)
-        preferences.tapSoundVolume = .soft
         XCTAssertEqual(choices.keycapFontSize, .smaller)
         XCTAssertTrue(choices.paliSanskrit)
         XCTAssertTrue(choices.paO)
-        XCTAssertTrue(choices.taAng)
+        XCTAssertEqual(choices.languages, ["shn", RegionalLanguage.taAng.rawValue])
+        preferences = KeyboardPreferences.load(from: file)
+        XCTAssertNil(preferences.taAng)
+        preferences.languages?.remove(RegionalLanguage.taAng.rawValue)
+        try preferences.save(to: file)
+        XCTAssertEqual(KeyboardPreferences.load(from: file).activeChoices(legacy: nil).languages, ["shn"])
         XCTAssertTrue(choices.correctsAA)
         XCTAssertEqual(choices.alternateGesture, .doubleTap)
         XCTAssertEqual(choices.longPressDelay, .long)
+        preferences.tapSoundVolume = .soft
         preferences.longPressDelay = .short
         preferences.keyboardHeight = .default
         preferences.tapSoundMode = .off
@@ -620,11 +626,11 @@ final class CoreTests: XCTestCase {
 
     func testBurmeseOutputsRemainReachableWithExtensions() {
         for numbers in [false, true] {
-            func outputs(pali: Bool, paO: Bool, taAng: Bool) -> Set<String> {
+            func outputs(pali: Bool, paO: Bool) -> Set<String> {
                 var values = Set<String>()
                 for shift in [false, true] {
                     let rows = KeyboardLayout.letters(.burmese, shift: shift, numberRow: numbers,
-                                                      paliSanskrit: pali, paO: paO, taAng: taAng)
+                                                      paliSanskrit: pali, paO: paO)
                     for key in rows.joined() {
                         values.insert(key.text)
                         values.formUnion(key.alternatives)
@@ -632,46 +638,79 @@ final class CoreTests: XCTestCase {
                 }
                 return values
             }
-            let standard = outputs(pali: false, paO: false, taAng: false)
+            let standard = outputs(pali: false, paO: false)
             for pali in [false, true] {
                 for paO in [false, true] {
-                    for taAng in [false, true] {
-                        let missing = standard.subtracting(outputs(pali: pali, paO: paO, taAng: taAng))
-                        XCTAssertTrue(missing.isEmpty, "Missing \(missing), Pali \(pali), Pa’O \(paO), Ta’ang \(taAng), numbers \(numbers)")
-                    }
+                    let values = outputs(pali: pali, paO: paO)
+                    XCTAssertTrue(standard.isSubset(of: values))
+                    XCTAssertTrue(values.isDisjoint(with: ["ႎ", "ဴ", "ႇ", "ႈ"]))
+                    XCTAssertEqual(values.contains("ႏ"), paO)
                 }
             }
         }
     }
 
-    func testTaAngExtension() {
-        for paO in [false, true] {
+    func testKeyboardLanguagesAndLegacyEnglishChoice() {
+        let suite = UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var settings = KeyboardPreferences()
+        XCTAssertEqual(settings.activeChoices(legacy: nil).layouts, [.burmese, .english])
+        defaults.set("burmeseOnly", forKey: "language")
+        func choices() -> KeyboardPreferences.Choices {
+            settings.activeChoices(legacy: KeyboardPreferences.legacyChoices(defaults: defaults))
+        }
+        XCTAssertEqual(choices().layouts, [.burmese])
+        let taAng = TypingLayout.regional(.taAng)
+        func toggle(_ layout: TypingLayout, _ enabled: Bool) -> Bool {
+            let current = choices()
+            return settings.setLayout(layout, enabled: enabled, current: current)
+        }
+        settings.paO = true
+        XCTAssertFalse(toggle(taAng, true))
+        XCTAssertFalse(toggle(.burmese, false))
+        XCTAssertEqual(choices().layouts, [taAng])
+        XCTAssertEqual(TypingLayout.saved(in: choices().layouts, defaults: defaults), taAng)
+        XCTAssertFalse(toggle(.english, true))
+        XCTAssertEqual(choices().layouts, [.english, taAng])
+        XCTAssertEqual(TypingLayout.saved(in: choices().layouts, defaults: defaults), taAng)
+        XCTAssertFalse(toggle(taAng, false))
+        XCTAssertEqual(TypingLayout.saved(in: choices().layouts, defaults: defaults), .english)
+        XCTAssertTrue(toggle(.english, false))
+        XCTAssertEqual(choices().layouts, [.burmese])
+        XCTAssertTrue(choices().paO)
+        XCTAssertTrue(toggle(.burmese, false))
+        XCTAssertEqual(TypingLayout.saved(in: choices().layouts, defaults: defaults), .burmese)
+        settings.burmeseEnabled = false
+        settings.languages = ["unknown"]
+        XCTAssertEqual(choices().layouts, [.burmese])
+    }
+
+    func testTaAngKeyboard() {
+        let language = RegionalLanguage.taAng
+        XCTAssertEqual(language.title, "ဟံမ်းတအာင်း")
+        XCTAssertFalse(language.hasDictionary)
+        XCTAssertTrue(language.fourRows)
+        for numbers in [false, true] {
             for pali in [false, true] {
-                let standard = KeyboardLayout.letters(.burmese, shift: false, paliSanskrit: pali, paO: paO)
-                let rows = KeyboardLayout.letters(.burmese, shift: false, paliSanskrit: pali, paO: paO, taAng: true)
-                XCTAssertEqual(rows[0][2].text, "ဋ")
-                XCTAssertEqual(rows[0][2].alternatives.first, "ဋ္ဌ")
-                XCTAssertFalse(rows.joined().contains { $0.text == "ႏ" })
-                XCTAssertEqual(rows.joined().flatMap(\.alternatives).filter { $0 == "ႏ" }.count, 1)
-                XCTAssertEqual(rows[0][9].text, paO ? "ꩻ" : "၏")
+                let standard = KeyboardLayout.letters(.burmese, shift: false, numberRow: numbers, paliSanskrit: pali)
+                let rows = language.rows(shift: false, numberRow: numbers, paliSanskrit: pali)
+                XCTAssertEqual(rows[0].map(\.text), ["ဈ", "ဝ", "ဋ", "ဴ", "ော", "ဪ", "ရ", "ဂ", "ဟ", "၏"])
+                XCTAssertEqual(rows[0][3].alternatives, ["ုံ"] + standard[0][3].alternatives)
                 XCTAssertEqual(rows[1][8].text, "ႎ")
                 XCTAssertEqual(rows[1][8].alternatives, ["သ"] + standard[1][8].alternatives)
-                let shifted = KeyboardLayout.letters(.burmese, shift: true, paliSanskrit: pali, paO: paO, taAng: true)
+                let shifted = language.rows(shift: true, numberRow: numbers, paliSanskrit: pali)
+                XCTAssertEqual(shifted[0][3].text, numbers ? "င်္" : "၄")
                 for (key, upper) in zip(rows.dropFirst().joined(), shifted.dropFirst().joined()) {
                     XCTAssertEqual(key.alternatives[key.defaultIndex], upper.text, key.text)
                 }
                 XCTAssertEqual(rows[2][5].alternatives, standard[2][5].alternatives + ["ႇ"])
-                XCTAssertEqual(rows[2][7].alternatives, standard[2][7].alternatives + ["ဴ"])
+                XCTAssertEqual(rows[2][7].alternatives, standard[2][7].alternatives)
                 XCTAssertEqual(rows[2][9].alternatives, ["ႏ"] + standard[2][9].alternatives + ["ႈ"])
                 XCTAssertEqual(rows[3][5].alternatives, ["ႇ"] + standard[3][5].alternatives)
                 XCTAssertEqual(rows[3][7].alternatives, ["ႈ"] + standard[3][7].alternatives)
-                if paO {
-                    XCTAssertEqual(rows[0][6].alternatives, standard[0][6].alternatives)
-                    XCTAssertEqual(rows[0][7].alternatives, standard[0][7].alternatives)
-                }
             }
         }
-        XCTAssertEqual(KeyboardLayout.letters(.burmese, shift: true, taAng: true)[1][8].text, "သ")
         for tone in ["ႇ", "ႈ", "ႏ"] {
             XCTAssertTrue(BurmeseComposition.canCompose(tone))
             XCTAssertEqual(run(["ေ", "ႎ", tone]), ("ႎေ" + tone).unicodeScalars.map(\.value))

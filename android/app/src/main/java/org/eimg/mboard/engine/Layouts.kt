@@ -17,7 +17,7 @@ internal data class Layout(
     val my: Boolean, val layer: Layer, val shift: Shift, val field: FieldRules,
     val numberRow: Boolean, val action: String, val decimalMark: String = ".",
     val languageSwitch: Boolean = true, val myanmarDigits: Boolean = false,
-    val paliSanskrit: Boolean = false, val paO: Boolean = false, val taAng: Boolean = false,
+    val paliSanskrit: Boolean = false, val paO: Boolean = false,
     val regional: RegionalLanguage? = null, val nextLanguage: String? = null
 ) {
     val numeric get() = field.numeric
@@ -81,10 +81,11 @@ internal object Layouts {
     private val topShift = "ဍ္ဎ ကျပ် ဋ္ဌ င်္ ေါ ဩ ၒ ၔ ၐ".split(" ")
     // Keep the original top-row keys on a short hold of the corresponding tone.
     private val paOTones = mapOf("ဋ" to "ႏ", "၏" to "ꩻ")
+    private val taAngKeys = mapOf("သ" to "ႎ", "ုံ" to "ဴ")
     private val taAngTones = mapOf("ည" to "ႇ", "ယ" to "ႈ", "း" to "ႏ")
     private val paOShortcuts = mapOf("ရ" to "့ႏ", "ဂ" to "ုဲ")
     // Include shifted compounds when sizing the base layer so switching Shift cannot move its baseline.
-    val burmeseLegends = (base.flatten() + upper.flatten() + topShift + paOTones.values + taAngTones.values + "ႎ").distinct()
+    val burmeseLegends = (base.flatten() + upper.flatten() + topShift + paOTones.values + taAngTones.values + taAngKeys.values).distinct()
 
     // Slide choices follow the default alternate. Keep the order in sync with KeyboardLegends.
     private val additionalHolds = mapOf(
@@ -163,17 +164,21 @@ internal object Layouts {
                 })
         }
     }
-    private fun burmese(shift: Boolean, numbers: Boolean, paliSanskrit: Boolean, paO: Boolean, taAng: Boolean) = base.mapIndexed { row, keys ->
+    fun taAngRows(shift: Boolean, numbers: Boolean, paliSanskrit: Boolean) =
+        myanmarRows(shift, numbers, paliSanskrit, paO = false, taAng = true)
+
+    private fun myanmarRows(shift: Boolean, numbers: Boolean, paliSanskrit: Boolean, paO: Boolean, taAng: Boolean) = base.mapIndexed { row, keys ->
         keys.mapIndexed letter@{ column, text ->
             val shifted = if (row == 0 && numbers) topShift.getOrNull(column) ?: text else upper[row][column]
-            // Ta’ang puts ႏ on ◌း even when Pa’O is also enabled.
-            val tone = if (paO && !(taAng && text == "ဋ")) paOTones[text] else null
             val taAngTone = if (taAng) taAngTones[text] else null
-            val taAngLetter = taAng && text == "သ"
-            if (shift) return@letter Key(if (taAngLetter) text else taAngTone ?: shifted)
-            val label = if (taAngLetter) "ႎ" else tone ?: text
-            Key(label, buildList {
-                if (tone != null || taAngLetter) add(text)
+            if (shift) return@letter Key(if (taAng && text == "သ") text else taAngTone ?: shifted)
+            val replacement = when {
+                taAng -> taAngKeys[text]
+                paO -> paOTones[text]
+                else -> null
+            }
+            Key(replacement ?: text, buildList {
+                if (replacement != null) add(text)
                 if (taAngTone != null) add(taAngTone)
                 // Shift preserves ကျပ် and kinzi even when the brief hold differs.
                 when {
@@ -185,7 +190,6 @@ internal object Layouts {
                 val holds = if (paliSanskrit) additionalHolds else everydayHolds
                 addAll(holds[text].orEmpty())
                 if (paO) paOShortcuts[text]?.let { add(it) }
-                if (taAng && text == "ု") add("ဴ")
                 if (taAng && text == "့") add("ႇ")
                 if (taAng && text == "း") add("ႈ")
                 if (row == 0 && !numbers) add(shifted)
@@ -210,7 +214,7 @@ internal object Layouts {
             row("×", 6, Key("=")),
             listOf(Key("÷"), digit(zero.repeat(2), listOf(zero.repeat(3))), digit(zero), digit("."), erase.copy(weight = 1f)),
             listOf(lettersKey(my), command(Command.SYMBOLS, "!?#", "Symbols", 1.5f), toggle,
-                command(Command.SPACE, if (my) "မြန်မာ" else "English", "Space", 4f), enter(action))
+                command(Command.SPACE, regional?.title ?: if (my) "မြန်မာ" else "English", "Space", 4f), enter(action))
         )
     }
 
@@ -236,7 +240,7 @@ internal object Layouts {
     }
 
     // The ordinary ten-letter row is stable across Shift, symbols and number rows.
-    fun sizingRow(my: Boolean) = if (my) burmese(false, false, paliSanskrit = false, paO = false, taAng = false)[1] else english(false)[0]
+    fun sizingRow(my: Boolean) = if (my) myanmarRows(false, false, paliSanskrit = false, paO = false, taAng = false)[1] else english(false)[0]
 
     fun rows(layout: Layout): List<List<Key>> = with(layout) {
         if (numeric) return pad(this)
@@ -256,8 +260,8 @@ internal object Layouts {
             more -> listOf("~\u0060±•√π÷×\u00a7∆", "£¢€¥^°=≠…—", "%©®™✓\\|").map(::characters)
             !letters -> listOf(if (my) regional?.digits ?: localDigits else digits, "@#\$_&-+()/",
                 "=%<>[]{}", "*\"':;!?").map(::characters)
-            regional != null -> regional.rows(shift != Shift.OFF, numberRow)
-            my -> burmese(shift != Shift.OFF, numberRow, paliSanskrit, paO, taAng)
+            regional != null -> regional.rows(shift != Shift.OFF, numberRow, paliSanskrit)
+            my -> myanmarRows(shift != Shift.OFF, numberRow, paliSanskrit, paO, taAng = false)
             else -> english(shift != Shift.OFF)
         }
         rows += lines.dropLast(1).mapIndexed { index, line ->

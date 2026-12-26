@@ -135,20 +135,21 @@ class GestureTest {
 
     @Test fun expandedBurmeseMenusSelectStacksAndHiddenDigits() {
         val layout = Layout(true, Layer.LETTERS, Shift.OFF, FieldRules(), false, "Next",
-            paliSanskrit = true, paO = true, taAng = true)
+            paliSanskrit = true, regional = RegionalLanguage.TA_ANG)
         val taAng = key(layout.rows()[1][8])
         taAng.touch(ACTION_DOWN)
         waitFor(210)
         assertEquals(listOf("သ"), visible)
         taAng.touch(ACTION_UP)
         assertEquals("သ", text.last())
-        // With Pali stacks enabled, the Ta’ang vowel is in the upper row.
-        val vowel = key(layout.rows()[2][7], left = 252)
+        val vowel = key(layout.rows()[0][3])
         vowel.touch(ACTION_DOWN)
-        waitFor(420)
-        vowel.touch(ACTION_MOVE, -32, -74)
-        vowel.touch(ACTION_UP, -32, -74)
+        vowel.touch(ACTION_UP)
         assertEquals("ဴ", text.last())
+        vowel.touch(ACTION_DOWN)
+        waitFor(210)
+        vowel.touch(ACTION_UP)
+        assertEquals("ုံ", text.last())
         for ((label, expected, x) in listOf(Triple("မ", "မ္ဖ", 125), Triple("ဝ", "၂", 125),
                 Triple("တ", "တွ", 175), Triple("န", "န္ထ", 175), Triple("ႎ", "ဿ", 75))) {
             val letter = layout.rows().flatten().single { it.label == label }
