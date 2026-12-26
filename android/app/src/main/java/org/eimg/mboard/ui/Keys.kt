@@ -109,12 +109,36 @@ private class OnlineDot(palette: Palette, private val radius: Float, private val
 @SuppressLint("ViewConstructor")
 internal class Keys(context: Context, private val prefs: Prefs, private val target: TouchTarget) :
     FrameLayout(context) {
-    // Center the whole typing surface, including the toolbar and popup coordinates.
+    // The nested emoji search keyboard shares the horizontal adjustment. Only the
+    // outer IME adds space below the keys, independently of navigation bar insets.
+    val landscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    private var position = prefs.position(landscape)
+    private var previewControls: Resize? = null
+    private var widthLimit = 0
+    private var liftLimit = 0
+    private val dockedLimit: Int
+        get() {
+            val height = resources.configuration.screenHeightDp
+            val percent = if (tablet) 55 else if (height < 500) 62 else 58
+            return context.dp(height * percent / 100)
+        }
+    private val docked get() = floating == null && !(budget > 0 && prefs.floating)
+
+    fun positionPreview(value: DockPosition) {
+        if (position == value) return
+        position = value
+        // The parent still offers exactly the same width while dragging. Invalidate
+        // the child's measurement cache so its internal width constraint runs.
+        body.requestLayout()
+    }
+
+    // Move the whole typing surface, including the toolbar and popup coordinates.
     // Measure after the outer IME has applied its navigation and cutout insets.
     private val body = object : FrameLayout(context) {
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            val width = MeasureSpec.getSize(widthMeasureSpec)
-            val limit = context.dp(Dimensions.MAX_TABLET_WIDTH)
+            val available = MeasureSpec.getSize(widthMeasureSpec)
+            widthLimit = if (tablet) minOf(available, context.dp(Dimensions.MAX_TABLET_WIDTH)) else available
+            val width = if (docked) position.pixels(widthLimit, context.dp(300)) else available
             // Resolve before measuring the toolbar so a narrower IME never
             // draws a frame with the wide set of actions.
             val wide = tablet && width >= context.dp(Dimensions.WIDE_PANEL_WIDTH) && floating == null
@@ -122,8 +146,7 @@ internal class Keys(context: Context, private val prefs: Prefs, private val targ
                 wideToolbar = wide
                 toolbarWidthChanged?.invoke()
             }
-            val spec = if (width > limit && tablet)
-                MeasureSpec.makeMeasureSpec(limit, MeasureSpec.EXACTLY) else widthMeasureSpec
+            val spec = MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY)
             // The floating frame is user-sized. Protect the typing targets as it shrinks.
             if (floating != null && emojiRow != null) {
                 val count = if (current?.numberRow == true) 6 else 5
@@ -220,6 +243,16 @@ internal class Keys(context: Context, private val prefs: Prefs, private val targ
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        // Include the gap in the requested size before the IME measures its
+        // wrap-content window. A second pass can offer only the requested height,
+        // so its remaining space cannot tell us how far the keys can travel.
+        if (floating == null && budget == 0) {
+            val content = if (body.visibility == VISIBLE) body else getChildAt(1)
+            val params = content.layoutParams as LayoutParams
+            val spare = dockedLimit - params.height
+            liftLimit = (spare / resources.displayMetrics.density).toInt().coerceIn(0, 80) / 5 * 5
+            params.bottomMargin = context.dp(minOf(position.lift, liftLimit))
+        }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         val space = barSpace ?: return
         if (floating != null || Build.VERSION.SDK_INT < 33 ||
@@ -238,6 +271,17 @@ internal class Keys(context: Context, private val prefs: Prefs, private val targ
             val limit = MeasureSpec.getSize(heightMeasureSpec)
             setMeasuredDimension(measuredWidthAndState, minOf(measuredHeight + space.extra, limit))
         }
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        if (!docked || body.visibility == GONE) return
+        val travel = (width - paddingLeft - paddingRight - body.width).coerceAtLeast(0)
+        if (position.alignment != 50) {
+            val x = paddingLeft + (travel * position.alignment / 100f).roundToInt()
+            body.offsetLeftAndRight(x - body.left)
+        }
+        previewControls?.setSpace(widthLimit, travel, liftLimit)
     }
 
     // Only the top-level IME can float. Emoji search also uses Keys.
@@ -328,6 +372,8 @@ internal class Keys(context: Context, private val prefs: Prefs, private val targ
     }
 
     fun preview(controls: Resize?) {
+        previewControls = controls
+        if (controls == null) positionPreview(prefs.position(landscape))
         body.importantForAccessibility = if (controls == null) IMPORTANT_FOR_ACCESSIBILITY_AUTO
             else IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         if (controls != null) {
@@ -339,6 +385,10 @@ internal class Keys(context: Context, private val prefs: Prefs, private val targ
                 init {
                     isClickable = true
                     addView(controls, -1, -2)
+                    if (controls.position != null) setOnTouchListener { _, event ->
+                        controls.drag(event)
+                        true
+                    }
                 }
 
                 override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
@@ -377,6 +427,7 @@ internal class Keys(context: Context, private val prefs: Prefs, private val targ
             }
         }
         budget = heightLimit
+        if (previewControls == null) position = prefs.position(landscape)
         cancelTouch()
         current = layout
         caps.forEach { it.retire() }
@@ -431,12 +482,7 @@ internal class Keys(context: Context, private val prefs: Prefs, private val targ
         }
         // Add to the existing height only if the host still has its reserved space.
         // Tablet search reuses this strip for results, never adding both heights.
-        val budgetPercent = when {
-            tablet -> 55
-            cfg.screenHeightDp < 500 -> 62
-            else -> 58
-        }
-        val fits = fixed + content + stripHeight <= context.dp(cfg.screenHeightDp * budgetPercent / 100)
+        val fits = fixed + content + stripHeight <= dockedLimit
         emojiRowHeight = if (emojiRow != null && heightLimit == 0 && floating == null && fits) stripHeight else 0
         emojiRow?.visibility = if (emojiRowHeight > 0 && inputPanel == null) VISIBLE else GONE
         normalHeight = fixed + content + emojiRowHeight

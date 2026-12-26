@@ -26,6 +26,19 @@ internal class Prefs(context: Context) {
     var floating: Boolean
         get() = flag("floating")
         set(value) = set("floating", value)
+    fun position(landscape: Boolean): DockPosition {
+        val key = if (landscape) "landscape" else "portrait"
+        return DockPosition(data.getInt(key + "Lift", 0).coerceIn(0, 80),
+            data.getInt(key + "Width", 100).coerceIn(50, 100),
+            data.getInt(key + "Alignment", 50).coerceIn(0, 100))
+    }
+
+    fun saveSize(landscape: Boolean, height: Int, position: DockPosition) {
+        val key = if (landscape) "landscape" else "portrait"
+        data.edit().putInt("heightPercent", height).putInt(key + "Lift", position.lift)
+            .putInt(key + "Width", position.width).putInt(key + "Alignment", position.alignment).apply()
+    }
+
     val appearance get() = choice("appearance", 0, 3)
     val systemColors get() = Build.VERSION.SDK_INT >= 31 && flag("systemColors", true)
     val theme get() = choice("theme", 0, BoardStyle.names.size)

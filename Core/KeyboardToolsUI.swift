@@ -191,6 +191,17 @@ class PercentControl: UIStackView {
     private let valueLabel = UILabel()
     var changed: ((Int) -> Void)?
     private var preferred: Int
+    private var unit = "%"
+    var onReset: (() -> Void)?
+
+    func configure(value: Int, range: ClosedRange<Int>, unit: String = "%", enabled: Bool = true) {
+        slider.minimumValue = Float(range.lowerBound)
+        slider.maximumValue = Float(range.upperBound)
+        slider.isEnabled = enabled && range.lowerBound < range.upperBound
+        self.unit = unit
+        preferred = value
+        display()
+    }
 
     init(identifier: String, title: String, percent: Int, range: ClosedRange<Int>,
          resetValue: Int, enabled: Bool = true) {
@@ -212,7 +223,10 @@ class PercentControl: UIStackView {
         let reset = UIButton(type: .system)
         reset.isEnabled = enabled
         reset.setTitle("Reset", for: .normal)
-        reset.addAction(UIAction { [weak self] _ in self?.update(resetValue) }, for: .touchUpInside)
+        reset.addAction(UIAction { [weak self] _ in
+            if let onReset = self?.onReset { onReset() }
+            else { self?.update(resetValue) }
+        }, for: .touchUpInside)
         reset.widthAnchor.constraint(greaterThanOrEqualToConstant: 48).isActive = true
         reset.heightAnchor.constraint(equalToConstant: 44).isActive = true
         addArrangedSubview(slider)
@@ -253,11 +267,11 @@ class PercentControl: UIStackView {
 
     // Layout changes constrain the thumb without overwriting a larger preference.
     fileprivate func display() {
-        let percent = min(preferred, Int(slider.maximumValue))
+        let percent = max(Int(slider.minimumValue), min(preferred, Int(slider.maximumValue)))
         // Changing the thumb under the finger can move the tracking origin.
         // Preview the rounded value continuously, then snap the thumb on release.
         if !slider.isTracking { slider.value = Float(percent) }
-        let value = "\(percent)%"
+        let value = "\(percent)\(unit)"
         slider.accessibilityValue = value
         valueLabel.text = value
     }

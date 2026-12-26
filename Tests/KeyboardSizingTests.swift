@@ -9,6 +9,19 @@ final class KeyboardSizingTests: XCTestCase {
                        language: language, numberRow: numbers, heightStyle: style, theme: theme)
     }
 
+    func testPositionYieldsToShortAndNarrowWindowsWithoutLosingTheSavedSide() {
+        let position = DockPosition(lift: 80, width: 50, alignment: 100)
+        for width: CGFloat in [240, 360, 768] {
+            let margins = position.margins(in: width)
+            XCTAssertEqual(margins.right, 0)
+            XCTAssertGreaterThanOrEqual(width - margins.left, min(300, width))
+        }
+        XCTAssertEqual(position.margins(in: 768).left, 384)
+        XCTAssertEqual(DockPosition.liftLimit(availableHeight: 390, content: 275, pad: false), 0)
+        XCTAssertEqual(DockPosition.liftLimit(availableHeight: 800, content: 410, pad: true), 30)
+        XCTAssertEqual(DockPosition.liftLimit(availableHeight: 844, content: 285, pad: false), 80)
+    }
+
     func testLongTranslationUsesOnePortraitHeightWithRoomForHost() {
         let phone = sizing(pad: false, width: 430, height: 932)
         XCTAssertEqual(phone.translationGrowth, 60)

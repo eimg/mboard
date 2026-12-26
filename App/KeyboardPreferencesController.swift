@@ -286,7 +286,8 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
                                     availableHeight: max(window.width, window.height), compact: false,
                                     language: language, numberRow: activeChoices.numberRow,
                                     emojiRow: activeChoices.emojiRow, heightPercent: scale.height)
-        let key = CGSize(width: (width - 8 - 9 * KeyboardSizing.columnSpacing) / 10,
+        let margins = scale[landscape: false].margins(in: width)
+        let key = CGSize(width: (width - margins.left - margins.right - 8 - 9 * KeyboardSizing.columnSpacing) / 10,
                          height: sizing.letterKeyHeight)
         control.fit(key: key, scale: sizing.keyScale, hints: activeChoices.keyAlternatives)
     }

@@ -532,6 +532,66 @@ class KeyboardTest {
         assertEquals("", field.text.toString())
     }
 
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @org.robolectric.annotation.Config(qualifiers = "w360dp-h760dp-xhdpi")
+    @Test fun dockedPositionMovesTheTouchTargetsAndLeavesFloatingIndependent() {
+        val field = start()
+        val board = view as Keys
+        fun press(text: String) = view.descendants().filterIsInstance<android.widget.Button>()
+            .single { it.text == text }.performClick()
+        fun resize() {
+            tap("Keyboard tools", "Resize keyboard")
+            layoutKeyboard()
+        }
+        layoutKeyboard()
+        val height = board.height
+        val body = board.getChildAt(0)
+        resize()
+        // The IME may measure again at exactly the previous height. This must
+        // leave Lift available even though that pass has no unused space.
+        board.measure(View.MeasureSpec.makeMeasureSpec(board.width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.AT_MOST))
+        board.layout(0, 0, board.measuredWidth, board.measuredHeight)
+        press("Lift")
+        assertTrue(view.descendants().filterIsInstance<android.widget.SeekBar>().single().isEnabled)
+        press("Width")
+        val slider = view.descendants().filterIsInstance<android.widget.SeekBar>().single()
+        assertTrue(slider.onKeyDown(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT)))
+        layoutKeyboard()
+        assertTrue(body.width < board.width)
+        val x = body.width / 2
+        val y = body.bottom - service.dp(20)
+        touchKeyboard(MotionEvent.ACTION_DOWN, x, y)
+        touchKeyboard(MotionEvent.ACTION_MOVE, x + service.dp(40), y - service.dp(30))
+        touchKeyboard(MotionEvent.ACTION_UP, x + service.dp(40), y - service.dp(30))
+        layoutKeyboard()
+        assertEquals(board.width, body.right)
+        assertEquals(height + service.dp(30), board.height)
+        assertEquals(height, body.height)
+        assertEquals(0, prefs.position(board.landscape).lift)
+        press("Done")
+        layoutKeyboard()
+        assertEquals(30, prefs.position(board.landscape).lift)
+        assertEquals(0, prefs.position(!board.landscape).lift)
+        assertEquals(board.width, body.right)
+        assertEquals(height + service.dp(30), board.height)
+        tap("Keyboard tools", "Floating keyboard")
+        layoutKeyboard()
+        assertTrue(board.floating!!.card.width > 0)
+        tap("Dock keyboard")
+        layoutKeyboard()
+        assertEquals(height + service.dp(30), board.height)
+        resize()
+        press("Reset")
+        layoutKeyboard()
+        assertEquals(height, board.height)
+        assertEquals(board.width, body.width)
+        press("Cancel")
+        layoutKeyboard()
+        assertEquals(height + service.dp(30), board.height)
+        assertEquals("", field.text.toString())
+    }
+
     private fun layoutKeyboard(w: Int = 360, h: Int = 760) {
         view.requestLayout()
         val width = View.MeasureSpec.makeMeasureSpec(service.dp(w), View.MeasureSpec.EXACTLY)
