@@ -309,6 +309,12 @@ final class KeyboardDictation: ObservableObject {
     private func clearLookAhead() {
         discardLookAhead?.cancel()
         discardLookAhead = nil
+        // A timeout or failed recognition also stops accepting audio. Don't
+        // leave the Live Activity inviting speech until the next caret check.
+        if lookAhead != nil, capture == nil, !closingShortcut, let updateActivity {
+            let changed = Date()
+            Task { await updateActivity(false, false, changed) }
+        }
         lookAhead = nil
         if capture == nil { input.route(to: nil) }
     }
@@ -372,10 +378,6 @@ final class KeyboardDictation: ObservableObject {
         state?.level = nil
         preview?.cancel()
         preview = nil
-        if let updateActivity, !closingShortcut, !carry {
-            let changed = Date()
-            Task { await updateActivity(false, false, changed) }
-        }
         guard let utterance = capture.finish() else {
             if closingShortcut { end() } else { failPhrase() }
             return

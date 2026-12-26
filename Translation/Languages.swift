@@ -119,10 +119,16 @@ struct OfflineSetupRequest: Codable {
         } catch { return false }
     }
 
-    static func take() -> Tool? {
-        guard let file, let data = try? Data(contentsOf: file) else { return nil }
-        try? FileManager.default.removeItem(at: file)
-        guard let request = try? JSONDecoder().decode(Self.self, from: data),
+    static func take(from file: URL? = file) -> Tool? {
+        guard let file else { return nil }
+        // Claim the request before reading it. A new keyboard tap can replace
+        // the shared file while a scene is still handling the previous one.
+        let claimed = file.appendingPathExtension(UUID().uuidString)
+        do { try FileManager.default.moveItem(at: file, to: claimed) }
+        catch { return nil }
+        defer { try? FileManager.default.removeItem(at: claimed) }
+        guard let data = try? Data(contentsOf: claimed),
+              let request = try? JSONDecoder().decode(Self.self, from: data),
               (0...300).contains(Date().timeIntervalSince(request.date)) else { return nil }
         return request.tool
     }

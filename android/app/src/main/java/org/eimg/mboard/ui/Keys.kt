@@ -138,7 +138,11 @@ internal class Keys(context: Context, private val prefs: Prefs, private val targ
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val available = MeasureSpec.getSize(widthMeasureSpec)
             widthLimit = if (tablet) minOf(available, context.dp(Dimensions.MAX_TABLET_WIDTH)) else available
-            val width = if (docked) position.pixels(widthLimit, context.dp(300)) else available
+            val width = when {
+                !docked -> available
+                inputPanel != null -> widthLimit
+                else -> position.pixels(widthLimit, context.dp(300))
+            }
             // Resolve before measuring the toolbar so a narrower IME never
             // draws a frame with the wide set of actions.
             val wide = tablet && width >= context.dp(Dimensions.WIDE_PANEL_WIDTH) && floating == null
@@ -275,7 +279,7 @@ internal class Keys(context: Context, private val prefs: Prefs, private val targ
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
-        if (!docked || body.visibility == GONE) return
+        if (!docked || body.visibility == GONE || inputPanel != null) return
         val travel = (width - paddingLeft - paddingRight - body.width).coerceAtLeast(0)
         if (position.alignment != 50) {
             val x = paddingLeft + (travel * position.alignment / 100f).roundToInt()

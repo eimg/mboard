@@ -102,6 +102,8 @@ xcodebuild test -scheme MBoard -destination "id=$device" -parallel-testing-enabl
   -only-testing:MBoardUITests/TypingTests/testBurmeseAndEnglishInTextView
 ```
 
+Run `ShortcutTests/ShortcutTests/testOfflineSetupIsSingleUseAndRejectsStaleRequests` for single-use setup requests and the five-minute limit.
+
 On a disposable phone, run `TypingTests/testOfflineToolsAndGuides` for the download managers, their guide links and returning to Help & Info. Use `HandwritingTests/testMissingPackKeepsBackAndGlobeAvailable` for the manual path, explicit setup request and retired panel. With no model installed and the keyboard enabled, set `TEST_RUNNER_MBOARD_DICTATION_TEST_GROUP` to the simulator dictation App Group directory for `TypingTests/testMissingTranslationModelOffersSetupWithoutEditing`. Verify that the direct setup link reaches Translation without starting the download. With no voices installed, run `TypingTests/testMissingVoiceOpensVoiceManagerWithoutDownloading` to check the Full Access route and the preserved practice text.
 
 ### Editing and layout
@@ -249,7 +251,7 @@ For dictation Undo, the core suite covers single-use deletion of Burmese and emo
 
 ## Check continuous dictation
 
-Run the app-hosted `ShortcutTests` target on an iOS 18 or later simulator. To include real recognition and continuation, set `TEST_RUNNER_MBOARD_SHORTCUT_AUDIO` to the simulator-readable copy of the Freococo example MP3 described above. The tests use audio buffers and simulated keyboard replies without starting hardware capture. The fixture exercises speech arriving during recognition, a cut inside a microphone buffer and a quieter copy of the recording below the old volume cutoff. On two iPhones, compare the same speaker and sentence at the same distance with Bluetooth disconnected. Try normal and soft speech, silence, continuous speech across a cut and moving the cursor while processing. Check Offline and Pro, comparing the provisional text and the inserted result separately. Check that both actions appear under MBoard in Shortcuts.
+Run the app-hosted `ShortcutTests` target on an iOS 18 or later simulator. To include real recognition and continuation, set `TEST_RUNNER_MBOARD_SHORTCUT_AUDIO` to the simulator-readable copy of the Freococo example MP3 described above. The tests use audio buffers and simulated keyboard replies without starting hardware capture. The fixture exercises speech arriving during recognition, a cut inside a microphone buffer and a quieter copy of the recording below the old volume cutoff. On two iPhones, compare the same speaker and sentence at the same distance with Bluetooth disconnected. Try normal and soft speech, silence, continuous speech across a cut and moving the cursor while processing. Check Offline and Pro, comparing the provisional text and the inserted result separately. Check that the Live Activity stops showing **Speak now** if the next phrase buffer expires or recognition fails. Check that both actions appear under MBoard in Shortcuts.
 
 Device builds need the dedicated App Group shared by MBoard and its keyboard extension. The default is `group.com.eimg.mboard.dictation`. Keep this separate from MBoard’s preferences and themes group. Include the VoiceActivity extension in app signing.
 

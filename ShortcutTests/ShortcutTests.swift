@@ -533,6 +533,18 @@ final class SpeechPreviewTests: XCTestCase {
 #endif
 
 final class ShortcutTests: XCTestCase {
+    func testOfflineSetupIsSingleUseAndRejectsStaleRequests() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        for age in [301.0, -60, 1] {
+            let request = OfflineSetupRequest(tool: .voices, date: Date().addingTimeInterval(-age))
+            try JSONEncoder().encode(request).write(to: file, options: .atomic)
+            XCTAssertEqual(OfflineSetupRequest.take(from: file), age == 1 ? .voices : nil)
+            XCTAssertNil(OfflineSetupRequest.take(from: file))
+            XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        }
+    }
+
     @MainActor func testTranslationActionRequestsKeyboardPreview() async throws {
         guard #available(iOS 18, *) else { throw XCTSkip("Requires App Shortcuts") }
         let bridge = try XCTUnwrap(TranslationBridge.shared)

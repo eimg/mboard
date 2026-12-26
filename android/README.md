@@ -122,7 +122,7 @@ Once you have notes on seven different days, tap the calendar in the toolbar to 
 
 For Emoji Row, run `EmojiTest` and `KeyboardTest` for starter choices, variation order, privacy, editor changes during composition and resizing the floating keyboard.
 
-For docked positioning, run `KeyboardTest.dockedPositionMovesTheTouchTargetsAndLeavesFloatingIndependent` for drag, save, reset, cancellation and returning from floating.
+For docked positioning, run `KeyboardTest.dockedPositionMovesTheTouchTargetsAndLeavesFloatingIndependent` for drag, save, reset, cancellation and returning from floating. It also checks that handwriting keeps its full width and closing it restores the narrower keys.
 
 For typing layout changes, run `VisualTest.nativeKeyboardLabelsAndGeometry` for key spacing, the Burmese bottom row, stable layer changes and English hint alignment in both cases at normal and enlarged sizes. Include `VisualTest.actualCompactSearchBudget` and `VisualTest.tabletLandscapeCentersKeysAndKeepsRowsStableDuringEmojiSearch` for small and wide search layouts.
 
