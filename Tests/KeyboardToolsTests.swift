@@ -10,6 +10,8 @@ final class KeyboardToolsTests: XCTestCase {
         let old = try JSONDecoder().decode(KeyboardScale.self, from: Data(#"{"height":115}"#.utf8))
         var scale = old.migrating(choices)
         XCTAssertEqual(scale[.height], 115)
+        XCTAssertEqual(scale[landscape: false], DockPosition())
+        scale[landscape: false] = DockPosition(lift: 35, width: 85, alignment: 100)
         XCTAssertEqual(scale[.burmeseLabels], 90)
         XCTAssertEqual(scale[.englishLabels], 100)
         scale[.englishLabels] = 999
@@ -18,6 +20,8 @@ final class KeyboardToolsTests: XCTestCase {
         XCTAssertEqual(decoded.migrating(choices)[.burmeseLabels], 100)
         XCTAssertEqual(decoded[.englishLabels], 150)
         XCTAssertEqual(decoded.height, 115)
+        XCTAssertEqual(decoded[landscape: false], DockPosition(lift: 35, width: 85, alignment: 100))
+        XCTAssertEqual(decoded[landscape: true], DockPosition())
         scale[.height] = 75
         scale[.burmeseLabels] = 1
         XCTAssertEqual(scale[.burmeseLabels], 75)

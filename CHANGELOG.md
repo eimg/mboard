@@ -2,6 +2,7 @@
 
 ## 0.8.0 · iOS build 42 · Android build 27 · Unreleased
 
+- On iOS and Android, open **Resize Keyboard** to lift the keys or narrow them and move them to either side. Portrait and landscape remember their own positions.
 - Choose all keyboards, including **ဗမာ (မြန်မာ)** and **English**, in **MBoard → ကီးဘုတ်ဘာသာစကားများ**. Keep one for a wider Space key. Turning off the last keyboard restores Burmese.
 - **တအာင်း** now has its own keyboard on iOS and Android. Existing selections carry over. Hold the globe and choose **ဟံမ်းတအာင်း**. Tap **◌ဴ** on the top row or hold it for **◌ုံ**. Use Shift or a short hold on **ည**, **ယ** and **◌း** for **◌ႇ**, **◌ႈ** and **◌ႏ**.
 - **ပအိုဝ်ႏ** now has its own keyboard. Existing Pa’O users can select it from the globe menu. Burmese keeps **ဋ** and **၏**.

@@ -147,32 +147,146 @@ class KeyboardToolPanel: UIView {
     required init?(coder: NSCoder) { fatalError("Programmatic view") }
 }
 
-final class SizePanel: KeyboardToolPanel {
+final class SizePanel: KeyboardToolPanel, UIGestureRecognizerDelegate {
     let control: KeyboardSizeControl
-    var controlsBottom: CGFloat { control.frame.maxY }
+    var controlsBottom: CGFloat { sliders[axis.rawValue].frame.maxY }
+    private var sliders: [PercentControl] = []
 
-    init(_ setting: KeyboardAdjustment, percent: Int, preview: @escaping (Int) -> Void, finish: @escaping (Int?) -> Bool) {
-        control = KeyboardSizeControl(setting, percent: percent)
-        super.init(title: setting.title, closeLabel: "Cancel") { _ = finish(nil) }
-        var draft = percent
+    private enum Axis: Int { case height, lift, width, align }
+    private let modes = UISegmentedControl(items: ["Height", "Lift", "Width", "Align"])
+    private var axis: Axis { Axis(rawValue: modes.selectedSegmentIndex) ?? .height }
+    private var draft: KeyboardScale
+    let landscape: Bool
+    private var position: DockPosition {
+        get { draft[landscape: landscape] }
+        set { draft[landscape: landscape] = newValue }
+    }
+    private var minWidth = 50
+    private var maxLift = 80
+    private var travel: CGFloat = 0
+    private var origin: DockPosition?
+    private let preview: (KeyboardScale) -> Void
+
+    init(_ setting: KeyboardAdjustment, scale: KeyboardScale, landscape: Bool,
+         preview: @escaping (KeyboardScale) -> Void, finish: @escaping (KeyboardScale?) -> Bool) {
+        draft = scale
+        self.landscape = landscape
+        self.preview = preview
+        control = KeyboardSizeControl(setting, percent: scale[setting])
+        super.init(title: setting == .height ? "Size & Position" : setting.title, closeLabel: "Cancel") { _ = finish(nil) }
         let done = UIButton(type: .system)
         TranslationButton.installHeaderButton(done, image: "checkmark", in: self, leading: false)
         done.accessibilityLabel = "Done"
         done.accessibilityIdentifier = "resizeDone"
         done.addAction(UIAction { [weak self] _ in
-            if !finish(draft) { self?.heading.text = "Couldn’t save. Try again." }
+            guard let self else { return }
+            if !finish(draft) { heading.text = "Couldn’t save. Try again." }
         }, for: .touchUpInside)
-        control.changed = { value in
-            draft = value
-            preview(value)
+        // A slider can still send its last tracking event as the user selects
+        // another segment. Bind each slider to just its own adjustment.
+        sliders = [control]
+        control.changed = { [weak self] value in
+            guard let self, axis == .height else { return }
+            draft[setting] = value
+            preview(draft)
         }
-        control.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(control)
-        NSLayoutConstraint.activate([
-            control.topAnchor.constraint(equalTo: leading.bottomAnchor),
-            control.leadingAnchor.constraint(equalTo: leading.leadingAnchor, constant: 4),
-            control.trailingAnchor.constraint(equalTo: done.trailingAnchor)
-        ])
+        var top = leading.bottomAnchor
+        if setting == .height {
+            modes.selectedSegmentIndex = 0
+            modes.addAction(UIAction { [weak self] _ in self?.display() }, for: .valueChanged)
+            modes.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(modes)
+            NSLayoutConstraint.activate([
+                modes.topAnchor.constraint(equalTo: top),
+                modes.leadingAnchor.constraint(equalTo: leading.leadingAnchor),
+                modes.trailingAnchor.constraint(equalTo: done.trailingAnchor)
+            ])
+            top = modes.bottomAnchor
+            func addSlider(_ mode: Axis, _ id: String, _ title: String, _ key: WritableKeyPath<DockPosition, Int>) {
+                let slider = PercentControl(identifier: id, title: title, percent: position[keyPath: key],
+                                            range: 0...100, resetValue: 0)
+                slider.changed = { [weak self] value in
+                    guard let self, axis == mode else { return }
+                    position[keyPath: key] = value
+                    preview(draft)
+                }
+                sliders.append(slider)
+            }
+            addSlider(.lift, "keyboardLift", "Keyboard Lift", \.lift)
+            addSlider(.width, "keyboardWidth", "Keyboard Width", \.width)
+            addSlider(.align, "keyboardAlignment", "Left to Right", \.alignment)
+            let reset = { [weak self] in
+                guard let self else { return }
+                draft.height = 100
+                position = DockPosition()
+                display()
+                preview(draft)
+            }
+            for slider in sliders { slider.onReset = reset }
+            let pan = UIPanGestureRecognizer(target: self, action: #selector(moveKeys))
+            pan.maximumNumberOfTouches = 1
+            pan.delegate = self
+            addGestureRecognizer(pan)
+        }
+        for slider in sliders {
+            slider.isHidden = slider !== control
+            slider.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(slider)
+            NSLayoutConstraint.activate([
+                slider.topAnchor.constraint(equalTo: top),
+                slider.leadingAnchor.constraint(equalTo: leading.leadingAnchor, constant: 4),
+                slider.trailingAnchor.constraint(equalTo: done.trailingAnchor)
+            ])
+        }
+    }
+
+    func setSpace(width: CGFloat, lift: Int, horizontal: CGFloat) {
+        guard control.setting == .height else { return }
+        let minimum = DockPosition.minimumWidth(in: width)
+        guard minWidth != minimum || maxLift != lift || travel != horizontal else { return }
+        minWidth = minimum
+        maxLift = lift
+        travel = horizontal
+        display()
+    }
+
+    private func display() {
+        let active = sliders[axis.rawValue]
+        for slider in sliders { slider.isHidden = slider !== active }
+        switch axis {
+        case .height: active.configure(value: draft.height, range: 75...150)
+        case .lift: active.configure(value: position.lift, range: 0...maxLift, unit: " pt")
+        case .width: active.configure(value: position.width, range: minWidth...100)
+        case .align: active.configure(value: position.alignment, range: 0...100, enabled: travel > 0)
+        }
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        touch.location(in: self).y > controlsBottom
+    }
+
+    @objc private func moveKeys(_ pan: UIPanGestureRecognizer) {
+        if pan.state == .began { origin = position }
+        guard let origin else { return }
+        if pan.state == .cancelled {
+            position = origin
+        } else {
+            let delta = pan.translation(in: nil)
+            var next = origin
+            if abs(delta.y) >= 2.5 {
+                let y = CGFloat(min(origin.lift, maxLift)) - delta.y
+                next.lift = min(maxLift, max(0, Int((y / 5).rounded()) * 5))
+            }
+            if travel > 0 {
+                let x = CGFloat(origin.alignment) + 100 * delta.x / travel
+                next.alignment = min(100, max(0, Int((x / 5).rounded()) * 5))
+            }
+            modes.selectedSegmentIndex = (travel > 0 && abs(delta.x) > abs(delta.y) ? Axis.align : .lift).rawValue
+            position = next
+        }
+        if pan.state == .cancelled || pan.state == .ended { self.origin = nil }
+        display()
+        preview(draft)
     }
 
     required init?(coder: NSCoder) { fatalError("Programmatic view") }

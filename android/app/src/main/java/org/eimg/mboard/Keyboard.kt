@@ -635,7 +635,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             if (allowed(ToolbarAction.EMOJI)) option(R.drawable.ic_smile, "Emoji", action = ::openEmoji)
             option(R.drawable.ic_edit, "Customize Toolbar") { customize() }
             option(R.drawable.ic_keyboard, "Resize keyboard",
-                if (floating == null) "Keyboard height" else "Drag a corner", ::resizeHeight)
+                if (floating == null) "Height, width and position" else "Drag a corner", ::resizeHeight)
             option(R.drawable.ic_floating, if (floating == null) "Floating keyboard" else "Dock keyboard") {
                 setFloating(floating == null)
             }
@@ -687,14 +687,26 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         val epoch = editor.epoch
         lateinit var controls: Resize
         fun current() = active && editor.epoch == epoch && resizing === controls
+        var previousHeight: Int? = null
+        val position = if (setting == Adjustment.HEIGHT) prefs.position(board.landscape) else null
         controls = Resize(this, setting, setting.read(prefs), board.limit(setting), { draft ->
             if (current()) {
-                if (setting == Adjustment.HEIGHT) board.render(currentLayout(), draft = draft)
-                else board.render(currentLayout(), labelPercent = draft)
+                val placement = controls.position
+                if (placement != null) {
+                    board.positionPreview(placement)
+                    if (previousHeight != draft) {
+                        previousHeight = draft
+                        board.render(currentLayout(), draft = draft)
+                    }
+                } else board.render(currentLayout(), labelPercent = draft)
             }
-        }) { draft ->
+        }, position) { draft ->
             if (current()) {
-                if (draft != null) setting.save(prefs, draft)
+                if (draft != null) {
+                    val placement = controls.position
+                    if (placement != null) prefs.saveSize(board.landscape, draft, placement)
+                    else setting.save(prefs, draft)
+                }
                 dismiss()
             }
         }

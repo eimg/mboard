@@ -2887,6 +2887,60 @@ final class TypingTests: XCTestCase {
     }
     #endif
 
+    func testDockedKeyboardPosition() throws {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("Burmese", in: app)
+        let space = app.buttons["Space"]
+        let original = space.frame
+        func resize() { menuChoice("Resize Keyboard", in: app).tap() }
+        resize()
+        let modes = app.segmentedControls.containing(.button, identifier: "Lift").firstMatch
+        modes.buttons["Lift"].tap()
+        let lift = app.sliders["keyboardLift"]
+        XCTAssertTrue(lift.isEnabled)
+        guard lift.value as? String == "0 pt" else {
+            app.buttons["Cancel"].tap()
+            throw XCTSkip("Use a portrait simulator with default position and space to raise the keyboard.")
+        }
+        app.buttons["Reset"].tap()
+        modes.buttons["Width"].tap()
+        let width = app.sliders["keyboardWidth"]
+        width.adjust(toNormalizedSliderPosition: 0)
+        modes.buttons["Align"].tap()
+        let alignment = app.sliders["keyboardAlignment"]
+        XCTAssertTrue(alignment.isEnabled)
+        XCTAssertEqual(alignment.value as? String, "50%")
+        alignment.adjust(toNormalizedSliderPosition: 1)
+        let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: original.midX, dy: original.midY))
+        start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -45)))
+        XCTAssertTrue(lift.waitForExistence(timeout: 2))
+        XCTAssertNotEqual(lift.value as? String, "0 pt")
+        app.buttons["Cancel"].tap()
+        XCTAssertEqual(space.frame.midY, original.midY, accuracy: 1)
+        XCTAssertEqual(space.frame.width, original.width, accuracy: 1)
+        resize()
+        modes.buttons["Lift"].tap()
+        lift.adjust(toNormalizedSliderPosition: 0.5)
+        app.buttons["resizeDone"].tap()
+        defer {
+            resize()
+            modes.buttons["Lift"].tap()
+            lift.adjust(toNormalizedSliderPosition: 0)
+            app.buttons["resizeDone"].tap()
+        }
+        XCTAssertLessThan(space.frame.midY, original.midY - 5)
+        XCTAssertEqual(space.frame.height, original.height, accuracy: 1)
+        app.buttons["key.က"].tap()
+        XCTAssertEqual(field.value as? String, "က")
+        app.buttons["Show symbols"].tap()
+        XCTAssertLessThan(space.frame.midY, original.midY - 5)
+    }
+
     func testKeyboardHeightAcrossLayersSearchRotationAndRelaunch() throws {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait

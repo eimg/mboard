@@ -297,6 +297,13 @@ final class KeyboardViewController: UIInputViewController {
     private let menuButton = UIButton(type: .system)
     private var height: NSLayoutConstraint?
     private var keyAreaTop: NSLayoutConstraint?
+    private lazy var keysLeft = keyArea.leftAnchor.constraint(equalTo: board.safeAreaLayoutGuide.leftAnchor, constant: 4)
+    private lazy var keysRight = keyArea.rightAnchor.constraint(equalTo: board.safeAreaLayoutGuide.rightAnchor, constant: -4)
+    private lazy var keysBottom = keyArea.bottomAnchor.constraint(equalTo: board.safeAreaLayoutGuide.bottomAnchor, constant: -4)
+    private var landscape: Bool {
+        guard let bounds = view.window?.windowScene?.coordinateSpace.bounds else { return false }
+        return bounds.width > bounds.height
+    }
     private var pickerBottom: NSLayoutConstraint?
     private var isSearchingEmoji = false {
         didSet {
@@ -552,10 +559,7 @@ final class KeyboardViewController: UIInputViewController {
             typingBackdrop.trailingAnchor.constraint(equalTo: board.trailingAnchor),
             backdropAtKeys,
             typingBackdrop.bottomAnchor.constraint(equalTo: board.safeAreaLayoutGuide.bottomAnchor),
-            keyArea.leadingAnchor.constraint(equalTo: board.safeAreaLayoutGuide.leadingAnchor, constant: 4),
-            keyArea.trailingAnchor.constraint(equalTo: board.safeAreaLayoutGuide.trailingAnchor, constant: -4),
-            top,
-            keyArea.bottomAnchor.constraint(equalTo: board.safeAreaLayoutGuide.bottomAnchor, constant: -4),
+            keysLeft, keysRight, top, keysBottom,
             toolbarHeight
         ])
         rows.axis = .vertical
@@ -818,7 +822,7 @@ final class KeyboardViewController: UIInputViewController {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let wide = traitCollection.userInterfaceIdiom == .pad
-            && board.safeAreaLayoutGuide.layoutFrame.width >= KeyboardPanelLayout.wideWidth
+            && keyArea.bounds.width + 8 >= KeyboardPanelLayout.wideWidth
         if wide != wideToolbar {
             wideToolbar = wide
             markWidth.constant = wide ? 30 : 25
@@ -852,6 +856,11 @@ final class KeyboardViewController: UIInputViewController {
         // The scene describes the available display/window, unlike view.bounds
         // whose height is the keyboard height we are currently requesting.
         let availableHeight = window.windowScene?.coordinateSpace.bounds.height ?? 0
+        // A rotation ends an unsaved preview instead of applying it to the other orientation.
+        if let panel = toolPanel as? SizePanel, panel.landscape != landscape {
+            closeTool()
+            return
+        }
         let scale = sizeDraft ?? keyboardScale
         let sizing = KeyboardSizing(isPad: traitCollection.userInterfaceIdiom == .pad,
                                     width: view.bounds.width, availableHeight: availableHeight,
@@ -886,7 +895,18 @@ final class KeyboardViewController: UIInputViewController {
         // Saved Text uses the same space budget immediately. Translation waits
         // for overflow. Neither changes the typing preference or resize draft.
         let extra = translationExpanded || toolPanel is SavedTextPanel || toolPanel is WorkspacePanel ? reviewGrowth : 0
-        let requestedHeight = contentTopInset + contentHeight + panelHeight + extra
+        let content = contentTopInset + contentHeight + panelHeight + extra
+        let position = scale[landscape: landscape]
+        let width = view.bounds.width - view.safeAreaInsets.left - view.safeAreaInsets.right
+        let margins = position.margins(in: width)
+        let limit = DockPosition.liftLimit(availableHeight: availableHeight, content: content,
+                                          pad: traitCollection.userInterfaceIdiom == .pad)
+        let lift = CGFloat(min(position.lift, limit))
+        if keysLeft.constant != 4 + margins.left { keysLeft.constant = 4 + margins.left }
+        if keysRight.constant != -4 - margins.right { keysRight.constant = -4 - margins.right }
+        if keysBottom.constant != -4 - lift { keysBottom.constant = -4 - lift }
+        (toolPanel as? SizePanel)?.setSpace(width: width, lift: limit, horizontal: margins.left + margins.right)
+        let requestedHeight = content + lift
         if let height {
             if height.constant != requestedHeight { height.constant = requestedHeight }
         } else {
@@ -1203,15 +1223,13 @@ final class KeyboardViewController: UIInputViewController {
     private func resizeKeyboard(_ setting: KeyboardAdjustment) {
         guard let document = availableToolDocument else { return }
         sizeDraft = keyboardScale
-        let controls = SizePanel(setting, percent: keyboardScale[setting], preview: { [weak self] value in
+        let controls = SizePanel(setting, scale: keyboardScale, landscape: landscape, preview: { [weak self] value in
             guard let self, toolDocument == document else { return }
-            sizeDraft?[setting] = value
+            sizeDraft = value
             updateKeyboardHeight()
         }) { [weak self] value in
             guard let self, toolDocument == document else { return false }
-            if let value {
-                var draft = keyboardScale
-                draft[setting] = value
+            if let draft = value {
                 guard draft.save() else { return false }
                 keyboardScale = draft
             }
@@ -1219,6 +1237,7 @@ final class KeyboardViewController: UIInputViewController {
             return true
         }
         presentTool(controls, document: document)
+        updateKeyboardHeight()
     }
 
     private func clearSavedTextUndo() {

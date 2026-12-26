@@ -469,6 +469,34 @@ enum KeyboardAdjustment {
     }
 }
 
+/// Lift is in points. Alignment runs from left to right over the remaining travel.
+struct DockPosition: Codable, Equatable {
+    var lift = 0
+    var width = 100
+    var alignment = 50
+
+    var bounded: Self {
+        Self(lift: min(80, max(0, lift)), width: min(100, max(50, width)),
+             alignment: min(100, max(0, alignment)))
+    }
+
+    static func minimumWidth(in available: CGFloat) -> Int {
+        min(100, max(50, Int(ceil(300 * 20 / max(1, available))) * 5))
+    }
+
+    func margins(in available: CGFloat) -> (left: CGFloat, right: CGFloat) {
+        let percent = max(Self.minimumWidth(in: available), bounded.width)
+        let travel = floor(max(0, available) * CGFloat(100 - percent) / 100)
+        let left = (travel * CGFloat(bounded.alignment) / 100).rounded()
+        return (left, travel - left)
+    }
+
+    static func liftLimit(availableHeight: CGFloat, content: CGFloat, pad: Bool) -> Int {
+        let spare = availableHeight * (pad ? 0.55 : 0.70) - content
+        return Int(min(80, max(0, spare))) / 5 * 5
+    }
+}
+
 /// A separate shared record lets the keyboard save adjustments even when the
 /// App Group preferences file is read-only. Old presets seed the first draft.
 struct KeyboardScale: Codable, Equatable {
@@ -477,6 +505,16 @@ struct KeyboardScale: Codable, Equatable {
     // from an explicit reset so the old Smaller choice is applied just once.
     var burmeseLabelPercent: Int?
     var englishLabelPercent: Int?
+    var portraitPosition: DockPosition?
+    var landscapePosition: DockPosition?
+
+    subscript(landscape landscape: Bool) -> DockPosition {
+        get { (landscape ? landscapePosition : portraitPosition) ?? DockPosition() }
+        set {
+            if landscape { landscapePosition = newValue.bounded }
+            else { portraitPosition = newValue.bounded }
+        }
+    }
 
     subscript(_ setting: KeyboardAdjustment) -> Int {
         get {
@@ -500,7 +538,8 @@ struct KeyboardScale: Codable, Equatable {
 
     var bounded: Self {
         Self(height: Self.clamp(height), burmeseLabelPercent: burmeseLabelPercent.map(Self.clamp),
-             englishLabelPercent: englishLabelPercent.map(Self.clamp))
+             englishLabelPercent: englishLabelPercent.map(Self.clamp),
+             portraitPosition: portraitPosition?.bounded, landscapePosition: landscapePosition?.bounded)
     }
 
     func migrating(_ choices: KeyboardPreferences.Choices) -> Self {
