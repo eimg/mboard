@@ -61,6 +61,12 @@ For an isolated deployment with these controls in place, a minimal worker comman
 
 The worker initializes the database on first start. Run the operator commands with the same configuration and database permissions. Supply invitation codes through standard input from a protected file. Use `codes.py issue`, `pause`, `resume`, `rotate` or `revoke`. Rotation reads the old and new codes on separate lines and transfers grants. Revocation removes the associated grants. Use `clients.py --help` for installation controls.
 
+### Returning installations
+
+Deploy the worker before the updated mobile apps. No database migration or additional route is required. On `/v1/activate`, signed `check` and `resume` requests carry the installation public key and omit the code. Only a verified signature can receive 410 for missing or ended registration or 423 for a suspended installation. A 401 alone does not establish that the grant has ended. Existing voice and status requests still return a generic 401.
+
+Use `check` to refresh settings and `resume` to turn Android Pro back on. For an unlocked grant, complete the returned challenge with a second signed `resume` and a fresh hardware proof. These operations never create or transfer grants, redeem invitations or make paid calls. Pausing a code still allows existing registrations to reconnect.
+
 ## Privacy and reporting
 
 The loopback-only `/internal/stats` response includes `android_proofs`. These counters reset on restart. Each submitted Android proof contributes one outcome. `verified` and `unlocked` count accepted proofs before the final grant check. `verified_factory` and `unlocked_factory` count successes on the Google verifier path separately. `verifier_unavailable` indicates an operational problem. Other labels group errors by cause, including certificate validation, revocation, boot state and app identity. Certificate path labels are diagnostic hints from the verifier.

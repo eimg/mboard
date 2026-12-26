@@ -202,6 +202,7 @@ Check an absent model, cancellation, retry, and reuse in both installation order
 For iOS Pro changes, run these MBoardUITests with local fixtures and Pro disabled. They make no paid calls.
 
 - `TypingTests/testProSetup` checks first-time and returning setup, automatic focus, keyboard dismissal, cancellation and clearing the code.
+- `DirectDictationTests/testProRegistrationCheck` checks that a registration lookup omits the invitation and distinguishes lost enrollment from suspension and temporary failures.
 - `DirectDictationTests/testProDraft` and `DirectDictationTests/testQuickProWaitsForFinalAudioAndCancelsStaleReply` cover compact controls, preview edits and Undo, automatic stopping, continuous segments, cancellation on caret changes, upload limits, permission loss and explicit retry after a busy edit. Check that silence stays local and shows a different one-line notice from an empty transcript.
 - `DirectTranslationTests/testSwitchingModeKeepsThePreviewAndSendsNothing` and `DirectTranslationTests/testPreviewActionsStayBoundToTheReviewedText` check that stale menus cannot send a changed preview and that rejected enrollment leaves the preview available offline.
 

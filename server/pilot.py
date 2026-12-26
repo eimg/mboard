@@ -553,20 +553,30 @@ async def handle(request: Request):
         return reject(401)
     out = {"configured": True, "asr": SPEECH_MODEL, "model": MODEL}
     if registering:
+        checking = activation.op in ("check", "resume")
         try:
-            invitation = digest(activation.code)
-            if not state.access.allowed(invitation, kid):
-                if state.access.recovery(invitation):
-                    state.access.recovery_events["denied"] += 1
-                return reject(403)
+            # Only disclose registration state after verifying the installation signature.
+            if checking:
+                status, registration = state.access.registration(kid)
+                if status != 200:
+                    return reject(status)
+            else:
+                invitation = digest(activation.code)
+                if not state.access.allowed(invitation, kid):
+                    if state.access.recovery(invitation):
+                        state.access.recovery_events["denied"] += 1
+                    return reject(403)
             # Reject reused signed challenges before permitting any enrollment.
             result = state.ledger.admit(kid, stamp, nonce, int(time.time()), False)
             if result != 200:
                 return reject(result)
-            code, detail = await state.access.register(kid, activation)
+            if checking:
+                code, detail = await state.access.check(kid, activation, registration)
+            else:
+                code, detail = await state.access.register(kid, activation)
             return {**out, **detail} if code == 200 else reject(code)
         except Exception:  # noqa: BLE001 - Fail closed without logging request or provider data.
-            return reject(403)
+            return reject(503 if checking else 403)
     try:
         data = Payload.model_validate_json(body, strict=True)
         pcm = validate(data)

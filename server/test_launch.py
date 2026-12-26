@@ -289,6 +289,15 @@ class Launch(unittest.TestCase):
                 self.assertEqual(activate("activate", **vars(proof)).status_code, 403)
             self.assertEqual(access.android_proofs, {"unlocked_factory": 1})
             self.assertTrue(activate("challenge").json()["attest"])
+            self.assertNotIn("challenge", api.check_registration("check").json())
+            challenge = api.check_registration().json()
+            self.assertTrue(challenge["attest"])
+            nonce = challenge["challenge"]
+            self.assertEqual(api.check_registration(challenge=nonce).status_code, 422)
+            root, proof = fixture(nonce, api.point, locked=False, boot=2)
+            with patch.object(android, "ROOTS", [root]):
+                self.assertEqual(api.check_registration(**vars(proof)).status_code, 200)
+                self.assertEqual(api.check_registration(**vars(proof)).status_code, 422)
             self.assertEqual(api.post(b'{"op":"status"}').status_code, 200)
             with db:
                 db.execute("INSERT INTO devices VALUES('second',?,?,2)", (api.point, code))

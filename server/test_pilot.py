@@ -73,6 +73,10 @@ class PrivatePilot(unittest.TestCase):
 
         return asyncio.run(send())
 
+    def check_registration(self, op="resume", **fields):
+        body = dict(op=op, publicKey=base64.b64encode(self.point).decode(), **fields)
+        return self.post(json.dumps(body).encode(), path="/v1/activate")
+
     def test_bound_request(self):
         body = b'{"op":"status"}'
         headers = self.sign(body)
@@ -88,9 +92,18 @@ class PrivatePilot(unittest.TestCase):
         ledger.expire(int(time.time()) + 86400)
         for table in ("used", "counts"):
             self.assertIsNone(ledger.db.execute(f"SELECT * FROM {table}").fetchone())
+        self.assertEqual(self.check_registration("check").status_code, 200)
+        self.db.execute("UPDATE codes SET expires=1")
+        self.db.commit()
+        self.assertEqual(self.check_registration().status_code, 410)
         self.db.execute("DELETE FROM devices")
         self.db.commit()
         self.assertEqual(self.post(body).status_code, 401)
+        self.assertEqual(self.check_registration().status_code, 410)
+        # A bad clock cannot be mistaken for an expired registration.
+        path = "/v1/activate"
+        body = json.dumps(dict(op="resume", publicKey=base64.b64encode(self.point).decode())).encode()
+        self.assertEqual(self.post(body, self.sign(body, -95, path), path).status_code, 401)
 
     def test_unknown_grant_type_denied(self):
         self.db.execute("UPDATE devices SET paired=99")
@@ -435,6 +448,7 @@ class PrivatePilot(unittest.TestCase):
         db.execute("UPDATE codes SET state='paused'")
         db.commit()
         self.assertEqual(command("challenge").status_code, 403)
+        self.assertEqual(self.check_registration().status_code, 200)
         self.assertEqual(self.post(status).status_code, 200)
         db.execute("UPDATE codes SET state='revoked'")
         self.assertEqual(self.post(status).status_code, 401)
@@ -501,6 +515,7 @@ class PrivatePilot(unittest.TestCase):
         status = b'{"op":"status"}'
         clients.change(self.db, "suspend", self.kid[:16], 1)
         self.assertEqual(self.post(status).status_code, 401)
+        self.assertEqual(self.check_registration().status_code, 423)
         self.assertIsNotNone(self.state.access.lookup(other))
         self.assertIsNone(self.state.access.allowed(old, self.kid))
         codes.update(self.db, "rotate", old, new)
@@ -510,6 +525,7 @@ class PrivatePilot(unittest.TestCase):
         until = self.db.execute("SELECT until FROM suspensions").fetchone()[0]
         with patch.object(time, "time", return_value=until):
             self.assertEqual(self.post(status).status_code, 200)
+            self.assertEqual(self.check_registration().status_code, 200)
             self.state.access.expire()
         self.assertFalse(self.db.execute("SELECT * FROM suspensions").fetchall())
         clients.change(self.db, "suspend", self.kid)
@@ -528,6 +544,7 @@ class PrivatePilot(unittest.TestCase):
         self.assertRaises(ValueError, clients.change, self.db, "suspend", "z" * 16)
         clients.change(self.db, "suspend", self.kid)
         codes.update(self.db, "revoke", new)
+        self.assertEqual(self.check_registration().status_code, 410)
         self.assertFalse(self.db.execute("SELECT * FROM suspensions").fetchall())
 
     def test_suspension_between_transcription_and_writing(self):

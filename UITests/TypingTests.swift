@@ -4319,7 +4319,8 @@ extension TypingTests {
         }
         waitForKeyboard(visible: true)
         code.typeText("SAMPLE")
-        XCTAssertTrue(enable.isEnabled)
+        expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: enable)
+        waitForExpectations(timeout: 5)
         app.staticTexts["proInvitationTitle"].firstMatch.tap()
         waitForKeyboard(visible: false)
         code.tap()

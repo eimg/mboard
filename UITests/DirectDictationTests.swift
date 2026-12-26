@@ -749,6 +749,20 @@ final class DirectTranslationTests: XCTestCase {
 }
 
 extension DirectDictationTests {
+    func testProRegistrationCheck() throws {
+        let request = ProConnection.Registration(op: "check", publicKey: Data([1]), code: nil)
+        let fields = try JSONDecoder().decode([String: String].self, from: ProConnection.encoded(request))
+        XCTAssertEqual(Set(fields.keys), ["op", "publicKey"])
+        let failures: [Int: ProConnection.Failure] = [
+            401: .verification, 410: .enrollment, 423: .suspended, 402: .limited, 503: .busy
+        ]
+        for (status, expected) in failures {
+            XCTAssertThrowsError(try ProConnection.decodeReply(status, Data())) {
+                XCTAssertEqual($0 as? ProConnection.Failure, expected)
+            }
+        }
+    }
+
     @MainActor func testQuickProWaitsForFinalAudioAndCancelsStaleReply() async throws {
         let mic = DictationCaptureFixture()
         let voice = LocalDictation(capture: mic, microphoneAllowed: { true }, transcribe: { _, _ in

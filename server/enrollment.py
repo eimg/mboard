@@ -42,9 +42,9 @@ def digest(code):
 
 class Activation(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    op: Literal["challenge", "activate"]
+    op: Literal["challenge", "activate", "check", "resume"]
     publicKey: str = Field(max_length=88)
-    code: str = Field(max_length=48)
+    code: str = Field(default="", max_length=48)
     challenge: str = Field(default="", max_length=64)
     keyID: str = Field(default="", max_length=64)
     androidChain: list[str] = Field(default_factory=list, max_length=8)
@@ -103,21 +103,34 @@ class Access:
         BEGIN DELETE FROM suspensions WHERE kid=OLD.kid; END;
         """)
 
-    def lookup(self, kid):
+    def registration(self, kid):
+        now = int(time.time())
         row = self.db.execute(
-            """SELECT public,paired FROM devices JOIN codes ON devices.code=codes.hash
-            WHERE kid=? AND NOT EXISTS (
+            """SELECT public, paired, state, expires, EXISTS (
                 SELECT 1 FROM suspensions s WHERE s.kid=devices.kid AND (until IS NULL OR until>?))
-            AND state IN ('active','paused') AND (expires IS NULL OR expires>?)""",
-            (kid, int(time.time()), int(time.time())),
+            FROM devices JOIN codes ON devices.code=codes.hash WHERE kid=?""",
+            (now, kid),
         ).fetchone()
-        if not row or row[1] not in tuple(Grant):
+        if not row:
+            return 410, None
+        point, grant, state, expires, suspended = row
+        if suspended:
+            return 423, None
+        if state not in ("active", "paused") or (expires is not None and expires <= now):
+            return 410, None
+        if grant not in tuple(Grant):
+            return 503, None
+        if grant == Grant.DEVELOPMENT and point not in self.developers:
+            return 410, None
+        if grant == Grant.UNLOCKED and not CONFIG.unlocked_daily_micros:
+            return 503, None
+        return 200, (point, grant)
+
+    def lookup(self, kid):
+        _, registration = self.registration(kid)
+        if registration is None:
             return None
-        if row[1] == Grant.DEVELOPMENT and row[0] not in self.developers:
-            return None
-        if row[1] == Grant.UNLOCKED and not CONFIG.unlocked_daily_micros:
-            return None
-        return ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), row[0])
+        return ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), registration[0])
 
     def recovery(self, code):
         return self.db.execute("SELECT redeemed FROM recovery WHERE code=?", (code,)).fetchone()
@@ -186,6 +199,60 @@ class Access:
         if not self.uploads[source]:
             del self.uploads[source]
 
+    async def android_grant(self, data, point):
+        try:
+            blocked = await self.revocations.get()
+            boot, factory = await asyncio.to_thread(android_proof.verify, data, point, blocked)
+        except android_proof.VerifierUnavailable:
+            self.android_proofs["verifier_unavailable"] += 1
+            return 503, None
+        except android_proof.Unavailable:
+            self.android_proofs["revocations_unavailable"] += 1
+            return 503, None
+        except Exception as exc:  # noqa: BLE001 - Fail closed without logging request data.
+            self.android_proofs[android_proof.failure_reason(exc)] += 1
+            return 422, None
+        grant = Grant.STANDARD
+        if boot is android_proof.BootState.UNLOCKED and CONFIG.unlocked_daily_micros:
+            grant = Grant.UNLOCKED
+        elif boot is not android_proof.BootState.VERIFIED:
+            self.android_proofs["boot_denied"] += 1
+            return 422, None
+        self.android_proofs[boot.value + ("_factory" if factory else "")] += 1
+        return 200, grant
+
+    async def check(self, kid, data, registration):
+        # This path can only confirm an existing grant. It never creates or replaces one.
+        point, grant = registration
+        if data.code or data.keyID:
+            return 400, {}
+        if not data.challenge:
+            if data.androidChain or data.proof:
+                return 400, {}
+            if data.op == "check" or grant != Grant.UNLOCKED:
+                return 200, {}
+            token = secrets.token_hex(32)
+            self.challenges[(kid, "resume")] = (time.monotonic() + 180, token)
+            return 200, {"challenge": token, "attest": True}
+
+        if data.op != "resume" or grant != Grant.UNLOCKED or not data.proof or not data.androidChain:
+            return 422, {}
+        item = self.challenges.get((kid, "resume"))
+        if not item or item[0] <= time.monotonic() or item[1] != data.challenge:
+            return 422, {}
+        del self.challenges[(kid, "resume")]
+        status, verified = await self.android_grant(data, point)
+        if status != 200:
+            return status, {}
+        if PAUSED.exists() or item[0] <= time.monotonic():
+            return 503, {}
+        status, current = self.registration(kid)
+        if status != 200:
+            return status, {}
+        if current != registration or verified != grant:
+            return 422, {}
+        return 200, {}
+
     async def register(self, kid, data):
         point = base64.b64decode(data.publicKey, validate=True)
         code = digest(data.code)
@@ -222,24 +289,9 @@ class Access:
             if paired or known or not data.proof or data.keyID:
                 self.android_proofs["unexpected_fields"] += 1
                 return 422, {}
-            try:
-                blocked = await self.revocations.get()
-                boot, factory = await asyncio.to_thread(android_proof.verify, data, point, blocked)
-            except android_proof.VerifierUnavailable:
-                self.android_proofs["verifier_unavailable"] += 1
-                return 503, {}
-            except android_proof.Unavailable:
-                self.android_proofs["revocations_unavailable"] += 1
-                return 503, {}
-            except Exception as exc:  # noqa: BLE001 - Fail closed without logging request data.
-                self.android_proofs[android_proof.failure_reason(exc)] += 1
-                return 422, {}
-            if boot is android_proof.BootState.UNLOCKED and CONFIG.unlocked_daily_micros:
-                grant = Grant.UNLOCKED
-            elif boot is not android_proof.BootState.VERIFIED:
-                self.android_proofs["boot_denied"] += 1
-                return 422, {}
-            self.android_proofs[boot.value + ("_factory" if factory else "")] += 1
+            status, grant = await self.android_grant(data, point)
+            if status != 200:
+                return status, {}
         elif not paired and not known:
             # Bind Apple's proof to the exact signing key and one-time server nonce.
             if not data.keyID or not data.proof:

@@ -28,12 +28,14 @@ private final class VoiceTransport: NSObject, URLSessionTaskDelegate, @unchecked
 
 enum ProConnection {
     static let defaultHost = "mboard-pro.eimaung.com"
-    enum Failure: Error { case enrollment, invalidCode, busy, limited, unavailable, unsupported }
+    enum Failure: Error { case enrollment, suspended, verification, invalidCode, busy, limited, unavailable, unsupported }
 
     static func message(_ error: Error) -> String {
         switch error {
         case Failure.invalidCode: return "Invitation Code ကို ပြန်စစ်ပါ။"
         case Failure.enrollment: return "MBoard တွင် Pro ကို ပြန်ဖွင့်ပါ။"
+        case Failure.suspended: return "ဤစက်တွင် Pro အသုံးပြုခွင့်ကို ရပ်ဆိုင်းထားပါသည်။"
+        case Failure.verification: return "Pro ကို အတည်မပြုနိုင်ပါ။ စက်၏အချိန်ကို စစ်ဆေးပြီး ပြန်စမ်းပါ။"
         case Failure.unsupported:
             #if DEBUG
             return "ဤစက်အတွက် စမ်းသပ်အသုံးပြုခွင့် လိုအပ်ပါသည်။"
@@ -79,14 +81,16 @@ enum ProConnection {
         if result == errSecSuccess, let bytes = item as? Data {
             return try SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: bytes)
         }
-        guard create, result == errSecItemNotFound, SecureEnclave.isAvailable,
+        guard result == errSecItemNotFound else { throw Failure.unavailable }
+        guard create else { throw Failure.enrollment }
+        guard SecureEnclave.isAvailable,
               let policy = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
-                                                            [.privateKeyUsage], nil) else { throw Failure.enrollment }
+                                                            [.privateKeyUsage], nil) else { throw Failure.unavailable }
         let key = try SecureEnclave.P256.Signing.PrivateKey(accessControl: policy)
         var entry = query
         entry[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
         entry[kSecValueData as String] = key.dataRepresentation
-        guard SecItemAdd(entry as CFDictionary, nil) == errSecSuccess else { throw Failure.enrollment }
+        guard SecItemAdd(entry as CFDictionary, nil) == errSecSuccess else { throw Failure.unavailable }
         return key
     }
 
@@ -99,7 +103,7 @@ enum ProConnection {
     struct Registration: Encodable {
         var op: String
         let publicKey: Data
-        let code: String
+        let code: String?
         var challenge: String?
         var keyID: String?
         var proof: Data?
@@ -122,7 +126,14 @@ enum ProConnection {
 
     // Verify a returning device before enabling voice or draft requests.
     static func checkEnrollment() async throws -> ProReply {
-        try await send(ProRequest(op: "status"), path: "/v1/voice", checkingEnrollment: true)
+        do {
+            return try await send(ProRequest(op: "status"), path: "/v1/voice", checkingEnrollment: true)
+        } catch Failure.verification {
+            // Voice deliberately returns the same 401 for every authorization failure.
+            // Prove ownership of the key before asking whether a new invitation is needed.
+            let point = try signingKey().publicKey.x963Representation
+            return try await register(Registration(op: "check", publicKey: point, code: nil))
+        }
     }
 
     static func register(_ request: Registration) async throws -> ProReply {
@@ -163,20 +174,29 @@ enum ProConnection {
         if path == "/v1/voice", !enabled && !checkingEnrollment { throw Failure.enrollment }
         let (data, response) = try await session.data(for: post)
         try Task.checkCancellation()
-        switch (response as? HTTPURLResponse)?.statusCode {
+        let status = (response as? HTTPURLResponse)?.statusCode
+        if status == 401, path == "/v1/voice", !checkingEnrollment {
+            enabled = false
+            throw Failure.enrollment
+        }
+        return try decodeReply(status, data)
+        #endif
+    }
+
+    static func decodeReply(_ status: Int?, _ data: Data) throws -> ProReply {
+        switch status {
         case 200:
             let reply = try JSONDecoder().decode(ProReply.self, from: data)
             guard reply.configured == true else { throw Failure.unavailable }
             return reply
-        case 401:
-            if path == "/v1/voice" { enabled = false }
-            throw Failure.enrollment
+        case 401: throw Failure.verification
+        case 410: throw Failure.enrollment
+        case 423: throw Failure.suspended
         case 403: throw Failure.invalidCode
         case 402: throw Failure.limited
         case 429, 503: throw Failure.busy
         default: throw Failure.unavailable
         }
-        #endif
     }
 }
 #endif

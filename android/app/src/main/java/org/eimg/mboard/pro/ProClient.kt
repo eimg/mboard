@@ -19,6 +19,8 @@ internal class ProError(val status: Int) : Exception() {
     val explanation get() = when (status) {
         401 -> "MBoard Pro ကို ပြန်ချိတ်ပါ။ ဖုန်းအချိန်ကို စစ်ဆေးပါ။"
         403 -> "Invitation Code ကို စစ်ဆေးပြီး ပြန်စမ်းပါ။"
+        410 -> "Pro ကို ပြန်ဖွင့်ရန် Invitation Code ထပ်ထည့်ပါ။"
+        423 -> "ဤစက်တွင် Pro အသုံးပြုခွင့်ကို ရပ်ဆိုင်းထားပါသည်။"
         422 -> "ဤစက်တွင် MBoard ကို အတည်မပြုနိုင်ပါ။ တရားဝင်ဗားရှင်း ဖြစ်ကြောင်း စစ်ဆေးပါ။"
         402 -> "အသုံးပြုမှု ကန့်သတ်ချက် ပြည့်သွားပါပြီ။ နောက်မှ ပြန်စမ်းပါ။"
         429, 503 -> "လောလောဆယ် မအားသေးပါ။ ခဏနေမှ ပြန်စမ်းပါ။"
@@ -61,12 +63,34 @@ internal open class ProClient {
         connection?.let { active -> kotlin.concurrent.thread { runCatching { active.disconnect() } } }
     }
 
-    fun status() = post("/v1/voice", JSONObject().put("op", "status"))
+    open fun checkRegistration(resume: Boolean): JSONObject {
+        if (!resume) {
+            try {
+                return post("/v1/voice", JSONObject().put("op", "status"))
+            } catch (error: ProError) {
+                // The voice route cannot distinguish a lost grant from a failed signature.
+                if (error.status != 401) throw error
+            }
+        }
+        val request = JSONObject().put("op", if (resume) "resume" else "check")
+            .put("publicKey", encode(point))
+        val reply = post("/v1/activate", request)
+        if (!reply.has("challenge") && !reply.has("attest")) return reply
+        // An unlocked installation must supply a new hardware proof on each return.
+        check(resume && reply.getBoolean("attest"))
+        prove(request, reply)
+        return post("/v1/activate", request).also { check(!it.has("challenge") && !it.has("attest")) }
+    }
 
-    fun activate(code: String): JSONObject {
+    open fun activate(code: String): JSONObject {
         val request = JSONObject().put("op", "challenge").put("code", code.trim().uppercase())
             .put("publicKey", encode(point))
         val challenge = post("/v1/activate", request)
+        prove(request, challenge)
+        return post("/v1/activate", request.put("op", "activate"))
+    }
+
+    private fun prove(request: JSONObject, challenge: JSONObject) {
         val token = challenge.getString("challenge")
         check(token.matches(Regex("[a-f0-9]{64}")))
         check(!cancelled)
@@ -77,7 +101,7 @@ internal open class ProClient {
                 throw ProError(422)
             }
         }
-        return post("/v1/activate", request.put("op", "activate").put("challenge", token))
+        request.put("challenge", token)
     }
 
     // A short-lived attested key vouches for this installation's existing signing

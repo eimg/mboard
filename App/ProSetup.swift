@@ -105,17 +105,22 @@ struct ProSetup: View {
 
     @MainActor private func refreshStatus() async {
         do {
-            let reply = try await ProConnection.call(.init(op: "status"))
+            let reply = try await ProConnection.checkEnrollment()
             guard !Task.isCancelled, enabled else { return }
             updateModels(reply)
         } catch {
             guard !Task.isCancelled, enabled else { return }
             enabled = ProConnection.enabled
-            if case ProConnection.Failure.enrollment = error {
+            switch error {
+            case ProConnection.Failure.enrollment:
                 ProConnection.enabled = false
                 enabled = false
                 requestInvitation(renewing: true)
-            } else {
+            case ProConnection.Failure.suspended, ProConnection.Failure.verification:
+                ProConnection.enabled = false
+                enabled = false
+                message = ProConnection.message(error)
+            default:
                 message = ProConnection.message(error)
             }
         }
