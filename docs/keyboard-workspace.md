@@ -14,7 +14,15 @@ Opening the workspace loads a verified draft locally. The caption under the tool
 
 The language button suggests Burmese for foreign text and the last supported foreign target for Burmese, initially English. The left side of the capsule shows a short target tag such as MY or EN and a chevron. The picker and VoiceOver use full names. Tap it to open the native menu. Burmese, English, Thai, Japanese and Korean appear first. **More Languages** lists the other targets for the current mode. Offline uses the device catalog and **From** corrects the detected source. Pro infers the source and offers Simplified Chinese, Traditional Chinese, Hindi, Indonesian, Vietnamese, Arabic, French, German, Spanish, Italian, Portuguese, Russian, Dutch, Polish, Turkish and Ukrainian. Only the blue translation icon starts translation. Close discards the session. A translation or voice failure leaves a way back to the source.
 
-While translating, you can scroll the draft and see progress below it. Tap the red square in the language capsule to stop and keep editing. **Close** discards the session. A Pro request already sent may finish on the server, but its result will be ignored. If a language pack is missing, choose a setup option or tap **Back** to keep the draft.
+While translating, you can scroll the draft and see progress below it. Tap the red square in the language capsule to stop and keep editing. **Close** discards the session. A Pro request already sent may finish on the server, but its result will be ignored. If a language pack is missing, choose a setup option or tap **Back** to keep the draft. If a Pro translation loses its connection, tap **Pro Mode** to switch to offline processing. Check the target and tap Translate to try again.
+
+## Setting up offline tools
+
+**MBoard → Offline Tools** shows included Burmese voice typing, translation packs, reading voices and handwriting. Pro translation skips the offline download. Reading aloud uses on-device voices in either mode. A missing voice opens a choice of voices separately from translation.
+
+Keyboard setup actions go directly to the relevant manager. On iOS with Full Access, tap the action and open MBoard within five minutes. Without Full Access, follow the path through Offline Tools. Android opens the requested manager directly and offers handwriting downloads in the pad. Opening a setup screen sends no draft and starts no download.
+
+## Reviewing changes
 
 Translation updates the same preview. The speaker uses the output language, and the capsule suggests the reverse direction when available. Translate again, choose a Pro writing style or give a spoken instruction to work on the visible text. Undo steps through changes with their language settings, including the empty preview within the ten-step history. A verified Insert or Replace offers a single Undo on the main keyboard. Add Below has no Undo.
 

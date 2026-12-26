@@ -674,10 +674,11 @@ struct DirectTranslationView: View {
                         ScrollView {
                             VStack(spacing: 8) {
                                 if requested || setupFailed {
-                                    Text(requested ? "Open MBoard now to continue setup." : "Open MBoard and choose Translation to continue.")
+                                    Text(requested ? "Open MBoard now to continue setup." : "Open MBoard → Offline Tools → Translation.")
                                 } else if needsModel {
-                                    Text("Download the English model (266 MB)").font(.headline)
-                                    Text("Open MBoard → Translation to download. To share a model from MSpeech, open MSpeech once.")
+                                    Text("Offline translation needs the Burmese ↔ English model (266 MB).").font(.headline)
+                                    if !canRequestSetup { Text("MBoard → Offline Tools → Translation") }
+                                    Text("To share a model from MSpeech, open MSpeech once.")
                                         .font(.subheadline)
                                 } else if let error = pass.failure ?? error {
                                     if TranslationTypography.containsMyanmar(error) {
@@ -758,11 +759,12 @@ struct DirectTranslationView: View {
     private func footer(_ ui: WorkspaceTranslationUI) -> WorkspaceTranslationFooter {
         if requested || setupFailed {
             return WorkspaceTranslationFooter(ui: ui, message: requested ? "Open MBoard now to continue setup." :
-                "Open MBoard → Translation to continue.", prompt: true)
+                "Open MBoard → Offline Tools → Translation to continue.", prompt: true)
         }
         if needsModel && !englishInput {
             return WorkspaceTranslationFooter(ui: ui,
-                message: "Download the English model (266 MB) in MBoard → Translation.",
+                message: canRequestSetup ? "Offline ဘာသာပြန်ရန် မြန်မာ ↔ အင်္ဂလိပ် မော်ဒယ် (266 MB) လိုပါသည်။" :
+                    "MBoard → Offline Tools → Translation မှ မော်ဒယ် (266 MB) ရယူပါ။",
                 prompt: true, primary: primaryAction)
         }
         if let failure = pass.failure ?? error ?? (needsLanguage ? "Download English and \(target.name) for offline translation?" : nil) {
@@ -831,7 +833,8 @@ struct DirectTranslationView: View {
 
     private var setupButton: TranslationButton {
         TranslationButton(title: "Set Up in MBoard", identifier: "requestTranslationSetup", style: .primary) {
-            requested = TranslationSetupRequest.request()
+            guard current() else { return }
+            requested = OfflineSetupRequest.request(.translation)
             setupFailed = !requested
         }
     }
@@ -967,7 +970,7 @@ struct DirectTranslationView: View {
                     needsLanguage = true
                     return
                 }
-                self.error = "Couldn’t translate into \(language.name). Check the language in MBoard → Translation."
+                self.error = "Couldn’t translate into \(language.name). Check the language in MBoard → Offline Tools → Translation."
             }
         }
     }

@@ -247,6 +247,15 @@ final class DirectTranslationTests: XCTestCase {
         try control("workspaceUndo").sendActions(for: .touchUpInside)
         XCTAssertEqual(preview.text, "Revised text")
         XCTAssertEqual(requests, 1)
+        panel.process = { _ in requests += 1; throw URLError(.notConnectedToInternet) }
+        try control("workspaceTranslate").sendActions(for: .touchUpInside)
+        for _ in 0..<80 where !mode.isUserInteractionEnabled { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(mode.accessibilityLabel, "Pro Mode")
+        mode.sendActions(for: .touchUpInside)
+        XCTAssertEqual(mode.accessibilityLabel, "Offline Mode")
+        XCTAssertEqual(preview.text, "Revised text")
+        mode.sendActions(for: .touchUpInside)
+        XCTAssertEqual(requests, 2)
         panel.process = { _ in throw ProConnection.Failure.enrollment }
         refine.sendAction(try XCTUnwrap(refine.menu?.children.first as? UIAction))
         for _ in 0..<80 where panel.online { try await Task.sleep(for: .milliseconds(10)) }

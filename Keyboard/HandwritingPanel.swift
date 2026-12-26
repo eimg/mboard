@@ -67,6 +67,7 @@ final class HandwritingPanel: KeyboardToolPanel {
         actions.topAnchor.constraint(equalTo: pad.topAnchor),
         actions.widthAnchor.constraint(equalToConstant: 100)
     ]
+    private let requestSetup: (() -> Bool)?
     private let current: () -> Bool
     private let edit: (String?) -> Void
     private var reader: HandwritingReader?
@@ -77,8 +78,10 @@ final class HandwritingPanel: KeyboardToolPanel {
     private var debounce: Task<Void, Never>?
     private var repeatingDelete: Task<Void, Never>?
 
-    init(globe: UIButton?, theme: KeyboardTheme = .system, current: @escaping () -> Bool, edit: @escaping (String?) -> Void,
+    init(globe: UIButton?, theme: KeyboardTheme = .system, requestSetup: (() -> Bool)? = nil,
+         current: @escaping () -> Bool, edit: @escaping (String?) -> Void,
          close: @escaping () -> Void) {
+        self.requestSetup = requestSetup
         self.current = current
         self.edit = edit
         super.init(title: InkModel.name, closeLabel: "Back to keyboard", close: close)
@@ -179,10 +182,23 @@ final class HandwritingPanel: KeyboardToolPanel {
         pad.clear()
         pad.isUserInteractionEnabled = false
         setNeedsLayout()
-        pad.hint.text = incompatible
-            ? "မော်ဒယ် ဖွင့်မရပါ။ MBoard → လက်ရေး တွင် ဖျက်ပြီး ပြန်ဒေါင်းလုဒ်လုပ်ပါ။"
-            : "MBoard → လက်ရေး တွင် မော်ဒယ်ကို ဒေါင်းလုဒ်လုပ်ပါ။"
+        let path = "MBoard → Offline Tools → လက်ရေး"
+        let manual = incompatible ? "\(path) တွင် မော်ဒယ်ကို ဖျက်ပြီး ပြန်ရယူပါ။" : "\(path) မှ မော်ဒယ် (~12 MB) ရယူပါ။"
         actions.arrangedSubviews.filter { $0.accessibilityIdentifier != "inkGlobe" }.forEach { $0.isHidden = true }
+        guard let requestSetup else { pad.hint.text = manual; return }
+        pad.hint.text = incompatible ? "မော်ဒယ် ဖွင့်မရပါ။ ဖျက်ပြီး ပြန်ရယူပါ။" : "မြန်မာလက်ရေးမော်ဒယ် (~12 MB) လိုပါသည်။"
+        if let button = actions.arrangedSubviews.first(where: { $0.accessibilityIdentifier == "requestInkSetup" }) {
+            button.isHidden = false
+            return
+        }
+        let button = UIButton(type: .system)
+        button.accessibilityIdentifier = "requestInkSetup"
+        button.setTitle("Set Up in MBoard", for: .normal)
+        button.addAction(UIAction { [weak self] _ in
+            guard let self, live, current() else { return }
+            pad.hint.text = requestSetup() ? "လက်ရေးမော်ဒယ် ရယူရန် MBoard ကို ဖွင့်ပါ။" : manual
+        }, for: .touchUpInside)
+        actions.addArrangedSubview(button)
     }
 
     private var canEdit: Bool { live && current() && !pad.drawing && pad.isUserInteractionEnabled }

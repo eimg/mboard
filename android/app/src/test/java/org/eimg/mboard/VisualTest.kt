@@ -507,10 +507,34 @@ class VisualTest {
             capture("SpeechTab", it.get().findViewById(android.R.id.content), 720, 1560)
         }
         for (type in listOf(Practice::class.java, Themes::class.java, Preferences::class.java,
-            Models::class.java, ProSetup::class.java)) {
-            Robolectric.buildActivity(type).setup().use {
+            OfflineTools::class.java, Models::class.java, Help::class.java, ProSetup::class.java)) {
+            val ink = KeyboardTest.TestInk()
+            Robolectric.buildActivity(type).use {
+                (it.get() as? OfflineTools)?.handwritingModel = ink
+                it.setup()
                 val main = it.get().findViewById<View>(android.R.id.content)
                 capture(type.simpleName, main, 720, 1560)
+                fun openRow(title: String, destination: Class<*>) {
+                    val row = main.descendants().filterIsInstance<android.widget.Button>()
+                        .single { it.text.toString().substringBefore('\n') == title }
+                    assertTrue(row.performClick())
+                    val request = org.robolectric.Shadows.shadowOf(it.get()).nextStartedActivity
+                    assertEquals(destination.name, request.component?.className)
+                    if (destination == Help::class.java) assertEquals(title, request.getStringExtra(Help.GUIDE))
+                }
+                if (type == Practice::class.java) openRow(OfflineTools.TITLE, OfflineTools::class.java)
+                if (type == OfflineTools::class.java) {
+                    openRow("Translation", Models::class.java)
+                    openRow(ReadingVoicesActivity.TITLE, ReadingVoicesActivity::class.java)
+                    openRow(it.get().getString(R.string.handwriting_title), HandwritingSettings::class.java)
+                    openRow(Help.DOWNLOADS, Help::class.java)
+                    assertEquals(0, ink.downloads)
+                    assertEquals(0, ink.readers)
+                }
+                if (type == Help::class.java || type == ProSetup::class.java) {
+                    openRow(Help.MODES, Help::class.java)
+                    openRow(Help.TRANSLATION, Help::class.java)
+                }
                 if (type == ProSetup::class.java) {
                     assertFalse(main.descendants().any { it is android.widget.EditText })
                     val toggle = main.descendants().filterIsInstance<android.widget.Switch>().single()

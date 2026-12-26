@@ -17,7 +17,6 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.*
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.core.view.ViewCompat
-import org.eimg.mboard.speech.ReadingVoices
 import org.eimg.mboard.speech.canRecord
 import org.eimg.mboard.ui.*
 
@@ -34,13 +33,10 @@ class Practice : MBoardActivity() {
     private lateinit var pro: Button
     private lateinit var microphone: Switch
     private lateinit var allowMicrophone: Button
-    private lateinit var voices: Button
-    private val library by lazy { ReadingVoices(this) }
     private lateinit var theme: Button
     private val themeListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == Prefs.PRO_ENABLED) updateProButton()
         if (key == "theme") updateThemeLabel()
-        if (key == ReadingVoices.KEY) updateVoiceLabel()
     }
     private var syncing = false
     private val imm by lazy { getSystemService(InputMethodManager::class.java) }
@@ -120,22 +116,14 @@ class Practice : MBoardActivity() {
                 item(settingRow("သိမ်းထားသောစာများ", icon = R.drawable.ic_saved_text, kind = RowKind.PAGE) {
                     open(SavedTextActivity::class.java)
                 }, 0)
-            }
-            group {
-                voices = settingRow(ReadingVoicesActivity.TITLE, icon = R.drawable.ic_read_aloud, kind = RowKind.PAGE) {
-                    open(ReadingVoicesActivity::class.java)
-                }
-                item(voices, 0)
                 item(settingRow(SavedAudioActivity.TITLE, icon = R.drawable.ic_wave, kind = RowKind.PAGE) {
                     open(SavedAudioActivity::class.java)
                 }, 0)
             }
             group {
-                item(settingRow("Translation", icon = R.drawable.ic_translate, kind = RowKind.PAGE) {
-                    open(Models::class.java)
-                }, 0)
-                item(settingRow(getString(R.string.handwriting_title), icon = R.drawable.ic_handwriting, kind = RowKind.PAGE) {
-                    open(HandwritingSettings::class.java)
+                item(settingRow(OfflineTools.TITLE, "Translation · Read Aloud · လက်ရေး",
+                    icon = R.drawable.ic_offline_tools, kind = RowKind.PAGE) {
+                    open(OfflineTools::class.java)
                 }, 0)
                 theme = settingRow("Themes", icon = R.drawable.ic_brush, kind = RowKind.PAGE) {
                     open(Themes::class.java)
@@ -200,7 +188,6 @@ class Practice : MBoardActivity() {
         syncMicrophone()
         prefs.data.registerOnSharedPreferenceChangeListener(themeListener)
         updateThemeLabel()
-        updateVoiceLabel()
         refresh()
     }
 
@@ -214,11 +201,6 @@ class Practice : MBoardActivity() {
         pro.background = ripple(if (enabled) colors.accent else colors.card, 24)
         pro.setTextColor(if (enabled) colors.onAccent else colors.ink)
         ViewCompat.setStateDescription(pro, if (enabled) "On" else "Off")
-    }
-
-    private fun updateVoiceLabel() {
-        val voice = library.selected
-        voices.text = settingText(ReadingVoicesActivity.TITLE, voice?.let { it.title + " · " + it.gender } ?: "Download a voice")
     }
 
     private fun updateThemeLabel() {

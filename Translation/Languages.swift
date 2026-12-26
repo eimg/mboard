@@ -97,28 +97,33 @@ struct TranslationLanguages {
 }
 
 /// Only setup preferences cross the app boundary. Never write the draft here.
-enum TranslationSetupRequest {
+struct OfflineSetupRequest: Codable {
+    enum Tool: String, Codable { case translation, voices, handwriting }
+    let tool: Tool
+    let date: Date
+
     private static var file: URL? {
         KeyboardPreferences.sharedFile?.deletingLastPathComponent()
-            .appendingPathComponent("Library/Caches/TranslationSetup-v1")
+            .appendingPathComponent("Library/Caches/OfflineSetup-v1")
     }
-    static let notification = "com.eimg.mboard.translationSetup"
+    static let notification = "com.eimg.mboard.offlineSetup"
 
-    static func request() -> Bool {
+    static func request(_ tool: Tool) -> Bool {
         guard let file else { return false }
         do {
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try JSONEncoder().encode(Date()).write(to: file, options: [.atomic, .completeFileProtection])
+            try JSONEncoder().encode(Self(tool: tool, date: Date())).write(to: file, options: [.atomic, .completeFileProtection])
             CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
                 CFNotificationName(notification as CFString), nil, nil, true)
             return true
         } catch { return false }
     }
 
-    static func take() -> Bool {
-        guard let file, let data = try? Data(contentsOf: file) else { return false }
+    static func take() -> Tool? {
+        guard let file, let data = try? Data(contentsOf: file) else { return nil }
         try? FileManager.default.removeItem(at: file)
-        guard let date = try? JSONDecoder().decode(Date.self, from: data) else { return false }
-        return (0...300).contains(Date().timeIntervalSince(date))
+        guard let request = try? JSONDecoder().decode(Self.self, from: data),
+              (0...300).contains(Date().timeIntervalSince(request.date)) else { return nil }
+        return request.tool
     }
 }

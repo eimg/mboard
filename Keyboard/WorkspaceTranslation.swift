@@ -134,7 +134,7 @@ struct WorkspaceTranslation: View {
                             direction: .burmese, progress: incoming, current: current, releaseMemory: prepare)
                         if active(attempt) { ui.complete(result, my) }
                     } catch {
-                        if active(attempt) { self.error = "Couldn’t translate into Burmese. Check the model in MBoard." }
+                        if active(attempt) { self.error = "Couldn’t translate into Burmese. Check MBoard → Offline Tools → Translation." }
                     }
                 }
             } else {
@@ -219,7 +219,7 @@ struct WorkspaceTranslation: View {
                     guard active(id) else { return }
                     wait = nil
                     if download && TranslationLanguages.wasCancelled(error) { needsPack = true }
-                    else { self.error = "Translation unavailable. Check \(from.name) in MBoard → Translation." }
+                    else { self.error = "Translation unavailable. Check \(from.name) in MBoard → Offline Tools → Translation." }
                     download = false
                 }
             }

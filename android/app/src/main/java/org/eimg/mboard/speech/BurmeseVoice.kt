@@ -492,7 +492,7 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
     }
 
     companion object {
-        const val VOICE_SETUP = "Download a voice in MBoard → အသံထွက်ဖတ်ပြခြင်း."
+        const val VOICE_SETUP = "မြန်မာစာ ဖတ်ပြရန် အသံတစ်မျိုး ရယူပါ။"
         private const val READING = "အသံထွက်ဖတ်နေသည်"
         const val PREPARING = "ခဏစောင့်ပါ..."
         private const val PAGE = "file:///android_asset/nara/android.html"

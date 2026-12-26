@@ -31,6 +31,10 @@ class Help : MBoardActivity() {
                     "MSpeech မြန်မာအသံစာပြောင်းစနစ်မှ အခြေခံလုပ်ဆောင်ချက်များကို MBoard တွင် ပူးတွဲထည့်သွင်းပေးထားခြင်း ဖြစ်ပါသည်။ " +
                         "အင်တာနက်မလိုဘဲ မြန်မာစကားကို စာအဖြစ် ပြောင်းနိုင်ပါသည်။ အသံတစ်မျိုးကို ဒေါင်းလုဒ်လုပ်ပြီးလျှင် မြန်မာစာနှင့် အင်္ဂလိပ်စာကို အင်တာနက်မလိုဘဲ အသံထွက်ဖတ်ခိုင်းနိုင်ပါသည်။")
             }
+            MODES -> page(MODES) { modesTips() }
+            DICTATION -> page(DICTATION) { dictationTips() }
+            HANDWRITING -> page(HANDWRITING) { handwritingTips() }
+            DOWNLOADS -> page(DOWNLOADS) { downloadsTips() }
             TYPING -> page(TYPING) { typingTips() }
             READ_ALOUD -> page(READ_ALOUD, titleAppearance = android.R.style.TextAppearance_Material_Title) { readAloudTips() }
             TRANSLATION -> page(TRANSLATION, titleAppearance = android.R.style.TextAppearance_Material_Title) { translationTips() }
@@ -47,10 +51,16 @@ class Help : MBoardActivity() {
         item(label("MBoard", 22f, colors.ink, true).apply { gravity = Gravity.CENTER })
         val version = packageManager.getPackageInfo(packageName, 0).versionName
         item(label("Version $version", 14f, colors.muted).apply { gravity = Gravity.CENTER }, 2)
-        group {
-            guideRow(READ_ALOUD, R.drawable.ic_read_aloud)
-            guideRow(TRANSLATION, R.drawable.ic_translate)
+        group("Typing & Language") {
             guideRow(TYPING, R.drawable.ic_keyboard)
+            guideRow(DICTATION, R.drawable.ic_mic)
+            guideRow(TRANSLATION, R.drawable.ic_translate)
+            guideRow(READ_ALOUD, R.drawable.ic_read_aloud)
+            guideRow(HANDWRITING, R.drawable.ic_handwriting)
+        }
+        group("Modes & Downloads") {
+            guideRow(MODES, R.drawable.ic_language)
+            guideRow(DOWNLOADS, R.drawable.ic_help)
         }
         group("Support") {
             val email = "eimg@fairwayweb.com"
@@ -126,13 +136,13 @@ class Help : MBoardActivity() {
             "စာလုံးတစ်လုံးရိုက်ပြီး Space ကို နှစ်ချက်နှိပ်လျှင် အင်္ဂလိပ်စာအတွက် Full Stop နှင့် Space၊ မြန်မာစာအတွက် ပုဒ်မနှင့် Space ကို ရရှိပါမည်။",
             "Hello → Hello. ␣", "ဟုတ်ကဲ့ → ဟုတ်ကဲ့။ ␣")
         step("အသံဖြင့် စာရေးရန်",
-            "မိုက်ခရိုဖုန်း အသုံးပြုခွင့် လိုပါက MBoard တွင် “မိုက်ခရိုဖုန်း အသုံးပြုခွင့် ပေးရန်” ကို နှိပ်ပါ။ ကီးဘုတ်၏ မိုက်ခရိုဖုန်းခလုတ်ကို နှိပ်၍ ပြောပါ။ ခဏနားလျှင် စာကို အလိုအလျောက် ထည့်ပေးပါမည်။ စောစောရပ်လိုလျှင် အသံလှိုင်းကို နှိပ်ပါ။ ပယ်ဖျက်ရန် ဖိထားပါ။ ထည့်လိုက်သည့်စာကို ပြန်ဖျက်ရန် Undo ကို နှိပ်ပါ။ စာရိုက်ထားလျှင် သို့မဟုတ် စာရိုက်မည့်နေရာ ပြောင်းထားလျှင် ထည့်လိုသည့်နေရာကို တို့ပြီး “စာထည့်ရန်” ကို နှိပ်ပါ။ စာအပြည့်အစုံကို ကြည့်ရန် “စာထည့်ရန်” ကို ဖိထားပါ။")
+            "မိုက်ခရိုဖုန်း အသုံးပြုခွင့် လိုပါက MBoard တွင် “မိုက်ခရိုဖုန်း အသုံးပြုခွင့် ပေးရန်” ကို နှိပ်ပါ။ ကီးဘုတ်၏ မိုက်ခရိုဖုန်းခလုတ်ကို နှိပ်၍ ပြောပါ။ အစက်ပါလျှင် အွန်လိုင်းပို့ပါမည်။ Offline သုံးရန် ဖိထားပြီး လွှတ်မှ ပြောပါ။ ခဏနားလျှင် စာကို အလိုအလျောက် ထည့်ပေးပါမည်။ စောစောရပ်လိုလျှင် အသံလှိုင်းကို နှိပ်ပါ။ ပယ်ဖျက်ရန် ဖိထားပါ။ ထည့်လိုက်သည့်စာကို ပြန်ဖျက်ရန် Undo ကို နှိပ်ပါ။ စာရိုက်ထားလျှင် သို့မဟုတ် စာရိုက်မည့်နေရာ ပြောင်းထားလျှင် ထည့်လိုသည့်နေရာကို တို့ပြီး “စာထည့်ရန်” ကို နှိပ်ပါ။ စာအပြည့်အစုံကို ကြည့်ရန် “စာထည့်ရန်” ကို ဖိထားပါ။")
         step("Language Tools",
-            "MBoard → Translation တွင် မော်ဒယ်ကို ပြင်ဆင်ပါ။ စာမရွေးဘဲ စာအဆုံးတွင် တစ်ချက်တို့ပြီး မိုက်ခရိုဖုန်းဘေးမှ Language Tools ကို ဖွင့်ပါ။ ဘာသာစကားကို စစ်ပြီး အပြာရောင် ဘာသာပြန်ပုံကို နှိပ်ပါ။ ဘာသာပြန်ချက်ကို စစ်ဆေးပြီး အမှန်ခြစ်ပုံကို နှိပ်ပါ။ “အစားထိုးပါ” သို့မဟုတ် “အောက်မှာထည့်ပါ” ကို နှိပ်ပါ။")
+            "Offline ဖြင့် မြန်မာ ↔ အင်္ဂလိပ် ဘာသာပြန်ရန်သာ Offline Tools မှ မော်ဒယ် ရယူပါ။ စာမရွေးဘဲ စာအဆုံးတွင် တစ်ချက်တို့ပြီး မိုက်ခရိုဖုန်းဘေးမှ Language Tools ကို ဖွင့်ပါ။ ဘာသာစကားကို စစ်ပြီး အပြာရောင် ဘာသာပြန်ပုံကို နှိပ်ပါ။ ဘာသာပြန်ချက်ကို စစ်ဆေးပြီး အမှန်ခြစ်ပုံကို နှိပ်ပါ။ “အစားထိုးပါ” သို့မဟုတ် “အောက်မှာထည့်ပါ” ကို နှိပ်ပါ။")
         step("ကူးထားသောစာကို ဘာသာပြန်ရန်",
             "Language Tools တွင် Paste ကို နှိပ်ပါ။ အပြာရောင် ဘာသာပြန်ပုံကို နှိပ်ပါ။ ဘာသာပြန်ချက်ကို နားထောင်ရန် စပီကာပုံကို နှိပ်ပါ။")
         step("Read Aloud",
-            "MBoard → အသံထွက်ဖတ်ပြခြင်း တွင် အသံနမူနာ ၄ မျိုးကို နားထောင်ပြီး နှစ်သက်ရာအသံကို တစ်ကြိမ် ဒေါင်းလုဒ်လုပ်ပါ။ ရေးထားသောစာကို ဖတ်ပြရန် Language Tools မှ စပီကာပုံကို နှိပ်ပါ။ ကူးထားသောစာကို ဖတ်ပြရန် ကလစ်ဘုတ်ပုံကို အရင်နှိပ်ပါ။ ဖတ်နှုန်းကို ရွေးနိုင်ပါသည်။ ဘာသာပြန်မော်ဒယ် မလိုပါ။")
+            "MBoard → Offline Tools → အသံထွက်ဖတ်ပြခြင်း တွင် အသံနမူနာ ၄ မျိုးကို နားထောင်ပြီး နှစ်သက်ရာအသံကို တစ်ကြိမ် ဒေါင်းလုဒ်လုပ်ပါ။ ရေးထားသောစာကို ဖတ်ပြရန် Language Tools မှ စပီကာပုံကို နှိပ်ပါ။ ကူးထားသောစာကို ဖတ်ပြရန် ကလစ်ဘုတ်ပုံကို အရင်နှိပ်ပါ။ ဖတ်နှုန်းကို ရွေးနိုင်ပါသည်။ ဘာသာပြန်မော်ဒယ် မလိုပါ။")
         group {
             guideRow(READ_ALOUD, R.drawable.ic_read_aloud)
             guideRow(TRANSLATION, R.drawable.ic_translate)
@@ -160,20 +170,68 @@ class Help : MBoardActivity() {
             "MBoard → Keyboard Preferences တွင် ဖွင့်ပါ။ MBoard ခလုတ်နှိပ်သံကို ရွေးလျှင် ဖုန်း၏ Touch sounds ကို ဖွင့်ရန် မလိုပါ။ အသံအတိုးအကျယ်ကိုလည်း ရွေးနိုင်ပါသည်။ Silent Mode နှင့် Vibrate Mode တွင် အသံမမြည်ပါ။")
     }
 
-    private fun LinearLayout.translationTips() {
+    private fun LinearLayout.modesTips() {
+        step("Offline Mode",
+            "မြန်မာစကားကို စာပြောင်းရန် မော်ဒယ်ပါပြီးသား ဖြစ်ပါသည်။ ဘာသာပြန်ရန်၊ မြန်မာစာ ဖတ်ပြရန်နှင့် လက်ရေးသုံးရန် လိုအပ်သည့်ဖိုင်များကို Offline Tools မှ ရယူပါ။")
+        step("Pro Mode",
+            "MBoard → Pro တွင် ဖွင့်ပါ။ ပထမအကြိမ်တွင် Invitation Code လိုပါသည်။ အစက်ပါသော မိုက်ကို တို့လျှင် ချက်ချင်း အသံဖမ်းပြီး အင်တာနက်မှတစ်ဆင့် အသံကို ပို့ပါမည်။ ဘာသာပြန်ရန် မော်ဒယ် ဒေါင်းလုဒ်လုပ်စရာ မလိုပါ။")
+        step("တစ်ကြိမ်သာ Offline သုံးရန်",
+            "အစက်ပါသော မိုက်ကို Offline ပေါ်သည်အထိ ဖိထားပြီး လွှတ်မှ ပြောပါ။ မပြောလိုတော့လျှင် ခလုတ်မှ လက်ကို ဘေးသို့ ဆွဲထုတ်ပြီး လွှတ်ပါ။")
+        step("Language Tools တွင် ပြောင်းရန်",
+            "အသံဖမ်းခြင်း၊ ဖတ်ပြခြင်းနှင့် စာပြင်ခြင်း ပြီးလျှင် အပေါ်ဘက်ရှိ Pro Mode ကို တို့ပါ။ မူကြမ်းနှင့် Undo မပျောက်ပါ။ Offline Mode ကို ထပ်တို့လျှင် Pro ပြန်ဖြစ်ပါမည်။ နောက်တစ်ကြိမ် ဖွင့်လျှင် အက်ပ်ရှိ Pro အပြင်အဆင်အတိုင်း သုံးပါမည်။")
+        step("ဘယ်အချိန်မှာ စာပို့သလဲ",
+            "Language Tools ဖွင့်ရုံ၊ Paste လုပ်ရုံဖြင့် စာမပို့ပါ။ Pro Mode တွင် ဘာသာပြန်ရန်၊ စာပြင်ရန် သို့မဟုတ် အသံဖြင့် ညွှန်ကြားရန် ရွေးမှသာ မူကြမ်းကို ပို့ပါသည်။ အသံထွက်ဖတ်ပြခြင်းနှင့် MSpeech Lite မှတ်စုများကို စက်ထဲတွင်သာ လုပ်ဆောင်ပါသည်။")
+    }
+
+    private fun LinearLayout.dictationTips() {
         step("ပထမဆုံး အသုံးပြုရန်",
-            "MBoard → Translation တွင် Download Model (266 MB) ကို နှိပ်ပါ။ ပြီးလျှင် မြန်မာနှင့် အင်္ဂလိပ် နှစ်ဘာသာကို အင်တာနက်မလိုဘဲ ဘာသာပြန်နိုင်ပါသည်။")
-        step("ရေးထားသောစာကို ဘာသာပြန်ရန်",
-            "စာမရွေးဘဲ စာအဆုံးတွင် တစ်ချက်တို့ပါ။ ကီးဘုတ်ပေါ်ရှိ Language Tools ကို ဖွင့်ပါ။ ဘာသာစကားကို စစ်ပြီး အပြာရောင် ဘာသာပြန်ပုံကို နှိပ်ပါ။ Pro ဖွင့်ထားလျှင် အင်တာနက်သုံးပါမည်။")
-        step("မူရင်းစာ မပျောက်စေရန်",
-            "ဘာသာပြန်ချက်ကို စစ်ဆေးပြီး အမှန်ခြစ်ပုံကို နှိပ်ပါ။ မူရင်းစာပါ ထားလိုလျှင် “အောက်မှာထည့်ပါ” (Add below) ကို နှိပ်ပါ။ “အစားထိုးပါ” (Replace) ကို နှိပ်ပြီးလျှင် Undo ပေါ်လာမှသာ မူရင်းစာကို ပြန်ယူနိုင်ပါသည်။")
-        step("ကူးထားသောစာကို မြန်မာလို ဖတ်ရန်",
-            "စာကို Copy လုပ်ပြီး Language Tools တွင် Paste ကို နှိပ်ပါ။ မြန်မာကို ရွေးပြီး အပြာရောင် ဘာသာပြန်ပုံကို နှိပ်ပါ။ နားထောင်ရန် စပီကာပုံကို နှိပ်ပါ။")
-        step("ဘာသာစကား ပြောင်းရန်",
-            "ဘာသာပြန်ပုံဘေးရှိ ဘာသာစကားအမည်ကို နှိပ်ပြီး ရွေးပါ။ လိုအပ်လျှင် Download ကို နှိပ်ပြီး Google မှ ဘာသာစကားဖိုင်ကို ရယူပါ။")
+            "MBoard တွင် ကီးဘုတ်ဖြင့် အသံရိုက်ရန် ဖွင့်ပြီး မိုက်ခရိုဖုန်း အသုံးပြုခွင့် ပေးပါ။")
+        step("တိုက်ရိုက် စာထည့်ရန်",
+            "စာထည့်မည့်နေရာကို တို့ပါ။ ကီးဘုတ်ပေါ်ရှိ မိုက်ကို တို့ပြီး ပြောပါ။ ခဏနားလျှင် စာထည့်ပေးပါမည်။ ချက်ချင်းပြန်ဖျက်လိုလျှင် Undo ကို နှိပ်ပါ။")
+        step("မိုက်ပေါ်ရှိ အစက်",
+            "အစက်ပါလျှင် Pro ဖြင့် အသံကို အွန်လိုင်းပို့ပါမည်။ Offline သုံးလိုလျှင် Offline ပေါ်သည်အထိ ဖိထားပြီး လွှတ်မှ ပြောပါ။")
+        step("စာမထည့်မီ စစ်ရန်",
+            "Language Tools ကို ဖွင့်ပြီး အောက်ဘက်ရှိ မိုက်ကို နှိပ်ပါ။ မူကြမ်းတွင် စာထပ်ဖြည့်ပေးပါမည်။ စစ်ဆေးပြီးမှ အမှန်ခြစ်ကို နှိပ်ပါ။")
+    }
+
+    private fun LinearLayout.handwritingTips() {
+        step("မော်ဒယ် ရယူရန်",
+            "MBoard → Offline Tools → လက်ရေး တွင် မြန်မာလက်ရေးမော်ဒယ် (~12 MB) ကို ဒေါင်းလုဒ်လုပ်ပါ။ ကီးဘုတ်ရှိ လက်ရေးမှလည်း တိုက်ရိုက် ရယူနိုင်ပါသည်။")
+        step("လက်ရေးဖြင့် ရေးရန်",
+            "ကီးဘုတ်ရှိ MBoard လိုဂိုကို တို့ပြီး လက်ရေးကို ရွေးပါ။ လက်ချောင်း သို့မဟုတ် ဘောပင်ဖြင့် ရေးပြီး အပေါ်တန်းမှ လိုချင်သောစာကို တို့ပါ။")
+        step("ပြန်ပြင်ရန်",
+            "နောက်ဆုံးရေးခြစ်ထားသည့် မျဉ်းကို ဖျက်ရန် Backspace ကို တို့ပါ။ ကီးဘုတ်သို့ ပြန်သွားရန် နောက်ပြန်မြားကို တို့ပါ။")
+    }
+
+    private fun LinearLayout.downloadsTips() {
+        step("ဘာသာပြန်ရန်",
+            "MBoard → Offline Tools → Translation တွင် မြန်မာ ↔ အင်္ဂလိပ် မော်ဒယ် (266 MB) ကို ရယူပါ။ ထည့်သွင်းပြီးလျှင် 424 MB နေရာယူပါသည်။ အခြားဘာသာစကားများအတွက် ထပ်ဆောင်းဖိုင် လိုနိုင်ပါသည်။")
+        step("ဒေါင်းလုဒ် ခဏရပ်ရန်",
+            "Pause ကို နှိပ်ပြီး နောက်မှ Resume Download ဖြင့် ဆက်လက်ရယူနိုင်ပါသည်။ Cancel Download ကို နှိပ်လျှင် ရယူထားသည့် အပိုင်းများ ပျက်သွားပါမည်။")
+        step("အသံနှင့် လက်ရေး",
+            "အသံထွက်ဖတ်ပြခြင်းတွင် အသံနမူနာ နားထောင်ပြီး နှစ်သက်ရာအသံကို ရယူပါ။ ဖတ်ပြရန် ဘာသာပြန်မော်ဒယ် မလိုပါ။ လက်ရေးအတွက် လက်ရေးမော်ဒယ်ကို သီးခြား ရယူပါ။")
+        step("ဖိုင်များ ဖျက်လျှင်",
+            "ကီးဘုတ်နှင့် MSpeech Lite သည် ဘာသာပြန်မော်ဒယ်နှင့် ဖတ်ပြသည့်အသံများကို မျှသုံးပါသည်။ ဖျက်ပြီးလျှင် ပြန်သုံးရန် ထပ်မံရယူရပါမည်။ သိမ်းထားသည့် မှတ်စုနှင့် အသံဖိုင်များ မပျက်ပါ။")
+    }
+
+    private fun LinearLayout.translationTips() {
+        step("မူကြမ်းကို ဖွင့်ရန်",
+            "စာမရွေးဘဲ စာအဆုံးတွင် တို့ပြီး Language Tools ကို ဖွင့်ပါ။ စာကူးထည့်ရန် Paste ကို နှိပ်ပါ။ မိုက်ကို နှိပ်ပြီး ပြောလျှင် မူကြမ်းတွင် စာထပ်ဖြည့်ပေးပါမည်။ မူရင်းစာ မပြောင်းသေးပါ။")
+        step("ဘာသာပြန်ရန်",
+            "ဘယ်ဘက်ရှိ ဘာသာစကားအတိုကောက်ကို တို့ပြီး လိုချင်သော ဘာသာစကားကို ရွေးပါ။ အခြားဘာသာစကားများအတွက် More Languages ကို နှိပ်ပါ။ ညာဘက်ရှိ အပြာရောင် ဘာသာပြန်ပုံကို နှိပ်ပါ။")
+        step("Offline သို့မဟုတ် Pro",
+            "Offline Mode တွင် မြန်မာ ↔ အင်္ဂလိပ် ဘာသာပြန်ရန် MBoard → Offline Tools → Translation မှ မော်ဒယ် (266 MB) ကို ရယူပါ။ Pro Mode တွင် အင်တာနက်သုံးပြီး မော်ဒယ် ရယူစရာ မလိုပါ။ Offline ပြောင်းရန် Pro Mode ကို တို့ပါ။")
+        step("Pro ဖြင့် စာပြင်ရန်",
+            "မှော်တုတ်ပုံကို တို့ပြီး စာရေးဟန်ကို ရွေးပါ။ စာတိုစေရန် Shorter ကို ရွေးပါ။ အသံဖြင့် ညွှန်ကြားလျှင် အသံနှင့် မူကြမ်းကို အွန်လိုင်းပို့ပါမည်။ ဆက်တိုက်ပြောရန် ∞ ကို နှိပ်ပါ။")
+        step("နားထောင်ရန်",
+            "မြင်နေရသော စာကို နားထောင်ရန် စပီကာပုံကို တို့ပါ။ အသံနှင့် ဖတ်နှုန်း ရွေးရန် ဖိထားပါ။ ဖတ်ပြရန် အင်တာနက် မသုံးပါ။")
+        step("မူရင်းစာ ပြန်ယူရန်",
+            "မူကြမ်းကို တစ်ဆင့်ချင်း ပြန်ပြင်ရန် Undo ကို နှိပ်ပါ။ အစက ရေးထားသောစာကို ပြန်ယူရန် မှော်တုတ်ပုံမှ Restore original draft ကို ရွေးပါ။")
+        step("စစ်ဆေးပြီး စာထည့်ရန်",
+            "အမှန်ခြစ်ကို တို့ပါ။ မူရင်းစာအောက်တွင် ထည့်ရန် Add Below၊ အစားထိုးရန် Replace ကို ရွေးပါ။ ကူးထည့်ထားသောစာကို မူရင်းအစား ထည့်မပေးပါ။ စာမပြင်ဘဲ ထွက်ရန် ပိတ်ပါ။")
         step("MSpeech Lite မှတ်စုများ",
             "မှတ်စုဘေးရှိ Translate ကို နှိပ်ပါ။ ဘာသာပြန်ချက်အသစ်ကို အလိုအလျောက် သိမ်းပေးပါသည်။ Save translation with note ပေါ်လာလျှင် ဘာသာပြန်ချက်ကို စစ်ဆေးပြီး သိမ်းလိုမှသာ နှိပ်ပါ။")
-        step("ကီးဘုတ်တွင် စာရှည်လျှင်",
+        step("Offline ဘာသာပြန်ရန် စာရှည်လျှင်",
             "စာလုံးရေ ၂၀၀၀ သို့မဟုတ် 32 KiB ကျော်လျှင် စာကို အပိုင်းခွဲပြီး ဘာသာပြန်ပါ။")
     }
 
@@ -187,7 +245,7 @@ class Help : MBoardActivity() {
         step("အသံ သိမ်းရန်",
             "ဖတ်မည့်စာဘေးရှိ အောက်မြားပုံကို နှိပ်ပါ။ အမှန်ခြစ်ပေါ်လျှင် စာ၊ အသံနှင့် ဖတ်နှုန်းကို သိမ်းပြီးပါပြီ။ အသံဖိုင် ပြင်ဆင်ရန် MBoard ကို ဖွင့်ထားပါ။ သိမ်းထားသောအသံများ သို့မဟုတ် MSpeech → Menu → Saved Audio တွင် နားထောင်နိုင်ပြီး မျှဝေနိုင်ပါသည်။")
         step("အသံ ရွေးရန်",
-            "MBoard → အသံထွက်ဖတ်ပြခြင်း တွင် ▶ ကို နှိပ်ပြီး အသံနမူနာ နားထောင်ပါ။ နှစ်သက်ရာအသံကို ရယူရန် Download ကို နှိပ်ပါ။ ပထမဆုံး ရယူထားသောအသံကို အလိုအလျောက် ရွေးပေးပါမည်။ အသံပြောင်းရန် ရယူထားသော အသံအမည်ကို နှိပ်ပါ။")
+            "MBoard → Offline Tools → အသံထွက်ဖတ်ပြခြင်း တွင် ▶ ကို နှိပ်ပြီး အသံနမူနာ နားထောင်ပါ။ နှစ်သက်ရာအသံကို ရယူရန် Download ကို နှိပ်ပါ။ ပထမဆုံး ရယူထားသောအသံကို အလိုအလျောက် ရွေးပေးပါမည်။ အသံပြောင်းရန် ရယူထားသော အသံအမည်ကို နှိပ်ပါ။")
         step("အခြားဘာသာစကားဖြင့် ဖတ်ပြရန်",
             "ဘာသာပြန်ရန်နှင့် ဖတ်ပြရန် လိုအပ်သည့် ဖိုင်များ မတူပါ။ ဥပမာ၊ ကိုရီးယားစာကို ဖတ်ပြရန် Add Korean voice ကို နှိပ်ပြီး Korean ကို ရွေးပါ။ အသံကို ဒေါင်းလုဒ်လုပ်ပြီးလျှင် MBoard သို့ ပြန်လာပြီး စပီကာပုံကို ထပ်နှိပ်ပါ။")
         step("MSpeech Lite တွင် နားထောင်ရန်",
@@ -257,7 +315,7 @@ class Help : MBoardActivity() {
                 "Download providers receive your IP address and file requests over HTTPS. Google receives SDK usage and diagnostics, including app and device details, installation identifiers, detected and selected languages, text sizes, timing and errors. " +
                 "ML Kit processes handwriting and translations on this device.")
         step("Handwriting",
-            "Download the optional Burmese model from Google in MBoard or the keyboard. Only the strokes you draw in the pad go to the recognizer. MBoard keeps them in memory and clears them when you insert a suggestion, clear the pad or leave it. Manage the model in MBoard → လက်ရေး.")
+            "Download the optional Burmese model from Google in MBoard or the keyboard. Only the strokes you draw in the pad go to the recognizer. MBoard keeps them in memory and clears them when you insert a suggestion, clear the pad or leave it. Manage the model in MBoard → Offline Tools → လက်ရေး.")
         step("Translation and sharing",
             "MSpeech Lite automatically saves new translations with the note. Uncertain results, unchanged text and replacements require manual saving. " +
             "Language Tools runs on this device in Offline Mode. In Pro Mode, translation and rewriting run online. MSpeech translation runs on this device. Paste requests clipboard text only when you tap it. Read Aloud saves text and audio only when you choose Save Audio. " +
@@ -320,7 +378,11 @@ class Help : MBoardActivity() {
     companion object {
         internal const val GUIDE = "guide"
         internal const val ABOUT_MSPEECH = "About MSpeech"
-        internal const val TRANSLATION = "ဘာသာပြန်နည်း"
+        internal const val TRANSLATION = "Language Tools"
+        internal const val MODES = "Offline & Pro"
+        internal const val DICTATION = "အသံဖြင့် စာရေးနည်း"
+        internal const val HANDWRITING = "လက်ရေးဖြင့် စာရေးနည်း"
+        internal const val DOWNLOADS = "Offline Tools အသုံးပြုနည်း"
         internal const val READ_ALOUD = "စာကို နားထောင်နည်း"
         private const val TYPING = "Typing Tips"
         private const val PRIVACY = "Privacy Policy"

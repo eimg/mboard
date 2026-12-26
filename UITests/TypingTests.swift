@@ -1174,9 +1174,7 @@ final class TypingTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-lastMBoardTab", "keyboard"]
         app.launch()
-        let card = app.cells["openReadingVoices"]
-        for _ in 0..<5 where !card.isHittable { app.tables.firstMatch.swipeUp() }
-        card.tap()
+        openOfflineTool("openReadingVoices", in: app)
         let first = app.buttons["download-htet-myat"]
         if first.waitForExistence(timeout: 3) {
             first.tap()
@@ -1198,6 +1196,28 @@ final class TypingTests: XCTestCase {
     }
 
     #if targetEnvironment(simulator)
+    func testMissingVoiceOpensVoiceManagerWithoutDownloading() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        try enableDictationAccess(in: app)
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("Burmese", in: app)
+        app.buttons["key.က"].tap()
+        if app.buttons["expandToolbar"].exists { app.buttons["expandToolbar"].tap() }
+        app.buttons["toolbarTranslate"].tap()
+        let listen = app.buttons["workspaceListen"]
+        XCTAssertTrue(listen.waitForExistence(timeout: 6))
+        listen.tap()
+        XCTAssertTrue(app.buttons["speechVoice"].waitForExistence(timeout: 6))
+        try XCTSkipIf(app.buttons["saveAudio"].exists, "Use a simulator without downloaded voices")
+        app.buttons["requestVoiceSetup"].tap()
+        XCTAssertTrue(app.buttons["download-htet-myat"].waitForExistence(timeout: 6))
+        app.navigationBars["အသံထွက်ဖတ်ပြခြင်း"].buttons.firstMatch.tap()
+        XCTAssertEqual(field.value as? String, "က")
+    }
+
     func testReadAloudWithoutVoiceKeepsDraft() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -1221,16 +1241,14 @@ final class TypingTests: XCTestCase {
         app.buttons["toolbarTranslate"].tap()
         XCTAssertTrue(listen.waitForExistence(timeout: 6))
         listen.tap()
-        let play = app.buttons["speechPlay"]
-        XCTAssertTrue(play.waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["speechVoice"].waitForExistence(timeout: 6))
         try XCTSkipIf(app.buttons["saveAudio"].exists, "Use a simulator without downloaded voices")
         XCTAssertTrue(app.staticTexts["voiceSetup"].exists)
         XCTAssertEqual(app.staticTexts["workspaceMode"].label, "Offline Mode")
         XCTAssertEqual(app.staticTexts["proPreview"].label, draft)
         XCTAssertTrue(app.buttons["proCopy"].isHittable)
         XCTAssertFalse(app.buttons["workspaceTranslate"].exists)
-        XCTAssertTrue(app.buttons["speechSpeed"].isHittable)
-        XCTAssertFalse(play.isEnabled)
+        XCTAssertFalse(app.buttons["speechPlay"].exists)
         XCTAssertTrue(app.buttons["speechVoice"].isEnabled)
         app.buttons["workspaceBack"].tap()
         XCTAssertEqual(app.staticTexts["proPreview"].label, draft)
@@ -1249,14 +1267,13 @@ final class TypingTests: XCTestCase {
         app.launchArguments = ["-lastMBoardTab", "keyboard"]
         app.launchEnvironment["MBOARD_TRANSLATION_FIXTURE"] = text
         app.launch()
-        let card = app.cells["openReadingVoices"]
-        for _ in 0..<5 where !card.isHittable { app.tables.firstMatch.swipeUp() }
-        card.tap()
+        openOfflineTool("openReadingVoices", in: app)
         let shoon = app.buttons["select-shoon"]
         XCTAssertTrue(shoon.waitForExistence(timeout: 20))
         shoon.tap()
         XCTAssertTrue(shoon.isSelected)
         app.navigationBars.buttons.firstMatch.tap()
+        app.navigationBars["Offline Tools"].buttons.firstMatch.tap()
         enableSimulatorKeyboardIfRequested(in: app)
         let field = app.textViews["practice"]
         for _ in 0..<4 where !field.isHittable { app.tables.firstMatch.swipeDown() }
@@ -1795,15 +1812,47 @@ final class TypingTests: XCTestCase {
     }
     #endif
 
+    private func openOfflineTool(_ id: String, in app: XCUIApplication) {
+        visibleChoice("openOfflineTools", in: app.tables.firstMatch).tap()
+        XCTAssertTrue(app.navigationBars["Offline Tools"].waitForExistence(timeout: 4))
+        let item = app.buttons[id]
+        XCTAssertTrue(item.waitForExistence(timeout: 4))
+        if !item.isHittable { app.swipeUp() }
+        item.tap()
+    }
+
+    func testOfflineToolsAndGuides() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-lastMBoardTab", "keyboard"]
+        app.launch()
+        openOfflineTool("openTranslation", in: app)
+        let guide = app.buttons["openTranslationGuide"]
+        XCTAssertTrue(guide.waitForExistence(timeout: 4))
+        guide.tap()
+        XCTAssertTrue(app.navigationBars["Language Tools"].waitForExistence(timeout: 4))
+        app.buttons["closeTranslationGuide"].tap()
+        app.navigationBars["Translation"].buttons.firstMatch.tap()
+        let voices = app.buttons["openReadingVoices"]
+        XCTAssertTrue(voices.waitForExistence(timeout: 4))
+        voices.tap()
+        XCTAssertTrue(app.navigationBars["အသံထွက်ဖတ်ပြခြင်း"].waitForExistence(timeout: 4))
+        app.navigationBars["အသံထွက်ဖတ်ပြခြင်း"].buttons.firstMatch.tap()
+        app.navigationBars["Offline Tools"].buttons.firstMatch.tap()
+        visibleChoice("appInformation", in: app.tables.firstMatch).tap()
+        let modes = app.buttons["openModesGuide"]
+        XCTAssertTrue(modes.waitForExistence(timeout: 4))
+        if !modes.isHittable { app.swipeUp() }
+        modes.tap()
+        XCTAssertTrue(app.navigationBars["Offline & Pro"].waitForExistence(timeout: 4))
+    }
+
     func testHandwritingSetup() {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-lastMBoardTab", "keyboard"]
         app.launch()
-        let table = app.tables.firstMatch
-        let row = table.cells["openHandwriting"]
-        for _ in 0..<4 where !row.isHittable { table.swipeUp() }
-        row.tap()
+        openOfflineTool("openHandwriting", in: app)
         XCTAssertTrue(app.navigationBars["လက်ရေး"].waitForExistence(timeout: 4))
         XCTAssertTrue(app.staticTexts["မြန်မာလက်ရေး"].exists)
         #if targetEnvironment(simulator)
@@ -4159,9 +4208,7 @@ final class TypingTests: XCTestCase {
         app.launchArguments += ["-lastMBoardTab", "keyboard"]
         func openSetup() {
             app.launch()
-            let setup = app.cells["openTranslation"]
-            for _ in 0..<5 where !setup.isHittable { app.tables.firstMatch.swipeUp() }
-            setup.tap()
+            openOfflineTool("openTranslation", in: app)
             XCTAssertTrue(app.staticTexts["Burmese ↔ English"].waitForExistence(timeout: 5))
         }
         openSetup()
@@ -4413,6 +4460,13 @@ extension TypingTests {
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
         XCTAssertEqual(toggle.value as? String, "0")
         XCTAssertFalse(code.exists)
+        let modes = app.buttons["openModesGuide"]
+        if !modes.isHittable { app.swipeUp() }
+        modes.tap()
+        XCTAssertTrue(app.navigationBars["Offline & Pro"].waitForExistence(timeout: 4))
+        app.buttons["closeModesGuide"].tap()
+        if !toggle.isHittable { app.swipeDown() }
+        XCTAssertEqual(toggle.value as? String, "0")
         toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
         XCTAssertTrue(code.waitForExistence(timeout: 5))
         XCTAssertFalse(enable.isEnabled)
