@@ -13,7 +13,7 @@ uv pip install -r requirements.txt
 .venv/bin/python -B -m unittest
 ```
 
-The tests generate temporary signing keys and mock provider responses. They need no invitation, production database, phone or API key. They cover registration, proof checks, replay rejection, suspension, request and spending limits, queue recovery, provider selection and content handling.
+The tests generate temporary signing keys and mock provider responses. They need no invitation, production database, phone or API key. They cover registration, proof checks, replay rejection, suspension during reactivation, recovery grants after the redemption deadline, request and spending limits, queue recovery, provider selection and content handling.
 
 For an optional one-minute load check, run `.venv/bin/python -B load_check.py`. It simulates a burst and then 5,000 actions from 1,000 installations. All traffic stays in the process. Timing includes simulated upstream delays. The results describe the local worker only.
 

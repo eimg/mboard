@@ -311,8 +311,19 @@ class Launch(unittest.TestCase):
             ledger.reserve(12000, "standard")
             self.assertEqual(db.execute("SELECT amount FROM unlocked_budget").fetchone()[0], 20000)
             self.assertEqual(db.execute("SELECT amount FROM budget").fetchone()[0], 32000)
-            with db:
-                db.execute("INSERT INTO suspensions VALUES(?,NULL)", (api.kid,))
+            # A suspension while the verifier waits for revocations must win
+            # even when the submitted hardware proof is valid.
+            nonce = api.check_registration().json()["challenge"]
+            root, proof = fixture(nonce, api.point, locked=False, boot=2)
+
+            async def suspend_during_check():
+                with db:
+                    db.execute("INSERT INTO suspensions VALUES(?,NULL)", (api.kid,))
+                return set()
+
+            access.revocations.get = suspend_during_check
+            with patch.object(android, "ROOTS", [root]):
+                self.assertEqual(api.check_registration(**vars(proof)).status_code, 423)
             self.assertIsNone(access.lookup(api.kid))
             self.assertRaises(PermissionError, ledger.reserve, 1, api.kid)
         self.assertIsNone(access.lookup("second"))

@@ -355,6 +355,10 @@ class PrivatePilot(unittest.TestCase):
         self.state.access = pilot.Access(db)
         with patch.object(time, "time", return_value=time.time() + 86401):
             self.assertEqual(self.post(b'{"op":"status"}').status_code, 200)
+            self.assertEqual(self.check_registration().status_code, 200)
+            self.assertEqual(self.check_registration(code="NORMAL-CODE").status_code, 400)
+            self.assertEqual(db.execute("SELECT code,paired FROM devices").fetchone(),
+                             (code, enrollment.Grant.RECOVERY))
             retry = command("challenge").json()["challenge"]
             self.assertEqual(command("activate", challenge=retry).status_code, 200)
             normal = command("challenge", invitation="NORMAL-CODE").json()
