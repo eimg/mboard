@@ -132,6 +132,7 @@ class SessionTest {
             Triple(RegionalLanguage.WESTERN_PWO, "ခ ၧ ၪ့ ⌫", "ခၧၪ"),
             Triple(RegionalLanguage.WESTERN_PWO, "ခ ၧ|ၪ ့ ၥ", "ခၧၪ့ၥ"),
             Triple(RegionalLanguage.WESTERN_PWO, "ၦ ၨ ၬ ⌫", "ၦၨ"),
+            Triple(RegionalLanguage.PA_O, "က ့ ႏ ⌫", "က့"),
             Triple(RegionalLanguage.TA_ANG, "ေ ႎ ႏ ⌫", "ႎေ"),
             Triple(RegionalLanguage.TA_ANG, "က ု ဴ ျ ႇ ⌫", "ကျဴု")
         )) {

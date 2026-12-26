@@ -39,29 +39,35 @@ class RegionalLanguages : MBoardActivity() {
         super.onCreate(state)
         val prefs = Prefs(this)
         page(TITLE, titleAppearance = android.R.style.TextAppearance_Material_Title) {
+            val pali = settingSwitch(settingText("ပါဠိနှင့် သက္ကတ အက္ခရာများ",
+                "မြန်မာ၊ တအာင်းနှင့် ပအိုဝ်ႏ ကီးဘုတ်များတွင် အသုံးပြုနိုင်သည်။"),
+                prefs.flag("paliSanskrit")) { prefs.set("paliSanskrit", it) }
+            fun updatePali() {
+                pali.isEnabled = prefs.supportsPali
+                pali.alpha = if (pali.isEnabled) 1f else 0.45f
+            }
+            updatePali()
             preferenceGroup {
                 val enabled = prefs.enabledLayouts()
-                val paO = settingSwitch(settingText("ပအိုဝ်ႏ", "မြန်မာကီးဘုတ်တွင် ꩻ နှင့် ႏ ထည့်ရန်"),
-                    prefs.flag("paO")) { prefs.set("paO", it) }
-                fun updatePaO(available: Boolean) {
-                    paO.isEnabled = available
-                    paO.alpha = if (available) 1f else 0.45f
-                }
-                updatePaO(TypingLanguage.Burmese in enabled)
                 lateinit var burmese: android.widget.Switch
                 for (layout in TypingLanguage.all) {
-                    val toggle = settingSwitch(layout.preference, layout in enabled) { checked ->
+                    val caption = if (layout == TypingLanguage.English) {
+                        settingText(layout.preference, "တိုင်းရင်းသားဘာသာစကားများအတွက် ă၊ ṭ၊ ā၊ ø စသည့် အက္ခရာများကို ဖိထားပြီး ရိုက်နိုင်သည်။")
+                    } else layout.preference
+                    val toggle = settingSwitch(caption, layout in enabled) { checked ->
                         if (prefs.setLayout(layout, checked)) {
                             burmese.isChecked = true
                             Toast.makeText(this@RegionalLanguages,
                                 "အနည်းဆုံး ဘာသာစကားတစ်ခု ဖွင့်ထားရန် လိုအပ်ပါတယ်။", Toast.LENGTH_SHORT).show()
                         }
-                        updatePaO(burmese.isChecked)
+                        updatePali()
                     }
                     if (layout == TypingLanguage.Burmese) burmese = toggle
                     item(toggle, 0)
                 }
-                item(paO, 0)
+            }
+            preferenceGroup("အပိုအက္ခရာများ") {
+                item(pali, 0)
             }
         }
     }

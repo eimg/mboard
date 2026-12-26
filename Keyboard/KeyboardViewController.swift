@@ -308,10 +308,16 @@ final class KeyboardViewController: UIInputViewController {
     private var enabledLayouts = TypingLayout.primary
     private var activeLayout = TypingLayout.burmese
     private var regional: RegionalLanguage? { isSearchingEmoji ? nil : activeLayout.extra }
-    // Keep the dedicated layout identity for switching and suggestions. Ta’ang
-    // shares Burmese composition, including alternate taps and pretyped ေ.
+    // Ta’ang and Pa’O share Burmese editing rules while keeping their own
+    // layout identity for switching and suggestions.
     private var usesBurmeseComposition: Bool { regional?.composer == nil }
-    private var typingCode: String { regional == .taAng ? "und-Mymr-x-taang" : regional?.rawValue ?? language.rawValue }
+    private var typingCode: String {
+        switch regional {
+        case .taAng: return "und-Mymr-x-taang"
+        case .paO: return "blk"
+        default: return regional?.rawValue ?? language.rawValue
+        }
+    }
     private var rowGeometry: Language {
         regional?.fourRows == false ? .english : language
     }
@@ -380,7 +386,6 @@ final class KeyboardViewController: UIInputViewController {
     private var hapticStrength = HapticStrength.gentle
     private var numberRow = false
     private var paliSanskrit = false
-    private var paO = false
     private var keyboardScale = KeyboardScale()
     private var sizeDraft: KeyboardScale?
     private var toolPanel: KeyboardToolPanel?
@@ -685,8 +690,7 @@ final class KeyboardViewController: UIInputViewController {
         tapSoundVolume = choices.tapSoundVolume
         numberRow = choices.numberRow
         emojiRowEnabled = choices.emojiRow
-        paliSanskrit = choices.paliSanskrit
-        paO = choices.paO && choices.layouts.contains(.burmese)
+        paliSanskrit = choices.activePali
         enabledLayouts = choices.layouts
         activeLayout = .saved(in: enabledLayouts)
         keyboardScale = .current(choices)
@@ -733,7 +737,7 @@ final class KeyboardViewController: UIInputViewController {
         let savedLayout = TypingLayout.saved(in: enabledLayouts)
         let rebuildKeys = oldLayouts != enabledLayouts || activeLayout != savedLayout ||
             longPressDelay != savedDelay || numberRow != savedNumberRow
-            || paliSanskrit != choices.paliSanskrit || paO != (choices.paO && enabledLayouts.contains(.burmese))
+            || paliSanskrit != choices.activePali
             || (symbolPage == .numpad && myanmarDigits != savedDigits)
             || previousSwitchRequirement != needsInputModeSwitchKey
         myanmarDigits = savedDigits
@@ -744,8 +748,7 @@ final class KeyboardViewController: UIInputViewController {
         numberRow = savedNumberRow
         emojiRowEnabled = choices.emojiRow
         emojiRow.refresh()
-        paliSanskrit = choices.paliSanskrit
-        paO = choices.paO && choices.layouts.contains(.burmese)
+        paliSanskrit = choices.activePali
         let savedSuggestions = UserDefaults.standard.object(forKey: "wordSuggestions") as? Bool ?? true
         if savedSuggestions != wordSuggestions {
             wordSuggestions = savedSuggestions
@@ -1804,7 +1807,7 @@ final class KeyboardViewController: UIInputViewController {
         case nil:
             letterRows = regional?.rows(shift: shift, numberRow: numberRow, paliSanskrit: paliSanskrit) ??
                 KeyboardLayout.letters(language, shift: shift, numberRow: numberRow,
-                                       paliSanskrit: paliSanskrit, paO: paO)
+                                       paliSanskrit: paliSanskrit)
         }
         if numberRow && symbolPage == nil {
             let buttons = KeyboardLayout.numberKeys(language, punctuation: numberRowShowsPunctuation, regional: regional).map { digit in

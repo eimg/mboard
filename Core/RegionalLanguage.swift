@@ -12,6 +12,7 @@ enum TypingLayout: Equatable {
         if case .regional(let value) = self { return value }
         return nil
     }
+    var supportsPali: Bool { language == .burmese && extra?.composer == nil }
     var code: String { extra?.rawValue ?? language.rawValue }
     var title: String { extra?.title ?? language.title }
     var name: String { extra?.name ?? (self == .english ? "English" : "Burmese") }
@@ -36,12 +37,12 @@ enum TypingLayout: Equatable {
 /// Opt-in Myanmar-script keyboards. Burmese still owns the default layout.
 enum RegionalLanguage: String, CaseIterable, Sendable {
     case shan = "shn", mon = "mnw", karen = "ksw"
-    case easternPwo = "kjp", westernPwo = "pwo", taAng = "taAng"
+    case easternPwo = "kjp", westernPwo = "pwo", taAng = "taAng", paO = "paO"
 
     // A nil composer selects the shared Burmese editing rules.
-    var composer: RegionalLanguage? { self == .taAng ? nil : self }
+    var composer: RegionalLanguage? { self == .taAng || self == .paO ? nil : self }
     var hasDictionary: Bool { self == .shan || self == .mon || self == .karen }
-    var fourRows: Bool { self == .easternPwo || self == .taAng }
+    var fourRows: Bool { self == .easternPwo || composer == nil }
 
     var title: String {
         switch self {
@@ -51,6 +52,7 @@ enum RegionalLanguage: String, CaseIterable, Sendable {
         case .easternPwo: return "အရှေ့ပိုး"
         case .westernPwo: return "အနောက်ပိုး"
         case .taAng: return "ဟံမ်းတအာင်း"
+        case .paO: return "ပအိုဝ်ႏ"
         }
     }
 
@@ -62,6 +64,7 @@ enum RegionalLanguage: String, CaseIterable, Sendable {
         case .easternPwo: return "Eastern Pwo Karen"
         case .westernPwo: return "Western Pwo Karen"
         case .taAng: return "Ta’ang"
+        case .paO: return "Pa’O"
         }
     }
 
@@ -73,6 +76,7 @@ enum RegionalLanguage: String, CaseIterable, Sendable {
         case .easternPwo: return "အရှေ့ပိုးကရင် · ဖၠုံ"
         case .westernPwo: return "အနောက်ပိုးကရင် · ဖျိၩ့"
         case .taAng: return "တအာင်း"
+        case .paO: return "ပအိုဝ်ႏ"
         }
     }
 
@@ -85,8 +89,8 @@ enum RegionalLanguage: String, CaseIterable, Sendable {
     func rows(shift: Bool, numberRow: Bool, paliSanskrit: Bool = false) -> [[LetterKey]] {
         let map: Map
         switch self {
-        case .taAng:
-            return KeyboardLayout.taAngRows(shift: shift, numberRow: numberRow, paliSanskrit: paliSanskrit)
+        case .taAng, .paO:
+            return KeyboardLayout.myanmarRows(shift: shift, numberRow: numberRow, paliSanskrit: paliSanskrit, regional: self)
         case .shan:
             map = Map(base: [
                 "ၸ တ ၼ မ ဢ ပ ၵ င ဝ ႁ",
@@ -261,7 +265,7 @@ enum RegionalLanguage: String, CaseIterable, Sendable {
         case .shan: return first == "ေ" || first == "ႄ" || first == "ြ"
         case .easternPwo: return first == "ေ" || first == "ြ"
         case .karen, .westernPwo: return first == "ြ"
-        case .mon, .taAng: return false // These use separate composition rules.
+        case .mon, .taAng, .paO: return false // These use separate composition rules.
         }
     }
 

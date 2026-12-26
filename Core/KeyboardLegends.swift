@@ -178,17 +178,15 @@ enum KeyboardLayout {
     }
 
     static func letters(_ language: Language, shift: Bool, numberRow: Bool = false,
-                        paliSanskrit: Bool = false, paO: Bool = false) -> [[LetterKey]] {
+                        paliSanskrit: Bool = false) -> [[LetterKey]] {
         if language == .english { return shift ? englishUppercase : englishLowercase }
-        return myanmarRows(shift: shift, numberRow: numberRow, paliSanskrit: paliSanskrit, paO: paO, taAng: false)
+        return myanmarRows(shift: shift, numberRow: numberRow, paliSanskrit: paliSanskrit)
     }
 
-    static func taAngRows(shift: Bool, numberRow: Bool, paliSanskrit: Bool) -> [[LetterKey]] {
-        myanmarRows(shift: shift, numberRow: numberRow, paliSanskrit: paliSanskrit, paO: false, taAng: true)
-    }
-
-    private static func myanmarRows(shift: Bool, numberRow: Bool, paliSanskrit: Bool,
-                                    paO: Bool, taAng: Bool) -> [[LetterKey]] {
+    static func myanmarRows(shift: Bool, numberRow: Bool, paliSanskrit: Bool,
+                            regional: RegionalLanguage? = nil) -> [[LetterKey]] {
+        let taAng = regional == .taAng
+        let paO = regional == .paO
         let holds = paliSanskrit ? additionalBurmeseHolds : everydayBurmeseHolds
         return base.enumerated().map { row, letters in
             letters.enumerated().map { col, letter in

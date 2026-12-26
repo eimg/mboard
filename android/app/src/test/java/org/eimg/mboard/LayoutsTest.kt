@@ -125,7 +125,7 @@ class LayoutsTest {
             val base = normal.copy(numberRow = numbers)
             val standard = base.outputs()
             for (pali in flags) for (paO in flags) {
-                val layout = base.copy(paliSanskrit = pali, paO = paO)
+                val layout = base.copy(paliSanskrit = pali, regional = if (paO) RegionalLanguage.PA_O else null)
                 val values = layout.outputs()
                 assertEquals(layout.toString(), emptySet<String>(), standard - values)
                 assertEquals(emptySet<String>(), values.intersect(setOf("ႎ", "ဴ", "ႇ", "ႈ")))
@@ -137,12 +137,13 @@ class LayoutsTest {
     @Test fun paOTonesAndShortcutsChangeOnlyTheTopLetterRow() {
         for (pali in listOf(true, false)) for (numbers in listOf(true, false)) {
             val base = normal.copy(paliSanskrit = pali, numberRow = numbers)
-            val paO = base.copy(paO = true)
+            val paO = base.copy(regional = RegionalLanguage.PA_O)
             val index = if (numbers) 1 else 0
             val original = base.rows()
             val rows = paO.rows()
-            for (layout in listOf(base, paO)) {
-                val enabled = layout.copy(regional = RegionalLanguage.TA_ANG)
+            assertEquals("ပအိုဝ်ႏ", rows.last().single { it.command == Command.SPACE }.label)
+            run {
+                val enabled = base.copy(regional = RegionalLanguage.TA_ANG)
                 val keys = enabled.rows().drop(index)
                 assertEquals("ဟံမ်းတအာင်း", keys.last().single { it.command == Command.SPACE }.label)
                 assertEquals("ဈ ဝ ဋ ဴ ော ဪ ရ ဂ ဟ ၏".split(" "), keys[0].map { it.label })
@@ -169,7 +170,7 @@ class LayoutsTest {
             }
             val top = rows[index]
             assertEquals("ဈ ဝ ႏ ုံ ော ဪ ရ ဂ ဟ ꩻ".split(" "), top.map { it.label })
-            assertEquals(original.drop(index + 1), rows.drop(index + 1))
+            assertEquals(original.drop(index + 1).dropLast(1), rows.drop(index + 1).dropLast(1))
             for ((i, key) in top.withIndex()) {
                 val prior = original[index][i]
                 val choices = prior.choices.toMutableList()
@@ -178,9 +179,9 @@ class LayoutsTest {
                     if (i == 6) "့ႏ" else "ုဲ")
                 assertEquals(choices, key.choices)
             }
-            for (other in listOf(base.copy(shift = Shift.ONCE), base.copy(my = false),
-                    base.copy(layer = Layer.SYMBOLS), base.copy(layer = Layer.NUMPAD))) {
-                assertEquals(other.rows(), other.copy(paO = true).rows())
+            for (other in listOf(base.copy(shift = Shift.ONCE), base.copy(layer = Layer.SYMBOLS), base.copy(layer = Layer.NUMPAD))) {
+                fun Layout.keys() = rows().flatten().filter { it.command != Command.SPACE }
+                assertEquals(other.keys(), other.copy(regional = RegionalLanguage.PA_O).keys())
             }
         }
     }

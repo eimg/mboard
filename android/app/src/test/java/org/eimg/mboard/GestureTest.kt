@@ -298,7 +298,7 @@ class GestureTest {
 
     @Test fun paOTopRowSlidesAndCommaEmojiShortcut() {
         val rows = Layout(true, Layer.LETTERS, Shift.OFF, FieldRules(), false, "Next",
-            paliSanskrit = true, paO = true).rows()
+            paliSanskrit = true, regional = RegionalLanguage.PA_O).rows()
         for ((col, expected) in listOf(6 to "့ႏ", 7 to "ုဲ")) {
             val cap = key(rows.first()[col])
             cap.offsetLeftAndRight(col * 36)

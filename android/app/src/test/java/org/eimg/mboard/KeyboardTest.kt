@@ -1731,13 +1731,14 @@ class KeyboardTest {
         tap("တၢ်ဘျုး", "Space", "Switch to Eastern Pwo Karen", "ၯ", "ာ", "င", "်", "ႋ")
         tap("Space", "Switch to Western Pwo Karen", "Shift", "ၦ", "ၧ", "ၪ", "့")
         assertTrue(field.text.endsWith("ၦၧၪ့"))
-        tap("Delete", "Switch to Ta’ang", "Switch to Burmese", "က")
+        tap("Delete", "Switch to Ta’ang", "Switch to Pa’O", "Switch to Burmese", "က")
         assertEquals("မႂ်ႇသုင်ꧦၹႄ႟ တ္ၚဲ တၢ်ဘျုး ၯာင်ႋ ၦၧၪက", field.text.toString())
     }
 
     @Test fun singleLayoutAndEmptySelectionRestoreBurmese() {
         prefs.set("englishEnabled", false) // From the former Keyboard tools switch.
-        prefs.set("paO", true)
+        prefs.set("paO", true) // Existing extension preference.
+        prefs.set("paliSanskrit", true)
         Robolectric.buildActivity(org.eimg.mboard.ui.RegionalLanguages::class.java).setup().use { activity ->
             fun toggle(name: String) = activity.get().window.decorView.descendants()
                 .filterIsInstance<android.widget.Switch>().single { it.text.startsWith(name) }
@@ -1746,11 +1747,14 @@ class KeyboardTest {
             val paO = toggle("ပအိုဝ်ႏ")
             val taAng = toggle("တအာင်း")
             assertFalse(english.isChecked)
-            taAng.performClick()
+            val pali = toggle("ပါဠိ")
             burmese.performClick()
-            assertFalse(paO.isEnabled)
-            assertTrue(paO.isChecked)
-            assertFalse(prefs.paO)
+            assertTrue(paO.isEnabled && paO.isChecked)
+            assertTrue(pali.isEnabled && prefs.paliSanskrit)
+            start()
+            assertEquals(listOf("Pa’O"), service.languages.map { it.label })
+            taAng.performClick()
+            paO.performClick()
             val field = start()
             assertEquals(listOf("Ta’ang"), service.languages.map { it.label })
             assertFalse(view.descendants().any { it.contentDescription?.startsWith("Switch to ") == true })
@@ -1769,14 +1773,17 @@ class KeyboardTest {
             service.onStartInputView(service.currentInputEditorInfo, false)
             assertEquals("English", service.currentLanguage.label)
             assertEquals(1, service.languages.size)
+            assertFalse(pali.isEnabled)
+            assertTrue(pali.isChecked)
+            assertFalse(prefs.paliSanskrit)
             english.performClick()
             assertTrue(burmese.isChecked)
-            assertTrue(paO.isEnabled && prefs.paO)
+            assertTrue(pali.isEnabled && prefs.paliSanskrit)
             burmese.performClick()
             assertTrue(burmese.isChecked)
             service.onStartInputView(service.currentInputEditorInfo, false)
             assertEquals(listOf("Burmese"), service.languages.map { it.label })
-            tap("သ", "ႏ")
+            tap("သ", "ဋ")
         }
     }
 
@@ -1817,7 +1824,7 @@ class KeyboardTest {
         fun repha() = ra().createAccessibilityNodeInfo().actionList.singleOrNull { it.label == "ရေဖ" }
         start()
         assertNull(repha())
-        Robolectric.buildActivity(Practice::class.java).setup().use { controller ->
+        Robolectric.buildActivity(org.eimg.mboard.ui.RegionalLanguages::class.java).setup().use { controller ->
             val toggle = controller.get().window.decorView.descendants().filterIsInstance<android.widget.Switch>()
                 .single { it.text.contains("သက္ကတ") }
             toggle.performClick()
@@ -1836,14 +1843,14 @@ class KeyboardTest {
         assertFalse(prefs.flag("taAng"))
         Robolectric.buildActivity(org.eimg.mboard.ui.RegionalLanguages::class.java).setup().use { controller ->
             controller.get().window.decorView.descendants().filterIsInstance<android.widget.Switch>()
-                .single { it.text.contains("တအာင်း") }.performClick()
+                .single { it.text.startsWith("တအာင်း") }.performClick()
             prefs.set("paO", true)
             prefs.set("paliSanskrit", true)
             prefs.set("alternates", 1)
             assertTrue(prefs.flag("taAng"))
             val field = start()
             assertTrue(view.descendants().any { it.contentDescription == "သ" })
-            assertTrue(view.descendants().any { it.contentDescription == "ႏ" })
+            assertFalse(view.descendants().any { it.contentDescription == "ႏ" })
             tap("Switch to English", "Switch to Ta’ang")
             assertEquals("ဟံမ်းတအာင်း", service.currentLanguage.title)
             tap("ေ", "ႎ", "Shift", "ႏ")
@@ -1875,20 +1882,22 @@ class KeyboardTest {
             assertEquals("ႎေ သူသည်သဋကဿ", field.text.toString())
             tap("Space", "ႎ", "ႎ", "ူ")
             assertEquals("ႎေ သူသည်သဋကဿ သူ", field.text.toString())
-            tap("Switch to Burmese", "သ", "ုံ", "ႏ", "ꩻ")
+            tap("Switch to Pa’O", "သ", "ုံ", "ႏ", "ꩻ")
             assertTrue(field.text.endsWith("သုံႏꩻ"))
         }
     }
 
     @Test fun paOTonesAndPunctuationFollowThePreference() {
-        assertFalse(prefs.paO)
+        assertFalse(prefs.flag("paO"))
         Robolectric.buildActivity(org.eimg.mboard.ui.RegionalLanguages::class.java).setup().use { controller ->
             val toggle = controller.get().window.decorView.descendants().filterIsInstance<android.widget.Switch>()
-                .single { it.text.contains("ပအိုဝ်ႏ") }
-            assertTrue(toggle.text.contains("ꩻ") && toggle.text.contains("ႏ"))
+                .single { it.text.startsWith("ပအိုဝ်ႏ") }
             toggle.performClick()
             assertFalse(prefs.paliSanskrit)
             val field = start()
+            assertEquals("Burmese", service.currentLanguage.label)
+            tap("Switch to English", "Switch to Pa’O")
+            assertEquals("ပအိုဝ်ႏ", service.currentLanguage.title)
             tap("ပ", "အ", "ိ", "ု", "ဝ", "်", "ႏ")
             assertEquals("ပအိုဝ်ႏ", field.text.toString())
             tap("Delete")

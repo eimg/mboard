@@ -244,7 +244,8 @@ struct KeyboardPreferences: Codable, Equatable {
         var numberRow = false
         var emojiRow = false
         var paliSanskrit = false
-        var paO = false
+        var supportsPali: Bool { layouts.contains(where: \.supportsPali) }
+        var activePali: Bool { paliSanskrit && supportsPali }
         var languages = Set<String>()
         var burmeseEnabled = true
         var englishEnabled = true
@@ -287,8 +288,9 @@ struct KeyboardPreferences: Codable, Equatable {
     var numberRow: Bool?
     var emojiRow: Bool?
     var paliSanskrit: Bool?
+    // Former Burmese extensions, folded into languages on load.
     var paO: Bool?
-    var taAng: Bool? // Former Burmese extension, folded into languages on load.
+    var taAng: Bool?
     var languages: Set<String>?
     var burmeseEnabled: Bool?
     var englishEnabled: Bool?
@@ -309,6 +311,10 @@ struct KeyboardPreferences: Codable, Equatable {
         if preferences.taAng == true {
             preferences.languages = (preferences.languages ?? []).union([RegionalLanguage.taAng.rawValue])
         }
+        if preferences.paO == true {
+            preferences.languages = (preferences.languages ?? []).union([RegionalLanguage.paO.rawValue])
+        }
+        preferences.paO = nil
         preferences.taAng = nil
         return preferences
     }
@@ -326,7 +332,6 @@ struct KeyboardPreferences: Codable, Equatable {
                 numberRow: numberRow ?? legacy?.numberRow ?? false,
                 emojiRow: emojiRow ?? false,
                 paliSanskrit: paliSanskrit ?? false,
-                paO: paO ?? false,
                 languages: languages ?? [],
                 burmeseEnabled: burmeseEnabled ?? true,
                 englishEnabled: englishEnabled ?? legacy?.englishEnabled ?? true,

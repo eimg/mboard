@@ -112,9 +112,6 @@ class Practice : MBoardActivity() {
                 item(allowMicrophone, 0)
             }
             group {
-                item(settingSwitch("ပါဠိနှင့် သက္ကတ အက္ခရာများ", prefs.paliSanskrit) {
-                    prefs.set("paliSanskrit", it)
-                }, 0)
                 item(settingRow(RegionalLanguages.TITLE, kind = RowKind.PAGE) {
                     open(RegionalLanguages::class.java)
                 }, 0)

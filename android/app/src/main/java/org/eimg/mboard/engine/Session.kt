@@ -18,7 +18,7 @@ internal class Session(private val editor: Editor) {
     private val monTail get() = text.drop(monPrefix.length)
     private var markedText = ""
     var regional: RegionalLanguage? = null
-    private val regionalComposer get() = regional?.takeUnless { it == RegionalLanguage.TA_ANG }
+    private val regionalComposer get() = regional?.takeUnless { it.usesBurmeseComposition }
     val usesBurmeseComposition get() = regionalComposer == null
     private var start = -1
     private var literal = true

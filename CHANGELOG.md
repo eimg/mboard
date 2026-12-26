@@ -3,7 +3,9 @@
 ## 0.8.0 · iOS build 42 · Android build 27 · Unreleased
 
 - Choose all keyboards, including **ဗမာ (မြန်မာ)** and **English**, in **MBoard → ကီးဘုတ်ဘာသာစကားများ**. Keep one for a wider Space key. Turning off the last keyboard restores Burmese.
-- **တအာင်း** now has its own keyboard on iOS and Android. Existing selections carry over. Hold the globe and choose **ဟံမ်းတအာင်း**. Tap **◌ဴ** on the top row or hold it for **◌ုံ**. Use Shift or a short hold on **ည**, **ယ** and **◌း** for **◌ႇ**, **◌ႈ** and **◌ႏ**. Burmese keeps its own keys, including the optional Pa’O tones.
+- **တအာင်း** now has its own keyboard on iOS and Android. Existing selections carry over. Hold the globe and choose **ဟံမ်းတအာင်း**. Tap **◌ဴ** on the top row or hold it for **◌ုံ**. Use Shift or a short hold on **ည**, **ယ** and **◌း** for **◌ႇ**, **◌ႈ** and **◌ႏ**.
+- **ပအိုဝ်ႏ** now has its own keyboard. Existing Pa’O users can select it from the globe menu. Burmese keeps **ဋ** and **၏**.
+- Find Pali & Sanskrit under **ကီးဘုတ်ဘာသာစကားများ → အပိုအက္ခရာများ**. It works with Burmese, Ta’ang and Pa’O.
 - Turn on **Emoji တန်း (Emoji Row)** below Number Row in Keyboard Preferences for eight shortcuts above the toolbar. Hold an emoji for available variations.
 - **MBoard Pro** adds optional online dictation, voice instructions and draft editing. It starts off and requires an invitation code. Android verifies supported installations automatically. On both platforms, turning Pro back on checks your registration without asking for the code again while access is still valid. Standard dictation and MSpeech Lite still work offline.
 - In **Language Tools**, Pro translation keeps the five main targets and adds **More Languages** for Chinese, Hindi, Indonesian, Vietnamese, Arabic, French, German, Spanish, Italian, Portuguese, Russian, Dutch, Polish, Turkish and Ukrainian.

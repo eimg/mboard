@@ -22,6 +22,7 @@ internal data class TypingLanguage(val my: Boolean, val regional: RegionalLangua
     val title get() = regional?.title ?: if (my) "မြန်မာ" else "English"
     val label get() = regional?.label ?: if (my) "Burmese" else "English"
 
+    val supportsPali get() = my && (regional == null || regional.usesBurmeseComposition)
     val preference get() = regional?.preference ?: if (my) "ဗမာ (မြန်မာ)" else "English"
     val preferenceKey get() = regional?.code ?: if (my) "burmeseEnabled" else "englishEnabled"
 

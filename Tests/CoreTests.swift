@@ -485,7 +485,6 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(fresh.tapSoundVolume, .normal)
         XCTAssertEqual(fresh.longPressDelay, .short)
         XCTAssertFalse(fresh.paliSanskrit)
-        XCTAssertFalse(fresh.paO)
         XCTAssertTrue(fresh.languages.isEmpty)
         XCTAssertFalse(fresh.numberRow)
         XCTAssertFalse(fresh.emojiRow)
@@ -537,9 +536,10 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(KeyboardPreferences.load(from: file).activeChoices(legacy: legacy).tapSoundVolume, .normal)
         XCTAssertEqual(choices.keycapFontSize, .smaller)
         XCTAssertTrue(choices.paliSanskrit)
-        XCTAssertTrue(choices.paO)
-        XCTAssertEqual(choices.languages, ["shn", RegionalLanguage.taAng.rawValue])
+        XCTAssertEqual(choices.languages, ["shn", RegionalLanguage.taAng.rawValue, RegionalLanguage.paO.rawValue])
         preferences = KeyboardPreferences.load(from: file)
+        XCTAssertNil(preferences.paO)
+        preferences.languages?.remove(RegionalLanguage.paO.rawValue)
         XCTAssertNil(preferences.taAng)
         preferences.languages?.remove(RegionalLanguage.taAng.rawValue)
         try preferences.save(to: file)
@@ -629,8 +629,8 @@ final class CoreTests: XCTestCase {
             func outputs(pali: Bool, paO: Bool) -> Set<String> {
                 var values = Set<String>()
                 for shift in [false, true] {
-                    let rows = KeyboardLayout.letters(.burmese, shift: shift, numberRow: numbers,
-                                                      paliSanskrit: pali, paO: paO)
+                    let rows = KeyboardLayout.myanmarRows(shift: shift, numberRow: numbers,
+                                                          paliSanskrit: pali, regional: paO ? .paO : nil)
                     for key in rows.joined() {
                         values.insert(key.text)
                         values.formUnion(key.alternatives)
@@ -666,7 +666,7 @@ final class CoreTests: XCTestCase {
             let current = choices()
             return settings.setLayout(layout, enabled: enabled, current: current)
         }
-        settings.paO = true
+        settings.paliSanskrit = true
         XCTAssertFalse(toggle(taAng, true))
         XCTAssertFalse(toggle(.burmese, false))
         XCTAssertEqual(choices().layouts, [taAng])
@@ -676,9 +676,14 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(TypingLayout.saved(in: choices().layouts, defaults: defaults), taAng)
         XCTAssertFalse(toggle(taAng, false))
         XCTAssertEqual(TypingLayout.saved(in: choices().layouts, defaults: defaults), .english)
+        XCTAssertFalse(choices().activePali)
+        XCTAssertTrue(choices().paliSanskrit)
+        XCTAssertFalse(toggle(.regional(.paO), true))
+        XCTAssertTrue(choices().activePali)
+        XCTAssertFalse(toggle(.regional(.paO), false))
         XCTAssertTrue(toggle(.english, false))
         XCTAssertEqual(choices().layouts, [.burmese])
-        XCTAssertTrue(choices().paO)
+        XCTAssertTrue(choices().activePali)
         XCTAssertTrue(toggle(.burmese, false))
         XCTAssertEqual(TypingLayout.saved(in: choices().layouts, defaults: defaults), .burmese)
         settings.burmeseEnabled = false
@@ -720,10 +725,13 @@ final class CoreTests: XCTestCase {
     }
 
     func testPaOTopRowAndShortcuts() {
+        XCTAssertEqual(RegionalLanguage.paO.title, "ပအိုဝ်ႏ")
+        XCTAssertFalse(RegionalLanguage.paO.hasDictionary)
+        XCTAssertTrue(RegionalLanguage.paO.fourRows)
         for numbers in [false, true] {
             for pali in [false, true] {
                 let standard = KeyboardLayout.letters(.burmese, shift: false, numberRow: numbers, paliSanskrit: pali)
-                let rows = KeyboardLayout.letters(.burmese, shift: false, numberRow: numbers, paliSanskrit: pali, paO: true)
+                let rows = RegionalLanguage.paO.rows(shift: false, numberRow: numbers, paliSanskrit: pali)
                 XCTAssertEqual(rows[0].map(\.text), ["ဈ", "ဝ", "ႏ", "ုံ", "ော", "ဪ", "ရ", "ဂ", "ဟ", "ꩻ"])
                 XCTAssertEqual(rows.dropFirst().joined().map(\.text), standard.dropFirst().joined().map(\.text))
                 XCTAssertEqual(rows.dropFirst().joined().map(\.alternatives), standard.dropFirst().joined().map(\.alternatives))
@@ -735,7 +743,7 @@ final class CoreTests: XCTestCase {
                     }
                     XCTAssertEqual(key.alternatives, expected)
                 }
-                let shifted = KeyboardLayout.letters(.burmese, shift: true, numberRow: numbers, paO: true)
+                let shifted = RegionalLanguage.paO.rows(shift: true, numberRow: numbers, paliSanskrit: pali)
                 XCTAssertEqual(shifted[0].map(\.text), numbers ? KeyboardLayout.topShift : KeyboardLayout.shifted[0])
             }
         }

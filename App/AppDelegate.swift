@@ -148,7 +148,7 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
     private lazy var practiceCell = makePracticeCell()
     private enum SetupRow {
         case setup, tryKeyboard, setupHelp, practice, accessReminder, keyboardGuide
-        case onDemandDictation, savedText, paliSanskrit, languages, readingVoices, savedAudio, translation, handwriting, themes, information
+        case onDemandDictation, savedText, languages, readingVoices, savedAudio, translation, handwriting, themes, information
     }
 
     private var setupCheck: Task<Void, Never>?
@@ -163,7 +163,7 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
     private let homeSections: [(title: String?, rows: [SetupRow])] = [
         ("စာရိုက်စမ်းရန်", [.practice]),
         (nil, [.onDemandDictation]),
-        (nil, [.paliSanskrit, .languages]),
+        (nil, [.languages]),
         (nil, [.savedText]),
         (nil, [.readingVoices, .savedAudio]),
         (nil, [.translation, .handwriting, .themes, .keyboardGuide, .information])
@@ -265,7 +265,6 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
                   let path = tableView.indexPath(for: cell) else { continue }
             switch sections[path.section].rows[path.row] {
             case .onDemandDictation: toggle.isOn = directVoiceEnabled
-            case .paliSanskrit: toggle.isOn = paliEnabled
             default: break
             }
         }
@@ -562,21 +561,6 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
             content.textProperties.color = view.tintColor
             cell.accessibilityIdentifier = "savedText"
             cell.accessoryType = .disclosureIndicator
-        case .paliSanskrit:
-            content.text = "ပါဠိနှင့် သက္ကတ အက္ခရာများ"
-            content.textProperties.numberOfLines = 0
-            content.directionalLayoutMargins.top = 12
-            content.directionalLayoutMargins.bottom = 16
-            cell.contentConfiguration = content
-            let toggle = UISwitch()
-            toggle.isOn = paliEnabled
-            toggle.accessibilityLabel = content.text
-            cell.accessibilityIdentifier = "paliSanskritRow"
-            toggle.accessibilityIdentifier = "paliSanskrit"
-            toggle.addTarget(self, action: #selector(changePali(_:)), for: .valueChanged)
-            cell.accessoryView = toggle
-            cell.selectionStyle = .none
-            return cell
         case .languages:
             content.text = KeyboardPreferencesController.Page.languages.rawValue
             content.directionalLayoutMargins.top = 12
@@ -647,11 +631,6 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
             let screen = UIHostingController(rootView: SavedTextLibrary())
             screen.title = "Saved Text"
             navigationController?.pushViewController(screen, animated: true)
-        case .paliSanskrit:
-            if let toggle = tableView.cellForRow(at: indexPath)?.accessoryView as? UISwitch {
-                toggle.setOn(!toggle.isOn, animated: true)
-                changePali(toggle)
-            }
         case .languages:
             endTyping()
             navigationController?.pushViewController(KeyboardPreferencesController(page: .languages), animated: true)
@@ -681,22 +660,6 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
     func openTranslation() {
         endTyping()
         navigationController?.pushViewController(UIHostingController(rootView: TranslationSetup()), animated: true)
-    }
-
-    private var paliEnabled: Bool {
-        KeyboardPreferences.load(from: KeyboardPreferences.sharedFile).paliSanskrit == true
-    }
-
-    @objc private func changePali(_ toggle: UISwitch) {
-        let file = KeyboardPreferences.sharedFile
-        var preferences = KeyboardPreferences.load(from: file)
-        preferences.paliSanskrit = toggle.isOn
-        do {
-            try preferences.save(to: file)
-        } catch {
-            toggle.setOn(paliEnabled, animated: true)
-            showSaveError()
-        }
     }
 
     private var directVoiceEnabled: Bool {

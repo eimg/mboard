@@ -27,7 +27,7 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
     private enum Section: Int, CaseIterable {
         case capitalization, keyAlternatives, alternateGesture, numberRow, emojiRow, keyboardHeight, keycapFontSize
         case haptics, hapticStrength, tapSound, longPressDelay, aaCorrection, englishLabelSize
-        case tapSoundVolume, languages
+        case tapSoundVolume, languages, supplementary
 
         var adjustment: KeyboardAdjustment? {
             switch self {
@@ -41,6 +41,7 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
         var title: String {
             switch self {
             case .languages: return Page.languages.rawValue
+            case .supplementary: return "အပိုအက္ခရာများ"
             case .aaCorrection: return "ရေးချ (ာ) နှင့် မောက်ချ (ါ) ကို အလိုအလျောက်"
             case .capitalization: return "အင်္ဂလိပ်စာများစာလုံးကြီးနှင့်စခြင်း"
             case .keyAlternatives: return "အစားထိုးအက္ခရာများ"
@@ -64,13 +65,6 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
         let title: String
         let example: String?
     }
-
-    private enum LanguageOption {
-        case keyboard(TypingLayout)
-        case paO
-    }
-
-    private static let languageOptions = TypingLayout.all.map(LanguageOption.keyboard) + [.paO]
 
     private static let preferenceSections: [Section] = [
         .capitalization, .keyAlternatives, .alternateGesture, .numberRow, .emojiRow,
@@ -129,7 +123,8 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         switch sections[section] {
-        case .languages: return Self.languageOptions.count
+        case .languages: return TypingLayout.all.count
+        case .supplementary: return 1
         case .capitalization: return capitalizationStyles.count
         case .alternateGesture: return AlternateGesture.allCases.count
         case .keyAlternatives, .numberRow, .emojiRow, .aaCorrection: return enabledStates.count
@@ -143,7 +138,7 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
     }
 
     func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
-        guard page == .preferences else { return nil }
+        guard sections[section] != .languages else { return nil }
         let header = UITableViewHeaderFooterView(reuseIdentifier: nil)
         let title = sections[section].title
         let label = makeGuideTextView(title, style: .footnote, color: .secondaryLabel,
@@ -167,14 +162,19 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
         let section = sections[indexPath.section]
         switch section {
         case .languages:
-            switch Self.languageOptions[indexPath.row] {
-            case .keyboard(let language):
-                return (Choice(id: language.code, title: language.preference, example: language == .burmese ? languageNotice : nil),
-                        activeChoices.layouts.contains(language))
-            case .paO:
-                return (Choice(id: "paO", title: "ပအိုဝ်ႏ", example: "မြန်မာကီးဘုတ်တွင် ꩻ နှင့် ႏ ထည့်ရန်"),
-                        activeChoices.paO)
+            let language = TypingLayout.all[indexPath.row]
+            let hint: String?
+            switch language {
+            case .burmese: hint = languageNotice
+            case .english: hint = "တိုင်းရင်းသားဘာသာစကားများအတွက် ă၊ ṭ၊ ā၊ ø စသည့် အက္ခရာများကို ဖိထားပြီး ရိုက်နိုင်သည်။"
+            case .regional: hint = nil
             }
+            return (Choice(id: language.code, title: language.preference, example: hint),
+                    activeChoices.layouts.contains(language))
+        case .supplementary:
+            return (Choice(id: "paliSanskrit", title: "ပါဠိနှင့် သက္ကတ အက္ခရာများ",
+                           example: "မြန်မာ၊ တအာင်းနှင့် ပအိုဝ်ႏ ကီးဘုတ်များတွင် အသုံးပြုနိုင်သည်။"),
+                    activeChoices.paliSanskrit)
         case .aaCorrection:
             let enabled = enabledStates[indexPath.row]
             return (Choice(id: enabled ? "aaCorrection.on" : "aaCorrection.off",
@@ -360,7 +360,7 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
         stack.translatesAutoresizingMaskIntoConstraints = false
         cell.contentView.addSubview(stack)
         let section = sections[indexPath.section]
-        let hasSwitch = section == .languages
+        let hasSwitch = section == .languages || section == .supplementary
         // Myanmar glyphs sit low in TextKit's line box. Shift the whole label
         // stack up without changing the row height or the switch's center.
         let padding: CGFloat = 10
@@ -375,7 +375,7 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
         if hasSwitch {
             let toggle = UISwitch()
             toggle.isOn = selected
-            if case .paO = Self.languageOptions[indexPath.row], !activeChoices.layouts.contains(.burmese) {
+            if section == .supplementary && !activeChoices.supportsPali {
                 toggle.isEnabled = false
                 stack.alpha = 0.45
             }
@@ -424,7 +424,7 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
         }
         var updated = preferences
         switch sections[indexPath.section] {
-        case .languages:
+        case .languages, .supplementary:
             setToggle(at: indexPath, enabled: !choice(at: indexPath).selected)
             return
         case .aaCorrection: updated.correctsAA = enabledStates[indexPath.row]
@@ -453,11 +453,11 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
     private func setToggle(at indexPath: IndexPath, enabled: Bool) {
         var updated = preferences
         languageNotice = nil
-        switch Self.languageOptions[indexPath.row] {
-        case .paO:
-            guard activeChoices.layouts.contains(.burmese) else { return }
-            updated.paO = enabled
-        case .keyboard(let language):
+        if sections[indexPath.section] == .supplementary {
+            guard activeChoices.supportsPali else { return }
+            updated.paliSanskrit = enabled
+        } else {
+            let language = TypingLayout.all[indexPath.row]
             if updated.setLayout(language, enabled: enabled, current: activeChoices) {
                 languageNotice = "အနည်းဆုံး ဘာသာစကားတစ်ခု ဖွင့်ထားရန် လိုအပ်ပါတယ်။"
             }
@@ -505,7 +505,7 @@ final class KeyboardPreferencesController: UIViewController, UITableViewDataSour
     @objc private func reloadChoices() {
         preferences = KeyboardPreferences.load(from: file)
         activeChoices = preferences.activeChoices(from: file)
-        sections = page == .languages ? [.languages] : Self.preferenceSections.filter {
+        sections = page == .languages ? [.languages, .supplementary] : Self.preferenceSections.filter {
             $0 != .tapSoundVolume || activeChoices.tapSound == .mboard
         }
         scale = .current(activeChoices)

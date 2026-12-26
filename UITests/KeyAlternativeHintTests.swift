@@ -71,7 +71,7 @@ final class KeyAlternativeHintTests: XCTestCase {
         let board = UIView(frame: CGRect(x: 0, y: 0, width: 402, height: 300))
         let popup = KeyPopup()
         let rows = RegionalLanguage.taAng.rows(shift: false, numberRow: false, paliSanskrit: true)
-        let paO = KeyboardLayout.letters(.burmese, shift: false, paliSanskrit: true, paO: true)
+        let paO = RegionalLanguage.paO.rows(shift: false, numberRow: false, paliSanskrit: true)
         for (row, col, expected) in [(0, 1, "၂"), (0, 7, "၈"), (1, 3, "မ္ဖ"), (1, 6, "က္လ"),
                                      (1, 1, "တွ"), (1, 2, "န္ထ"), (0, 6, "့ႏ"), (0, 7, "ုဲ"), (0, 9, "၀"), (0, 2, "ဋ္ဌ"),
                                      (0, 6, "ရ်္"), (3, 3, "ၙ"), (2, 2, "ိုက်"), (2, 5, "ႇ"), (2, 9, "ႈ"),
@@ -246,7 +246,6 @@ final class KeyAlternativeHintTests: XCTestCase {
             + KeyboardLayout.letters(.english, shift: false).flatMap { $0 }
             + KeyboardLayout.letters(.english, shift: true).flatMap { $0 }
             + KeyboardLayout.numberKeys(.burmese, punctuation: false)
-            + KeyboardLayout.letters(.burmese, shift: false, paO: true).flatMap { $0 }.filter { ["ႏ", "ꩻ"].contains($0.text) }
             + [KeyboardLayout.period, KeyboardLayout.burmesePeriod(), KeyboardLayout.burmesePeriod(regional: .shan)]
         for (width, height, scale, percent) in [(CGFloat(25), CGFloat(41), CGFloat(1), 100),
                                                  (39, 43, 1, 100), (70, 24, 1, 100), (95, 60, 1.3, 100),

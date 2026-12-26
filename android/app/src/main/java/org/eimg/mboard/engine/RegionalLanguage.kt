@@ -7,16 +7,18 @@ internal enum class RegionalLanguage(val code: String, val title: String, val la
     KAREN("ksw", "ကညီ", "S’gaw Karen", "စကောကရင် · ကညီ"),
     EASTERN_PWO("kjp", "အရှေ့ပိုး", "Eastern Pwo Karen", "အရှေ့ပိုးကရင် · ဖၠုံ"),
     WESTERN_PWO("pwo", "အနောက်ပိုး", "Western Pwo Karen", "အနောက်ပိုးကရင် · ဖျိၩ့"),
-    // The existing extension preference now enables this layout in the language switcher.
-    TA_ANG("taAng", "ဟံမ်းတအာင်း", "Ta’ang", "တအာင်း");
+    // Reuse the old extension preferences to enable the corresponding layouts.
+    TA_ANG("taAng", "ဟံမ်းတအာင်း", "Ta’ang", "တအာင်း"),
+    PA_O("paO", "ပအိုဝ်ႏ", "Pa’O", "ပအိုဝ်ႏ");
 
     val hasDictionary get() = this == SHAN || this == MON || this == KAREN
-    val fourRows get() = this == EASTERN_PWO || this == TA_ANG
+    val usesBurmeseComposition get() = this == TA_ANG || this == PA_O
+    val fourRows get() = this == EASTERN_PWO || usesBurmeseComposition
 
     private class Keys(val base: List<String>, val shift: List<String>, val extra: Map<String, String>)
 
     private val keys by lazy { when (this) {
-        TA_ANG -> null // Shares the Burmese row builder.
+        TA_ANG, PA_O -> null // Shares the Burmese row builder.
         SHAN -> Keys(listOf(
                 "ၸ တ ၼ မ ဢ ပ ၵ င ဝ ႁ",
                 "ေ ႄ ိ ် ွ ႉ ႇ ု ူ ႈ",
@@ -114,7 +116,7 @@ internal enum class RegionalLanguage(val code: String, val title: String, val la
     val digits get() = if (this == SHAN) "႑႒႓႔႕႖႗႘႙႐" else "၁၂၃၄၅၆၇၈၉၀"
 
     fun rows(shift: Boolean, numberRow: Boolean, paliSanskrit: Boolean = false): List<List<Key>> {
-        val map = keys ?: return Layouts.taAngRows(shift, numberRow, paliSanskrit)
+        val map = keys ?: return Layouts.myanmarRows(shift, numberRow, paliSanskrit, this)
         return map.rows(shift, numberRow)
     }
 
@@ -167,7 +169,7 @@ internal enum class RegionalLanguage(val code: String, val title: String, val la
         SHAN -> first in "ေႄြ"
         EASTERN_PWO -> first in "ေြ"
         KAREN, WESTERN_PWO -> first == 'ြ'
-        MON, TA_ANG -> false // These use separate composition rules.
+        MON, TA_ANG, PA_O -> false // These use separate composition rules.
     }
 
     private fun medial(c: Char) = c in "ျြွှၞၟၠႂ"

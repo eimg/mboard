@@ -24,6 +24,7 @@ import android.view.inputmethod.InputMethodManager
 import android.view.inspector.WindowInspector
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import org.eimg.mboard.engine.RegionalLanguage
 import org.eimg.mboard.handwriting.BurmeseInk
 import org.eimg.mboard.handwriting.InkModel
 import org.eimg.mboard.handwriting.InkState
@@ -924,14 +925,15 @@ class Smoke : Instrumentation() {
                 publicSpeechSample()
                 return@runCatching
             }
-            if (suite == "smoke") {
-                val prefs = Prefs(targetContext)
-                for (code in listOf("shn", "mnw", "ksw", "kjp", "pwo", "taAng", "paO", "paliSanskrit")) prefs.set(code, true)
-            }
-            if (suite == "store") {
+            if (suite == "smoke" || suite == "store") {
                 Prefs(targetContext).apply {
-                    set("systemColors", false)
-                    for (code in listOf("shn", "mnw", "ksw", "kjp", "pwo", "taAng", "emojiRow")) set(code, true)
+                    for (language in RegionalLanguage.entries) set(language.code, true)
+                    if (suite == "store") {
+                        set("systemColors", false)
+                        set("emojiRow", true)
+                    } else {
+                        set("paliSanskrit", true)
+                    }
                 }
             }
             if (suite == "assist") {
@@ -1272,6 +1274,10 @@ class Smoke : Instrumentation() {
                     expect("B ခႎေသူ A")
                     tap("ႎ", longPress = true)
                     expect("B ခႎေသူသ A")
+                    tap("Switch to Pa’O")
+                    tap("ႏ")
+                    expect("B ခႎေသူသႏ A")
+                    tap("Delete")
                     tap("Switch to Burmese")
                     tap("သ")
                     tap("ုံ")

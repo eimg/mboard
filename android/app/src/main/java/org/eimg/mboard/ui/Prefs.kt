@@ -59,8 +59,8 @@ internal class Prefs(context: Context) {
     val spacing get() = flag("spacing", true)
     val doubleSpace get() = flag("doubleSpace", true)
     val alternates get() = choice("alternates", 0, 3)
-    val paliSanskrit get() = flag("paliSanskrit")
-    val paO get() = flag("paO") && TypingLanguage.Burmese in enabledLayouts()
+    val supportsPali get() = enabledLayouts().any { it.supportsPali }
+    val paliSanskrit get() = flag("paliSanskrit") && supportsPali
     val numbers get() = flag("numbers")
     val emojiRow get() = flag("emojiRow")
     val recentEmoji get() = if (flag("rememberEmoji", true))
