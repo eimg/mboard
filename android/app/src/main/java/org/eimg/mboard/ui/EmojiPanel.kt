@@ -210,7 +210,7 @@ internal class EmojiPanel(
             }, context.dp(48), -1)
             if (browsing) {
                 val erase = KeyCap(context, Key("⌫", command = Command.DELETE, name = "Delete"),
-                    this@EmojiPanel, prefs, false, context.colors, 18, KeyPopup(context), BurmeseMetrics(context, 18))
+                    this@EmojiPanel, prefs, false, context.colors, 18, KeyPopup(context), KeyMetrics(context, 18))
                 deleteKey = erase
                 addView(erase, context.dp(48), -1)
             }

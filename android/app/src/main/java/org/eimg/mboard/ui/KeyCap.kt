@@ -46,10 +46,11 @@ internal fun keyFace(value: String): String {
         type == Character.COMBINING_SPACING_MARK.toInt()) "◌" + value else value
 }
 
-/** Use the actual Myanmar fallback font, including the ink above and below the line. */
-internal class BurmeseMetrics(private val context: Context, private val font: Int) {
+/** Measure shared vertical bounds once per keyboard, including Myanmar fallback marks. */
+internal class KeyMetrics(private val context: Context, private val font: Int) {
     private val letters by lazy { measure(Layouts.burmeseLegends) }
     private val numbers by lazy { measure(listOf("၁၂၃၄၅၆၇၈၉၀")) }
+    val english by lazy { measure(listOf("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")) }
 
     private fun measure(values: List<String>): Rect {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = context.dp(font).toFloat() }
@@ -63,7 +64,7 @@ internal class BurmeseMetrics(private val context: Context, private val font: In
         }
     }
 
-    fun reference(label: String) = if (label.all { it in '၀'..'၉' }) numbers else letters
+    fun myanmar(label: String) = if (label.all { it in '၀'..'၉' }) numbers else letters
 }
 
 /** Adjacent faces share the gap, including the odd pixel on fractional densities.
@@ -87,14 +88,18 @@ private fun Context.widthScale(w: Int, box: Rect) =
  * Use the middle pair of capacities so a wide outlier cannot cap the row. */
 internal fun Context.labelLimit(my: Boolean, size: Dimensions, w: Int, h: Int, hints: Boolean, gap: Int): Int {
     val font = (size.font * 1.5f).roundToInt()
-    val metrics = BurmeseMetrics(this, font)
+    val metrics = KeyMetrics(this, font)
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = dp(font).toFloat() }
     val box = Rect()
+    val top = hintSpace(h, size.keyScale, hints)
     val capacities = Layouts.sizingRow(my).map { key ->
-        val top = hintSpace(h, size.keyScale, hints && (my || key.choices.isNotEmpty()
-            || key.label.singleOrNull()?.isLetter() == true))
         paint.getTextBounds(key.label, 0, key.label.length, box)
-        val height = heightScale(h, top, if (my) metrics.reference(key.label) else box, gap)
+        val reference = when {
+            my -> metrics.myanmar(key.label)
+            top > 0 -> metrics.english
+            else -> box
+        }
+        val height = heightScale(h, top, reference, gap)
         minOf(height, widthScale(w, box)) * paint.textSize
     }.sorted()
     val mid = capacities.size / 2
@@ -109,7 +114,7 @@ internal class KeyCap(
     context: Context, private var key: Key, private val target: TouchTarget,
     private val prefs: Prefs, private val privateField: Boolean,
     private val palette: Palette, private val font: Int, private val popup: KeyPopup,
-    private val metrics: BurmeseMetrics, private val keyScale: Float = 1f, private val baseFont: Int = font,
+    private val metrics: KeyMetrics, private val keyScale: Float = 1f, private val baseFont: Int = font,
     val spacing: KeySpacing = KeySpacing(context.dp(4), context.dp(4))
 ) : Button(context) {
     val singleRowHold get() = key.singleRowHold
@@ -267,6 +272,7 @@ internal class KeyCap(
         }
         val myanmar = key.label.any { it in 'က'..'႟' || it in '\uA9E0'..'\uA9FF' || it in '\uAA60'..'\uAA7F' }
         val burmese = !special && smile == null && myanmar
+        val english = !special && !myanmar && key.label.singleOrNull()?.isLetter() == true
         val top = when {
             smile != null -> {
                 val side = minOf(context.dp(scaled(15)), w / 2, h * 32 / 100)
@@ -274,8 +280,7 @@ internal class KeyCap(
                 smile.setBounds((w - side) / 2, y, (w + side) / 2, y + side)
                 y + side
             }
-            else -> context.hintSpace(h, keyScale, hint != null || prefs.hints && !privateField &&
-                (burmese || !myanmar && !special && key.label.singleOrNull()?.isLetter() == true))
+            else -> context.hintSpace(h, keyScale, hint != null || prefs.hints && !privateField && (burmese || english))
         }
         if (top > 0) hint?.let {
             // Even a short hint can contain a stack or kinzi above the nominal font ascent.
@@ -290,7 +295,11 @@ internal class KeyCap(
         }
         paint.textSize = context.dp(size).toFloat()
         paint.getTextBounds(legend, 0, legend.length, box)
-        val reference = if (burmese) metrics.reference(key.label) else box
+        val reference = when {
+            burmese -> metrics.myanmar(key.label)
+            english && top > 0 -> metrics.english
+            else -> box
+        }
         val scale = context.heightScale(h, top, reference, spacing.vertical)
         val centerY = (h + top) * .5f + spacing.centerOffset
         paint.textSize *= minOf(scale, context.widthScale(w, box))
@@ -306,7 +315,8 @@ internal class KeyCap(
                 smile.setBounds(smile.bounds.left, y, smile.bounds.right, y + smile.bounds.height())
                 (smile.bounds.bottom + gap - box.top).toFloat()
             }
-            burmese -> centerY - reference.exactCenterY() * scale
+            // Width fitting can shrink a W or m, but must not move its baseline.
+            burmese || english && top > 0 -> centerY - reference.exactCenterY() * scale
             smile != null || myanmar -> centerY - box.exactCenterY()
             else -> (centerY - (fm.ascent + fm.descent) * .5f)
                 .coerceAtMost(h - spacing.bottom - context.dp(1) - box.bottom.toFloat())

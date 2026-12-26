@@ -260,7 +260,8 @@ final class KeyAlternativeHintTests: XCTestCase {
                 key.layer.borderWidth = 0
                 key.layer.shadowOpacity = 0
                 key.updateSizing(scale: scale, labelPercent: percent)
-                key.setAlternativeHint(letter.alternatives[letter.defaultIndex])
+                key.letter = letter
+                key.showAlternativeHint(true)
                 key.layoutIfNeeded()
                 let labels = key.subviews.compactMap { $0 as? UILabel }
                 XCTAssertEqual(labels.count, 2, description)
@@ -293,14 +294,11 @@ final class KeyAlternativeHintTests: XCTestCase {
     func testEnglishLetterLabelsStayAlignedWhenHintsAreOn() throws {
         for size in [CGSize(width: 35, height: 42), CGSize(width: 32, height: 28)] {
             var centers: [CGPoint] = []
-            for letter in KeyboardLayout.letters(.english, shift: false).flatMap({ $0 }) {
+            for letter in [false, true].flatMap({ KeyboardLayout.letters(.english, shift: $0).joined() }) {
                 let key = KeyButton(title: letter.text)
                 key.frame = CGRect(origin: .zero, size: size)
                 key.letter = letter
-                key.setReservesAlternateHintSpace(true)
-                if letter.alternatives.indices.contains(letter.defaultIndex) {
-                    key.setAlternativeHint(letter.alternatives[letter.defaultIndex])
-                }
+                key.showAlternativeHint(true)
                 key.layoutIfNeeded()
                 let label = try XCTUnwrap(key.subviews.compactMap { $0 as? UILabel }.first { $0.text == letter.text })
                 centers.append(label.convert(CGPoint(x: label.bounds.midX, y: label.bounds.midY), to: key))

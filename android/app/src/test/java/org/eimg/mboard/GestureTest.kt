@@ -52,7 +52,7 @@ class GestureTest {
                     boardWidth: Int = 360, left: Int = 0, top: Int = 150): KeyCap {
         popup = KeyPopup(activity)
         val cap = KeyCap(activity, value, target, Prefs(activity), secret, light, 20, popup,
-            BurmeseMetrics(activity, 20))
+            KeyMetrics(activity, 20))
         val root = FrameLayout(activity)
         root.addView(cap, FrameLayout.LayoutParams(boardWidth / 10, 44).apply { leftMargin = left; topMargin = top })
         root.addView(popup, -1, -1)
@@ -215,7 +215,7 @@ class GestureTest {
     @Test fun overlappingTapsShareOnePreviewWithoutDroppingEitherLetter() {
         val first = key(Key("A"))
         val second = KeyCap(activity, Key("B"), listener, Prefs(activity), false, light, 20,
-            popup, BurmeseMetrics(activity, 20))
+            popup, KeyMetrics(activity, 20))
         (first.parent as FrameLayout).addView(second, 36, 44)
         second.layout(36, 150, 72, 194)
         first.touch(ACTION_DOWN)
@@ -361,6 +361,14 @@ class GestureTest {
         cap.touch(ACTION_MOVE, 32, -30)
         cap.touch(ACTION_UP)
         assertEquals(TypingLanguage.Burmese, language)
+        assertTrue(text.isEmpty())
+
+        val single = key(space, target = object : TouchTarget by listener {
+            override val languages = listOf(TypingLanguage.Burmese)
+            override fun switchLanguage(destination: TypingLanguage) = error("No other layout is enabled")
+        })
+        single.touch(ACTION_DOWN)
+        single.touch(ACTION_UP, 70)
         assertTrue(text.isEmpty())
     }
 

@@ -169,10 +169,18 @@ final class KeyButton: UIButton {
         setNeedsLayout()
     }
 
-    func setReservesAlternateHintSpace(_ reserve: Bool) {
-        guard reservesAlternateHintSpace != reserve else { return }
-        reservesAlternateHintSpace = reserve
-        setNeedsLayout()
+    func showAlternativeHint(_ show: Bool) {
+        let reserve = show && letter?.text.count == 1 && letter?.text.first?.isASCII == true
+            && letter?.text.first?.isLetter == true
+        if reserve != reservesAlternateHintSpace {
+            reservesAlternateHintSpace = reserve
+            setNeedsLayout()
+        }
+        guard show, let letter, letter.alternatives.indices.contains(letter.defaultIndex) else {
+            setAlternativeHint(nil)
+            return
+        }
+        setAlternativeHint(letter.alternatives[letter.defaultIndex])
     }
 
     func setAlternativeHint(_ value: String?) {
@@ -305,50 +313,30 @@ final class KeyButton: UIButton {
             label.bounds.size.height = label.font.lineHeight
             label.transform = CGAffineTransform(scaleX: factor, y: factor)
         }
-        if alternativeHint != nil || reservesAlternateHintSpace {
-            // UILabel's intrinsic size can omit Myanmar fallback ascenders.
-            // Fit the actual ink, keeping the main glyph below the hint.
-            // English letters share one reserved hint band so keys without an
-            // alternate stay aligned with keys that show one.
-            let metrics = reservesAlternateHintSpace
-                ? KeyLabelFit.englishHintMetrics(keyScale)
-                : hintMetrics
-            if let metrics {
-                let fit = KeyLabelFit.Hint(size: bounds.size, keyScale: keyScale, metrics: metrics,
-                                           number: numberLabelMetrics != nil)
-                if let hint = alternativeHint, let hintMetrics {
-                    let hintFit = KeyLabelFit.Hint(size: bounds.size, keyScale: keyScale, metrics: hintMetrics,
-                                                   number: numberLabelMetrics != nil)
-                    hint.bounds = CGRect(x: 0, y: 0, width: hintMetrics.width, height: hintMetrics.height)
-                    hint.center = hintFit.center
-                    hint.transform = CGAffineTransform(scaleX: hintFit.scale, y: hintFit.scale)
-                }
-                if reservesAlternateHintSpace {
-                    // English letters keep UILabel's shared baseline. Shift the
-                    // whole label into the area below the hint band.
-                    label.transform = .identity
-                    label.frame = fit.area
-                    if label.font.lineHeight > label.bounds.height {
-                        let factor = label.bounds.height / label.font.lineHeight
-                        label.bounds.size.height = label.font.lineHeight
-                        label.center = CGPoint(x: fit.area.midX, y: fit.area.midY)
-                        label.transform = CGAffineTransform(scaleX: factor, y: factor)
-                    }
-                } else {
-                    var main = hintedKeyMetrics ?? characterGlyphMetrics
-                        ?? GlyphMetrics(keyTitle ?? "", font: keyLabel.font)
-                    if let numbers = numberLabelMetrics {
-                        main.height = numbers.height
-                        main.inkHeight = numbers.inkHeight
-                        main.offset = numbers.offset
-                    }
-                    let mainScale = fit.mainScale(main)
-                    label.transform = .identity
-                    label.bounds = CGRect(x: 0, y: 0, width: main.width, height: main.height)
-                    label.center = CGPoint(x: fit.area.midX, y: fit.area.midY + main.offset * mainScale)
-                    label.transform = CGAffineTransform(scaleX: mainScale, y: mainScale)
-                }
+        if let hint = alternativeHint, let hintMetrics {
+            let fit = KeyLabelFit.Hint(size: bounds.size, keyScale: keyScale, metrics: hintMetrics,
+                                       number: numberLabelMetrics != nil)
+            hint.bounds = CGRect(x: 0, y: 0, width: hintMetrics.width, height: hintMetrics.height)
+            hint.center = fit.center
+            hint.transform = CGAffineTransform(scaleX: fit.scale, y: fit.scale)
+        }
+        // Use the same available area and font fit for every English letter,
+        // including keys without an alternate. Other keys fit their own hint.
+        let reserved = reservesAlternateHintSpace ? KeyLabelFit.englishHintMetrics(keyScale) : hintMetrics
+        if let reserved, var main = reservesAlternateHintSpace
+            ? KeyLabelFit.englishLetterMetrics(label.font) : hintedKeyMetrics {
+            let fit = KeyLabelFit.Hint(size: bounds.size, keyScale: keyScale, metrics: reserved,
+                                       number: numberLabelMetrics != nil)
+            if let numbers = numberLabelMetrics {
+                main.height = numbers.height
+                main.inkHeight = numbers.inkHeight
+                main.offset = numbers.offset
             }
+            let scale = fit.mainScale(main)
+            label.transform = .identity
+            label.bounds = CGRect(x: 0, y: 0, width: main.width, height: main.height)
+            label.center = CGPoint(x: fit.area.midX, y: fit.area.midY + main.offset * scale)
+            label.transform = CGAffineTransform(scaleX: scale, y: scale)
         }
         layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: layer.cornerRadius).cgPath
     }

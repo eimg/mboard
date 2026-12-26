@@ -131,7 +131,9 @@ class SessionTest {
             Triple(RegionalLanguage.EASTERN_PWO, "ၯ ာ င ်|ႋ ၰ", "ၯာင်ႋၰ"),
             Triple(RegionalLanguage.WESTERN_PWO, "ခ ၧ ၪ့ ⌫", "ခၧၪ"),
             Triple(RegionalLanguage.WESTERN_PWO, "ခ ၧ|ၪ ့ ၥ", "ခၧၪ့ၥ"),
-            Triple(RegionalLanguage.WESTERN_PWO, "ၦ ၨ ၬ ⌫", "ၦၨ")
+            Triple(RegionalLanguage.WESTERN_PWO, "ၦ ၨ ၬ ⌫", "ၦၨ"),
+            Triple(RegionalLanguage.TA_ANG, "ေ ႎ ႏ ⌫", "ႎေ"),
+            Triple(RegionalLanguage.TA_ANG, "က ု ဴ ျ ႇ ⌫", "ကျဴု")
         )) {
             val field = Field()
             field.session.regional = language

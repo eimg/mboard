@@ -1564,23 +1564,11 @@ final class KeyboardViewController: UIInputViewController {
                 return true
             }
         }
-        updateAlternativeHint(button)
-    }
-
-    private func updateAlternativeHint(_ button: KeyButton) {
-        let englishLetter = language == .english && regional == nil
-            && button.letter.map { $0.text.unicodeScalars.allSatisfy(CharacterSet.letters.contains) } == true
-        button.setReservesAlternateHintSpace(showKeyAlternatives && englishLetter)
-        guard showKeyAlternatives, let letter = button.letter,
-              letter.alternatives.indices.contains(letter.defaultIndex) else {
-            button.setAlternativeHint(nil)
-            return
-        }
-        button.setAlternativeHint(letter.alternatives[letter.defaultIndex])
+        button.showAlternativeHint(showKeyAlternatives)
     }
 
     private func updateAlternativeHints() {
-        for button in keyArea.keys where button.letter != nil { updateAlternativeHint(button) }
+        for button in keyArea.keys where button.letter != nil { button.showAlternativeHint(showKeyAlternatives) }
     }
 
     @objc private func tapLetter(_ button: KeyButton) {

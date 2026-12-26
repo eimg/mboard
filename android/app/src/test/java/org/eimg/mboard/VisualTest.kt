@@ -25,10 +25,14 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w360dp-h780dp-xhdpi")
 class VisualTest {
-    private fun capture(name: String, view: View, width: Int, height: Int) {
+    private fun layout(view: View, width: Int, height: Int) {
         view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
         view.layout(0, 0, width, height)
+    }
+
+    private fun capture(name: String, view: View, width: Int, height: Int) {
+        layout(view, width, height)
         if (name == "Feedback") {
             val scroll = view.descendants().filterIsInstance<android.widget.ScrollView>().first()
             scroll.scrollTo(0, scroll.getChildAt(0).height)
@@ -761,8 +765,22 @@ class VisualTest {
         keys.render(Layout(false, Layer.LETTERS, Shift.AUTO, FieldRules(), true, "Next"), true)
         capture("English", keys, 720, keys.boardHeight)
         assertEquals(myGap, insets(cap("1")))
+        fun checkBaselines(letters: String) {
+            val baselines = letters.map { cap(it.toString()).baseline }
+            assertTrue(baselines.all { it > 0 })
+            assertEquals(1, baselines.distinct().size)
+        }
+        checkBaselines("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
         keys.render(english.copy(numberRow = true), true)
-        assertEquals(1, "qwertyuiopasdfghjklzxcvbnm".map { cap(it.toString()).baseline }.distinct().size)
+        layout(keys, 720, keys.boardHeight)
+        checkBaselines("abcdefghijklmnopqrstuvwxyz")
+        keys.toolbarWidthChanged = null
+        for (shift in listOf(Shift.OFF, Shift.ONCE)) {
+            keys.render(english.copy(shift = shift, numberRow = true), labelPercent = 150)
+            layout(keys, 640, keys.boardHeight)
+            checkBaselines(if (shift == Shift.OFF) "abcdefghijklmnopqrstuvwxyz" else "ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+        }
+        keys.toolbarWidthChanged = refresh
         val withNumbers = keys.boardHeight
         assertTrue(withNumbers > oldHeight)
         keys.render(Layout(true, Layer.LETTERS, Shift.ONCE, FieldRules(), true, "Search"), true)
