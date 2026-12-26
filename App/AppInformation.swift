@@ -118,6 +118,15 @@ struct AppInformation: View {
                 .listRowBackground(Color.clear)
                 Section {
                     NavigationLink {
+                        TypingTipsReader()
+                            .navigationTitle("Typing Tips")
+                            .navigationBarTitleDisplayMode(.inline)
+                    } label: {
+                        Label("Typing Tips", systemImage: "keyboard")
+                    }
+                    .accessibilityIdentifier("openTypingTips")
+                    ToolGuide.dictation.link
+                    NavigationLink {
                         ReadAloudGuide()
                     } label: {
                         GuideLabel(title: ReadAloudGuide.title, icon: "speaker.wave.2")
@@ -129,21 +138,20 @@ struct AppInformation: View {
                         GuideLabel(title: ToolbarTranslationGuide.title, icon: "character.bubble")
                     }
                     .accessibilityIdentifier("toolbarTranslationGuide")
-                    if #available(iOS 18, *) {
+                    ToolGuide.handwriting.link
+                } header: { Text("Typing & Language") }
+                Section("Modes & Downloads") {
+                    ToolGuide.modes.link
+                    ToolGuide.downloads.link
+                }
+                if #available(iOS 18, *) {
+                    Section("Shortcuts") {
                         let phone = UIDevice.current.userInterfaceIdiom == .phone
                         backTapLink(phone ? "Back Tap အသုံးပြု၍ အသံဖြင့်စာရေးနည်း" : "Dictate with MBoard", systemImage: "mic", action: .dictate)
                             .accessibilityIdentifier("backTapGuide")
                         backTapLink(phone ? "Back Tap နှင့် ဘာသာပြန်စနစ်အသုံးပြုနည်း" : "Translate with MBoard", systemImage: "translate", action: .translate)
                             .accessibilityIdentifier("backTapTranslationGuide")
                     }
-                    NavigationLink {
-                        TypingTipsReader()
-                            .navigationTitle("Typing Tips")
-                            .navigationBarTitleDisplayMode(.inline)
-                    } label: {
-                        Label("Typing Tips", systemImage: "keyboard")
-                    }
-                    .accessibilityIdentifier("openTypingTips")
                 }
                 Section {
                     HStack(spacing: 8) {
@@ -271,7 +279,7 @@ private struct BackTapGuide: View {
                                  detail: Text("MBoard App တွင် “ကီးဘုတ်တွင် အသံဖြင့် စာရေးရန်” ကို ဖွင့်ပြီး မိုက်ခရိုဖုန်း အသုံးပြုခွင့်ပေးပါ။ MBoard အတွက် Live Activities နှင့် ကီးဘုတ်အတွက် Allow Full Access ကို ဖွင့်ပါ။"))
             case .translate:
                 BurmeseGuideStep(heading: "ဘာသာပြန်ရန် ပြင်ဆင်ပါ",
-                                 detail: Text("MBoard → Translation တွင် Ready offline ဟု မပြသေးလျှင် English မော်ဒယ်ကို ဒေါင်းလုဒ်လုပ်ပါ။ Shortcut အတွက် Allow Full Access ဖွင့်ပါ။ မိုက်ခရိုဖုန်း မလိုပါ။"))
+                                 detail: Text("MBoard → Offline Tools → Translation တွင် Ready offline ဟု မပြသေးလျှင် English မော်ဒယ်ကို ဒေါင်းလုဒ်လုပ်ပါ။ Shortcut အတွက် Allow Full Access ဖွင့်ပါ။ မိုက်ခရိုဖုန်း မလိုပါ။"))
                 BurmeseGuideStep(heading: "ဘာသာစကား ရွေးပါ",
                                  detail: Text("ကီးဘုတ်ရှိ Language Tools တွင် နောက်ဆုံး ရွေးခဲ့သည့် ဘာသာစကားကို သုံးပါသည်။ ဘာသာပြန်ချက်အပေါ်ရှိ ဘာသာစကားကို နှိပ်၍ ပြောင်းနိုင်သည်။"))
             }
@@ -302,6 +310,85 @@ private struct BackTapGuide: View {
     private var shortcutPath: Text {
         let plus = Text("+").font(.title2.bold()).foregroundColor(.blue)
         return Text("Shortcuts App → \(plus) → MBoard → \(action.rawValue) ကို ရွေး၍ သိမ်းပါ။")
+    }
+}
+
+enum ToolGuide: String, View {
+    case modes = "Offline & Pro"
+    case dictation = "အသံဖြင့် စာရေးနည်း"
+    case handwriting = "လက်ရေးဖြင့် စာရေးနည်း"
+    case downloads = "Offline Tools အသုံးပြုနည်း"
+
+    private var icon: String {
+        switch self {
+        case .modes: return "arrow.left.arrow.right"
+        case .dictation: return "mic"
+        case .handwriting: return "pencil.tip"
+        case .downloads: return "arrow.down.circle"
+        }
+    }
+
+    var link: some View {
+        NavigationLink { self } label: { GuideLabel(title: rawValue, icon: icon) }
+            .accessibilityIdentifier("open" + identifier)
+    }
+
+    private var identifier: String {
+        switch self {
+        case .modes: return "ModesGuide"
+        case .dictation: return "DictationGuide"
+        case .downloads: return "DownloadsGuide"
+        case .handwriting: return "HandwritingGuide"
+        }
+    }
+
+    var button: some View {
+        GuideButton(title: rawValue, identifier: identifier) { self }
+    }
+
+    var body: some View {
+        List {
+            switch self {
+            case .modes:
+                BurmeseGuideStep(heading: "Offline Mode",
+                                 detail: Text("မြန်မာစကားကို စာပြောင်းရန် မော်ဒယ်ပါပြီးသား ဖြစ်ပါသည်။ ဘာသာပြန်ရန်၊ မြန်မာစာ ဖတ်ပြရန်နှင့် လက်ရေးသုံးရန် လိုအပ်သည့်ဖိုင်များကို Offline Tools မှ ရယူပါ။"))
+                BurmeseGuideStep(heading: "Pro Mode",
+                                 detail: Text("MBoard → Pro တွင် ဖွင့်ပါ။ ပထမအကြိမ်တွင် Invitation Code လိုပါသည်။ အစက်ပါသော မိုက်ကို တို့လျှင် ချက်ချင်း အသံဖမ်းပြီး အင်တာနက်မှတစ်ဆင့် အသံကို ပို့ပါမည်။ ဘာသာပြန်ရန် မော်ဒယ် ဒေါင်းလုဒ်လုပ်စရာ မလိုပါ။"))
+                BurmeseGuideStep(heading: "တစ်ကြိမ်သာ Offline သုံးရန်",
+                                 detail: Text("အစက်ပါသော မိုက်ကို Offline ပေါ်သည်အထိ ဖိထားပြီး လွှတ်မှ ပြောပါ။ မပြောလိုတော့လျှင် ခလုတ်မှ လက်ကို ဘေးသို့ ဆွဲထုတ်ပြီး လွှတ်ပါ။"))
+                BurmeseGuideStep(heading: "Language Tools တွင် ပြောင်းရန်",
+                                 detail: Text("အသံဖမ်းခြင်း၊ ဖတ်ပြခြင်းနှင့် စာပြင်ခြင်း ပြီးလျှင် အပေါ်ဘက်ရှိ Pro Mode ကို တို့ပါ။ မူကြမ်းနှင့် Undo မပျောက်ပါ။ Offline Mode ကို ထပ်တို့လျှင် Pro ပြန်ဖြစ်ပါမည်။ နောက်တစ်ကြိမ် ဖွင့်လျှင် အက်ပ်ရှိ Pro အပြင်အဆင်အတိုင်း သုံးပါမည်။"))
+                BurmeseGuideStep(heading: "ဘယ်အချိန်မှာ စာပို့သလဲ",
+                                 detail: Text("Language Tools ဖွင့်ရုံ၊ Paste လုပ်ရုံဖြင့် စာမပို့ပါ။ Pro Mode တွင် ဘာသာပြန်ရန်၊ စာပြင်ရန် သို့မဟုတ် အသံဖြင့် ညွှန်ကြားရန် ရွေးမှသာ မူကြမ်းကို ပို့ပါသည်။ အသံထွက်ဖတ်ပြခြင်းနှင့် MSpeech Lite မှတ်စုများကို စက်ထဲတွင်သာ လုပ်ဆောင်ပါသည်။"))
+            case .dictation:
+                BurmeseGuideStep(heading: "ပထမဆုံး အသုံးပြုရန်",
+                                 detail: Text("MBoard တွင် ကီးဘုတ်ဖြင့် အသံရိုက်ရန် ဖွင့်ပြီး မိုက်ခရိုဖုန်း အသုံးပြုခွင့် ပေးပါ။ iOS Settings တွင် Allow Full Access ကို ဖွင့်ပါ။"))
+                BurmeseGuideStep(heading: "တိုက်ရိုက် စာထည့်ရန်",
+                                 detail: Text("စာထည့်မည့်နေရာကို တို့ပါ။ ကီးဘုတ်ပေါ်ရှိ မိုက်ကို တို့ပြီး ပြောပါ။ ခဏနားလျှင် စာထည့်ပေးပါမည်။ ချက်ချင်းပြန်ဖျက်လိုလျှင် Undo ကို နှိပ်ပါ။"))
+                BurmeseGuideStep(heading: "မိုက်ပေါ်ရှိ အစက်",
+                                 detail: Text("အစက်ပါလျှင် Pro ဖြင့် အသံကို အွန်လိုင်းပို့ပါမည်။ Offline သုံးလိုလျှင် Offline ပေါ်သည်အထိ ဖိထားပြီး လွှတ်မှ ပြောပါ။"))
+                BurmeseGuideStep(heading: "စာမထည့်မီ စစ်ရန်",
+                                 detail: Text("Language Tools ကို ဖွင့်ပြီး အောက်ဘက်ရှိ မိုက်ကို နှိပ်ပါ။ မူကြမ်းတွင် စာထပ်ဖြည့်ပေးပါမည်။ စစ်ဆေးပြီးမှ အမှန်ခြစ်ကို နှိပ်ပါ။"))
+            case .handwriting:
+                BurmeseGuideStep(heading: "မော်ဒယ် ရယူရန်",
+                                 detail: Text("MBoard → Offline Tools → လက်ရေး တွင် မြန်မာလက်ရေးမော်ဒယ် (~12 MB) ကို ဒေါင်းလုဒ်လုပ်ပါ။"))
+                BurmeseGuideStep(heading: "လက်ရေးဖြင့် ရေးရန်",
+                                 detail: Text("ကီးဘုတ်ရှိ MBoard လိုဂိုကို တို့ပြီး လက်ရေးကို ရွေးပါ။ လက်ချောင်း သို့မဟုတ် ဘောပင်ဖြင့် ရေးပြီး အပေါ်တန်းမှ လိုချင်သောစာကို တို့ပါ။"))
+                BurmeseGuideStep(heading: "ပြန်ပြင်ရန်",
+                                 detail: Text("နောက်ဆုံးရေးခြစ်ထားသည့် မျဉ်းကို ဖျက်ရန် Backspace ကို တို့ပါ။ ကီးဘုတ်သို့ ပြန်သွားရန် နောက်ပြန်မြားကို တို့ပါ။"))
+            case .downloads:
+                BurmeseGuideStep(heading: "ဘာသာပြန်ရန်",
+                                 detail: Text("MBoard → Offline Tools → Translation တွင် မြန်မာ ↔ အင်္ဂလိပ် မော်ဒယ် (266 MB) ကို ရယူပါ။ ထည့်သွင်းပြီးလျှင် 424 MB နေရာယူပါသည်။ အခြားဘာသာစကားများအတွက် ထပ်ဆောင်းဖိုင် လိုနိုင်ပါသည်။"))
+                BurmeseGuideStep(heading: "ဒေါင်းလုဒ် ခဏရပ်ရန်",
+                                 detail: Text("Pause ကို နှိပ်ပြီး နောက်မှ Resume Download ဖြင့် ဆက်လက်ရယူနိုင်ပါသည်။ Cancel Download ကို နှိပ်လျှင် ရယူထားသည့် အပိုင်းများ ပျက်သွားပါမည်။"))
+                BurmeseGuideStep(heading: "အသံနှင့် လက်ရေး",
+                                 detail: Text("အသံထွက်ဖတ်ပြခြင်းတွင် အသံနမူနာ နားထောင်ပြီး နှစ်သက်ရာအသံကို ရယူပါ။ ဖတ်ပြရန် ဘာသာပြန်မော်ဒယ် မလိုပါ။ လက်ရေးအတွက် လက်ရေးမော်ဒယ်ကို သီးခြား ရယူပါ။"))
+                BurmeseGuideStep(heading: "ဖိုင်များ ဖျက်လျှင်",
+                                 detail: Text("ကီးဘုတ်နှင့် MSpeech Lite သည် ဘာသာပြန်မော်ဒယ်နှင့် ဖတ်ပြသည့်အသံများကို မျှသုံးပါသည်။ ဖျက်ပြီးလျှင် ပြန်သုံးရန် ထပ်မံရယူရပါမည်။ သိမ်းထားသည့် မှတ်စုနှင့် အသံဖိုင်များ မပျက်ပါ။"))
+            }
+        }
+        .setupColumn()
+        .navigationTitle(rawValue).navigationBarTitleDisplayMode(.inline)
     }
 }
 

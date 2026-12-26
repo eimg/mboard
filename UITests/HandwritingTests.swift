@@ -96,10 +96,21 @@ final class HandwritingTests: XCTestCase {
         panel.start(nil)
         let pad = try XCTUnwrap(panel.subviews.compactMap { $0 as? HandwritingPad }.first)
         XCTAssertFalse(pad.isUserInteractionEnabled)
-        XCTAssertTrue(pad.hint.text?.contains("MBoard → လက်ရေး") == true)
+        XCTAssertTrue(pad.hint.text?.contains("Offline Tools") == true)
         XCTAssertEqual(buttons(panel).filter { !$0.isHidden }, [globe])
         panel.leading.sendActions(for: .touchUpInside)
         XCTAssertTrue(closed)
+
+        var requests = 0
+        let writable = HandwritingPanel(globe: nil, requestSetup: { requests += 1; return true },
+                                        current: { true }, edit: { _ in XCTFail("edit without model") }, close: {})
+        writable.start(nil)
+        let setup = try XCTUnwrap(buttons(writable).first { $0.accessibilityIdentifier == "requestInkSetup" })
+        XCTAssertEqual(requests, 0)
+        setup.sendActions(for: .touchUpInside)
+        writable.retire()
+        setup.sendActions(for: .touchUpInside)
+        XCTAssertEqual(requests, 1)
     }
 
     func testOnlyLatestDrawingCanCommitOnce() async throws {

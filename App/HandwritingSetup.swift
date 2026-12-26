@@ -38,6 +38,7 @@ struct HandwritingSetup: View {
                         .accessibilityIdentifier("inkRemove")
                 }
             }
+            Section { ToolGuide.handwriting.button }
         }
         .setupColumn()
         .navigationTitle(InkModel.title)
@@ -53,7 +54,7 @@ struct HandwritingSetup: View {
 
 /// Only the containing app initiates downloads. Keep the operation alive across
 /// navigation and confirm the SDK state before advertising a completed pack.
-@MainActor private final class InkDownload: ObservableObject {
+@MainActor final class InkDownload: ObservableObject {
     static let shared = InkDownload()
     enum State { case missing, downloading, installed, failed, unavailable, removing, removeFailed, simulator }
     @Published private(set) var state = State.missing

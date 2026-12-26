@@ -35,7 +35,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         SavedAudioLibrary.shared.activate()
         VoiceDownloads.shared.refreshInstalled()
         RecordingSession.shared.refreshPermission()
-        (window?.rootViewController as? MBoardTabs)?.checkTranslationSetup()
+        (window?.rootViewController as? MBoardTabs)?.checkOfflineSetup()
     }
     func sceneWillResignActive(_ scene: UIScene) {
         SavedAudioLibrary.shared.deactivate()
@@ -62,9 +62,9 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             guard self?.window?.windowScene?.activationState == .foregroundActive else { return }
             SavedAudioLibrary.shared.refresh()
         }) == NOTIFY_STATUS_OK { readingObserver = token }
-        if notify_register_dispatch(TranslationSetupRequest.notification, &token, .main, { [weak self] _ in
+        if notify_register_dispatch(OfflineSetupRequest.notification, &token, .main, { [weak self] _ in
             guard let window = self?.window, window.windowScene?.activationState == .foregroundActive else { return }
-            (window.rootViewController as? MBoardTabs)?.checkTranslationSetup()
+            (window.rootViewController as? MBoardTabs)?.checkOfflineSetup()
         }) == NOTIFY_STATUS_OK { setupObserver = token }
     }
 }
@@ -83,13 +83,13 @@ final class MBoardTabs: UITabBarController, UITabBarControllerDelegate {
         delegate = self
     }
 
-    func checkTranslationSetup() {
+    func checkOfflineSetup() {
         guard presentedViewController == nil, RecordingSession.shared.phase == .ready,
               let nav = viewControllers?.first as? UINavigationController,
-              let setup = nav.viewControllers.first as? SetupController, TranslationSetupRequest.take() else { return }
+              let setup = nav.viewControllers.first as? SetupController, let tool = OfflineSetupRequest.take() else { return }
         selectedIndex = 0
         nav.popToRootViewController(animated: false)
-        setup.openTranslation()
+        setup.openTool(tool)
     }
 
     func tabBarController(_ tabBarController: UITabBarController, didSelect viewController: UIViewController) {
@@ -148,7 +148,7 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
     private lazy var practiceCell = makePracticeCell()
     private enum SetupRow {
         case setup, tryKeyboard, setupHelp, practice, accessReminder, keyboardGuide
-        case onDemandDictation, savedText, languages, readingVoices, savedAudio, translation, handwriting, themes, information
+        case onDemandDictation, savedText, languages, savedAudio, offlineTools, themes, information
     }
 
     private var setupCheck: Task<Void, Never>?
@@ -164,9 +164,9 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         ("စာရိုက်စမ်းရန်", [.practice]),
         (nil, [.onDemandDictation]),
         (nil, [.languages]),
-        (nil, [.savedText]),
-        (nil, [.readingVoices, .savedAudio]),
-        (nil, [.translation, .handwriting, .themes, .keyboardGuide, .information])
+        (nil, [.savedText, .savedAudio]),
+        (nil, [.offlineTools, .themes]),
+        (nil, [.keyboardGuide, .information])
     ]
 
     override func viewDidLoad() {
@@ -188,8 +188,6 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
                                                name: UIApplication.didBecomeActiveNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(refreshThemeRow),
                                                name: UIResponder.keyboardDidHideNotification, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(refreshThemeRow),
-                                               name: VoiceDownloads.libraryChanged, object: nil)
         tableView.dataSource = self
         tableView.delegate = self
         tableView.translatesAutoresizingMaskIntoConstraints = false
@@ -268,27 +266,9 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
             default: break
             }
         }
-        if let cell = tableView.visibleCells.first(where: { $0.accessibilityIdentifier == "openReadingVoices" }) {
-            cell.contentConfiguration = voiceContent(for: cell)
-        }
         if let cell = tableView.visibleCells.first(where: { $0.accessibilityIdentifier == "openThemes" }) {
             cell.contentConfiguration = themeRowContent(for: cell)
         }
-    }
-
-    private func voiceContent(for cell: UITableViewCell) -> UIListContentConfiguration {
-        var content = cell.defaultContentConfiguration()
-        content.text = ReadingVoicesView.title
-        content.textToSecondaryTextVerticalPadding = 8
-        content.directionalLayoutMargins.top = 14
-        content.directionalLayoutMargins.bottom = 14
-        content.textProperties.color = view.tintColor
-        content.image = UIImage(systemName: "speaker.wave.2")
-        content.imageProperties.reservedLayoutSize = CGSize(width: 42, height: 28)
-        let voice = ReadingVoice.selected
-        content.secondaryText = voice.map { $0.name + " · " + $0.gender } ?? "Download a voice"
-        content.secondaryTextProperties.color = .secondaryLabel
-        return content
     }
 
     private func themeRowContent(for cell: UITableViewCell) -> UIListContentConfiguration {
@@ -568,10 +548,6 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
             content.textProperties.color = view.tintColor
             cell.accessibilityIdentifier = "openLanguages"
             cell.accessoryType = .disclosureIndicator
-        case .readingVoices:
-            content = voiceContent(for: cell)
-            cell.accessibilityIdentifier = "openReadingVoices"
-            cell.accessoryType = .disclosureIndicator
         case .savedAudio:
             content.text = SavedAudioView.title
             content.image = UIImage(systemName: "waveform.circle")
@@ -581,19 +557,15 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
             content.textProperties.color = view.tintColor
             cell.accessibilityIdentifier = "openSavedAudio"
             cell.accessoryType = .disclosureIndicator
-        case .translation:
-            content.text = "Translation"
-            content.image = UIImage(systemName: "translate") ?? UIImage(systemName: "character.bubble")
+        case .offlineTools:
+            content.text = "Offline Tools"
+            content.image = UIImage(systemName: "arrow.down.circle")
             content.imageProperties.reservedLayoutSize = CGSize(width: 42, height: 28)
+            content.secondaryText = "Translation · Read Aloud · လက်ရေး"
+            content.secondaryTextProperties.color = .secondaryLabel
+            content.secondaryTextProperties.numberOfLines = 0
             content.textProperties.color = view.tintColor
-            cell.accessibilityIdentifier = "openTranslation"
-            cell.accessoryType = .disclosureIndicator
-        case .handwriting:
-            content.text = InkModel.title
-            content.image = UIImage(systemName: "pencil.tip")
-            content.imageProperties.reservedLayoutSize = CGSize(width: 42, height: 28)
-            content.textProperties.color = view.tintColor
-            cell.accessibilityIdentifier = "openHandwriting"
+            cell.accessibilityIdentifier = "openOfflineTools"
             cell.accessoryType = .disclosureIndicator
         case .themes:
             content = themeRowContent(for: cell)
@@ -636,17 +608,13 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
             navigationController?.pushViewController(KeyboardPreferencesController(page: .languages), animated: true)
         case .information:
             openInformation()
-        case .readingVoices:
-            endTyping()
-            navigationController?.pushViewController(UIHostingController(rootView: ReadingVoicesView()), animated: true)
         case .savedAudio:
             endTyping()
             present(UIHostingController(rootView: SavedAudioView()), animated: true)
-        case .translation:
-            openTranslation()
-        case .handwriting:
+        case .offlineTools:
             endTyping()
-            navigationController?.pushViewController(UIHostingController(rootView: HandwritingSetup()), animated: true)
+            let tools = OfflineTools { [weak self] in self?.openTool($0) }
+            navigationController?.pushViewController(UIHostingController(rootView: tools), animated: true)
         case .themes:
             endTyping()
             let themes = ThemesController()
@@ -657,9 +625,15 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         }
     }
 
-    func openTranslation() {
+    func openTool(_ tool: OfflineSetupRequest.Tool) {
         endTyping()
-        navigationController?.pushViewController(UIHostingController(rootView: TranslationSetup()), animated: true)
+        let screen: UIViewController
+        switch tool {
+        case .translation: screen = UIHostingController(rootView: TranslationSetup())
+        case .voices: screen = UIHostingController(rootView: ReadingVoicesView())
+        case .handwriting: screen = UIHostingController(rootView: HandwritingSetup())
+        }
+        navigationController?.pushViewController(screen, animated: true)
     }
 
     private var directVoiceEnabled: Bool {

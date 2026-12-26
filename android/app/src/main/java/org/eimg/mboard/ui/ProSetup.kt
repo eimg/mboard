@@ -104,6 +104,10 @@ class ProSetup : MBoardActivity() {
                     item(label(text, 15f).apply { setPadding(dp(16), dp(12), dp(16), dp(12)) }, 0)
                 }
             })
+            group {
+                guideRow(Help.MODES, R.drawable.ic_language)
+                guideRow(Help.TRANSLATION, R.drawable.ic_translate)
+            }
             item(column().apply {
                 background = tile(colors.card, 18)
                 voiceModel = modelRow(R.drawable.ic_wave, "Voice Model")

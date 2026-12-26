@@ -417,6 +417,14 @@ class ReviewTest {
         translate()
         settle { shows("Thanks.") }
         assertEquals(translated to "English", pro.styles.single())
+        pro.fail(0)
+        translate()
+        settle { button("Pro Mode").isEnabled }
+        assertTrue(shows("Thanks."))
+        button("Pro Mode").performClick()
+        assertTrue(shows("Offline Mode") && shows("Thanks."))
+        assertEquals("Changing modes never resubmits the failed translation", 1, routes.size)
+        assertEquals(2, pro.styles.size)
         begin()
         assertTrue("With Pro off the label is plain text", shows("Offline Mode") && find("Offline Mode") == null)
     }

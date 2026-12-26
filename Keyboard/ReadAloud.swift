@@ -656,7 +656,8 @@ enum SystemReading {
     }
     @Published private(set) var selected = ReadingVoice.selected
     var choices: [ReadingVoice] { ReadingVoice.installed }
-    static let voiceSetup = "MBoard → အသံထွက်ဖတ်ပြခြင်း တွင် နှစ်သက်ရာအသံကို ရွေးချယ်ပြီး ဒေါင်းလုဒ်လုပ်ပါ။"
+    static let voiceSetup = "MBoard → Offline Tools → အသံထွက်ဖတ်ပြခြင်း မှ အသံရယူပါ။"
+    static let missingVoice = "မြန်မာစာ ဖတ်ပြရန် အသံတစ်မျိုး ရယူပါ။"
 
     func choose(_ choice: ReadingVoice, text: String, current: @escaping () -> Bool, prepare: @escaping () async -> Void) {
         language = "my"
@@ -1183,17 +1184,30 @@ struct SpeechControls: View {
     let notice: (String?) -> Void
     @State private var saveError: String?
     @State private var saved: SavedAudio?
+    @State private var setupMessage: String?
 
     var body: some View {
         let code = voice.systemCode(text)
         let needsVoice = voice.selected == nil && code == nil
-        let title = code.map(SystemReading.name) ?? voice.selected?.name ?? "အသံရွေးရန်"
-        let message = saveError ?? (needsVoice ? ReadAloud.voiceSetup :
+        let title = code.map(SystemReading.name) ?? voice.selected?.name ?? "System Voices"
+        let voiceHint = writable ? (setupMessage ?? ReadAloud.missingVoice) : ReadAloud.voiceSetup
+        let message = saveError ?? (needsVoice ? voiceHint :
             (!voice.active && !voice.status.isEmpty ? voice.status : nil))
         HStack(spacing: 8) {
             Button(action: back) {
                 Label("Back to editing", systemImage: "chevron.left")
             }.buttonStyle(SpeechIconStyle()).accessibilityIdentifier("workspaceBack")
+            if needsVoice && writable {
+                Button("Choose Voice") {
+                    guard current() else { return }
+                    setupMessage = OfflineSetupRequest.request(.voices)
+                        ? "အသံရွေးရန် MBoard ကို ဖွင့်ပါ။" : ReadAloud.voiceSetup
+                }
+                .font(.subheadline.weight(.medium)).lineLimit(1).minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .playbackSurface(primary: true)
+                .accessibilityIdentifier("requestVoiceSetup")
+            }
             Menu {
                 voice.languageOptions()
                 ForEach(voice.choices) { choice in
@@ -1221,33 +1235,35 @@ struct SpeechControls: View {
             .accessibilityLabel("Voice, " + title)
             .accessibilityValue(voice.status)
             .accessibilityIdentifier("speechVoice")
-            Menu {
-                ForEach([Float(0.8), 1, 1.2], id: \.self) { speed in
-                    Button { if current() { voice.rate = speed } } label: {
-                        let label = String(format: "%g×", speed)
-                        if speed == voice.rate { Label(label, systemImage: "checkmark") }
-                        else { Text(label) }
+            if !needsVoice {
+                Menu {
+                    ForEach([Float(0.8), 1, 1.2], id: \.self) { speed in
+                        Button { if current() { voice.rate = speed } } label: {
+                            let label = String(format: "%g×", speed)
+                            if speed == voice.rate { Label(label, systemImage: "checkmark") }
+                            else { Text(label) }
+                        }
                     }
+                } label: {
+                    Text(String(format: "%g×", voice.rate))
+                        .font(.subheadline.weight(.medium).monospacedDigit())
+                        .lineLimit(1).minimumScaleFactor(0.65)
+                        .frame(width: 52, height: 44)
+                        .playbackSurface()
                 }
-            } label: {
-                Text(String(format: "%g×", voice.rate))
-                    .font(.subheadline.weight(.medium).monospacedDigit())
-                    .lineLimit(1).minimumScaleFactor(0.65)
-                    .frame(width: 52, height: 44)
-                    .playbackSurface()
-            }
-            .accessibilityLabel("Playback speed")
-            .accessibilityValue(String(format: "%g×", voice.rate))
-            .accessibilityIdentifier("speechSpeed")
-            if voice.active {
-                Button { voice.togglePause() } label: {
-                    Label(voice.paused ? "Resume" : "Pause", systemImage: voice.paused ? "play.fill" : "pause.fill")
-                }.buttonStyle(SpeechIconStyle(primary: true)).accessibilityIdentifier("speechPause")
-            } else {
-                Button { voice.start(text, limit: limit, current: current, prepare: prepare) } label: {
-                    Label("Read Aloud", systemImage: "play.fill")
-                }.buttonStyle(SpeechIconStyle(primary: true)).accessibilityIdentifier("speechPlay")
-                    .disabled(needsVoice || text.allSatisfy(\.isWhitespace))
+                .accessibilityLabel("Playback speed")
+                .accessibilityValue(String(format: "%g×", voice.rate))
+                .accessibilityIdentifier("speechSpeed")
+                if voice.active {
+                    Button { voice.togglePause() } label: {
+                        Label(voice.paused ? "Resume" : "Pause", systemImage: voice.paused ? "play.fill" : "pause.fill")
+                    }.buttonStyle(SpeechIconStyle(primary: true)).accessibilityIdentifier("speechPause")
+                } else {
+                    Button { voice.start(text, limit: limit, current: current, prepare: prepare) } label: {
+                        Label("Read Aloud", systemImage: "play.fill")
+                    }.buttonStyle(SpeechIconStyle(primary: true)).accessibilityIdentifier("speechPlay")
+                        .disabled(text.allSatisfy(\.isWhitespace))
+                }
             }
             if code == nil, let selected = voice.selected {
                 SaveAudioButton(text: text, voice: selected, speed: voice.rate, limit: limit, writable: writable,

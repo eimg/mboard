@@ -27,7 +27,7 @@ class Models : MBoardActivity() {
                 background = tile(colors.soft, 24)
                 setPadding(dp(20), dp(18), dp(20), dp(18))
                 item(label("English ↔ မြန်မာ", 23f, colors.ink, true), 0)
-                item(label("Freococo MyanmarTranslator 210M Pro", 15f, colors.muted), 4)
+                item(label("Offline translation · MBoard & MSpeech Lite", 15f, colors.muted), 4)
             })
             card = ModelCard(this@Models)
             item(card.view, 14)

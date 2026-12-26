@@ -68,6 +68,7 @@ class HandwritingSettings : MBoardActivity() {
                 pack = column()
                 item(pack)
             }, 18)
+            group { guideRow(Help.HANDWRITING, R.drawable.ic_help) }
         }
     }
 

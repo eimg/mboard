@@ -608,7 +608,7 @@ final class WorkspacePanel: KeyboardToolPanel {
 
     private func showStatus(_ message: String?) {
         status.text = message
-        status.accessibilityIdentifier = message == ReadAloud.voiceSetup ? "voiceSetup" : "proStatus"
+        status.accessibilityIdentifier = (message == ReadAloud.voiceSetup || message == ReadAloud.missingVoice) ? "voiceSetup" : "proStatus"
         status.numberOfLines = listening ? 3 : 2
         status.adjustsFontSizeToFitWidth = listening
         status.minimumScaleFactor = 0.75
@@ -1029,7 +1029,10 @@ final class WorkspacePanel: KeyboardToolPanel {
                 if error as? ProConnection.Failure == .enrollment { endPro(); return }
                 // Retry only the chosen edit. A new voice request needs a fresh recording.
                 let busy = error as? ProConnection.Failure == .busy
-                abort(ProConnection.message(error), retryStyle: busy && valid ? style : nil)
+                let message = destination != nil && error is URLError
+                    ? "အင်တာနက် စစ်ပါ။ Offline ပြောင်းရန် Pro Mode ကို တို့ပါ။"
+                    : ProConnection.message(error)
+                abort(message, retryStyle: busy && valid ? style : nil)
             }
         }
         render(translatingOnline ? "ဘာသာပြန်နေသည်…" : refining ? "စာပြင်နေသည်…" : "ခဏစောင့်ပါ...")

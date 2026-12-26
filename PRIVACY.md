@@ -68,7 +68,7 @@ MBoard recognizes speech on your device and discards the audio. The app and keyb
 
 ## Handwriting
 
-Starting in 0.6.0, you can download the optional Burmese handwriting model from Google in the MBoard app. The request can use mobile data. Google receives the network address and technical details needed to deliver the model. The app and keyboard share the downloaded model on your device. You can remove it in **MBoard → လက်ရေး**.
+Starting in 0.6.0, you can download the optional Burmese handwriting model from Google in the MBoard app. The request can use mobile data. Google receives the network address and technical details needed to deliver the model. The app and keyboard share the downloaded model on your device. You can remove it in **MBoard → Offline Tools → လက်ရေး**.
 
 Once installed, handwriting works offline, including with Full Access off. The keyboard gives the on-device recognizer your strokes and the size of the writing area. It supplies no surrounding text. [Google ML Kit](https://developers.google.com/ml-kit/terms) processes the strokes on your device and does not send them or the recognition results to Google. MBoard clears the strokes from memory when you choose a suggestion, clear the pad or leave handwriting. The app where you type receives the words you insert.
 
@@ -84,7 +84,7 @@ Speech synthesis runs offline, including when Pro is on. Tap a speaker in **Lang
 
 **Saved Audio** is optional. Tapping Save Audio in Language Tools or the MSpeech Lite reader saves the text to be spoken, the voice name, speed and date. Saving from the keyboard requires Full Access. MBoard prepares an audio file offline when the app is open. The text and generated audio stay on this device in protected storage shared by MBoard and its keyboard, outside backups. Open **MBoard → သိမ်းထားသောအသံများ** or **MSpeech → More → Saved Audio** to copy text, share a file or text with a destination you choose, or delete items. Saved Audio stays until you delete it separately from voice note history.
 
-With Pro off, **Translate** processes the preview on this device. With Pro on, tapping **Translate** in the Pro workspace sends the preview and target to the writing model as described above. The keyboard remembers the last successful foreign target. With Full Access, choosing **Set Up in MBoard** shares a temporary setup timestamp with the MBoard app. You open the app yourself.
+With Pro off, **Translate** processes the preview on this device. With Pro on, tapping **Translate** in the Pro workspace sends the preview and target to the writing model as described above. The keyboard remembers the last successful foreign target. With Full Access, choosing a keyboard setup action for translation, reading voices or handwriting shares only the requested tool and timestamp with the MBoard app on this device. Open MBoard within five minutes to go directly to setup. The request is used once.
 
 Starting in 0.6.0, choosing **Download Model** for Burmese–English translation contacts GitHub and its delivery service. Earlier versions used [Hugging Face](https://huggingface.co/privacy). The download provider receives your IP address and the requested file. It does not receive the passage you translate. Incomplete model files stay in MBoard’s private cache for resuming. Cancel Download removes them. The verified English model is shared locally with MSpeech and excluded from backups. iOS handles other language downloads. Apple may receive the app identifier, language pair and performance metrics, excluding the text.
 

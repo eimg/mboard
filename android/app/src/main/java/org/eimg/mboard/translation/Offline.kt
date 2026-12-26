@@ -88,7 +88,7 @@ internal object Offline {
                 if (direction.usesModel) {
                     files.recover()
                     if (!files.present()) {
-                        notify(Status.Failure("Download the English ↔ Burmese model (266 MB) once in MBoard to translate offline.", true))
+                        notify(Status.Failure("Offline ဘာသာပြန်ရန် မြန်မာ ↔ အင်္ဂလိပ် မော်ဒယ် (266 MB) လိုပါသည်။", true))
                         return@execute
                     }
                     if (verified != stamp(files)) {

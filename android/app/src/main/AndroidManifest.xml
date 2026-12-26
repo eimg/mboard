@@ -40,6 +40,7 @@
         <activity android:name=".ui.ReadingVoicesActivity" android:exported="false"/>
         <activity android:name=".ui.HandwritingSettings" android:exported="false"/>
         <activity android:name=".ui.SpeechMenuActivity" android:exported="false"/>
+        <activity android:name=".ui.OfflineTools" android:exported="false"/>
         <activity android:name=".ui.Models" android:exported="false"/>
         <activity android:name=".ui.Translate" android:exported="false" android:windowSoftInputMode="adjustResize"/>
         <!-- ComponentActivity dispatches Back to the recording and draft guards. -->

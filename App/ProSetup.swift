@@ -81,6 +81,12 @@ struct ProSetup: View {
                 notice("checkmark.shield", "စာဖတ်ပြရန် အင်တာနက် မသုံးပါ။ MBoard ဆာဗာတွင် အသံနှင့် စာသားကို မသိမ်းပါ။ Zero Data Retention လမ်းကြောင်းကိုသာ သုံးပါသည်။")
             }
             Section {
+                ToolGuide.modes.button
+                GuideButton(title: ToolbarTranslationGuide.title, identifier: "ProLanguageTools") {
+                    ToolbarTranslationGuide()
+                }
+            }
+            Section {
                 LabeledContent("Voice Model", value: voice)
                 LabeledContent("Text Model", value: text)
             }

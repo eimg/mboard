@@ -49,7 +49,7 @@ internal class ModelCard(private val ctx: Context) {
                 add("${bytes / 1_000_000} of $totalMB MB")
             }
             if (state.message != null && state.message != "Download paused.") add(state.message)
-            if (busy == null && !progress && !state.ready && !state.failed) add("Download from GitHub. The installed model uses 424 MB. Your drafts and notes stay on this device.")
+            if (busy == null && !progress && !state.ready && !state.failed) add("Download from GitHub. The installed model uses 424 MB. Pro Mode translates online without it.")
         }.joinToString("\n")
         status.visibility = if (status.text.isEmpty()) View.GONE else View.VISIBLE
         val old = previous

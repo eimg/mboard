@@ -788,7 +788,9 @@ internal class WorkspacePanel(
                 val error = context.proError(failure)
                 if (error.status == 401) return@request endPro(error.explanation)
                 // Speech needs a fresh recording. Only a chosen text edit can be repeated.
-                abort(error.explanation, style.takeIf { error.status == 429 || error.status == 503 })
+                val hint = if (error.status == 0 && style in PRO_STYLES.values)
+                    "အင်တာနက် စစ်ပါ။ Offline ပြောင်းရန် Pro Mode ကို တို့ပါ။" else error.explanation
+                abort(hint, style.takeIf { error.status == 429 || error.status == 503 })
             }
         }
     }

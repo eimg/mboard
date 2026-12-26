@@ -102,6 +102,8 @@ xcodebuild test -scheme MBoard -destination "id=$device" -parallel-testing-enabl
   -only-testing:MBoardUITests/TypingTests/testBurmeseAndEnglishInTextView
 ```
 
+On a disposable phone, run `TypingTests/testOfflineToolsAndGuides` for the download managers, their guide links and returning to Help & Info. Use `HandwritingTests/testMissingPackKeepsBackAndGlobeAvailable` for the manual path, explicit setup request and retired panel. With no model installed and the keyboard enabled, set `TEST_RUNNER_MBOARD_DICTATION_TEST_GROUP` to the simulator dictation App Group directory for `TypingTests/testMissingTranslationModelOffersSetupWithoutEditing`. Verify that the direct setup link reaches Translation without starting the download. With no voices installed, run `TypingTests/testMissingVoiceOpensVoiceManagerWithoutDownloading` to check the Full Access route and the preserved practice text.
+
 ### Editing and layout
 
 - Run `TypingTests/testEmojiRowWithNumbersAndBurmeseComposition` on a portrait phone to check both optional rows at 120% height, stable picker height, repeated taps after a Burmese letter, language switching and emoji search.
@@ -204,7 +206,7 @@ Check an absent model, cancellation, retry, and reuse in both installation order
 
 For iOS Pro changes, run these MBoardUITests with local fixtures and Pro disabled. They make no paid calls.
 
-- `TypingTests/testProSetup` checks first-time and returning setup, automatic focus, keyboard dismissal, cancellation and clearing the code.
+- `TypingTests/testProSetup` checks that opening the mode guide leaves Pro off, first-time and returning setup, automatic focus, keyboard dismissal, cancellation and clearing the code.
 - `DirectDictationTests/testProRegistrationCheck` checks that a registration lookup omits the invitation and distinguishes lost enrollment from suspension and temporary failures.
 - `DirectDictationTests/testProDraft` and `DirectDictationTests/testQuickProWaitsForFinalAudioAndCancelsStaleReply` cover compact controls, preview edits and Undo, automatic stopping, continuous segments, cancellation on caret changes, upload limits, permission loss and explicit retry after a busy edit. Check that silence stays local and shows a different one-line notice from an empty transcript.
 - `DirectTranslationTests/testSwitchingModeKeepsThePreviewAndSendsNothing` and `DirectTranslationTests/testPreviewActionsStayBoundToTheReviewedText` check that stale menus cannot send a changed preview and that rejected enrollment leaves the preview available offline.
