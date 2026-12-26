@@ -93,12 +93,6 @@ internal class Listening(context: Context, private val limit: Int, private val r
         if (!stop.cancelled) main.post { if (!stop.cancelled) report(value) }
     }
 
-    private fun lowMemory(): Boolean {
-        val memory = android.app.ActivityManager.MemoryInfo()
-        app.getSystemService(android.app.ActivityManager::class.java).getMemoryInfo(memory)
-        return memory.lowMemory
-    }
-
     private fun capture(): VoiceUpdate = SpeechPasses(app, stop).use { passes ->
         stop.checkActive()
         var owned: Phrase? = null
@@ -127,7 +121,7 @@ internal class Listening(context: Context, private val limit: Int, private val r
                             continue
                         }
                         phrase.push(data, read)
-                        if (!passes.busy && phrase.takePreview() && !lowMemory()) {
+                        if (!passes.busy && phrase.takePreview() && !app.lowSpeechMemory()) {
                             passes.preview(phrase) { text -> if (!finish) update(VoiceUpdate.Draft(text)) }
                         }
                         if (now - last >= 80) {
@@ -144,7 +138,7 @@ internal class Listening(context: Context, private val limit: Int, private val r
             stop.checkActive()
             if (!phrase.hasSpeech) return VoiceUpdate.Problem(VoiceUpdate.Problem.INSUFFICIENT_SPEECH)
             if (!phrase.ready) return VoiceUpdate.Problem(VoiceUpdate.Problem.TOO_SHORT)
-            if (lowMemory()) return VoiceUpdate.Problem("မှတ်ဉာဏ် မလုံလောက်ပါ။ အခြား app များ ပိတ်ပြီး ပြန်စမ်းပါ။")
+            if (app.lowSpeechMemory()) return VoiceUpdate.Problem("မှတ်ဉာဏ် မလုံလောက်ပါ။ အခြား app များ ပိတ်ပြီး ပြန်စမ်းပါ။")
             update(VoiceUpdate.Reading)
             val text = passes.finalText(phrase)
             return if (text.isBlank()) VoiceUpdate.Problem(VoiceUpdate.Problem.NO_TRANSCRIPT)
@@ -160,24 +154,48 @@ internal class Listening(context: Context, private val limit: Int, private val r
     }
 }
 
+internal fun Context.lowSpeechMemory(): Boolean {
+    val memory = android.app.ActivityManager.MemoryInfo()
+    getSystemService(android.app.ActivityManager::class.java).getMemoryInfo(memory)
+    return memory.lowMemory
+}
+
 /** The capture worker snapshots PCM while one decoder processes drafts.
  * It waits for any in-flight preview only after releasing the microphone. */
-internal class SpeechPasses(private val app: Context, private val stop: SpeechStop) : AutoCloseable {
+internal class SpeechPasses(
+    private val app: Context, private val stop: SpeechStop, seconds: Int = Phrase.SECONDS
+) : AutoCloseable {
     private val model = lazy { Freococo(app) }
-    private val buffer = ByteBuffer.allocateDirect(Phrase.HZ * Phrase.SECONDS * 4)
+    private val buffer = ByteBuffer.allocateDirect(Phrase.HZ * seconds * 4)
         .order(ByteOrder.nativeOrder()).asFloatBuffer()
     private var current: java.util.concurrent.Future<*>? = null
     val busy get() = current?.isDone == false
     @Volatile private var ending = false
 
-    fun preview(phrase: Phrase, show: (String) -> Unit) {
+    // Only the preview executor reads this cache. The capture thread can
+    // advance to a new segment while an old preview is finishing.
+    private var prefixSegment = -1L
+    private var prefix = ""
+
+    fun preview(phrase: Phrase, segment: Long = 0, show: (String) -> Unit) {
         check(!busy && !ending)
+        val pro = phrase.limit == Phrase.PRO_SECONDS
         phrase.export(buffer)
         current = previews.submit {
             // A preview is optional. Give the complete recording its own attempt.
             try {
                 if (ending || stop.cancelled) return@submit
-                val text = model.value.decode(buffer, stop)
+                val text = if (pro && buffer.remaining() > 16 * Phrase.HZ) {
+                    // Share a second on either side of the cut. Keep both
+                    // windows within the decoder's 20-second input limit.
+                    if (prefixSegment != segment) {
+                        val head = buffer.duplicate().apply { limit(16 * Phrase.HZ) }
+                        prefix = model.value.decode(head, stop, trailing = Phrase.HZ)
+                        prefixSegment = segment
+                    }
+                    val tail = buffer.duplicate().apply { position(14 * Phrase.HZ) }.slice()
+                    prefix + model.value.decode(tail, stop, leading = Phrase.HZ)
+                } else model.value.decode(buffer, stop)
                 if (!ending && !stop.cancelled && text.isNotBlank()) show(text)
             } catch (_: Exception) {
                 // The final pass reports recognition errors to the user.

@@ -5,6 +5,19 @@ final class DirectDictationResultTests: XCTestCase {
     private let original = HostContext(document: UUID(), before: "hello", after: "", selection: nil)
     private let now = Date(timeIntervalSince1970: 1_000)
 
+    func testQuietSpeechRequiresContrastAndGainIsBounded() {
+        for background: Float in [0.0003, 0.003, 0.008] {
+            var levels = SpeechLevels()
+            for _ in 0..<150 { XCTAssertFalse(levels.detectsSpeech(background, seconds: 0.04)) }
+            XCTAssertTrue(levels.detectsSpeech(background * 4 + 0.001, seconds: 0.04))
+            XCTAssertFalse(levels.detectsSpeech(background, seconds: 0.04))
+        }
+        XCTAssertEqual(SpeechLevels.gain(peak: 0), 1)
+        XCTAssertEqual(SpeechLevels.gain(peak: 0.0001), 8)
+        let ordinary = [Int16.min, -5, 0, 15, Int16.max].withUnsafeBytes { Data($0) }
+        XCTAssertEqual(SpeechLevels.recognitionPCM(ordinary), ordinary)
+    }
+
     func testUnchangedCaretAutomaticallyConsumesThePhraseExactlyOnce() {
         var result = DirectDictationResult()
         let id = result.begin(at: original)

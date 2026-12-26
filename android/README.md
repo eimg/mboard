@@ -18,7 +18,7 @@ The 0.8.0 candidate includes optional online tools. On a supported device, choos
 
 Run `PolicyTest` to check the challenge binding and `VisualTest.setupAndPalettes` to check that Done cannot activate Pro. Run `ProSetupTest` for returning users, microphone denial, retry, registration loss and disabling during a status check. Test initial enrollment on a supported device using a Play-signed build. A debug build cannot substitute for release verification.
 
-A small dot in your theme color marks the toolbar mic when dictation is online. Tap the mic to dictate a phrase online at the cursor. Hold the microphone until **Offline** appears, then release for offline dictation. In **Language Tools**, tap **Pro Mode** to use Offline for that session. Choose **∞** for continuous dictation, the microphone for a single phrase, or the speaking head to give an instruction. **Paste** previews text locally. Use the wand for tone and the translate icon for languages, then confirm with the checkmark. Close the panel to discard its history.
+A small dot in your theme color marks the toolbar mic when dictation is online. Tap the mic to dictate a phrase online at the cursor. A temporary on-device preview can appear while you speak. Only the final online result is inserted. Hold the microphone until **Offline** appears, then release for offline dictation. In **Language Tools**, tap **Pro Mode** to use Offline for that session. Choose **∞** for continuous dictation, the microphone for a single phrase, or the speaking head to give an instruction. **Paste** previews text locally. Use the wand for tone and the translate icon for languages, then confirm with the checkmark. Close the panel to discard its history.
 
 In either mode, choose **Restore original draft** from the wand menu to return to the text you started with. This changes only the preview. Tap **Undo** to bring back the previous version.
 
@@ -216,7 +216,7 @@ Look for `smoke=PASS` and instrumentation code `-1` for each suite. The first co
 
 Build `:app:assembleDebug :app:assembleDebugAndroidTest` and set `ANDROID_SERIAL` to a disposable emulator. `bash ci/smoke.sh missingVoice` checks refusal and cancellation during initialization. `bash ci/smoke.sh systemVoice` requires a functioning offline English system voice for playback, pause, speed and resume. Both reset MBoard data and enable its keyboard.
 
-Make sure `ffmpeg` is on PATH for `ci/speech.sh`. The smoke test checks the public MP3 before decoding and accepts the pinned PCM output from the original Linux run or FFmpeg 9.0 on arm64 macOS. Both use the same pause and transcript assertions.
+Make sure `ffmpeg` is on PATH for `ci/speech.sh`. The smoke test exercises a 30-second Pro preview locally using repeated speech. It checks the public MP3 before decoding and accepts the pinned PCM output from the original Linux run or FFmpeg 9.0 on arm64 macOS. Both use the same pause and transcript assertions.
 
 The Python tools identify pinned public inputs in their opening comments and check SHA-256. For conversion and timing on Linux use Python 3.12 with onnxruntime 1.24.2, onnx 1.23.2, onnx-ir 1.2.0, numpy 2.5.5 and ffmpeg. A normal APK build uses the committed ORT graph. The evaluation compares the original with that graph. The last command runs the bundled Android decoder on the same public audio without enabling the microphone.
 

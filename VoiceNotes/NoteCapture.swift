@@ -14,7 +14,7 @@ final class NoteCapture: @unchecked Sendable {
     private var ended = false
     private var meterPeak: Float = 0
     private var inputChannel = 0
-    private static let voiceThreshold: Float = 0.006
+    private var levels = SpeechLevels()
 
     struct Section {
         let audio: Utterance
@@ -52,6 +52,7 @@ final class NoteCapture: @unchecked Sendable {
         lock.withLock {
             guard continuous, !ended else { return }
             paused = value
+            levels = SpeechLevels()
             if value {
                 flush()
                 paragraph = true
@@ -101,7 +102,7 @@ final class NoteCapture: @unchecked Sendable {
         if inputChannel >= channelCount { inputChannel = 0 }
         var rms = level(of: inputChannel)
         // Keep using the same mic while it has voice. A USB interface may carry speech on another input.
-        if channelCount > 1 && rms <= Self.voiceThreshold {
+        if channelCount > 1 && rms <= levels.threshold {
             let previous = inputChannel
             for channel in 0..<channelCount where channel != previous {
                 let candidate = level(of: channel)
@@ -123,7 +124,7 @@ final class NoteCapture: @unchecked Sendable {
             }
             activeFrames += count
             offset += count
-            if rms > Self.voiceThreshold {
+            if levels.detectsSpeech(rms, seconds: Double(count) / rate) {
                 if quietFrames >= Int(rate * 1.2) { paragraph = true }
                 voicedFrames += count
                 lastVoice = samples.count

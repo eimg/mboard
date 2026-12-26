@@ -53,6 +53,9 @@ internal class ProPhrase(
 
     override fun start() {
         began = SystemClock.elapsedRealtime()
+        capture.preview = { text ->
+            if (live && !heard && current()) report(VoiceUpdate.Draft(text))
+        }
         capture.start()
     }
 

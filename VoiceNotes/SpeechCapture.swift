@@ -14,7 +14,7 @@ final class SpeechCapture: @unchecked Sendable {
     private var ended = false
     private var meterPeak: Float = 0
     private var inputChannel = 0
-    private static let voiceThreshold: Float = 0.006
+    private var levels = SpeechLevels()
 
     init(rate: Double, waitsForSpeech: Bool = false) {
         self.rate = rate
@@ -25,23 +25,23 @@ final class SpeechCapture: @unchecked Sendable {
     private var hasVoice: Bool { Double(voicedFrames) >= rate * 0.12 }
 
     /// Returns true exactly once when silence or the length limit ends the phrase.
-    func append(_ buffer: AVAudioPCMBuffer) -> Bool {
+    func append(_ buffer: AVAudioPCMBuffer, from offset: Int = 0, spill: SpeechCapture? = nil) -> Bool {
         guard let channels = buffer.floatChannelData else { return false }
         lock.lock()
         defer { lock.unlock() }
-        let length = min(Int(buffer.frameLength), Int(rate * 20) - samples.count)
+        let length = min(Int(buffer.frameLength) - offset, Int(rate * 20) - samples.count)
         let channelCount = Int(buffer.format.channelCount)
         guard !ended, length > 0, channelCount > 0 else { return false }
         let stride = buffer.stride
         func level(of channel: Int) -> Float {
             var rms: Float = 0
-            vDSP_rmsqv(channels[channel], stride, &rms, vDSP_Length(length))
+            vDSP_rmsqv(channels[channel] + offset * stride, stride, &rms, vDSP_Length(length))
             return rms
         }
         if inputChannel >= channelCount { inputChannel = 0 }
         var rms = level(of: inputChannel)
         // Keep using the same mic while it has voice. A USB interface may carry speech on another input.
-        if channelCount > 1 && rms <= Self.voiceThreshold {
+        if channelCount > 1 && rms <= levels.threshold {
             let previous = inputChannel
             for channel in 0..<channelCount where channel != previous {
                 let candidate = level(of: channel)
@@ -51,14 +51,14 @@ final class SpeechCapture: @unchecked Sendable {
                 }
             }
         }
-        let input = channels[inputChannel]
+        let input = channels[inputChannel] + offset * stride
         if stride == 1 {
             samples.append(contentsOf: UnsafeBufferPointer(start: input, count: length))
         } else {
             for frame in 0..<length { samples.append(input[frame * stride]) }
         }
         meterPeak = max(meterPeak, rms)
-        if rms > Self.voiceThreshold {
+        if levels.detectsSpeech(rms, seconds: Double(length) / rate) {
             voicedFrames += length
             lastVoice = samples.count
             if waitsForSpeech && speechBegan == nil && hasVoice { speechBegan = Date() }
@@ -71,9 +71,14 @@ final class SpeechCapture: @unchecked Sendable {
             lastVoice = 0
             return false
         }
-        let finishedPhrase = hasVoice && Double(quiet) >= rate * 1.7
+        // Prefer a short pause near the continuous limit to cutting a word.
+        let nearLimit = waitsForSpeech && Double(samples.count) >= rate * 16
+        let finishedPhrase = hasVoice && Double(quiet) >= rate * (nearLimit ? 0.3 : 1.7)
         let stillWaiting = !waitsForSpeech && !hasVoice && Double(samples.count) >= rate * 6
         ended = finishedPhrase || stillWaiting || samples.count >= Int(rate * 20)
+        if ended, offset + length < Int(buffer.frameLength) {
+            _ = spill?.append(buffer, from: offset + length)
+        }
         return ended
     }
 

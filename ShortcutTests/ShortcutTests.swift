@@ -663,12 +663,28 @@ final class ShortcutTests: XCTestCase {
     }
 
     #if targetEnvironment(simulator)
+    func testShortcutBoundaryKeepsTheRestOfTheMicrophoneBuffer() throws {
+        let input = PhraseInput()
+        let first = SpeechCapture(rate: 16_000, waitsForSpeech: true)
+        let next = SpeechCapture(rate: 16_000, waitsForSpeech: true)
+        input.route(to: first, then: next)
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 1))
+        let pcm = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 16_000 * 21))
+        pcm.frameLength = pcm.frameCapacity
+        let channel = try XCTUnwrap(pcm.floatChannelData?[0])
+        for i in 0..<Int(pcm.frameLength) { channel[i] = Float(1 + i % 71) / 100 }
+        XCTAssertTrue(input.append(pcm) === first)
+        let recovered = try XCTUnwrap(first.finish()).mono + XCTUnwrap(next.finish()).mono
+        XCTAssertEqual(recovered, Array(UnsafeBufferPointer(start: channel, count: Int(pcm.frameLength))))
+    }
+
     @MainActor func testShortcutCompletionAndContinuousRecognition() async throws {
         guard #available(iOS 18, *) else { throw XCTSkip("Requires the recording shortcut") }
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let bridge = DictationBridge(directory: directory)
-        let keyboard = KeyboardDictation(bridge: bridge)
+        let input = PhraseInput()
+        let keyboard = KeyboardDictation(bridge: bridge, input: input)
         guard let fixture = ProcessInfo.processInfo.environment["MBOARD_SHORTCUT_AUDIO"] else {
             throw XCTSkip("Supply the Freococo example audio path for offline inference.")
         }
@@ -689,6 +705,8 @@ final class ShortcutTests: XCTestCase {
                 let silence = [Float](repeating: 0, count: Int(phrase.rate * 2))
                 XCTAssertTrue(phrase.append(silence, count: silence.count))
                 keyboard.finishPhrase()
+                // The next utterance arrives before the first result is ready.
+                XCTAssertNil(input.append(pcm))
                 let insertionDeadline = ContinuousClock.now.advanced(by: .seconds(15))
                 while bridge.state()?.phase != .finished && ContinuousClock.now < insertionDeadline {
                     try await Task.sleep(nanoseconds: 20_000_000)
@@ -697,7 +715,7 @@ final class ShortcutTests: XCTestCase {
                 XCTAssertNil(bridge.state()?.microphoneReleased)
                 var token: Int32 = 0
                 XCTAssertEqual(notify_register_dispatch(DictationBridge.shortcutChecks, &token, .main) { _ in
-                    bridge.confirmShortcut(readySince: .distantPast)
+                    bridge.confirmShortcut(readySince: .distantPast, verifiedInsertion: id)
                 }, UInt32(NOTIFY_STATUS_OK))
                 defer { notify_cancel(token) }
                 XCTAssertTrue(try XCTUnwrap(bridge.take(id)).hasPrefix("စစ်ကောင်စီ"))
@@ -709,7 +727,7 @@ final class ShortcutTests: XCTestCase {
                 let nextID = try XCTUnwrap(bridge.state()?.phrase)
                 XCTAssertNotEqual(id, nextID)
                 XCTAssertTrue(next.waitsForSpeech)
-                _ = next.append(try XCTUnwrap(pcm.floatChannelData?[0]), count: Int(pcm.frameLength))
+                XCTAssertEqual(next.nextPreview()?.mono.count, Int(pcm.frameLength))
                 keyboard.finishPhrase()
                 // Stop during recognition of the second phrase and retain its text exactly once.
                 try await keyboard.startFromShortcut()
@@ -811,6 +829,30 @@ final class LongNoteTests: XCTestCase {
         try audio.read(into: buffer)
         let mono = Array(UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength)))
         return Utterance(mono: mono, sampleRate: audio.processingFormat.sampleRate)
+    }
+
+    func testQuietSpeechBelowOldThresholdReachesBundledModel() async throws {
+        let sample = try exampleSpeech()
+        let capture = SpeechCapture(rate: sample.sampleRate)
+        let size = Int(sample.sampleRate * 0.04)
+        let frames = stride(from: 0, to: sample.mono.count, by: size).map {
+            sample.mono[$0..<min(sample.mono.count, $0 + size)]
+        }
+        let loudest = try XCTUnwrap(frames.map { frame in
+            sqrt(frame.reduce(Float(0)) { $0 + $1 * $1 } / Float(frame.count))
+        }.max())
+        let scaled = sample.mono.map { $0 * (0.005 / loudest) }
+        let quiet = [Float](repeating: 0, count: size)
+        for _ in 0..<6 { _ = capture.append(quiet, count: size) }
+        scaled.withUnsafeBufferPointer { audio in
+            for i in stride(from: 0, to: audio.count, by: size) {
+                _ = capture.append(audio.baseAddress! + i, count: min(audio.count - i, size))
+            }
+        }
+        let phrase = try XCTUnwrap(capture.finish())
+        let transcriber = Transcriber(bundle: .keyboardResources)
+        let text = try await transcriber.syllables(in: phrase).joined()
+        XCTAssertTrue(text.hasPrefix("စစ်ကောင်စီ"))
     }
 
     @MainActor private func waitForNote(_ session: RecordingSession) async throws -> SavedTranscript {

@@ -7,6 +7,9 @@ import android.os.Looper
 import android.os.SystemClock
 import org.eimg.mboard.engine.Phrase
 import org.eimg.mboard.speech.Silero
+import org.eimg.mboard.speech.SpeechPasses
+import org.eimg.mboard.speech.SpeechStop
+import org.eimg.mboard.speech.lowSpeechMemory
 import org.eimg.mboard.speech.VoiceUpdate
 import org.eimg.mboard.speech.microphone
 import org.eimg.mboard.speech.occupied
@@ -24,8 +27,12 @@ internal open class ProCapture(
     @Volatile private var stopping = false
     @Volatile private var cancelled = false
 
-    open fun stop() { stopping = true }
-    open fun cancel() { cancelled = true }
+    var preview: ((String) -> Unit)? = null
+    private val previewStop = SpeechStop()
+    @Volatile private var clip = 0L
+
+    open fun stop() { stopping = true; previewStop.cancel() }
+    open fun cancel() { cancelled = true; previewStop.cancel() }
 
     open fun start() {
         if (!occupied.compareAndSet(false, true)) return done("မိုက်ကို အသုံးပြုနေပါသည်။")
@@ -44,6 +51,7 @@ internal open class ProCapture(
     }
 
     private fun record(vad: Silero?): String? {
+        val previews = lazy { SpeechPasses(app, previewStop, Phrase.PRO_SECONDS) }
         val mic = app.microphone()
         val rate = mic.sampleRate
         val data = ShortArray(rate / 40)
@@ -65,13 +73,26 @@ internal open class ProCapture(
                         }
                         lastRead = now
                         phrase.push(data, count)
-                        if (continuous) phrase.trimLeadingSilence()
+                        if (continuous) {
+                            phrase.trimLeadingSilence()
+                            // Prefer a pause near the 30-second cut to splitting a word.
+                            if (phrase.ready && phrase.elapsed >= 24 && phrase.silence >= rate * 3 / 10) break
+                        }
+                        if (preview != null && phrase.takePreview() && !app.lowSpeechMemory() && !previews.value.busy) {
+                            val id = clip
+                            previews.value.preview(phrase, id) { text ->
+                                main.post {
+                                    if (!cancelled && !stopping && clip == id) preview?.invoke(text)
+                                }
+                            }
+                        }
                         if (now - lastMeter >= 90) {
                             lastMeter = now
                             val value = phrase.level
                             main.post { if (!cancelled) level(value) }
                         }
                     }
+                    clip++
                     if (!continuous && phrase.hasSpeech && !phrase.ready) return VoiceUpdate.Problem.TOO_SHORT
                     if (!cancelled && phrase.ready) {
                         val bytes = phrase.pcm16()
@@ -85,6 +106,8 @@ internal open class ProCapture(
             data.fill(0)
             runCatching { mic.stop() }
             mic.release()
+            previewStop.cancel()
+            if (previews.isInitialized()) previews.value.close()
         }
     }
 }

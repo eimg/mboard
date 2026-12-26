@@ -101,6 +101,8 @@ internal class WorkspacePanel(
     private var capture: Capture? = null
     private var client: ProClient? = null
     private val queue = ArrayDeque<ByteArray>()
+    private val pendingPreviews = ArrayDeque<String>()
+    private var liveWords = ""
     private var job: TranslationJob? = null
 
     private val voices = ReadingVoices(context)
@@ -673,6 +675,8 @@ internal class WorkspacePanel(
                     abort("အင်တာနက် နှေးနေပါသည်။ ခဏနေမှ ပြန်ကြိုးစားပါ။")
                 }
                 else -> {
+                    pendingPreviews.addLast(liveWords)
+                    liveWords = ""
                     queue.addLast(audio)
                     drain(key)
                 }
@@ -685,6 +689,14 @@ internal class WorkspacePanel(
                 else render()
             }
         })
+        recorder.preview = { text ->
+            if (live && capture === active && !active.finishing && online && host.proAllowed() && host.verified()) {
+                liveWords = text
+                updateLivePreview(key)
+                render()
+                scroll.post { if (live && partial != null) scroll.fullScroll(View.FOCUS_DOWN) }
+            }
+        }
         active = Capture(key, { recorder.stop() }, { recorder.cancel() })
         capture = active
         render()
@@ -699,6 +711,15 @@ internal class WorkspacePanel(
         render()
     }
 
+    private fun updateLivePreview(key: Voice) {
+        val words = (pendingPreviews + liveWords).filter { it.isNotEmpty() }.joinToString(" ")
+        partial = when {
+            words.isEmpty() -> null
+            key == Voice.INTENT && state.text.isNotEmpty() -> state.text + "\n\n" + words
+            else -> joined(words)
+        }
+    }
+
     private fun drain(key: Voice) {
         if (client != null) return
         val audio = queue.removeFirstOrNull() ?: return render()
@@ -707,6 +728,8 @@ internal class WorkspacePanel(
         send(if (instruction) REFINING else WAITING, audio, null, {
             voice(audio, instruction, if (instruction) draft else "")
         }) { reply ->
+            pendingPreviews.removeFirst()
+            partial = null
             val text = (reply.opt("text") as? String).orEmpty().trim()
             val raw = (reply.opt("raw") as? String).orEmpty()
             when {
@@ -723,6 +746,7 @@ internal class WorkspacePanel(
                     replace(state.copy(text = value, transcript = raw).directed())
                 }
             }
+            updateLivePreview(key)
             drain(key)
         }
     }
@@ -808,6 +832,8 @@ internal class WorkspacePanel(
         client = null
         queue.forEach { it.fill(0) }
         queue.clear()
+        pendingPreviews.clear()
+        liveWords = ""
         job?.cancel()
         job = null
     }

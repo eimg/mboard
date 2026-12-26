@@ -827,11 +827,12 @@ class KeyboardTest {
     /** Online speech with no microphone or network. [answer] runs on the request thread. */
     private class OnlineVoice(var answer: () -> org.json.JSONObject) {
         val segments = mutableListOf<(ByteArray) -> Unit>()
+        lateinit var draft: (String) -> Unit
         var cancels = 0
         @Volatile var uploads = 0
         val service = org.eimg.mboard.pro.ProService({ context, continuous, level, segment, done ->
             object : org.eimg.mboard.pro.ProCapture(context, continuous, level, segment, done) {
-                override fun start() { segments += segment; level(40) }
+                override fun start() { segments += segment; draft = checkNotNull(preview); level(40) }
                 override fun stop() = Unit
                 override fun cancel() { cancels++ }
             }
@@ -870,7 +871,12 @@ class KeyboardTest {
         val field = start()
         tap("Dictation, Pro online")
         assertFalse((view as Keys).showingPanel)
+        pro.draft("Local words")
+        assertTrue(view.descendants().filterIsInstance<android.widget.TextView>().any { it.text.toString() == "Local words" })
+        assertTrue(field.text.isEmpty())
+        assertEquals(0, pro.uploads)
         pro.speak()
+        pro.draft("Late draft")
         settle { field.text.isNotEmpty() }
         assertEquals("ရန်ကုန်", field.text.toString())
         tap("Undo", "Dictation, Pro online")

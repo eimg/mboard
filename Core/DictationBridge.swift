@@ -14,6 +14,7 @@ struct DictationBridge {
         let id: UUID
         let invoked: Date
         var reservationExpires: Date? = nil
+        var previousInsertion: UUID? = nil
     }
 
     /// An optional v1 addition. A keyboard opts in by reserving before acknowledging.
@@ -67,6 +68,18 @@ struct DictationBridge {
         try await confirm(ShortcutCheck(id: UUID(), invoked: invoked))
     }
 
+    /// An ordinary or legacy reply authorizes only new audio. Carrying sound
+    /// across recognition also requires proof of this exact automatic edit.
+    enum Continuation { case fresh, buffered }
+
+    @available(macOS 13, *)
+    func continuation(at invoked: Date, after phrase: UUID) async throws -> Continuation? {
+        let check = ShortcutCheck(id: UUID(), invoked: invoked, previousInsertion: phrase)
+        guard try await confirm(check) else { return nil }
+        let proof = try? Data(contentsOf: file("shortcut-continuity"))
+        return proof == Data(check.id.uuidString.utf8) ? .buffered : .fresh
+    }
+
     /// A readiness reply can outlive its reservation if the user moves the caret.
     /// Never adopt another shortcut's reservation after waiting for our reply.
     @available(macOS 13, *)
@@ -102,12 +115,16 @@ struct DictationBridge {
 
     /// Call with `reservingMicrophone: true` only when local capture is idle. The keyboard
     /// must also check `shortcutReservation()` before starting its own microphone.
-    func confirmShortcut(readySince: Date, reservingMicrophone: Bool = false) {
+    func confirmShortcut(readySince: Date, reservingMicrophone: Bool = false, verifiedInsertion: UUID? = nil) {
         guard let data = try? Data(contentsOf: file("shortcut-check")),
               let check = try? JSONDecoder().decode(ShortcutCheck.self, from: data),
               readySince <= check.invoked else { return }
         do {
-            if reservingMicrophone {
+            if let previous = check.previousInsertion {
+                if previous == verifiedInsertion {
+                    try write(Data(check.id.uuidString.utf8), to: file("shortcut-continuity"))
+                }
+            } else if reservingMicrophone {
                 let expires = check.reservationExpires ?? Date().addingTimeInterval(5)
                 guard expires > Date(), expires.timeIntervalSinceNow <= 5 else { return }
                 if check.reservationExpires == nil {

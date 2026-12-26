@@ -1,3 +1,4 @@
+import Accelerate
 import AVFoundation
 import Foundation
 
@@ -64,7 +65,15 @@ actor Transcriber {
     func syllables(in utterance: Utterance, keepLoaded: Bool = false) throws -> [String] {
         defer { if !keepLoaded { unload() } }
         try Task.checkCancellation()
-        let samples = try utterance.modelInput()
+        var samples = try utterance.modelInput()
+        samples.withUnsafeMutableBytes { raw in
+            let audio = raw.bindMemory(to: Float.self)
+            guard let base = audio.baseAddress else { return }
+            var peak: Float = 0
+            vDSP_maxmgv(base, 1, &peak, vDSP_Length(audio.count))
+            var gain = SpeechLevels.gain(peak: peak)
+            if gain > 1 { vDSP_vsmul(base, 1, &gain, base, 1, vDSP_Length(audio.count)) }
+        }
         if model == nil {
             guard let graph = bundle.url(forResource: "freococo", withExtension: "ort"),
                   let tokens = bundle.url(forResource: "vocab", withExtension: "json") else {

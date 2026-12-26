@@ -2,6 +2,7 @@ import AVFoundation
 import Darwin
 import Foundation
 import OSLog
+import os
 import UIKit
 
 @MainActor
@@ -10,7 +11,7 @@ final class LocalDictation {
     enum Phase: Equatable { case idle, starting, recording, transcribing }
 
     private static let logger = Logger(subsystem: "com.eimg.mboard.keyboard", category: "Dictation")
-    private static let voiceThreshold: Float = 0.006
+    private var levels = SpeechLevels()
 
     private(set) var phase = Phase.idle
     private(set) var phraseID: UUID?
@@ -40,7 +41,7 @@ final class LocalDictation {
     private var meterPeak: Float = 0
     private var timer: Timer?
     private var meterTimer: Timer?
-    private var previewTask: Task<Void, Never>?
+    private let preview = DictationPreview()
     private var recognition: Task<Void, Never>?
 
     init(capture: (any DictationAudioCapture)? = nil,
@@ -71,21 +72,14 @@ final class LocalDictation {
                 MainActor.assumeIsolated { self?.tickMeter() }
             }
             let activePhrase = self.phraseID
-            self.previewTask?.cancel()
-            if self.isOnline { self.onChange?(); return }
-            self.previewTask = Task { [weak self] in
-                while !Task.isCancelled {
-                    do { try await Task.sleep(nanoseconds: 700_000_000) } catch { return }
-                    guard let self, !Task.isCancelled, self.phase == .recording, self.phraseID == activePhrase,
-                          let snapshot = self.nextPreviewSnapshot() else { continue }
-                    guard let words = try? await self.transcribe(snapshot, true),
-                          !Task.isCancelled, self.phase == .recording, self.phraseID == activePhrase else { continue }
-                    let text = words.joined()
-                    if !text.isEmpty, text != self.previewText {
-                        self.previewText = text
-                        self.onPreviewChange?()
-                    }
-                }
+            self.preview.start(snapshot: { [weak self] in
+                guard let self, self.phase == .recording, self.phraseID == activePhrase else { return nil }
+                return self.nextPreviewSnapshot()
+            }, transcribe: self.transcribe) { [weak self] text in
+                guard let self, self.phase == .recording, self.phraseID == activePhrase,
+                      text != self.previewText else { return }
+                self.previewText = text
+                self.onPreviewChange?()
             }
             self.onChange?()
         }
@@ -137,6 +131,7 @@ final class LocalDictation {
             return
         }
         self.online = online
+        levels = SpeechLevels()
         let capacity = Int(WebAudioCapture.sampleRate * durationLimit)
         samples = []
         samples.reserveCapacity(capacity)
@@ -155,8 +150,7 @@ final class LocalDictation {
 
     func finish() {
         guard phase == .recording, let phrase = phraseID else { return }
-        previewTask?.cancel()
-        previewTask = nil
+        preview.stop()
         stopCapture()
         let capturedSamples = samples
         let capturedHasVoice = hasVoice
@@ -176,8 +170,9 @@ final class LocalDictation {
                 let text: String
                 if let online {
                     guard capturedHasVoice else { throw SpeechProblem.insufficientSpeech }
+                    Task { await unload() }
                     let pcm = capturedSamples.map { Int16(clamping: Int($0 * 32768)).littleEndian }
-                    text = try await online(pcm.withUnsafeBytes { Data($0) })
+                    text = try await online(SpeechLevels.recognitionPCM(pcm.withUnsafeBytes { Data($0) }))
                 } else {
                     #if DEBUG && targetEnvironment(simulator) && MBOARD_DICTATION_SAMPLE
                     let input = try Self.simulatorSample()
@@ -210,8 +205,7 @@ final class LocalDictation {
     }
 
     func cancel(unloadModel: Bool = true) {
-        previewTask?.cancel()
-        previewTask = nil
+        preview.stop()
         recognition?.cancel()
         recognition = nil
         stopCapture()
@@ -231,11 +225,11 @@ final class LocalDictation {
         }
     }
 
-    private func nextPreviewSnapshot() -> Utterance? {
+    private func nextPreviewSnapshot() -> [Float]? {
         guard hasVoice, lastVoiceSampleIndex > lastPreviewVoiceIndex,
-              Double(samples.count) >= WebAudioCapture.sampleRate * 0.65 else { return nil }
+              Double(samples.count) >= WebAudioCapture.sampleRate * 0.45 else { return nil }
         lastPreviewVoiceIndex = lastVoiceSampleIndex
-        return Utterance(mono: samples, sampleRate: WebAudioCapture.sampleRate)
+        return samples
     }
 
     private func append(pcmInt16: Data, rms: Float) {
@@ -255,7 +249,7 @@ final class LocalDictation {
             }
         }
         meterPeak = max(meterPeak, rms)
-        if rms > Self.voiceThreshold {
+        if levels.detectsSpeech(rms, seconds: Double(count) / WebAudioCapture.sampleRate) {
             voicedFrames += count
             lastVoiceSampleIndex = samples.count
         }
@@ -322,4 +316,58 @@ final class LocalDictation {
                          sampleRate: pcm.format.sampleRate)
     }
     #endif
+}
+
+/// One decoder at a time. A 30-second Pro clip exceeds the offline model's
+/// input limit. Freeze 12 seconds at a time with one second of context on
+/// either side of the cut. This text never goes into the network request.
+@MainActor
+final class DictationPreview {
+    private var task: Task<Void, Never>?
+
+    func stop() {
+        task?.cancel()
+        task = nil
+    }
+
+    deinit { task?.cancel() }
+
+    func start(snapshot: @escaping () -> [Float]?,
+               transcribe: @escaping (Utterance, Bool) async throws -> [String],
+               show: @escaping (String) -> Void) {
+        stop()
+        task = Task {
+            var prefix = ""
+            var offset = 0
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .milliseconds(700)) } catch { return }
+                #if !targetEnvironment(simulator)
+                guard os_proc_available_memory() > 12 * 1024 * 1024 else { continue }
+                #endif
+                guard let samples = snapshot() else { continue }
+                do {
+                    let rate = Int(WebAudioCapture.sampleRate)
+                    while samples.count - offset > 15 * rate {
+                        let start = max(0, offset - rate)
+                        let end = offset + 12 * rate
+                        let part = Utterance(mono: Array(samples[start..<(end + rate)]),
+                                             sampleRate: Double(rate), skipStart: offset - start, skipEnd: rate)
+                        do { prefix += try await transcribe(part, true).joined() }
+                        catch let error as SpeechProblem where error.message == SpeechProblem.noTranscript.message {
+                            // The first window may be silent. Still preview the tail.
+                        }
+                        try Task.checkCancellation()
+                        offset = end
+                    }
+                    let start = max(0, offset - rate)
+                    let part = Utterance(mono: start == 0 ? samples : Array(samples[start...]),
+                                         sampleRate: Double(rate), skipStart: offset - start)
+                    let text = prefix + (try await transcribe(part, true)).joined()
+                    if !Task.isCancelled && !text.isEmpty { show(text) }
+                } catch {
+                    // A draft is optional. The complete phrase has its own final pass.
+                }
+            }
+        }
+    }
 }

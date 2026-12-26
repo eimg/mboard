@@ -18,6 +18,7 @@
 		1FA000000000000000000013 /* MBoardInk.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 1FA000000000000000000002; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		CDEC01000000000000000001 /* ReadAloud.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE8800000000000000000000; };
 		CDEC01000000000000000002 /* SpeechMemory.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1C740000000000000000101; };
+		87FA92000000000000000002 /* SpeechLevels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87FA91000000000000000101; };
 		CDEC01000000000000000003 /* NoteSpeech.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDEC01000000000000000000; };
 		EE8900000000000000000006 /* NaraMini.txt in Resources */ = {isa = PBXBuildFile; fileRef = EE8800000000000000000003; };
 		EE8900000000000000000091 /* PwoKeyboards.txt in Resources */ = {isa = PBXBuildFile; fileRef = EE8800000000000000000090; };
@@ -141,9 +142,11 @@
 		D1C720000000000000000001 /* KeyboardEditUndo.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1C720000000000000000101; };
 		D1C730000000000000000001 /* TranslationDraft.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1C730000000000000000101; };
 		D1C740000000000000000001 /* SpeechMemory.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1C740000000000000000101; };
+		87FA91000000000000000001 /* SpeechLevels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87FA91000000000000000101; };
 		D1C720000000000000000002 /* KeyboardEditUndo.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1C720000000000000000101; };
 		D1C730000000000000000002 /* TranslationDraft.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1C730000000000000000101; };
 		D1C740000000000000000002 /* SpeechMemory.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1C740000000000000000101; };
+		87FA91000000000000000002 /* SpeechLevels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87FA91000000000000000101; };
 		D1C730000000000000000003 /* TranslationDraft.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1C730000000000000000101; };
 		D1C710000000000000000003 /* DirectDictationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1C710000000000000000102; };
 		D1C7100000000000000000F3 /* ClipboardReaderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1C7100000000000000001F2; };
@@ -382,6 +385,7 @@
 		D1C720000000000000000101 /* KeyboardEditUndo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardEditUndo.swift; sourceTree = "<group>"; };
 		D1C730000000000000000101 /* TranslationDraft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranslationDraft.swift; sourceTree = "<group>"; };
 		D1C740000000000000000101 /* SpeechMemory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechMemory.swift; sourceTree = "<group>"; };
+		87FA91000000000000000101 /* SpeechLevels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechLevels.swift; sourceTree = "<group>"; };
 		D1C710000000000000000102 /* DirectDictationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectDictationTests.swift; sourceTree = "<group>"; };
 		D1C7100000000000000001F2 /* ClipboardReaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardReaderTests.swift; sourceTree = "<group>"; };
 		D1C710000000000000000103 /* DirectDictationSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectDictationSession.swift; sourceTree = "<group>"; };
@@ -618,6 +622,7 @@
 				D1C720000000000000000101 /* KeyboardEditUndo.swift */,
 				D1C730000000000000000101 /* TranslationDraft.swift */,
 				D1C740000000000000000101 /* SpeechMemory.swift */,
+				87FA91000000000000000101 /* SpeechLevels.swift */,
 				4AD126C42AE14DAB89518A29 /* LearnedWords.swift */,
 				E4E9C405C2A9F0CF1B3961AA /* KeyboardLayout.swift */,
 				B19000000000000000000000 /* KeyboardPreferences.swift */,
@@ -1061,6 +1066,7 @@
 				D1C720000000000000000002 /* KeyboardEditUndo.swift in Sources */,
 				D1C730000000000000000002 /* TranslationDraft.swift in Sources */,
 				D1C740000000000000000002 /* SpeechMemory.swift in Sources */,
+				87FA91000000000000000002 /* SpeechLevels.swift in Sources */,
 				B16000000000000000000007 /* LearnedWords.swift in Sources */,
 
 			);
@@ -1081,6 +1087,7 @@
 				D31A0000000000000000000F /* NoteTranslation.swift in Sources */,
 				CDEC01000000000000000001 /* ReadAloud.swift in Sources */,
 				CDEC01000000000000000002 /* SpeechMemory.swift in Sources */,
+				87FA92000000000000000002 /* SpeechLevels.swift in Sources */,
 				CDEC01000000000000000003 /* NoteSpeech.swift in Sources */,
 				D81AB38BDEDFDAA41746FB6E /* VoiceNotesView.swift in Sources */,
 				FA3D00000000000000000010 /* SavedAudioLibrary.swift in Sources */,
@@ -1180,6 +1187,7 @@
 				D1C730000000000000000001 /* TranslationDraft.swift in Sources */,
 				AC1900000000000000000001 /* ReadingVoice.swift in Sources */,
 				D1C740000000000000000001 /* SpeechMemory.swift in Sources */,
+				87FA91000000000000000001 /* SpeechLevels.swift in Sources */,
 				EA290979DFA6445BB39DB7FE /* LearnedWords.swift in Sources */,
 				22A05C65DBFE3332C4F97F63 /* KeyboardLayout.swift in Sources */,
 				B19000000000000000000002 /* KeyboardPreferences.swift in Sources */,

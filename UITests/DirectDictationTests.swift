@@ -765,9 +765,9 @@ extension DirectDictationTests {
 
     @MainActor func testQuickProWaitsForFinalAudioAndCancelsStaleReply() async throws {
         let mic = DictationCaptureFixture()
-        let voice = LocalDictation(capture: mic, microphoneAllowed: { true }, transcribe: { _, _ in
-            XCTFail("Online capture must skip local inference")
-            return []
+        let voice = LocalDictation(capture: mic, microphoneAllowed: { true }, transcribe: { _, keepLoaded in
+            XCTAssertTrue(keepLoaded, "Only speculative passes may run locally in Pro.")
+            return ["Draft"]
         }, unload: {})
         var results = [String]()
         voice.onText = { _, text in results.append(text) }
@@ -786,12 +786,19 @@ extension DirectDictationTests {
             voice.start(in: host, phrase: UUID()) { audio in
                 XCTAssertTrue(mic.stopped)
                 XCTAssertEqual(audio.count, 96_000)
+                XCTAssertEqual(audio.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 6400, as: Int16.self) }, 640)
+                XCTAssertEqual(voice.previewText, "Draft")
                 try? await Task.sleep(for: .milliseconds(60))
                 return cancel ? "Stale" : "Final"
             }
-            mic.speech()
+            let draft = expectation(description: "Local preview during quiet Pro speech")
+            voice.onPreviewChange = { draft.fulfill() }
+            mic.onAudio?(Data(count: 6400), 0.0002)
+            mic.onAudio?(Array(repeating: Int16(80), count: 12_800).withUnsafeBytes { Data($0) }, 80 / 32768)
+            await fulfillment(of: [draft], timeout: 3)
             XCTAssertTrue(voice.isOnline)
-            XCTAssertTrue(voice.previewText.isEmpty)
+            XCTAssertEqual(voice.previewText, "Draft")
+            XCTAssertTrue(results.isEmpty)
             mic.onAudio?(Data(count: 64_000), 0)
             XCTAssertTrue(mic.stopped)
             if cancel {
@@ -802,6 +809,24 @@ extension DirectDictationTests {
         try await Task.sleep(for: .milliseconds(180))
         XCTAssertEqual(results, ["Final"])
         XCTAssertFalse(voice.isOnline)
+    }
+
+    @MainActor func testProPreviewCoversThirtySecondsWithoutExceedingModelWindow() async {
+        let preview = DictationPreview()
+        let seen = expectation(description: "Tail remains visible")
+        var ranges = [Range<Int>]()
+        preview.start(snapshot: { Array(repeating: 0, count: 30 * 16_000) }, transcribe: { part, _ in
+            XCTAssertLessThanOrEqual(part.mono.count, 15 * 16_000)
+            let start = ranges.last?.upperBound ?? 0
+            ranges.append(start..<(start + part.mono.count - part.skipStart - part.skipEnd))
+            return [String(ranges.count)]
+        }, show: { text in
+            XCTAssertEqual(text, "123")
+            seen.fulfill()
+        })
+        await fulfillment(of: [seen], timeout: 3)
+        preview.stop()
+        XCTAssertEqual(ranges.last?.upperBound, 30 * 16_000)
     }
 
     @MainActor func testProDraft() async throws {
@@ -860,11 +885,19 @@ extension DirectDictationTests {
         XCTAssertNil(dictate.configuration?.title)
         XCTAssertFalse(clear.isEnabled)
         XCTAssertFalse(undo.isEnabled)
+        panel.transcribePreview = { _, _ in ["Local draft"] }
+        let liveLabel = try XCTUnwrap(descendants(panel).first { $0.accessibilityIdentifier == "proPreview" } as? UILabel)
         for button in [dictate, dictate, intent] {
             button.sendActions(for: .touchUpInside)
             XCTAssertFalse(mic.stopped)
             mic.speech()
             if requests.count == 1 {
+                for _ in 0..<100 where liveLabel.text?.hasSuffix("Local draft") != true {
+                    try await Task.sleep(for: .milliseconds(20))
+                }
+                XCTAssertEqual(liveLabel.text, "Version အသစ် Local draft")
+                XCTAssertFalse(insert.isEnabled)
+                XCTAssertEqual(requests.count, 1)
                 mic.onAudio?(Data(count: 64000), 0)
             } else { button.sendActions(for: .touchUpInside) }
             XCTAssertTrue(mic.stopped)

@@ -2123,7 +2123,11 @@ final class TypingTests: XCTestCase {
         let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
         let accessSwitch = settings.switches["Allow Full Access"].firstMatch
         openSystemSwitch()
-        if (accessSwitch.value as? String == "1") != enabled {
+        let desired = enabled ? "1" : "0"
+        // Settings can expose the row before it accepts a tap, and can
+        // update the accessibility value after it reports being idle.
+        for _ in 0..<2 {
+            if accessSwitch.value as? String == desired { return }
             // Settings can expose the whole row as a switch, especially in the iPad split view.
             let toggle = accessSwitch.switches.firstMatch
             if toggle.exists { toggle.tap() }
@@ -2134,8 +2138,10 @@ final class TypingTests: XCTestCase {
                 if confirm.waitForExistence(timeout: 2) { confirm.tap() }
                 else if springboard.buttons["Allow"].firstMatch.exists { springboard.buttons["Allow"].firstMatch.tap() }
             }
-            XCTAssertEqual(accessSwitch.value as? String, enabled ? "1" : "0", settings.debugDescription)
+            let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", desired), object: accessSwitch)
+            if XCTWaiter.wait(for: [changed], timeout: 3) == .completed { return }
         }
+        XCTAssertEqual(accessSwitch.value as? String, desired, settings.debugDescription)
     }
 
     func enableDictationAccess(in app: XCUIApplication) throws {
@@ -2583,7 +2589,7 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue((field.value as? String ?? "").contains("ပထမစာ"))
     }
 
-    func testBackTapUndoBetweenPhrasesAndAfterStopping() throws {
+    @MainActor func testBackTapUndoBetweenPhrasesAndAfterStopping() async throws {
         guard let folder = ProcessInfo.processInfo.environment["MBOARD_DICTATION_TEST_GROUP"] else {
             throw XCTSkip("Pass the simulator dictation App Group path.")
         }
@@ -2623,7 +2629,10 @@ final class TypingTests: XCTestCase {
             XCTAssertTrue(undo.waitForExistence(timeout: 3))
         }
 
-        try finish(listen(), text: "ပထမ", expected: "ပထမ")
+        let first = try listen()
+        try finish(first, text: "ပထမ", expected: "ပထမ")
+        let continuation = try await peer.continuation(at: Date(), after: XCTUnwrap(first.phrase))
+        XCTAssertEqual(continuation, .buffered)
         var second = try listen()
         XCTAssertTrue(undo.isHittable)
         XCTAssertTrue(mic.isEnabled)
@@ -2638,12 +2647,14 @@ final class TypingTests: XCTestCase {
         XCTAssertEqual(field.value as? String, "ပထမ")
         XCTAssertFalse(undo.exists)
         XCTAssertEqual(mic.label, "Finish dictation")
+        let afterUndo = try await peer.continuation(at: Date(), after: XCTUnwrap(second.phrase))
+        XCTAssertEqual(afterUndo, .fresh)
 
         try finish(listen(), text: "စာ", expected: "ပထမစာ")
         _ = try listen()
         peer.clear() // Back Tap again while the microphone is waiting in silence.
-        expectation(for: NSPredicate(format: "label != 'Finish dictation'"), evaluatedWith: mic)
-        waitForExpectations(timeout: 5)
+        let stopped = expectation(for: NSPredicate(format: "label != 'Finish dictation'"), evaluatedWith: mic)
+        await fulfillment(of: [stopped], timeout: 5)
         XCTAssertTrue(undo.isHittable)
         undo.tap()
         XCTAssertEqual(field.value as? String, "ပထမ")

@@ -18,7 +18,7 @@ Versions 0.1 and 0.1.1 do not request Full Access. Starting in 0.1.2, you can gr
 
 **What you send on iOS.** A small dot beside the toolbar microphone means dictation uses online processing. Tapping the marked microphone starts recording immediately. Opening **Language Tools** loads a verified draft locally without recording. The panel shows **Pro Mode** or **Offline Mode**. **Paste** and **Restore original draft** stay local. Check the preview before requesting online translation or editing.
 
-- **Pro toolbar microphone, panel microphone and ∞.** MBoard sends the recorded audio through its server and OpenRouter to ElevenLabs Scribe for transcription. Continuous mode sends clips as you speak, before you tap Stop. These controls send audio without the draft.
+- **Pro toolbar microphone, panel microphone and ∞.** MBoard sends the recorded audio through its server and OpenRouter to ElevenLabs Scribe for transcription. The keyboard can show a temporary on-device transcript while you speak. It does not send this preview. Continuous mode sends clips as you speak, before you tap Stop. These controls send audio without the draft.
 - **Voice to intent.** MBoard sends your recorded instruction for transcription and includes the active Pro draft, if any, in the request to MBoard. It sends the transcript and draft through OpenRouter to a writing model to compose or edit a reply.
 - **Translate and Refine.** Choosing a tone, length or translation sends the active draft and your choice to the writing model through OpenRouter. This includes any text you pasted or imported into the draft. Undo and viewing the transcript stay local.
 
@@ -62,7 +62,7 @@ When you tap Translate on a saved note, MBoard processes the selected transcript
 
 ## Optional continuous dictation
 
-**Dictate with MBoard** uses the MBoard app’s microphone permission and Live Activities. The keyboard must confirm an eligible cursor before recording starts. The microphone stays active across phrases. Trigger the shortcut again or tap the stop control in MBoard’s MSpeech Lite tab to end the session. It also stops after two idle minutes.
+**Dictate with MBoard** uses the MBoard app’s microphone permission and Live Activities. The keyboard must confirm an eligible cursor before recording starts. The microphone stays active across phrases. While finishing a phrase, MBoard can briefly hold follow-on speech in memory. It discards that audio unless the keyboard confirms the previous automatic insertion and the cursor is still eligible. Trigger the shortcut again or tap the stop control in MBoard’s MSpeech Lite tab to end the session. It also stops after two idle minutes.
 
 MBoard recognizes speech on your device and discards the audio. The app and keyboard exchange commands, identifiers, timing, a coarse microphone level, draft text and one result through a protected local App Group cache excluded from backups. The surrounding text stays in the keyboard. Insertion consumes the result. An unclaimed phrase can remain available for up to two minutes after stopping. Dictated phrases stay out of voice notes and keyboard learning. Older MSpeech actions use that app’s microphone permission and the same local protocol.
 

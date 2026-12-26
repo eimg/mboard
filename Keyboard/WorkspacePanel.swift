@@ -101,6 +101,16 @@ final class WorkspacePanel: KeyboardToolPanel {
     private let capture: DictationAudioCapture
     private var pcm = Data(), waveform = SpeechWaveform(style: .panel)
     private var spoken = 0, silence = 0
+    private var levels = SpeechLevels()
+    private let livePreview = DictationPreview()
+    private var lastPreviewSpeech = 0
+    private var previewModelUsed = false
+    private var partial = ""
+    private var pendingPreviews = [String]()
+    private var previewingInstruction = false
+    var transcribePreview: (Utterance, Bool) async throws -> [String] = {
+        try await Transcriber.shared.syllables(in: $0, keepLoaded: $1)
+    }
     private var phrase = UUID()
     private var mode: String?
     private struct Snapshot {
@@ -474,6 +484,7 @@ final class WorkspacePanel: KeyboardToolPanel {
         job?.cancel()
         job = nil
         feedback?.cancel()
+        resetProPreview()
         queue.removeAll()
         pcm.removeAll()
         history.removeAll()
@@ -501,6 +512,9 @@ final class WorkspacePanel: KeyboardToolPanel {
         let extent = max(scroll.bounds.height, height + 12)
         preview.frame = CGRect(x: 4, y: floor((extent - height) / 2), width: width, height: height)
         scroll.contentSize = CGSize(width: scroll.bounds.width, height: extent)
+        if !liveText.isEmpty && !scroll.isDragging && !scroll.isDecelerating {
+            scroll.contentOffset.y = max(0, extent - scroll.bounds.height)
+        }
     }
 
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
@@ -513,7 +527,7 @@ final class WorkspacePanel: KeyboardToolPanel {
 
     private func updatePreview(_ content: String) {
         setNeedsLayout()
-        let hint = draft.isEmpty && !inspecting && local == nil
+        let hint = draft.isEmpty && !inspecting && local == nil && liveText.isEmpty
         let font = UIFontMetrics(forTextStyle: .body).scaledFont(
             for: .systemFont(ofSize: hint ? 15 : 19), maximumPointSize: 30, compatibleWith: traitCollection)
         if preview.text != content {
@@ -578,7 +592,7 @@ final class WorkspacePanel: KeyboardToolPanel {
             count.text = units.formatted() + " / " + limit.units.formatted()
         }
         preview.accessibilityIdentifier = translated && !inspecting ? "translationPreview" : "proPreview"
-        updatePreview(content)
+        updatePreview(liveText.isEmpty ? content : liveText)
         showStatus(message)
         meter.isHidden = mode == nil || UIAccessibility.isReduceMotionEnabled
         if job == nil { spinner.stopAnimating() } else { spinner.startAnimating() }
@@ -613,7 +627,7 @@ final class WorkspacePanel: KeyboardToolPanel {
         status.adjustsFontSizeToFitWidth = listening
         status.minimumScaleFactor = 0.75
         activity.isHidden = message == nil
-        let footer = message != nil && (!draft.isEmpty || local != nil || listening)
+        let footer = message != nil && (!draft.isEmpty || !liveText.isEmpty || local != nil || listening)
         NSLayoutConstraint.deactivate([below, centered, full, footerEdge])
         NSLayoutConstraint.activate(footer ? [below, footerEdge] : [centered, full])
         setNeedsLayout()
@@ -879,6 +893,8 @@ final class WorkspacePanel: KeyboardToolPanel {
         guard online else { if kind == "dictate" { recordOffline() }; return }
         if kind == "intent" && draft.unicodeScalars.count > 5000 { render("Pro accepts up to 5,000 characters."); return }
         totalBytes = 0
+        levels = SpeechLevels()
+        previewingInstruction = kind == "intent"
         mode = kind
         phrase = UUID()
         pcm = Data()
@@ -900,9 +916,16 @@ final class WorkspacePanel: KeyboardToolPanel {
                 pcm.append(part)
                 rest = rest.dropFirst(part.count)
                 totalBytes += part.count
-                if rms > 0.006 { spoken += part.count; silence = 0 } else { silence += part.count }
+                if levels.detectsSpeech(rms, seconds: Double(part.count) / 32000) {
+                    spoken += part.count
+                    silence = 0
+                } else {
+                    silence += part.count
+                }
                 if kind == "continuous" {
-                    if pcm.count == 960000 || (spoken >= 3840 && silence >= 54400) {
+                    // Prefer a 300 ms pause in the final six seconds to a forced cut.
+                    let pause = pcm.count >= 24 * 32000 ? 9600 : 54400
+                    if pcm.count == 960000 || (spoken >= 3840 && silence >= pause) {
                         enqueueSegment()
                     } else if spoken == 0 && pcm.count > 16000 {
                         pcm = Data(pcm.suffix(6400))
@@ -915,7 +938,47 @@ final class WorkspacePanel: KeyboardToolPanel {
             }
             if mode != nil { updateTimer() }
         }
+        startProPreview()
         capture.start(in: self)
+    }
+
+    // Keep speculative text separate from the editable source, including
+    // when one or more earlier continuous clips still await their replies.
+    private var liveText: String {
+        let words = (pendingPreviews + [partial]).filter { !$0.isEmpty }.joined(separator: " ")
+        guard !words.isEmpty else { return "" }
+        if previewingInstruction { return draft.isEmpty ? words : draft + "\n\n" + words }
+        return joined(words)
+    }
+
+    private func startProPreview() {
+        lastPreviewSpeech = 0
+        livePreview.start(snapshot: { [weak self] in
+            guard let self, valid, mode != nil, spoken >= 3840, spoken > lastPreviewSpeech,
+                  pcm.count >= 14400 else { return nil }
+            lastPreviewSpeech = spoken
+            previewModelUsed = true
+            return pcm.withUnsafeBytes { raw in raw.bindMemory(to: Int16.self).map { Float($0) / 32768 } }
+        }, transcribe: transcribePreview) { [weak self] text in
+            guard let self, valid, mode != nil, partial != text else { return }
+            partial = text
+            updatePreview(liveText)
+            showStatus(status.text)
+        }
+    }
+
+    private func stopProPreview() {
+        livePreview.stop()
+        if previewModelUsed { Task { await Transcriber.shared.unload() } }
+        previewModelUsed = false
+        lastPreviewSpeech = 0
+    }
+
+    private func resetProPreview() {
+        stopProPreview()
+        previewingInstruction = false
+        partial = ""
+        pendingPreviews.removeAll()
     }
 
     private func updateTimer() {
@@ -932,6 +995,7 @@ final class WorkspacePanel: KeyboardToolPanel {
         capture.detach()
         job?.cancel()
         job = nil
+        resetProPreview()
         queue.removeAll()
         pcm.removeAll()
         render(message, retryStyle: retryStyle)
@@ -942,10 +1006,13 @@ final class WorkspacePanel: KeyboardToolPanel {
         if spoken >= 3840 {
             guard queue.count < 3 else { abort("အင်တာနက် နှေးနေပါသည်။ ခဏနေမှ ပြန်ကြိုးစားပါ။"); return }
             queue.append(pcm)
+            pendingPreviews.append(partial)
+            partial = ""
         }
         pcm = Data()
         spoken = 0
         silence = 0
+        if mode != nil { startProPreview() }
         drain()
     }
 
@@ -968,6 +1035,7 @@ final class WorkspacePanel: KeyboardToolPanel {
         mode = nil
         phrase = UUID()
         capture.detach()
+        stopProPreview()
         if kind == "continuous" {
             enqueueSegment()
             if job != nil { render("ခဏစောင့်ပါ...") }
@@ -975,7 +1043,9 @@ final class WorkspacePanel: KeyboardToolPanel {
         }
         let audio = pcm
         pcm = Data()
-        guard spoken >= 3840 else { render(SpeechProblem.insufficientSpeech.message); return }
+        guard spoken >= 3840 else { abort(SpeechProblem.insufficientSpeech.message); return }
+        pendingPreviews.append(partial)
+        partial = ""
         run(kind, audio: audio)
     }
 
@@ -986,7 +1056,7 @@ final class WorkspacePanel: KeyboardToolPanel {
         // The generic Natural preset asks for Burmese. For translated text, use
         // the service's idiomatic wording preset in the known output language.
         let natural = style == "Natural" && translated && input != CopiedTextLanguage.burmese
-        let request = ProRequest(op: op, audio: audio, draft: op == "dictate" ? nil : draft,
+        let request = ProRequest(op: op, audio: audio.map(SpeechLevels.recognitionPCM), draft: op == "dictate" ? nil : draft,
                                  style: natural ? (Self.proTargets[input] ?? style) : style,
                                  cloud: audio != nil ? true : nil)
         let destination = op == "style" ? Self.proTargets.first(where: { $0.value == style })?.key : nil
@@ -1004,6 +1074,10 @@ final class WorkspacePanel: KeyboardToolPanel {
                 // An editor can change without notifying the keyboard. Keep the
                 // previous preview, transcript and Undo history in that case.
                 guard valid else { abort("Text changed. Reopen Language Tools."); return }
+                if audio != nil {
+                    if !pendingPreviews.isEmpty { pendingPreviews.removeFirst() }
+                    previewingInstruction = false
+                }
                 guard let text = reply.text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                     let heardInstruction = op == "intent" && reply.raw?.contains(where: { !$0.isWhitespace }) == true
                     if reply.raw?.isEmpty == true && (mode == "continuous" || !queue.isEmpty) { drain() }

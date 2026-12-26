@@ -24,6 +24,25 @@ final class DictationBridgeTests: XCTestCase {
         }
     }
 
+    @available(macOS 13, *)
+    func testOnlyVerifiedAutomaticInsertionAllowsBufferedSpeech() async throws {
+        let bridge = DictationBridge(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        defer { bridge.clear() }
+        let phrase = UUID()
+        let check = bridge.directory.appendingPathComponent("shortcut-check")
+        for verified in [phrase, UUID(), nil] {
+            let old = try? Data(contentsOf: check)
+            let request = Task { try await bridge.continuation(at: Date(), after: phrase) }
+            for _ in 0..<100 where (try? Data(contentsOf: check)) == old {
+                try await Task.sleep(nanoseconds: 1_000_000)
+            }
+            bridge.confirmShortcut(readySince: .distantPast, reservingMicrophone: true, verifiedInsertion: verified)
+            let result = try await request.value
+            XCTAssertEqual(result, verified == phrase ? .buffered : .fresh)
+            XCTAssertNil(bridge.shortcutReservation())
+        }
+    }
+
     func testShortcutReservationsKeepLegacyRepliesAndRejectStaleRequests() throws {
         let bridge = DictationBridge(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
         try bridge.prepare()

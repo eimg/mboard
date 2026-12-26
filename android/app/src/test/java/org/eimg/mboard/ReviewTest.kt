@@ -505,7 +505,12 @@ class ReviewTest {
             org.json.JSONObject().put("text", "Late")
         }
         val audio = List(5) { ByteArray(4) { 1 } }
-        audio.forEach(mic.segment)
+        mic.preview!!("First")
+        mic.segment(audio.first())
+        mic.preview!!("Second")
+        assertTrue(shows("First Second"))
+        audio.drop(1).forEach(mic.segment)
+        assertFalse(shows("First Second"))
         assertEquals(1, mic.cancels)
         for (waiting in audio.drop(1)) assertTrue(waiting.all { it == 0.toByte() })
         gate.countDown()
@@ -523,6 +528,8 @@ class ReviewTest {
         button("Back to draft").performClick()
         pro.reply("Hi", raw = "shorter")
         button("Refine by voice").performClick()
+        pro.captures.last().preview!!("Instruction")
+        assertTrue(shows("Hello\n\nInstruction"))
         pro.captures.last().segment(ByteArray(4))
         pro.captures.last().done(null)
         settle { shows("Hi") }

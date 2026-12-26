@@ -7,24 +7,27 @@ extension Notification.Name {
     static let willStartKeyboardDictation = Notification.Name("MBoard.willStartKeyboardDictation")
 }
 
-/// The engine stays active only during an explicitly opened keyboard session. Between
-/// phrases the tap immediately drops its buffer without retaining or recognizing audio.
-private final class PhraseInput: @unchecked Sendable {
+/// Switch at the audio boundary, even if the main thread is still busy.
+/// The speculative phrase stays in RAM and cannot be decoded until verified.
+final class PhraseInput: @unchecked Sendable {
     private let lock = NSLock()
     private var capture: SpeechCapture?
+    private var next: SpeechCapture?
 
-    func route(to capture: SpeechCapture?) {
-        lock.lock()
-        self.capture = capture
-        lock.unlock()
+    func route(to capture: SpeechCapture?, then next: SpeechCapture? = nil) {
+        lock.withLock {
+            self.capture = capture
+            self.next = next
+        }
     }
 
     func append(_ buffer: AVAudioPCMBuffer) -> SpeechCapture? {
-        lock.lock()
-        let target = capture
-        lock.unlock()
-        guard let target, target.append(buffer) else { return nil }
-        return target
+        lock.withLock {
+            guard let target = capture, target.append(buffer, spill: next) else { return nil }
+            capture = next
+            next = nil
+            return target
+        }
     }
 }
 
@@ -40,7 +43,7 @@ final class KeyboardDictation: ObservableObject {
 
     private let bridge: DictationBridge?
     private let transcriber: Transcriber
-    private let input = PhraseInput()
+    private let input: PhraseInput
     private var previousRecordingHaptics: Bool?
     private var engine: AVAudioEngine?
     private var rate: Double = 0
@@ -51,6 +54,8 @@ final class KeyboardDictation: ObservableObject {
     private var timer: Timer?
     private var token: Int32?
     private var resultObserver: Int32?
+    private var lookAhead: SpeechCapture?
+    private var discardLookAhead: Task<Void, Never>?
     private var continuationCheck: Task<Void, Never>?
     private var closingShortcut = false
     private var observers: [NSObjectProtocol] = []
@@ -62,7 +67,8 @@ final class KeyboardDictation: ObservableObject {
     private var checkingShortcut = false
     private var shortcutReservation: DictationBridge.ShortcutReservation?
 
-    init(bridge: DictationBridge? = .shared, transcriber: Transcriber = Transcriber(bundle: .keyboardResources)) {
+    init(bridge: DictationBridge? = .shared, input: PhraseInput = PhraseInput(), transcriber: Transcriber = Transcriber(bundle: .keyboardResources)) {
+        self.input = input
         self.bridge = bridge
         self.transcriber = transcriber
         if let retained = bridge?.state(), retained.microphoneReleased == true {
@@ -139,6 +145,7 @@ final class KeyboardDictation: ObservableObject {
     func closeShortcut() {
         guard !closingShortcut else { return }
         closingShortcut = true
+        clearLookAhead()
         if state?.phase == .finished { state?.shortcutCompleted = true }
         stopAudio()
         finishActivity()
@@ -274,17 +281,17 @@ final class KeyboardDictation: ObservableObject {
         default: return
         }
         continuationCheck = Task { [weak self] in
-            // The first check can coincide with the host moving its caret after insertion.
+            // An old keyboard or a different caret can authorize a fresh
+            // phrase, but must never receive previously buffered audio.
             for _ in 0..<2 {
                 guard let self, !Task.isCancelled else { return }
-                let next = SpeechCapture(rate: self.rate, waitsForSpeech: true)
                 let invoked = Date()
-                // A retry can confirm a different caret. Buffer only from this check.
-                self.input.route(to: next)
-                let ready = (try? await bridge.keyboardWasReady(at: invoked)) == true
+                let ready = try? await bridge.continuation(at: invoked, after: id)
                 guard !Task.isCancelled, self.state?.session == state.session,
                       self.state?.phrase == id, !self.closingShortcut else { return }
-                if ready {
+                if let ready {
+                    let buffered = ready == .buffered ? self.lookAhead : nil
+                    let next = buffered ?? SpeechCapture(rate: self.rate, waitsForSpeech: true)
                     self.continuationCheck = nil
                     self.listen(next, id: UUID(), externalStart: invoked)
                     if next.reachedEndpoint {
@@ -297,6 +304,13 @@ final class KeyboardDictation: ObservableObject {
             }
             self?.end()
         }
+    }
+
+    private func clearLookAhead() {
+        discardLookAhead?.cancel()
+        discardLookAhead = nil
+        lookAhead = nil
+        if capture == nil { input.route(to: nil) }
     }
 
     func listen(_ phrase: SpeechCapture, id: UUID, externalStart: Date? = nil) {
@@ -319,7 +333,10 @@ final class KeyboardDictation: ObservableObject {
                 }
             }
         }
-        input.route(to: phrase)
+        discardLookAhead?.cancel()
+        discardLookAhead = nil
+        lookAhead = externalStart == nil ? nil : SpeechCapture(rate: rate, waitsForSpeech: true)
+        input.route(to: phrase, then: lookAhead)
         deadline = Date().addingTimeInterval(120)
         publish()
         preview = Task { [weak self, transcriber] in
@@ -339,14 +356,23 @@ final class KeyboardDictation: ObservableObject {
 
     func finishPhrase() {
         guard let capture, let id = state?.phrase, let session = state?.session else { return }
-        input.route(to: nil)
+        let carry = !closingShortcut && capture.reachedEndpoint && lookAhead != nil
         self.capture = nil
+        if carry {
+            input.route(to: lookAhead)
+            discardLookAhead = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(4)) } catch { return }
+                self?.clearLookAhead()
+            }
+        } else {
+            clearLookAhead()
+        }
         meter?.invalidate()
         meter = nil
         state?.level = nil
         preview?.cancel()
         preview = nil
-        if let updateActivity, !closingShortcut {
+        if let updateActivity, !closingShortcut, !carry {
             let changed = Date()
             Task { await updateActivity(false, false, changed) }
         }
@@ -380,6 +406,7 @@ final class KeyboardDictation: ObservableObject {
     }
 
     private func failPhrase(_ message: String = SpeechProblem.insufficientSpeech.message) {
+        clearLookAhead()
         clearErrorAt = Date().addingTimeInterval(3)
         deadline = Date().addingTimeInterval(120)
         state?.preview = message
@@ -448,8 +475,8 @@ final class KeyboardDictation: ObservableObject {
         preview?.cancel()
         recognition?.cancel()
         Task { [transcriber] in await transcriber.unload() }
-        input.route(to: nil)
         capture = nil
+        clearLookAhead()
         stopAudio()
         if let reservation = shortcutReservation { bridge?.releaseShortcutReservation(reservation) }
         shortcutReservation = nil

@@ -273,6 +273,7 @@ final class KeyboardViewController: UIInputViewController {
     private var speechObserver: Int32?
     private var speechTimeout: Timer?
     private var speechAnchor: HostContext?
+    private var lastShortcutInsertion: (phrase: UUID, undo: UUID)?
     private var visibleSpeechContext: HostContext?
     private var speechContextSince = Date.distantFuture
     private var observedExternalPhrase: UUID?
@@ -3871,7 +3872,10 @@ private extension KeyboardViewController {
         if notify_register_dispatch(DictationBridge.shortcutChecks, &token, .main, { [weak self] _ in
             guard let self, hostIsActive, translationRequest == nil, canInsertDictation, observesCurrentCaret,
                   localVoice.phase == .idle else { return }
-            speechBridge?.confirmShortcut(readySince: speechContextSince, reservingMicrophone: true)
+            let undo = editUndo.available(at: HostContext(textDocumentProxy), eligible: canUndoEdit)
+            let verified = lastShortcutInsertion.flatMap { $0.undo == undo ? $0.phrase : nil }
+            speechBridge?.confirmShortcut(readySince: speechContextSince, reservingMicrophone: true,
+                                          verifiedInsertion: verified)
             pendingShortcutReservation = speechBridge?.shortcutReservation()
             refreshDictation()
         }) == NOTIFY_STATUS_OK { shortcutObserver = token }
@@ -4256,6 +4260,10 @@ private extension KeyboardViewController {
         speechAnchor = nil
         speechRequest = nil
         insertRecognizedText(text, shortcutSession: state.externalStart == nil ? nil : state.session)
+        if automatically, state.externalStart != nil,
+           let undo = editUndo.available(at: HostContext(textDocumentProxy), eligible: canUndoEdit) {
+            lastShortcutInsertion = (id, undo)
+        }
         return true
     }
 
