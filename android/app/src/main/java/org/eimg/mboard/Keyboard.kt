@@ -854,7 +854,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         fun unchanged() = anchored === at && at.matches(editor.readForExplicitEdit(256))
         val record: (android.content.Context, (VoiceUpdate) -> Unit) -> Recording = { context, report ->
             if (online) ProPhrase(context, pro, { proAllowed() && unchanged() }, report)
-            else createRecording(context, report).also { if (it is Listening) it.quick = true }
+            else createRecording(context, report)
         }
         fun offer(text: String, offline: Boolean) {
             if (!voiceAllowed() || text.isBlank()) return dismiss()

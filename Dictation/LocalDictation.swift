@@ -8,6 +8,7 @@ import UIKit
 @MainActor
 final class LocalDictation {
     nonisolated static let maximumDuration: TimeInterval = 15
+    static let endSilence: TimeInterval = 1.7
     enum Phase: Equatable { case idle, starting, recording, transcribing }
 
     private static let logger = Logger(subsystem: "com.eimg.mboard.keyboard", category: "Dictation")
@@ -45,17 +46,15 @@ final class LocalDictation {
     private(set) var offlineOffer: String?
     private var offerDelay: Task<Void, Never>?
     private var recovery: Task<String?, Never>?
-    private let endSilence: Double
     private let preview = DictationPreview()
     private var recognition: Task<Void, Never>?
 
-    init(capture: (any DictationAudioCapture)? = nil, endSilence: Double = 1.1,
+    init(capture: (any DictationAudioCapture)? = nil,
          microphoneAllowed: @escaping () -> Bool = { AVAudioSession.sharedInstance().recordPermission == .granted },
          transcribe: @escaping (Utterance, Bool) async throws -> [String] = {
              try await Transcriber.shared.syllables(in: $0, keepLoaded: $1)
          },
          unload: @escaping () async -> Void = { await Transcriber.shared.unload() }) {
-        self.endSilence = endSilence
         self.capture = capture ?? WebAudioCapture()
         self.microphoneAllowed = microphoneAllowed
         self.transcribe = transcribe
@@ -324,7 +323,7 @@ final class LocalDictation {
             lastVoiceSampleIndex = samples.count
         }
         let trailingSilence = samples.count - lastVoiceSampleIndex
-        let phraseEnded = hasVoice && Double(trailingSilence) >= WebAudioCapture.sampleRate * endSilence
+        let phraseEnded = hasVoice && Double(trailingSilence) >= WebAudioCapture.sampleRate * Self.endSilence
         let noSpeech = !hasVoice && Double(samples.count) >= WebAudioCapture.sampleRate * 6
         if phraseEnded || noSpeech || samples.count >= limit { finish() }
     }

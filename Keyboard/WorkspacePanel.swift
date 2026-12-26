@@ -855,7 +855,7 @@ final class WorkspacePanel: KeyboardToolPanel {
     }
 
     private func recordOffline() {
-        let recognizer = LocalDictation(capture: capture, endSilence: 1.7)
+        let recognizer = LocalDictation(capture: capture)
         local = recognizer
         mode = "dictate"
         phrase = UUID()
@@ -952,15 +952,16 @@ final class WorkspacePanel: KeyboardToolPanel {
                 } else {
                     silence += part.count
                 }
+                let endSilenceBytes = Int(LocalDictation.endSilence * 32_000)
                 if kind == "continuous" {
                     // Prefer a 300 ms pause in the final six seconds to a forced cut.
-                    let pause = pcm.count >= 24 * 32000 ? 9600 : 54400
+                    let pause = pcm.count >= 24 * 32000 ? 9600 : endSilenceBytes
                     if pcm.count == 960000 || (spoken >= 3840 && silence >= pause) {
                         enqueueSegment()
                     } else if spoken == 0 && pcm.count > 16000 {
                         pcm = Data(pcm.suffix(6400))
                     }
-                } else if pcm.count == 960000 || (spoken >= 3840 && silence >= 54400) {
+                } else if pcm.count == 960000 || (spoken >= 3840 && silence >= endSilenceBytes) {
                     finish()
                 } else if pcm.count >= 192000 && spoken < 3840 {
                     finish(SpeechProblem.insufficientSpeech.message)

@@ -65,7 +65,7 @@ final class DirectDictationTests: XCTestCase {
         let capture = DictationCaptureFixture()
         let dictation = LocalDictation(capture: capture, microphoneAllowed: { true },
             transcribe: { utterance, _ in
-                XCTAssertEqual(utterance.mono.count, 16_000)
+                XCTAssertEqual(utterance.mono.count, 43_200)
                 XCTAssertEqual(utterance.sampleRate, 16_000)
                 return ["မြန်မာ", "စာ"]
             }, unload: {})
@@ -79,7 +79,9 @@ final class DirectDictationTests: XCTestCase {
         dictation.start(in: UIView(), phrase: phrase)
         XCTAssertEqual(dictation.phase, .recording)
         capture.speech()
-        dictation.finish()
+        capture.onAudio?(Data(count: 51_200), 0)
+        XCTAssertFalse(capture.stopped)
+        capture.onAudio?(Data(count: 3_200), 0)
         XCTAssertTrue(capture.stopped)
         await fulfillment(of: [finished], timeout: 3)
         XCTAssertEqual(dictation.phase, .idle)
@@ -855,7 +857,7 @@ extension DirectDictationTests {
     @MainActor func testOfflineRecoveryRequiresATapAndRejectsLateProText() async throws {
         let mic = DictationCaptureFixture()
         let voice = LocalDictation(capture: mic, microphoneAllowed: { true }, transcribe: { audio, _ in
-            XCTAssertEqual(audio.mono.count, 33_600)
+            XCTAssertEqual(audio.mono.count, 43_200)
             return ["Complete offline phrase"]
         }, unload: {})
         let session = DirectDictationSession(voice: voice)
@@ -870,7 +872,7 @@ extension DirectDictationTests {
                 return "Late reply"
             }
             mic.speech()
-            mic.onAudio?(Data(count: 32_000), 0)
+            mic.onAudio?(Data(count: 51_200), 0) // Still listening after 1.6 seconds.
             XCTAssertFalse(mic.stopped)
             mic.onAudio?(Data(count: 3_200), 0)
             XCTAssertTrue(mic.stopped)

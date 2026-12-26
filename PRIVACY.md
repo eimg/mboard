@@ -42,7 +42,7 @@ Offline keyboard dictation starts off. Turn on **ကီးဘုတ်တွင�
 
 Your switch choice is saved locally in the preferences shared container. Enabling it, granting permission or opening the keyboard does not start recording. Offline dictation starts when you tap an offline microphone or release a marked microphone after a hold. It does not listen between phrases.
 
-Recording stops automatically and the microphone closes when MBoard detects the end of your speech, after about 1.1 seconds of silence on the toolbar or 1.7 seconds in Language Tools. You can also tap the waveform to stop early. A recording ends after at most 15 seconds, or after six seconds without enough speech. Leaving the keyboard also stops capture.
+Recording stops automatically and the microphone closes when MBoard detects the end of your speech, after about 1.7 seconds of silence on the toolbar or in Language Tools. You can also tap the waveform to stop early. A recording ends after at most 15 seconds, or after six seconds without enough speech. Leaving the keyboard also stops capture.
 
 With Pro off, keyboard dictation works fully offline, including on first use. The speech model and vocabulary are bundled with MBoard, so it requires no model download, internet connection or MSpeech installation. Audio capture uses an isolated, non-persistent local WebKit view that blocks all external network navigation. Audio stays in memory only through recognition of the active phrase. No audio recording is saved to disk, uploaded or retained as history; the audio is discarded after recognition or cancellation.
 

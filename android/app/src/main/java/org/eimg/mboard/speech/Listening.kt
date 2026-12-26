@@ -64,7 +64,6 @@ internal interface Recording {
 internal class Listening(context: Context, private val limit: Int, private val report: (VoiceUpdate) -> Unit) : Recording {
     constructor(context: Context, report: (VoiceUpdate) -> Unit) : this(context, Phrase.SECONDS, report)
 
-    var quick = false
     private val app = context.applicationContext
     private val stop = SpeechStop()
     @Volatile private var finish = false
@@ -112,7 +111,7 @@ internal class Listening(context: Context, private val limit: Int, private val r
                     check(mic.recordingState == AudioRecord.RECORDSTATE_RECORDING)
                     val start = SystemClock.elapsedRealtime()
                     var last = start - 100L
-                    while (!finish && !stop.cancelled && !phrase.finished(quick)) {
+                    while (!finish && !stop.cancelled && !phrase.finished) {
                         val now = SystemClock.elapsedRealtime()
                         if (now - start > limit * 1000L) break
                         val read = mic.read(data, 0, data.size, AudioRecord.READ_NON_BLOCKING)

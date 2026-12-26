@@ -24,11 +24,7 @@ class SpeechTest {
         assertFalse(p.ready)
         repeat(4) { p.push(loud, 1600) }
         assertTrue(p.ready)
-        repeat(10) { p.push(quiet, 1600) }
-        assertFalse(p.finished(quick = true))
-        p.push(quiet, 1600)
-        assertTrue(p.finished(quick = true))
-        repeat(5) { p.push(quiet, 1600) }
+        repeat(16) { p.push(quiet, 1600) }
         assertFalse(p.finished)
         p.push(quiet, 1600)
         assertTrue(p.finished)
@@ -70,6 +66,10 @@ class SpeechTest {
                 assertTrue(p.ready)
                 assertTrue(p.samples < rate * 2)
                 assertEquals(rate * 30 - p.samples, p.remainingSamples)
+                repeat(169) { p.push(quiet, chunk) }
+                assertFalse(p.finished)
+                p.push(quiet, chunk)
+                assertTrue(p.finished)
             }
             Phrase(rate, Phrase.KEYBOARD_SECONDS).use { p ->
                 repeat(12) { p.push(voice, chunk) }

@@ -8,7 +8,7 @@ The keyboard has two entry points. Tap the **microphone** to type a phrase direc
 
 A tap on the toolbar mic starts capture. Both modes show a local preview while you speak when memory permits. A small dot in the theme accent color marks the idle toolbar mic when dictation is online. In Pro the preview stays visible while the recorded phrase is processed online. The final wording may change. Both insert once at a verified, unchanged caret and offer Undo after a verified insertion. Moving the caret cancels online work. Offline retains its existing recovery action. Hold the marked mic until **Offline** appears, then release and speak. To work offline in **Language Tools**, tap **Pro Mode** under the panel’s toolbar. Holding its icon customizes the toolbar, as with any other shortcut. Slide off before release to cancel. Both shortcuts leave Pro enabled for the next tap. The left chevron dismisses the current strip. Recording continues and new results appear automatically.
 
-Toolbar dictation stops after about 1.1 seconds of silence. Lighter text can still change. If Pro is still processing after two seconds, the keyboard starts a full offline pass. Tap the available **Offline** result to use it immediately. After a connection failure, the same action is available for up to two minutes. A later reply cannot insert a second copy.
+In both Pro and Offline modes, toolbar dictation stops after about 1.7 seconds of silence. Lighter text can still change. If Pro is still processing after two seconds, the keyboard starts a full offline pass. Tap the available **Offline** result to use it immediately. After a connection failure, the same action is available for up to two minutes. A later reply cannot insert a second copy.
 
 ## Language Tools
 
