@@ -55,6 +55,15 @@ enum KeyLabelFit {
         return .systemFont(ofSize: my ? size.rounded() : size)
     }
 
+    // Keep every English letter on one baseline when hints are on, including
+    // keys that have no alternate. Use the tallest default English hint.
+    static func englishHintMetrics(_ scale: CGFloat) -> GlyphMetrics {
+        let font = UIFont.systemFont(ofSize: 10 * scale)
+        let samples = ["ă", "é", "í", "ö", "ŭ", "v̀", "ç", "ñ", "ß", "ṭ",
+                       "Ă", "É", "Í", "Ö", "Ŭ", "V̀", "Ç", "Ñ", "ẞ", "Ṭ", ","]
+        return samples.map { GlyphMetrics($0, font: font) }.max { $0.inkHeight < $1.inkHeight }!
+    }
+
     static func burmeseScale(_ size: CGSize, _ scale: CGFloat, _ reference: GlyphMetrics, _ glyph: GlyphMetrics) -> CGFloat {
         min(1, max(1, size.height - 2 * scale) / max(1, reference.inkHeight),
             max(1, size.width - 2 * scale) / max(1, glyph.inkWidth))
@@ -90,9 +99,11 @@ enum KeyLabelFit {
         let face = font(my: my, percent: 150, scale: scale)
         let capacities = row.map { letter -> CGFloat in
             let glyph = GlyphMetrics(letter.text, font: face)
-            if hints, letter.alternatives.indices.contains(letter.defaultIndex) {
-                let text = LetterKey.label(for: letter.alternatives[letter.defaultIndex])
-                let hint = GlyphMetrics(text, font: .systemFont(ofSize: 10 * scale))
+            if hints, !my || letter.alternatives.indices.contains(letter.defaultIndex) {
+                let hint = my
+                    ? GlyphMetrics(LetterKey.label(for: letter.alternatives[letter.defaultIndex]),
+                                   font: .systemFont(ofSize: 10 * scale))
+                    : englishHintMetrics(scale)
                 return Hint(size: key, keyScale: scale, metrics: hint).mainScale(glyph)
             }
             if my { return burmeseScale(key, scale, reference(face), glyph) }

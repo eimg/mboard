@@ -91,7 +91,8 @@ internal fun Context.labelLimit(my: Boolean, size: Dimensions, w: Int, h: Int, h
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = dp(font).toFloat() }
     val box = Rect()
     val capacities = Layouts.sizingRow(my).map { key ->
-        val top = hintSpace(h, size.keyScale, hints && (my || key.choices.isNotEmpty()))
+        val top = hintSpace(h, size.keyScale, hints && (my || key.choices.isNotEmpty()
+            || key.label.singleOrNull()?.isLetter() == true))
         paint.getTextBounds(key.label, 0, key.label.length, box)
         val height = heightScale(h, top, if (my) metrics.reference(key.label) else box, gap)
         minOf(height, widthScale(w, box)) * paint.textSize
@@ -273,7 +274,8 @@ internal class KeyCap(
                 smile.setBounds((w - side) / 2, y, (w + side) / 2, y + side)
                 y + side
             }
-            else -> context.hintSpace(h, keyScale, hint != null || burmese && prefs.hints && !privateField)
+            else -> context.hintSpace(h, keyScale, hint != null || prefs.hints && !privateField &&
+                (burmese || !myanmar && !special && key.label.singleOrNull()?.isLetter() == true))
         }
         if (top > 0) hint?.let {
             // Even a short hint can contain a stack or kinzi above the nominal font ascent.

@@ -65,6 +65,7 @@ final class KeyButton: UIButton {
     private var alternativeHint: UILabel?
     private var hintMetrics: GlyphMetrics?
     private var hintedKeyMetrics: GlyphMetrics?
+    private var reservesAlternateHintSpace = false
 
     var surface: KeyboardPalette.Surface { didSet { updateFill() } }
     var palette = KeyboardTheme.system.palette {
@@ -168,6 +169,12 @@ final class KeyButton: UIButton {
         setNeedsLayout()
     }
 
+    func setReservesAlternateHintSpace(_ reserve: Bool) {
+        guard reservesAlternateHintSpace != reserve else { return }
+        reservesAlternateHintSpace = reserve
+        setNeedsLayout()
+    }
+
     func setAlternativeHint(_ value: String?) {
         guard let value else {
             guard alternativeHint != nil else { return }
@@ -260,7 +267,8 @@ final class KeyButton: UIButton {
             label.frame = CGRect(x: label.frame.minX, y: (bounds.height - height) / 2 + metrics.offset * scale,
                                  width: label.frame.width, height: height)
             label.transform = CGAffineTransform(scaleX: scale, y: scale)
-        } else if alternativeHint == nil, let metrics = characterLabelMetrics, let glyph = characterGlyphMetrics {
+        } else if alternativeHint == nil, !reservesAlternateHintSpace,
+                  let metrics = characterLabelMetrics, let glyph = characterGlyphMetrics {
             // Fit keys against the whole character set, preserving a
             // shared natural baseline rather than centering each glyph's ink.
             let scale = KeyLabelFit.burmeseScale(bounds.size, keyScale, metrics, glyph)
@@ -292,29 +300,55 @@ final class KeyButton: UIButton {
             }
         }
         if !modifier, characterLabelMetrics == nil, commaMetrics == nil, alternativeHint == nil,
-           label.font.lineHeight > label.bounds.height {
+           !reservesAlternateHintSpace, label.font.lineHeight > label.bounds.height {
             let factor = label.bounds.height / label.font.lineHeight
             label.bounds.size.height = label.font.lineHeight
             label.transform = CGAffineTransform(scaleX: factor, y: factor)
         }
-        if let hint = alternativeHint, let metrics = hintMetrics, var main = hintedKeyMetrics {
+        if alternativeHint != nil || reservesAlternateHintSpace {
             // UILabel's intrinsic size can omit Myanmar fallback ascenders.
             // Fit the actual ink, keeping the main glyph below the hint.
-            let fit = KeyLabelFit.Hint(size: bounds.size, keyScale: keyScale, metrics: metrics,
-                                       number: numberLabelMetrics != nil)
-            hint.bounds = CGRect(x: 0, y: 0, width: metrics.width, height: metrics.height)
-            hint.center = fit.center
-            hint.transform = CGAffineTransform(scaleX: fit.scale, y: fit.scale)
-            if let numbers = numberLabelMetrics {
-                main.height = numbers.height
-                main.inkHeight = numbers.inkHeight
-                main.offset = numbers.offset
+            // English letters share one reserved hint band so keys without an
+            // alternate stay aligned with keys that show one.
+            let metrics = reservesAlternateHintSpace
+                ? KeyLabelFit.englishHintMetrics(keyScale)
+                : hintMetrics
+            if let metrics {
+                let fit = KeyLabelFit.Hint(size: bounds.size, keyScale: keyScale, metrics: metrics,
+                                           number: numberLabelMetrics != nil)
+                if let hint = alternativeHint, let hintMetrics {
+                    let hintFit = KeyLabelFit.Hint(size: bounds.size, keyScale: keyScale, metrics: hintMetrics,
+                                                   number: numberLabelMetrics != nil)
+                    hint.bounds = CGRect(x: 0, y: 0, width: hintMetrics.width, height: hintMetrics.height)
+                    hint.center = hintFit.center
+                    hint.transform = CGAffineTransform(scaleX: hintFit.scale, y: hintFit.scale)
+                }
+                if reservesAlternateHintSpace {
+                    // English letters keep UILabel's shared baseline. Shift the
+                    // whole label into the area below the hint band.
+                    label.transform = .identity
+                    label.frame = fit.area
+                    if label.font.lineHeight > label.bounds.height {
+                        let factor = label.bounds.height / label.font.lineHeight
+                        label.bounds.size.height = label.font.lineHeight
+                        label.center = CGPoint(x: fit.area.midX, y: fit.area.midY)
+                        label.transform = CGAffineTransform(scaleX: factor, y: factor)
+                    }
+                } else {
+                    var main = hintedKeyMetrics ?? characterGlyphMetrics
+                        ?? GlyphMetrics(keyTitle ?? "", font: keyLabel.font)
+                    if let numbers = numberLabelMetrics {
+                        main.height = numbers.height
+                        main.inkHeight = numbers.inkHeight
+                        main.offset = numbers.offset
+                    }
+                    let mainScale = fit.mainScale(main)
+                    label.transform = .identity
+                    label.bounds = CGRect(x: 0, y: 0, width: main.width, height: main.height)
+                    label.center = CGPoint(x: fit.area.midX, y: fit.area.midY + main.offset * mainScale)
+                    label.transform = CGAffineTransform(scaleX: mainScale, y: mainScale)
+                }
             }
-            let mainScale = fit.mainScale(main)
-            label.transform = .identity
-            label.bounds = CGRect(x: 0, y: 0, width: main.width, height: main.height)
-            label.center = CGPoint(x: fit.area.midX, y: fit.area.midY + main.offset * mainScale)
-            label.transform = CGAffineTransform(scaleX: mainScale, y: mainScale)
         }
         layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: layer.cornerRadius).cgPath
     }

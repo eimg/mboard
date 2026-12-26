@@ -289,5 +289,26 @@ final class KeyAlternativeHintTests: XCTestCase {
             }
         }
     }
+
+    func testEnglishLetterLabelsStayAlignedWhenHintsAreOn() throws {
+        for size in [CGSize(width: 35, height: 42), CGSize(width: 32, height: 28)] {
+            var centers: [CGPoint] = []
+            for letter in KeyboardLayout.letters(.english, shift: false).flatMap({ $0 }) {
+                let key = KeyButton(title: letter.text)
+                key.frame = CGRect(origin: .zero, size: size)
+                key.letter = letter
+                key.setReservesAlternateHintSpace(true)
+                if letter.alternatives.indices.contains(letter.defaultIndex) {
+                    key.setAlternativeHint(letter.alternatives[letter.defaultIndex])
+                }
+                key.layoutIfNeeded()
+                let label = try XCTUnwrap(key.subviews.compactMap { $0 as? UILabel }.first { $0.text == letter.text })
+                centers.append(label.convert(CGPoint(x: label.bounds.midX, y: label.bounds.midY), to: key))
+            }
+            let xs = centers.map(\.x), ys = centers.map(\.y)
+            XCTAssertEqual(xs.max()! - xs.min()!, 0, accuracy: 0.5, "English hint labels drifted horizontally at \(size)")
+            XCTAssertEqual(ys.max()! - ys.min()!, 0, accuracy: 0.5, "English hint labels drifted vertically at \(size)")
+        }
+    }
 }
 #endif

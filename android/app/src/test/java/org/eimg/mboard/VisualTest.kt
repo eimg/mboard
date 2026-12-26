@@ -754,6 +754,8 @@ class VisualTest {
         keys.render(Layout(false, Layer.LETTERS, Shift.AUTO, FieldRules(), true, "Next"), true)
         capture("English", keys, 720, keys.boardHeight)
         assertEquals(myGap, insets(cap("1")))
+        keys.render(english.copy(numberRow = true), true)
+        assertEquals(1, "qwertyuiopasdfghjklzxcvbnm".map { cap(it.toString()).baseline }.distinct().size)
         val withNumbers = keys.boardHeight
         assertTrue(withNumbers > oldHeight)
         keys.render(Layout(true, Layer.LETTERS, Shift.ONCE, FieldRules(), true, "Search"), true)

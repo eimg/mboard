@@ -1617,6 +1617,9 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func updateAlternativeHint(_ button: KeyButton) {
+        let englishLetter = language == .english && regional == nil
+            && button.letter.map { $0.text.unicodeScalars.allSatisfy(CharacterSet.letters.contains) } == true
+        button.setReservesAlternateHintSpace(showKeyAlternatives && englishLetter)
         guard showKeyAlternatives, let letter = button.letter,
               letter.alternatives.indices.contains(letter.defaultIndex) else {
             button.setAlternativeHint(nil)
