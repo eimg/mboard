@@ -30,6 +30,14 @@ enum ProConnection {
     static let defaultHost = "mboard-pro.eimaung.com"
     enum Failure: Error { case enrollment, suspended, verification, invalidCode, busy, limited, unavailable, unsupported }
 
+    static func permitsSpeechRecovery(_ error: Error) -> Bool {
+        if let network = error as? URLError { return network.code != .cancelled }
+        switch error as? Failure {
+        case .unavailable, .busy: return true
+        default: return false
+        }
+    }
+
     static func message(_ error: Error) -> String {
         switch error {
         case Failure.invalidCode: return "Invitation Code ကို ပြန်စစ်ပါ။"

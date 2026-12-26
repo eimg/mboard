@@ -7,6 +7,7 @@ struct DirectDictationResult {
         let id: UUID
         let text: String
         let expires: Date
+        let recoveredOffline: Bool
     }
 
     private(set) var activePhrase: UUID?
@@ -25,10 +26,11 @@ struct DirectDictationResult {
         if !eligible || anchor != context { anchor = nil }
     }
 
-    mutating func complete(_ text: String, phrase: UUID, now: Date = Date()) {
+    mutating func complete(_ text: String, phrase: UUID, recoveredOffline: Bool = false, now: Date = Date()) {
         guard activePhrase == phrase else { return }
         activePhrase = nil
-        completed = text.isEmpty ? nil : Phrase(id: phrase, text: text, expires: now.addingTimeInterval(120))
+        completed = text.isEmpty ? nil : Phrase(id: phrase, text: text, expires: now.addingTimeInterval(120),
+                                               recoveredOffline: recoveredOffline)
     }
 
     func pending(now: Date = Date()) -> Phrase? {
@@ -47,7 +49,7 @@ struct DirectDictationResult {
                        automatically: Bool = false, now: Date = Date()) -> String? {
         discardExpired(now: now)
         guard eligible, let phrase = pending(now: now), phrase.id == id,
-              !automatically || anchor == context else { return nil }
+              !automatically || (!phrase.recoveredOffline && anchor == context) else { return nil }
         completed = nil
         anchor = nil
         return phrase.text

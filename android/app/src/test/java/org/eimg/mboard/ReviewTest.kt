@@ -75,7 +75,7 @@ class ReviewTest {
                 }
                 override fun cancel() { cancelled.incrementAndGet() }
             }
-        })
+        }, { _, audio, _ -> "part" + audio.first() })
         fun reply(text: String, raw: String = "") { replies += { org.json.JSONObject().put("text", text).put("raw", raw) } }
         fun fail(status: Int) { replies += { throw ProError(status) } }
     }
@@ -502,6 +502,29 @@ class ReviewTest {
         assertEquals(1, pro.speech.size)
     }
 
+    @Test fun lostNetworkKeepsDictationInOrderAndNeverAppendsAnInstruction() {
+        begin(online = true)
+        pro.fail(0)
+        button("Continuous dictation").performClick()
+        val mic = pro.captures.single()
+        mic.segment(byteArrayOf(1))
+        mic.segment(byteArrayOf(2))
+        settle { mic.stops == 1 }
+        mic.segment(byteArrayOf(3))
+        mic.done(null)
+        settle { shows("Thank you. part1 part2 part3") }
+        assertTrue(inserted.isEmpty())
+        assertEquals(1, pro.speech.size)
+        button("Undo").performClick()
+        assertTrue(shows("Thank you."))
+        pro.fail(0)
+        button("Refine by voice").performClick()
+        pro.captures.last().segment(byteArrayOf(4))
+        pro.captures.last().done(null)
+        settle { button("Pro Mode").isEnabled }
+        assertTrue(shows("Thank you."))
+    }
+
     @Test fun continuousDictationStopsWhenSpeechWaitsTooLong() {
         begin(online = true, draft = false)
         button("Continuous dictation").performClick()
@@ -518,6 +541,7 @@ class ReviewTest {
         mic.preview!!("Second")
         assertTrue(shows("First Second"))
         audio.drop(1).forEach(mic.segment)
+        settle { shows("part1 part1 part1 part1 part1") }
         assertFalse(shows("First Second"))
         assertEquals(1, mic.cancels)
         for (waiting in audio.drop(1)) assertTrue(waiting.all { it == 0.toByte() })
@@ -525,7 +549,7 @@ class ReviewTest {
         Thread.sleep(20)
         shadowOf(android.os.Looper.getMainLooper()).idle()
         assertFalse(shows("Late"))
-        button("Dictate")
+        button("Undo").performClick()
         pro.reply("Hello", raw = "helo")
         button("Dictate").performClick()
         pro.captures.last().segment(ByteArray(4))

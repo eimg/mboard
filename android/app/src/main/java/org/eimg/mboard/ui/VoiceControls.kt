@@ -162,6 +162,7 @@ internal class VoiceControls(
     private val create: (Context, (VoiceUpdate) -> Unit) -> Recording = ::Listening,
     palette: Palette = context.colors,
     private val feedback: () -> Unit = {},
+    private val recovered: (String) -> Unit = {},
     private val problem: (String) -> Unit,
     private val ready: (String) -> Unit
 ) {
@@ -262,10 +263,19 @@ internal class VoiceControls(
                 recording()
                 wave.push(event.level)
             }
-            is VoiceUpdate.Draft -> if (phase != Phase.READING && event.text.isNotBlank()) {
-                recording()
-                draft = true
-                preview.text = event.text
+            is VoiceUpdate.Draft -> if (event.text.isNotBlank()) {
+                val accept = event.insertOffline
+                if (phase == Phase.READING && accept != null) {
+                    preview.text = event.text + "  · Offline ↓"
+                    preview.contentDescription = "Insert offline dictation"
+                    ViewCompat.setStateDescription(preview, event.text)
+                    preview.setOnClickListener { accept() }
+                } else if (phase != Phase.READING) {
+                    recording()
+                    draft = true
+                    preview.text = event.text
+                } else return
+                preview.alpha = .65f
             }
             VoiceUpdate.Reading -> reading()
             is VoiceUpdate.Problem -> {
@@ -274,13 +284,18 @@ internal class VoiceControls(
             }
             is VoiceUpdate.Result -> {
                 dispose()
-                ready(event.text)
+                if (event.recoveredOffline) recovered(event.text) else ready(event.text)
             }
         }
     }
 
     fun dispose() {
         generation++
+        preview.alpha = 1f
+        preview.setOnClickListener(null)
+        preview.isClickable = false
+        preview.contentDescription = null
+        ViewCompat.setStateDescription(preview, null)
         phase = Phase.IDLE
         session?.cancel()
         session = null

@@ -24,16 +24,19 @@ final class DirectDictationSession {
             self.result.cancel()
             self.onFailure?(message, detail)
         }
-        voice.onText = { [weak self] phrase, text in
-            guard let self else { return }
-            self.result.complete(text, phrase: phrase)
-            self.expiry?.cancel()
-            self.expiry = Task { [weak self] in
-                do { try await Task.sleep(nanoseconds: 120_000_000_000) } catch { return }
-                self?.result.discardExpired()
-                self?.onChange?()
-            }
-            self.onResult?(phrase)
+        voice.onText = { [weak self] phrase, text in self?.complete(phrase, text, offline: false) }
+        voice.onRecovered = { [weak self] phrase, text in self?.complete(phrase, text, offline: true) }
+    }
+
+    private func complete(_ phrase: UUID, _ text: String, offline: Bool) {
+        guard result.activePhrase == phrase else { return }
+        result.complete(text, phrase: phrase, recoveredOffline: offline)
+        expiry?.cancel()
+        expiry = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(120)) } catch { return }
+            self?.result.discardExpired()
+            self?.onChange?()
         }
+        if !offline { onResult?(phrase) }
     }
 }

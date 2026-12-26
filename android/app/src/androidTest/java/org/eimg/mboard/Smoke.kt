@@ -404,6 +404,9 @@ class Smoke : Instrumentation() {
                 }
                 check(ready.await(30, java.util.concurrent.TimeUnit.SECONDS)) { "Missing long Pro preview" }
             }
+            val recovered = org.eimg.mboard.speech.SpeechPasses.recover(
+                targetContext, phrase.pcm16(), org.eimg.mboard.speech.SpeechStop())
+            check(recovered.split("စစ်ကောင်စီ").size >= 3) { "Missing long offline recovery" }
         }
         // Recover real audio after a partial checkpoint, without requesting the microphone.
         org.eimg.mboard.speech.Notebook(targetContext).use { db ->

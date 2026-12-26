@@ -820,6 +820,45 @@ extension DirectDictationTests {
         XCTAssertFalse(voice.isOnline)
     }
 
+    @MainActor func testOfflineRecoveryRequiresATapAndRejectsLateProText() async throws {
+        let mic = DictationCaptureFixture()
+        let voice = LocalDictation(capture: mic, microphoneAllowed: { true }, transcribe: { audio, _ in
+            XCTAssertEqual(audio.mono.count, 33_600)
+            return ["Complete offline phrase"]
+        }, unload: {})
+        let session = DirectDictationSession(voice: voice)
+        let field = ProTestField()
+        session.onResult = { _ in XCTFail("Offline recovery must never auto-insert") }
+        let host = UIView()
+        for slow in [false, true] {
+            let id = session.result.begin(at: field.context)
+            voice.start(in: host, phrase: id) { _ in
+                if !slow { throw URLError(.notConnectedToInternet) }
+                try? await Task.sleep(for: .seconds(10))
+                return "Late reply"
+            }
+            mic.speech()
+            mic.onAudio?(Data(count: 32_000), 0)
+            XCTAssertFalse(mic.stopped)
+            mic.onAudio?(Data(count: 3_200), 0)
+            XCTAssertTrue(mic.stopped)
+            for _ in 0..<200 where session.result.pending() == nil && voice.offlineOffer == nil {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            if slow {
+                XCTAssertEqual(voice.takeOfflineOffer(id), "Complete offline phrase")
+                XCTAssertNil(voice.takeOfflineOffer(id))
+                try await Task.sleep(for: .milliseconds(50))
+                XCTAssertNil(session.result.pending())
+            } else {
+                XCTAssertTrue(session.result.pending()?.recoveredOffline == true)
+                XCTAssertNil(session.result.take(id, at: field.context, eligible: true, automatically: true))
+                XCTAssertEqual(session.result.take(id, at: field.context, eligible: true), "Complete offline phrase")
+                XCTAssertNil(session.result.take(id, at: field.context, eligible: true))
+            }
+        }
+    }
+
     @MainActor func testProPreviewCoversThirtySecondsWithoutExceedingModelWindow() async {
         let preview = DictationPreview()
         let seen = expectation(description: "Tail remains visible")
@@ -836,6 +875,14 @@ extension DirectDictationTests {
         await fulfillment(of: [seen], timeout: 3)
         preview.stop()
         XCTAssertEqual(ranges.last?.upperBound, 30 * 16_000)
+        var frames = 0
+        let recovered = await DictationPreview.complete(Array(repeating: 0, count: 30 * 16_000)) { part, _ in
+            XCTAssertLessThanOrEqual(part.mono.count, 20 * 16_000)
+            frames += part.mono.count - part.skipStart - part.skipEnd
+            return [part.skipStart == 0 ? "First" : "Last"]
+        }
+        XCTAssertEqual(frames, 30 * 16_000)
+        XCTAssertEqual(recovered, "FirstLast")
     }
 
     @MainActor func testProDraft() async throws {
@@ -907,7 +954,13 @@ extension DirectDictationTests {
                 XCTAssertEqual(liveLabel.text, "Version အသစ် Local draft")
                 XCTAssertFalse(insert.isEnabled)
                 XCTAssertEqual(requests.count, 1)
-                mic.onAudio?(Data(count: 64000), 0)
+                let text = try XCTUnwrap(liveLabel.attributedText)
+                let original = text.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? UIColor
+                let pending = text.attribute(.foregroundColor, at: text.length - 1, effectiveRange: nil) as? UIColor
+                if !UIAccessibility.isDarkerSystemColorsEnabled { XCTAssertNotEqual(original, pending) }
+                mic.onAudio?(Data(count: 38_400), 0)
+                XCTAssertFalse(mic.stopped)
+                mic.onAudio?(Data(count: 25_600), 0)
             } else { button.sendActions(for: .touchUpInside) }
             XCTAssertTrue(mic.stopped)
             try await Task.sleep(nanoseconds: 100_000_000)
@@ -1100,6 +1153,25 @@ extension DirectDictationTests {
         XCTAssertTrue(mic.stopped)
         try await Task.sleep(nanoseconds: 60_000_000)
         XCTAssertEqual(field.left, "Hello ")
+        // Recover the in-flight, queued and still recording parts in order.
+        panel.process = { _ in throw URLError(.timedOut) }
+        var pass = 0
+        panel.transcribePreview = { _, _ in pass += 1; return ["part" + String(pass)] }
+        continuous.sendActions(for: .touchUpInside)
+        for _ in 0..<2 { mic.speech(); mic.onAudio?(Data(count: 56_000), 0) }
+        mic.speech()
+        for _ in 0..<100 where !insert.isEnabled { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(mic.stopped)
+        XCTAssertEqual(preview.text, "Version အသစ် Version အသစ် part1 part2 part3")
+        XCTAssertEqual(field.left, "Hello ")
+        undo.sendActions(for: .touchUpInside)
+        XCTAssertEqual(preview.text, "Version အသစ် Version အသစ်")
+        intent.sendActions(for: .touchUpInside)
+        mic.speech()
+        intent.sendActions(for: .touchUpInside)
+        try await Task.sleep(for: .milliseconds(60))
+        XCTAssertEqual(pass, 3)
+        XCTAssertEqual(preview.text, "Version အသစ် Version အသစ်")
         panel.process = normal
         clear.sendActions(for: .touchUpInside)
         // A revoked session must stop on the next buffer and never upload.

@@ -5,6 +5,8 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import org.eimg.mboard.speech.Recording
+import org.eimg.mboard.speech.SpeechPasses
+import org.eimg.mboard.speech.SpeechStop
 import org.eimg.mboard.speech.VoiceUpdate
 import org.eimg.mboard.ui.Prefs
 import org.json.JSONObject
@@ -13,8 +15,28 @@ import kotlin.concurrent.thread
 /** The microphone and network ends of Pro. Tests replace both. */
 internal class ProService(
     val capture: (Context, Boolean, (Int) -> Unit, (ByteArray) -> Unit, (String?) -> Unit) -> ProCapture = ::ProCapture,
-    val client: () -> ProClient = ::ProClient
-)
+    val client: () -> ProClient = ::ProClient,
+    val decode: (Context, ByteArray, SpeechStop) -> String = { app, pcm, stop -> SpeechPasses.recover(app, pcm, stop) }
+) {
+    // Takes ownership of the buffers. Never mutate the upload thread's copy.
+    fun recover(context: Context, clips: List<ByteArray>, stop: SpeechStop, done: (String, Boolean) -> Unit) {
+        val app = context.applicationContext
+        val main = Handler(Looper.getMainLooper())
+        SpeechPasses.offlineWork {
+            val words = mutableListOf<String>()
+            for (audio in clips) {
+                try {
+                    if (!stop.cancelled) decode(app, audio, stop).trim().takeIf { it.isNotEmpty() }?.let(words::add)
+                } catch (_: Exception) {
+                    // Preserve any other clips that decoded successfully.
+                } finally { audio.fill(0) }
+            }
+            main.post { if (!stop.cancelled) done(words.joinToString(" "), words.size < clips.size) }
+        }
+    }
+}
+
+internal val ProError.recoverable get() = status == 0 || status == 408 || status == 429 || status in 500..599
 
 /** Run one request off the main thread. The caller checks that its client is still wanted. */
 internal fun ProClient.request(main: Handler, work: ProClient.() -> JSONObject, done: (Result<JSONObject>) -> Unit) {
@@ -35,7 +57,7 @@ internal fun String.fitsPro() = codePointCount(0, length) <= 5000
 
 /** One online phrase with the same contract as offline dictation. Only audio leaves the device. */
 internal class ProPhrase(
-    context: Context, service: ProService, private val current: () -> Boolean,
+    context: Context, private val service: ProService, private val current: () -> Boolean,
     private val report: (VoiceUpdate) -> Unit
 ) : Recording {
     private val app = context.applicationContext
@@ -44,6 +66,11 @@ internal class ProPhrase(
     private var live = true
     private var heard = false
     private var began = 0L
+    private val stop = SpeechStop()
+    private var retained: ByteArray? = null
+    private var offline: String? = null
+    private var failure: String? = null
+    private val offer = Runnable { recover() }
     private val capture = service.capture(app, false, { level ->
         if (live) report(VoiceUpdate.Meter(((SystemClock.elapsedRealtime() - began) / 1000).toInt(), level))
     }, ::send, { problem ->
@@ -53,6 +80,7 @@ internal class ProPhrase(
 
     override fun start() {
         began = SystemClock.elapsedRealtime()
+        capture.quick = true
         capture.preview = { text ->
             if (live && !heard && current()) report(VoiceUpdate.Draft(text))
         }
@@ -62,7 +90,12 @@ internal class ProPhrase(
     override fun stop() = capture.stop()
 
     override fun cancel() {
+        if (!live) return
         live = false
+        main.removeCallbacks(offer)
+        stop.cancel()
+        retained?.fill(0)
+        retained = null
         capture.cancel()
         client.cancel()
     }
@@ -73,6 +106,34 @@ internal class ProPhrase(
         report(VoiceUpdate.Problem(message))
     }
 
+    private fun recover() {
+        if (!live || !current()) return fail(CHANGED)
+        main.removeCallbacks(offer)
+        retained?.let { audio ->
+            retained = null
+            service.recover(app, listOf(audio), stop) { words, _ ->
+                offline = words
+                recover()
+            }
+            return
+        }
+        val text = offline ?: return // A pass is already running.
+        val error = failure
+        if (error != null) {
+            if (text.isBlank()) return fail(error)
+            cancel()
+            report(VoiceUpdate.Result(text, recoveredOffline = true))
+        } else if (text.isNotBlank()) {
+            report(VoiceUpdate.Draft(text) {
+                if (!live || !current()) fail(CHANGED)
+                else {
+                    cancel()
+                    report(VoiceUpdate.Result(text))
+                }
+            })
+        }
+    }
+
     private fun send(audio: ByteArray) {
         heard = true
         // Never upload a phrase after its caret or permission has changed.
@@ -80,6 +141,8 @@ internal class ProPhrase(
             audio.fill(0)
             return fail(CHANGED)
         }
+        retained = audio.copyOf()
+        main.postDelayed(offer, 2000)
         report(VoiceUpdate.Reading)
         client.request(main, { try { voice(audio, false, "") } finally { audio.fill(0) } }) { response ->
             if (!live) return@request
@@ -89,11 +152,18 @@ internal class ProPhrase(
                     text.isEmpty() -> fail(VoiceUpdate.Problem.NO_TRANSCRIPT)
                     !current() -> fail(CHANGED)
                     else -> {
-                        live = false
+                        cancel()
                         report(VoiceUpdate.Result(text))
                     }
                 }
-            }, { fail(app.proError(it).explanation) })
+            }, {
+                val error = app.proError(it)
+                if (!error.recoverable) fail(error.explanation)
+                else {
+                    failure = error.explanation
+                    recover()
+                }
+            })
         }
     }
 

@@ -2293,6 +2293,23 @@ final class TypingTests: XCTestCase {
         // A drag away cancels before recording starts.
         mic.press(forDuration: 0.8, thenDragTo: field)
         checkPro()
+        // Pro is unreachable in the sample build. Its recovered phrase must
+        // wait for a tap, insert exactly once and leave a verified Undo.
+        let before = field.value as? String
+        mic.tap()
+        expectation(for: NSPredicate(format: "label == %@", "Finish dictation"), evaluatedWith: mic)
+        waitForExpectations(timeout: 8)
+        mic.tap()
+        let recovered = app.buttons["Insert offline dictation"]
+        XCTAssertTrue(recovered.waitForExistence(timeout: 15))
+        XCTAssertEqual(field.value as? String, before)
+        let localText = try XCTUnwrap(recovered.value as? String)
+        XCTAssertFalse(localText.isEmpty)
+        recovered.tap()
+        XCTAssertEqual(field.value as? String, localText)
+        app.buttons["Undo"].tap()
+        XCTAssertEqual(field.value as? String, before)
+        checkPro()
         // Pro must not take the hold that every shortcut uses for customizing.
         translate.press(forDuration: 0.8)
         XCTAssertTrue(app.buttons["toolbarSlot.0"].waitForExistence(timeout: 4))

@@ -26,6 +26,11 @@ import org.eimg.mboard.pro.ProService
 import org.eimg.mboard.pro.fitsPro
 import org.eimg.mboard.pro.proError
 import org.eimg.mboard.pro.request
+import org.eimg.mboard.pro.recoverable
+import org.eimg.mboard.speech.SpeechStop
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import org.eimg.mboard.speech.BurmeseVoice
 import org.eimg.mboard.speech.ReadingLimit
 import org.eimg.mboard.speech.ReadingVoices
@@ -101,6 +106,8 @@ internal class WorkspacePanel(
     private var capture: Capture? = null
     private var client: ProClient? = null
     private val queue = ArrayDeque<ByteArray>()
+    private var inFlight: ByteArray? = null
+    private var recovery: SpeechStop? = null
     private val pendingPreviews = ArrayDeque<String>()
     private var liveWords = ""
     private var job: TranslationJob? = null
@@ -111,7 +118,7 @@ internal class WorkspacePanel(
     private var chosenVoice: String? = null
     private var rate = 1f
 
-    private val idle get() = live && !locked && capture == null && client == null && (row == Row.EDIT || row == Row.APPLY)
+    private val idle get() = live && !locked && capture == null && client == null && recovery == null && (row == Row.EDIT || row == Row.APPLY)
     private val editable get() = idle && !inspecting && host.current()
     // Restore also reconnects an identical paste to the captured field.
     private val canRestore get() = host.draft != null && (state.source == null || state.text != host.draft.text)
@@ -282,7 +289,7 @@ internal class WorkspacePanel(
     /** Only active work holds the session open. A waiting question or finished playback still expires. */
     private fun restartIdle() {
         main.removeCallbacks(expire)
-        val working = capture != null || client != null || sounding || translating
+        val working = capture != null || client != null || recovery != null || sounding || translating
         if (live && !working) main.postDelayed(expire, IDLE_MS)
     }
 
@@ -669,10 +676,12 @@ internal class WorkspacePanel(
             heard = true
             when {
                 !live || capture !== active -> audio.fill(0)
-                // A slow connection must not build up unsent speech.
+                recovery != null -> queue.addLast(audio) // Last microphone buffer after stop.
                 queue.size >= 3 -> {
-                    audio.fill(0)
-                    abort("အင်တာနက် နှေးနေပါသည်။ ခဏနေမှ ပြန်ကြိုးစားပါ။")
+                    queue.addLast(audio)
+                    active.cancel()
+                    capture = null
+                    recoverSpeech()
                 }
                 else -> {
                     pendingPreviews.addLast(liveWords)
@@ -684,7 +693,8 @@ internal class WorkspacePanel(
         }, { problem ->
             if (live && capture === active) {
                 capture = null
-                if (problem != null) abort(problem)
+                if (recovery != null) finishRecovery()
+                else if (problem != null) abort(problem)
                 else if (!heard) abort(VoiceUpdate.Problem.INSUFFICIENT_SPEECH)
                 else render()
             }
@@ -724,10 +734,13 @@ internal class WorkspacePanel(
         if (client != null) return
         val audio = queue.removeFirstOrNull() ?: return render()
         val instruction = key == Voice.INTENT
+        if (!instruction) inFlight = audio.copyOf()
         val draft = state.text
         send(if (instruction) REFINING else WAITING, audio, null, {
             voice(audio, instruction, if (instruction) draft else "")
         }) { reply ->
+            inFlight?.fill(0)
+            inFlight = null
             pendingPreviews.removeFirst()
             partial = null
             val text = (reply.opt("text") as? String).orEmpty().trim()
@@ -811,10 +824,50 @@ internal class WorkspacePanel(
             response.fold(receive) { failure ->
                 val error = context.proError(failure)
                 if (error.status == 401) return@request endPro(error.explanation)
-                // Speech needs a fresh recording. Only a chosen text edit can be repeated.
+                if (inFlight != null && error.recoverable) return@request recoverSpeech()
+                // Never append spoken instructions to the draft.
                 val hint = if (error.status == 0 && style in PRO_STYLES.values)
                     "အင်တာနက် စစ်ပါ။ Offline ပြောင်းရန် Pro Mode ကို တို့ပါ။" else error.explanation
                 abort(hint, style.takeIf { error.status == 429 || error.status == 503 })
+            }
+        }
+    }
+
+    private fun recoverSpeech() {
+        if (!host.verified()) return changed()
+        if (!host.proAllowed()) return endPro()
+        client?.cancel()
+        client = null
+        recovery = SpeechStop()
+        progress = "Offline…"
+        // Let continuous capture flush the current phrase before decoding.
+        val active = capture
+        if (active == null) finishRecovery()
+        else if (!active.finishing) {
+            active.finishing = true
+            active.stop()
+        }
+        render()
+    }
+
+    private fun finishRecovery() {
+        val stop = recovery ?: return
+        val clips = listOfNotNull(inFlight) + queue
+        inFlight = null
+        queue.clear()
+        host.pro.recover(context, clips, stop) { text, missing ->
+            if (!live || stop !== recovery) return@recover
+            if (!host.verified()) return@recover changed()
+            if (!host.proAllowed()) return@recover endPro()
+            if (text.isBlank()) return@recover abort(VoiceUpdate.Problem.NO_TRANSCRIPT)
+            val result = joined(text)
+            if (!fits(result)) return@recover abort(ReadingLimit.KEYBOARD.message)
+            cancelWork()
+            replace(state.copy(text = result, transcript = text).directed())
+            render(if (missing) "Offline · စာအချို့သာ ရရှိပါသည်။" else "Offline")
+            if (!missing) {
+                val notice = revision
+                main.postDelayed({ if (live && revision == notice) render() }, 3000)
             }
         }
     }
@@ -832,6 +885,10 @@ internal class WorkspacePanel(
         endCapture()
         client?.cancel()
         client = null
+        recovery?.cancel()
+        recovery = null
+        inFlight?.fill(0)
+        inFlight = null
         queue.forEach { it.fill(0) }
         queue.clear()
         pendingPreviews.clear()
@@ -1000,8 +1057,14 @@ internal class WorkspacePanel(
         val content = partial ?: shown.ifEmpty {
             if (text.isNotEmpty()) "" else if (host.microphone()) "မိုက်ကိုနှိပ်ပြီး ပြောပါ သို့မဟုတ် စာကူးထည့်ပါ။" else "စာကူးထည့်ပါ။"
         }
-        if (preview.text.toString() != content) {
-            if (partial == null) scroll.scrollTo(0, 0)
+        if (partial != null) {
+            val color = androidx.core.graphics.ColorUtils.setAlphaComponent(palette.ink, 166)
+            val start = state.text.length.coerceAtMost(content.length)
+            preview.text = SpannableString(content).apply {
+                setSpan(ForegroundColorSpan(color), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        } else if (preview.text.toString() != content || preview.text is Spanned) {
+            if (preview.text.toString() != content) scroll.scrollTo(0, 0)
             preview.text = content
         }
         preview.visibility = if (content.isEmpty()) GONE else VISIBLE
@@ -1030,7 +1093,7 @@ internal class WorkspacePanel(
             sections.progress = reading.section - 1 // The reported section is just starting.
             sections.visibility = VISIBLE
         } else sections.visibility = GONE
-        spinner.visibility = if (sections.visibility == GONE && (client != null || capture?.finishing == true || translating)) VISIBLE else GONE
+        spinner.visibility = if (sections.visibility == GONE && (client != null || recovery != null || capture?.finishing == true || translating)) VISIBLE else GONE
         retry.visibility = if (retryStyle == null) GONE else VISIBLE
         activity.visibility = if (text.isEmpty()) GONE else VISIBLE
 

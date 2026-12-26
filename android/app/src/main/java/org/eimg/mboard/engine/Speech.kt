@@ -36,8 +36,11 @@ internal class Phrase(
     private var previewVoice = 0
     private var previewAt = 0
     val hasSpeech get() = voiced >= rate * 12 / 100
-    val finished get() = count == pcm.size ||
-        (if (hasSpeech) run == 0 && analyzed - lastVoice >= rate * 17 / 10 else count >= rate * 6)
+    val finished get() = finished(quick = false)
+    fun finished(quick: Boolean): Boolean {
+        val pause = if (quick) 11 else 17
+        return count == pcm.size || if (hasSpeech) silence >= rate * pause / 10 else count >= rate * 6
+    }
     val samples get() = count
     val remainingSamples get() = pcm.size - count
     val silence get() = if (run > 0) 0 else analyzed - lastVoice

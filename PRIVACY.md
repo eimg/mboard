@@ -18,7 +18,7 @@ Versions 0.1 and 0.1.1 do not request Full Access. Starting in 0.1.2, you can gr
 
 **What you send on iOS.** A small dot beside the toolbar microphone means dictation uses online processing. Tapping the marked microphone starts recording immediately. Opening **Language Tools** loads a verified draft locally without recording. The panel shows **Pro Mode** or **Offline Mode**. **Paste** and **Restore original draft** stay local. Check the preview before requesting online translation or editing.
 
-- **Pro toolbar microphone, panel microphone and ∞.** MBoard sends the recorded audio through its server and OpenRouter to ElevenLabs Scribe for transcription. The keyboard can show a temporary on-device transcript while you speak. It does not send this preview. Continuous mode sends clips as you speak, before you tap Stop. These controls send audio without the draft.
+- **Pro toolbar microphone, panel microphone and ∞.** MBoard sends the recorded audio through its server and OpenRouter to ElevenLabs Scribe for transcription. The keyboard can show a temporary on-device transcript while you speak. It does not send this preview. Continuous mode sends clips as you speak, before you tap Stop. These controls send audio without the draft. The keyboard can also process the audio in memory to recover text offline if Pro is slow or the connection fails. Accepting offline text does not recall audio already sent. The keyboard discards the audio after processing or cancellation.
 - **Voice to intent.** MBoard sends your recorded instruction for transcription and includes the active Pro draft, if any, in the request to MBoard. It sends the transcript and draft through OpenRouter to a writing model to compose or edit a reply.
 - **Translate and Refine.** Choosing a tone, length or translation sends the active draft and your choice to the writing model through OpenRouter. This includes any text you pasted or imported into the draft. Undo and viewing the transcript stay local.
 
@@ -42,7 +42,7 @@ Offline keyboard dictation starts off. Turn on **ကီးဘုတ်တွင�
 
 Your switch choice is saved locally in the preferences shared container. Enabling it, granting permission or opening the keyboard does not start recording. Offline dictation starts when you tap an offline microphone or release a marked microphone after a hold. It does not listen between phrases.
 
-Recording stops automatically and the microphone closes when MBoard detects the end of your speech, after about 1.7 seconds of silence. You can also tap the waveform to stop early. A recording ends after at most 15 seconds, or after six seconds without enough speech. Leaving the keyboard also stops capture.
+Recording stops automatically and the microphone closes when MBoard detects the end of your speech, after about 1.1 seconds of silence on the toolbar or 1.7 seconds in Language Tools. You can also tap the waveform to stop early. A recording ends after at most 15 seconds, or after six seconds without enough speech. Leaving the keyboard also stops capture.
 
 With Pro off, keyboard dictation works fully offline, including on first use. The speech model and vocabulary are bundled with MBoard, so it requires no model download, internet connection or MSpeech installation. Audio capture uses an isolated, non-persistent local WebKit view that blocks all external network navigation. Audio stays in memory only through recognition of the active phrase. No audio recording is saved to disk, uploaded or retained as history; the audio is discarded after recognition or cancellation.
 

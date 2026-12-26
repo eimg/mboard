@@ -41,10 +41,10 @@ internal fun Context.canRecord() =
 
 internal sealed interface VoiceUpdate {
     class Meter(val seconds: Int, val level: Int) : VoiceUpdate
-    class Draft(val text: String) : VoiceUpdate
+    class Draft(val text: String, val insertOffline: (() -> Unit)? = null) : VoiceUpdate
     data object Reading : VoiceUpdate
     class Result(val text: String, val saved: Note? = null, val interrupted: Boolean = false,
-                 val audioFailed: Boolean = false) : VoiceUpdate
+                 val audioFailed: Boolean = false, val recoveredOffline: Boolean = false) : VoiceUpdate
     class Problem(val description: String, val pending: Boolean = false) : VoiceUpdate {
         companion object {
             const val INSUFFICIENT_SPEECH = "မိုက်နားကပ်ပြောပါ။"
@@ -64,6 +64,7 @@ internal interface Recording {
 internal class Listening(context: Context, private val limit: Int, private val report: (VoiceUpdate) -> Unit) : Recording {
     constructor(context: Context, report: (VoiceUpdate) -> Unit) : this(context, Phrase.SECONDS, report)
 
+    var quick = false
     private val app = context.applicationContext
     private val stop = SpeechStop()
     @Volatile private var finish = false
@@ -111,7 +112,7 @@ internal class Listening(context: Context, private val limit: Int, private val r
                     check(mic.recordingState == AudioRecord.RECORDSTATE_RECORDING)
                     val start = SystemClock.elapsedRealtime()
                     var last = start - 100L
-                    while (!finish && !stop.cancelled && !phrase.finished) {
+                    while (!finish && !stop.cancelled && !phrase.finished(quick)) {
                         val now = SystemClock.elapsedRealtime()
                         if (now - start > limit * 1000L) break
                         val read = mic.read(data, 0, data.size, AudioRecord.READ_NON_BLOCKING)
@@ -225,5 +226,33 @@ internal class SpeechPasses(
 
     companion object {
         private val previews = Executors.newSingleThreadExecutor()
+
+        // Use the same serial worker as previews and keep both sides of a
+        // long recording within the decoder limit, with overlapping context.
+        fun recover(app: Context, pcm: ByteArray, stop: SpeechStop): String {
+            val count = pcm.size / 2
+            if (count < 7200 || app.lowSpeechMemory()) return ""
+            val raw = ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+            val samples = ByteBuffer.allocateDirect(count * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+            try {
+                while (raw.hasRemaining()) samples.put(raw.get() / 32768f)
+                samples.flip()
+                return Freococo(app).use { decoder ->
+                    if (count <= Phrase.HZ * Phrase.SECONDS) decoder.decode(samples, stop)
+                    else {
+                        val middle = count / 2
+                        val head = samples.duplicate().apply { limit(middle + Phrase.HZ) }
+                        val tail = samples.duplicate().apply { position(middle - Phrase.HZ) }.slice()
+                        decoder.decode(head, stop, trailing = Phrase.HZ) +
+                            decoder.decode(tail, stop, leading = Phrase.HZ)
+                    }
+                }
+            } finally {
+                samples.clear()
+                while (samples.hasRemaining()) samples.put(0f)
+            }
+        }
+
+        fun offlineWork(work: () -> Unit) = previews.execute(work)
     }
 }

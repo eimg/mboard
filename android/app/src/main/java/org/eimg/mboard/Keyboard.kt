@@ -61,7 +61,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             if (active && quickPaste.offer != null && tray == null) toolbar()
         }
     }
-    private class PendingPhrase(val text: String) {
+    private class PendingPhrase(val text: String, val offline: Boolean = false) {
         companion object { const val LIFETIME = 120_000L }
         val expires = SystemClock.elapsedRealtime() + LIFETIME
     }
@@ -852,23 +852,28 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         anchored = at
         val online = !offline && proAllowed()
         fun unchanged() = anchored === at && at.matches(editor.readForExplicitEdit(256))
-        val record: (android.content.Context, (VoiceUpdate) -> Unit) -> Recording = if (!online) createRecording
-            else { context, report -> ProPhrase(context, pro, { proAllowed() && unchanged() }, report) }
+        val record: (android.content.Context, (VoiceUpdate) -> Unit) -> Recording = { context, report ->
+            if (online) ProPhrase(context, pro, { proAllowed() && unchanged() }, report)
+            else createRecording(context, report).also { if (it is Listening) it.quick = true }
+        }
+        fun offer(text: String, offline: Boolean) {
+            if (!voiceAllowed() || text.isBlank()) return dismiss()
+            listening = null
+            anchored = null
+            speechToolsExpanded = false
+            pendingPhrase = PendingPhrase(text, offline)
+            main.postDelayed(expirePhrase, PendingPhrase.LIFETIME)
+            toolbar()
+        }
         val controls = VoiceControls(this, ::dismiss, record, surface?.palette ?: panelPalette,
-            feedback = { feedback(false) }, problem = { showVoiceNotice(it.substringBefore("။ ")) }) { text ->
+            feedback = { feedback(false) }, recovered = { offer(it, true) },
+            problem = { showVoiceNotice(it.substringBefore("။ ")) }) { text ->
             when {
                 !voiceAllowed() || text.isBlank() -> dismiss()
                 unchanged() ->
                     applyReviewed(at, 0, Transcript.insertion(at, text, prefs.spacing),
                         automatic = true, dictation = true)
-                else -> {
-                    listening = null
-                    anchored = null
-                    speechToolsExpanded = false
-                    pendingPhrase = PendingPhrase(text)
-                    main.postDelayed(expirePhrase, PendingPhrase.LIFETIME)
-                    toolbar()
-                }
+                else -> offer(text, false)
             }
         }
         listening = controls
@@ -1036,7 +1041,8 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         if (compact && voice != null) {
             tools += Tool("", content = voice.preview)
         } else if (compact && pending != null) {
-            tools += Tool(getString(R.string.mic_insert), "Insert dictation", enabled = !hasSelection,
+            val title = if (pending.offline) "Offline ↓  " + pending.text else getString(R.string.mic_insert)
+            tools += Tool(title, if (pending.offline) "Insert offline dictation" else "Insert dictation", enabled = !hasSelection,
                 hold = Tool.Hold("Review dictation") { reviewPhrase(pending) }) { insertPhrase(pending) }
         } else if (compact && notice != null) {
             tools += Tool("", content = notice)

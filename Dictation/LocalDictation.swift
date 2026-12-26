@@ -41,15 +41,21 @@ final class LocalDictation {
     private var meterPeak: Float = 0
     private var timer: Timer?
     private var meterTimer: Timer?
+    var onRecovered: ((UUID, String) -> Void)?
+    private(set) var offlineOffer: String?
+    private var offerDelay: Task<Void, Never>?
+    private var recovery: Task<String?, Never>?
+    private let endSilence: Double
     private let preview = DictationPreview()
     private var recognition: Task<Void, Never>?
 
-    init(capture: (any DictationAudioCapture)? = nil,
+    init(capture: (any DictationAudioCapture)? = nil, endSilence: Double = 1.1,
          microphoneAllowed: @escaping () -> Bool = { AVAudioSession.sharedInstance().recordPermission == .granted },
          transcribe: @escaping (Utterance, Bool) async throws -> [String] = {
              try await Transcriber.shared.syllables(in: $0, keepLoaded: $1)
          },
          unload: @escaping () async -> Void = { await Transcriber.shared.unload() }) {
+        self.endSilence = endSilence
         self.capture = capture ?? WebAudioCapture()
         self.microphoneAllowed = microphoneAllowed
         self.transcribe = transcribe
@@ -169,10 +175,42 @@ final class LocalDictation {
                 try Task.checkCancellation()
                 let text: String
                 if let online {
+                    #if DEBUG && targetEnvironment(simulator) && MBOARD_DICTATION_SAMPLE
+                    // The sample build blocks Pro networking. Recover the same
+                    // verified local fixture used by the offline override.
+                    let capturedSamples = try Self.simulatorSample().modelInput().withUnsafeBytes {
+                        Array($0.bindMemory(to: Float.self))
+                    }
+                    #else
                     guard capturedHasVoice else { throw SpeechProblem.insufficientSpeech }
+                    #endif
                     Task { await unload() }
                     let pcm = capturedSamples.map { Int16(clamping: Int($0 * 32768)).littleEndian }
-                    text = try await online(SpeechLevels.recognitionPCM(pcm.withUnsafeBytes { Data($0) }))
+                    self?.offerDelay = Task { [weak self] in
+                        do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                        guard let task = self?.offlinePass(capturedSamples, phrase: phrase),
+                              let words = await task.value, !Task.isCancelled,
+                              let self, self.phraseID == phrase else { return }
+                        self.offlineOffer = words
+                        self.onChange?()
+                    }
+                    do {
+                        text = try await online(SpeechLevels.recognitionPCM(pcm.withUnsafeBytes { Data($0) }))
+                    } catch {
+                        guard !Task.isCancelled, ProConnection.permitsSpeechRecovery(error),
+                              let task = self?.offlinePass(capturedSamples, phrase: phrase),
+                              let words = await task.value, !Task.isCancelled,
+                              let self, self.phraseID == phrase else { throw error }
+                        self.clearOffer()
+                        self.online = nil
+                        self.phase = .idle
+                        self.phraseID = nil
+                        self.previewText = ""
+                        self.recognition = nil
+                        self.onRecovered?(phrase, words)
+                        self.onChange?()
+                        return
+                    }
                 } else {
                     #if DEBUG && targetEnvironment(simulator) && MBOARD_DICTATION_SAMPLE
                     let input = try Self.simulatorSample()
@@ -187,6 +225,7 @@ final class LocalDictation {
                 let elapsed = ContinuousClock.now - started
                 let ms = Int(elapsed.components.seconds * 1000 + elapsed.components.attoseconds / 1_000_000_000_000_000)
                 guard let self else { return }
+                self.clearOffer()
                 self.logMemory("after_inference elapsed=\(ms)ms chars=\(text.count)")
                 self.online = nil
                 self.phase = .idle
@@ -199,12 +238,43 @@ final class LocalDictation {
                 await unload()
                 guard !Task.isCancelled else { return }
                 self?.logMemory("inference_failed error=\(error.localizedDescription)")
-                self?.fail((error as? SpeechProblem)?.message ?? "အသံကို စာအဖြစ် ပြောင်း၍ မရပါ။ ပြန်နှိပ်ပါ။")
+                let message = (error as? SpeechProblem)?.message ?? (online != nil
+                    ? ProConnection.message(error) : "အသံကို စာအဖြစ် ပြောင်း၍ မရပါ။ ပြန်နှိပ်ပါ။")
+                self?.fail(message)
             }
         }
     }
 
+    // A timeout and a transport failure can overlap. Share the same complete
+    // local pass and never commit the last partial as a finished phrase.
+    private func offlinePass(_ samples: [Float], phrase: UUID) -> Task<String?, Never>? {
+        guard phraseID == phrase, isOnline, phase == .transcribing else { return nil }
+        if let recovery { return recovery }
+        let task = Task { [transcribe, unload] in
+            let words = await DictationPreview.complete(samples, transcribe: transcribe)
+            await unload()
+            return words
+        }
+        recovery = task
+        return task
+    }
+
+    private func clearOffer() {
+        offerDelay?.cancel()
+        offerDelay = nil
+        recovery?.cancel()
+        recovery = nil
+        offlineOffer = nil
+    }
+
+    func takeOfflineOffer(_ id: UUID) -> String? {
+        guard id == phraseID, let words = offlineOffer else { return nil }
+        cancel()
+        return words
+    }
+
     func cancel(unloadModel: Bool = true) {
+        clearOffer()
         preview.stop()
         recognition?.cancel()
         recognition = nil
@@ -254,7 +324,7 @@ final class LocalDictation {
             lastVoiceSampleIndex = samples.count
         }
         let trailingSilence = samples.count - lastVoiceSampleIndex
-        let phraseEnded = hasVoice && Double(trailingSilence) >= WebAudioCapture.sampleRate * 1.7
+        let phraseEnded = hasVoice && Double(trailingSilence) >= WebAudioCapture.sampleRate * endSilence
         let noSpeech = !hasVoice && Double(samples.count) >= WebAudioCapture.sampleRate * 6
         if phraseEnded || noSpeech || samples.count >= limit { finish() }
     }
@@ -331,6 +401,33 @@ final class DictationPreview {
     }
 
     deinit { task?.cancel() }
+
+    // Split a complete Pro clip only if it exceeds the recognizer's limit.
+    // Trim the two overlapping seconds at the same point on both sides.
+    static func complete(_ samples: [Float],
+                         transcribe: (Utterance, Bool) async throws -> [String]) async -> String? {
+        let rate = Int(WebAudioCapture.sampleRate)
+        guard !Task.isCancelled, samples.count >= 7200 else { return nil }
+        #if !targetEnvironment(simulator)
+        guard os_proc_available_memory() > 12 * 1024 * 1024 else { return nil }
+        #endif
+        let parts: [Utterance]
+        if samples.count > 20 * rate {
+            let middle = samples.count / 2
+            parts = [Utterance(mono: Array(samples[..<(middle + rate)]), sampleRate: Double(rate), skipEnd: rate),
+                     Utterance(mono: Array(samples[(middle - rate)...]), sampleRate: Double(rate), skipStart: rate)]
+        } else {
+            parts = [Utterance(mono: samples, sampleRate: Double(rate))]
+        }
+        var words = ""
+        for (index, part) in parts.enumerated() {
+            guard !Task.isCancelled else { return nil }
+            do { words += try await transcribe(part, index + 1 < parts.count).joined() }
+            catch let problem as SpeechProblem where problem.message == SpeechProblem.noTranscript.message { continue }
+            catch { return nil }
+        }
+        return words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : words
+    }
 
     func start(snapshot: @escaping () -> [Float]?,
                transcribe: @escaping (Utterance, Bool) async throws -> [String],

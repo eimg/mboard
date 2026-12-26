@@ -914,7 +914,7 @@ class KeyboardTest {
                 }
                 override fun cancel() = Unit
             }
-        })
+        }, { _, audio, _ -> if (audio.first() == 1.toByte()) "Recovered" else "" })
         fun speak() = ByteArray(4) { 1 }.also { segments.last()(it) }
     }
 
@@ -963,6 +963,37 @@ class KeyboardTest {
         assertEquals(1, pro.uploads)
         assertEquals(typed, field.text.toString())
         assertFalse(has("Insert dictation"))
+    }
+
+    @Test fun offlineSpeechNeedsATapAndLateRepliesCannotInsertTwice() {
+        val pro = online("late")
+        val field = start()
+        pro.answer = { throw java.net.SocketTimeoutException() }
+        tap("Dictation, Pro online")
+        pro.speak()
+        settle { has("Insert offline dictation") }
+        assertTrue(view.descendants().filterIsInstance<android.widget.TextView>().any {
+            it.text.toString().contains("Recovered")
+        })
+        assertEquals("", field.text.toString())
+        tap("Insert offline dictation")
+        assertEquals("Recovered", field.text.toString())
+        tap("Undo")
+        val gate = java.util.concurrent.CountDownLatch(1)
+        pro.answer = { gate.await(); org.json.JSONObject().put("text", "late") }
+        try {
+            tap("Dictation, Pro online")
+            pro.speak()
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(2, java.util.concurrent.TimeUnit.SECONDS)
+            settle { has("Insert offline dictation") }
+            assertEquals("", field.text.toString())
+            tap("Insert offline dictation")
+        } finally { gate.countDown() }
+        Thread.sleep(30)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals("Recovered", field.text.toString())
+        tap("Undo")
+        assertEquals("", field.text.toString())
     }
 
     @Test fun lateOnlineSpeechCannotReachAnotherFieldAndRejectionTurnsProOff() {

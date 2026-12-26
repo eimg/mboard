@@ -91,6 +91,7 @@ final class WorkspacePanel: KeyboardToolPanel {
     var applyField: ((String, TranslationField, TranslationAction) -> Void)?
 
     private var queue: [Data] = []
+    private var sending: Data?
     private var totalBytes = 0
     private let mic = UIButton(type: .system), intent = UIButton(type: .system), commit = UIButton(type: .system)
     private let meter = UIImageView(), spinner = UIActivityIndicatorView(style: .medium)
@@ -485,6 +486,7 @@ final class WorkspacePanel: KeyboardToolPanel {
         job = nil
         feedback?.cancel()
         resetProPreview()
+        sending = nil
         queue.removeAll()
         pcm.removeAll()
         history.removeAll()
@@ -537,15 +539,21 @@ final class WorkspacePanel: KeyboardToolPanel {
         preview.font = font
         preview.textColor = hint ? .secondaryLabel : .label
         // Only the display needs extra space for stacked marks. Copy and insertion stay plain.
+        let text = NSMutableAttributedString(string: content, attributes: [
+            .font: font, .foregroundColor: hint ? UIColor.secondaryLabel : UIColor.label
+        ])
         if TranslationTypography.containsMyanmar(content) {
-            preview.attributedText = NSAttributedString(string: content, attributes: [
-                .font: font, .foregroundColor: hint ? UIColor.secondaryLabel : UIColor.label,
-                .paragraphStyle: TranslationTypography.paragraph(font, alignment: .center)
-            ])
-        } else {
-            preview.attributedText = nil
-            preview.text = content
+            text.addAttribute(.paragraphStyle, value: TranslationTypography.paragraph(font, alignment: .center),
+                              range: NSRange(location: 0, length: text.length))
         }
+        if !liveText.isEmpty || local?.previewText.isEmpty == false {
+            let start = draft.utf16.count
+            if text.length > start, content.hasPrefix(draft), !UIAccessibility.isDarkerSystemColorsEnabled {
+                text.addAttribute(.foregroundColor, value: UIColor.label.withAlphaComponent(0.65),
+                                  range: NSRange(location: start, length: text.length - start))
+            }
+        }
+        preview.attributedText = text
     }
 
     @objc private func retryEdit() {
@@ -825,7 +833,7 @@ final class WorkspacePanel: KeyboardToolPanel {
     }
 
     private func recordOffline() {
-        let recognizer = LocalDictation(capture: capture)
+        let recognizer = LocalDictation(capture: capture, endSilence: 1.7)
         local = recognizer
         mode = "dictate"
         phrase = UUID()
@@ -996,15 +1004,61 @@ final class WorkspacePanel: KeyboardToolPanel {
         job?.cancel()
         job = nil
         resetProPreview()
+        sending = nil
         queue.removeAll()
         pcm.removeAll()
         render(message, retryStyle: retryStyle)
     }
 
+    // Stop recording and recover the failed clip, queued clips and any
+    // speech still in progress. Keep already confirmed text and one Undo step.
+    private func recoverSpeech(_ failure: String) {
+        guard valid, let sending else { abort(failure); return }
+        var clips = [sending] + queue
+        if spoken >= 3840 && !pcm.isEmpty { clips.append(pcm) }
+        mode = nil
+        phrase = UUID()
+        capture.detach()
+        stopProPreview()
+        self.sending = nil
+        queue.removeAll()
+        pcm = Data()
+        job?.cancel()
+        job = Task { [weak self, transcribePreview] in
+            var recovered = [String]()
+            var missing = false
+            for clip in clips {
+                guard !Task.isCancelled else { return }
+                let samples = clip.withUnsafeBytes { $0.bindMemory(to: Int16.self).map { Float($0) / 32768 } }
+                if let words = await DictationPreview.complete(samples, transcribe: transcribePreview) {
+                    recovered.append(words)
+                } else { missing = true }
+            }
+            guard let self, !Task.isCancelled else { return }
+            guard valid, !recovered.isEmpty else { abort(failure); return }
+            let words = recovered.joined(separator: " ")
+            let result = joined(words)
+            guard result.unicodeScalars.count <= 5000 else { abort("Draft too long."); return }
+            job = nil
+            resetProPreview()
+            updateDraft(result, raw: words)
+            render(missing ? "Offline · စာအချို့သာ ရရှိပါသည်။" : "Offline")
+            if !missing {
+                let revision = menuRevision
+                Task { [weak self] in
+                    try? await Task.sleep(for: .seconds(3))
+                    guard let self, !retired, menuRevision == revision else { return }
+                    showStatus(nil)
+                }
+            }
+        }
+        render("Offline…")
+    }
+
     // A single writer preserves utterance order. Bound memory during network stalls.
     private func enqueueSegment() {
         if spoken >= 3840 {
-            guard queue.count < 3 else { abort("အင်တာနက် နှေးနေပါသည်။ ခဏနေမှ ပြန်ကြိုးစားပါ။"); return }
+            guard queue.count < 3 else { recoverSpeech("အင်တာနက် နှေးနေပါသည်။ ခဏနေမှ ပြန်ကြိုးစားပါ။"); return }
             queue.append(pcm)
             pendingPreviews.append(partial)
             partial = ""
@@ -1063,6 +1117,7 @@ final class WorkspacePanel: KeyboardToolPanel {
         translatingOnline = destination != nil
         let refining = op == "intent" || (op == "style" && !translatingOnline)
         let send = process
+        sending = op == "dictate" ? audio : nil
         job = Task { [weak self] in
             do {
                 guard !Task.isCancelled else { return }
@@ -1074,6 +1129,7 @@ final class WorkspacePanel: KeyboardToolPanel {
                 // An editor can change without notifying the keyboard. Keep the
                 // previous preview, transcript and Undo history in that case.
                 guard valid else { abort("Text changed. Reopen Language Tools."); return }
+                sending = nil
                 if audio != nil {
                     if !pendingPreviews.isEmpty { pendingPreviews.removeFirst() }
                     previewingInstruction = false
@@ -1101,7 +1157,11 @@ final class WorkspacePanel: KeyboardToolPanel {
             } catch {
                 guard let self, !Task.isCancelled else { return }
                 if error as? ProConnection.Failure == .enrollment { endPro(); return }
-                // Retry only the chosen edit. A new voice request needs a fresh recording.
+                if op == "dictate", valid, ProConnection.permitsSpeechRecovery(error) {
+                    recoverSpeech(ProConnection.message(error))
+                    return
+                }
+                // Spoken instructions must never become dictated text.
                 let busy = error as? ProConnection.Failure == .busy
                 let message = destination != nil && error is URLError
                     ? "အင်တာနက် စစ်ပါ။ Offline ပြောင်းရန် Pro Mode ကို တို့ပါ။"

@@ -24,7 +24,11 @@ class SpeechTest {
         assertFalse(p.ready)
         repeat(4) { p.push(loud, 1600) }
         assertTrue(p.ready)
-        repeat(16) { p.push(quiet, 1600) }
+        repeat(10) { p.push(quiet, 1600) }
+        assertFalse(p.finished(quick = true))
+        p.push(quiet, 1600)
+        assertTrue(p.finished(quick = true))
+        repeat(5) { p.push(quiet, 1600) }
         assertFalse(p.finished)
         p.push(quiet, 1600)
         assertTrue(p.finished)

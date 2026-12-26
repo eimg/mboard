@@ -3184,7 +3184,14 @@ final class KeyboardViewController: UIInputViewController {
         tabletMenuWidth.isActive = wideSuggestions
         showActions(actions, leadingShortcut: showingPaste || wideSuggestions)
         suggestionSlot.isHidden = (idle || stripDismissed) && !minimal
-        speechPreview.alpha = stripDismissed ? 0 : 1
+        updateSpeechPreviewContrast()
+    }
+
+    private func updateSpeechPreviewContrast() {
+        let provisional = !localVoice.previewText.isEmpty || localVoice.offlineOffer != nil
+        let soften = provisional && inlineNotice == nil && translationStatus == nil
+            && !UIAccessibility.isDarkerSystemColorsEnabled
+        speechPreview.alpha = stripDismissed ? 0 : (soften ? 0.65 : 1)
     }
 
     private func clearSuggestions() {
@@ -3953,6 +3960,7 @@ private extension KeyboardViewController {
         var pendingPhrase: UUID?
         let wasPreviewing = !speechPreview.isHidden
         speechPreview.accessibilityHint = nil
+        speechPreview.accessibilityValue = nil
         speechPreview.usesFullTitleHeight = false
         speechPreview.titleLabel?.font = .preferredFont(forTextStyle: .callout)
         speechPreview.titleLabel?.numberOfLines = 1
@@ -3972,6 +3980,12 @@ private extension KeyboardViewController {
                 speechPreview.showUndo(hint: editUndo.accessibilityHint)
                 speechPreview.isEnabled = true
                 speechPreview.isHidden = false
+            } else if let id = pendingPhrase,
+                      (localVoice.phraseID == id && localVoice.offlineOffer != nil ||
+                       directResult.pending()?.id == id && directResult.pending()?.recoveredOffline == true) {
+                speechPreview.setImage(UIImage(systemName: "arrow.down.to.line"), for: .normal)
+                speechPreview.accessibilityLabel = "Insert offline dictation"
+                speechPreview.accessibilityValue = localVoice.offlineOffer ?? directResult.pending()?.text
             } else if speechPreview.currentImage != nil {
                 speechPreview.setImage(nil, for: .normal)
             }
@@ -4056,6 +4070,7 @@ private extension KeyboardViewController {
         directResult.discardExpired()
         if usesDirectVoice(state) {
             if localVoice.phase == .idle { pendingPhrase = directResult.pending()?.id }
+            else if localVoice.offlineOffer != nil { pendingPhrase = localVoice.phraseID }
             renderDirectVoice()
             return
         }
@@ -4175,6 +4190,7 @@ private extension KeyboardViewController {
 
     func updateDirectVoicePreview() {
         guard localVoice.phase == .recording || localVoice.phase == .transcribing else { return }
+        updateSpeechPreviewContrast()
         let message = localVoice.previewText.isEmpty
             ? (localVoice.phase == .recording ? "နားထောင်နေသည်…" : "စာပြောင်းနေသည်…")
             : localVoice.previewText
@@ -4193,7 +4209,11 @@ private extension KeyboardViewController {
         let busy: Bool
         switch localVoice.phase {
         case .idle:
-            message = directResult.pending() == nil ? nil : "စာထည့်ရန်"
+            if let pending = directResult.pending(), pending.recoveredOffline {
+                message = pending.text + "  · Offline"
+            } else {
+                message = directResult.pending() == nil ? nil : "စာထည့်ရန်"
+            }
             let pro = ProConnection.enabled && permitsLocalTextActions
             displayedProMic = pro
             label = pro ? "Dictate with Pro online" : "Dictate with MBoard"
@@ -4217,7 +4237,8 @@ private extension KeyboardViewController {
                 speechButton.setImage(speechWaveform.image(phrase: localVoice.phraseID, rms: localVoice.meterRMS), for: .normal)
             }
         case .transcribing:
-            message = localVoice.previewText.isEmpty ? "စာပြောင်းနေသည်…" : localVoice.previewText
+            if let offer = localVoice.offlineOffer { message = offer + "  · Offline" }
+            else { message = localVoice.previewText.isEmpty ? "စာပြောင်းနေသည်…" : localVoice.previewText }
             label = "Transcribing"
             action = nil
             busy = true
@@ -4231,7 +4252,7 @@ private extension KeyboardViewController {
             clearSuggestions()
             speechPreview.setTitle(message, for: .normal)
             let pending = localVoice.phase == .idle ? directResult.pending() : nil
-            speechPreview.isEnabled = pending != nil && canInsertDictation
+            speechPreview.isEnabled = (pending != nil || localVoice.offlineOffer != nil) && canInsertDictation
             speechPreview.accessibilityLabel = pending != nil ? "Insert dictation" : message
             speechPreview.isHidden = false
             if let pending {
@@ -4323,7 +4344,12 @@ private extension KeyboardViewController {
     func acceptPendingDictation() {
         guard let id = displayedPendingPhrase else { return }
         if usesDirectVoice(speechBridge?.state()) {
-            if let text = directResult.take(id, at: HostContext(textDocumentProxy), eligible: canInsertDictation) {
+            if onlinePhraseCurrent, let text = localVoice.takeOfflineOffer(id) {
+                directResult.cancel()
+                onlineAnchor = nil
+                insertRecognizedText(text)
+                playKeyFeedback()
+            } else if let text = directResult.take(id, at: HostContext(textDocumentProxy), eligible: canInsertDictation) {
                 insertRecognizedText(text)
                 playKeyFeedback()
             }
@@ -4367,14 +4393,11 @@ private extension KeyboardViewController {
                 if online {
                     localVoice.start(in: view, phrase: phrase) { [weak self] audio in
                         guard self?.onlinePhraseCurrent == true else { throw CancellationError() }
-                        do {
-                            let reply = try await ProConnection.call(.init(op: "dictate", audio: audio, cloud: true))
-                            guard self?.onlinePhraseCurrent == true, !Task.isCancelled else { throw CancellationError() }
-                            guard let text = reply.text else { throw SpeechProblem.noTranscript }
-                            guard text.unicodeScalars.count <= 5000 else { throw SpeechProblem("စာရှည်လွန်းပါတယ်။") }
-                            return text
-                        } catch let error as SpeechProblem { throw error }
-                        catch { throw SpeechProblem(ProConnection.message(error)) }
+                        let reply = try await ProConnection.call(.init(op: "dictate", audio: audio, cloud: true))
+                        guard self?.onlinePhraseCurrent == true, !Task.isCancelled else { throw CancellationError() }
+                        guard let text = reply.text else { throw SpeechProblem.noTranscript }
+                        guard text.unicodeScalars.count <= 5000 else { throw SpeechProblem("စာရှည်လွန်းပါတယ်။") }
+                        return text
                     }
                 } else {
                     localVoice.start(in: view, phrase: phrase)

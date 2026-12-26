@@ -27,6 +27,7 @@ internal open class ProCapture(
     @Volatile private var stopping = false
     @Volatile private var cancelled = false
 
+    var quick = false
     var preview: ((String) -> Unit)? = null
     private val previewStop = SpeechStop()
     @Volatile private var clip = 0L
@@ -62,7 +63,7 @@ internal open class ProCapture(
             var lastRead = SystemClock.elapsedRealtime()
             while (!cancelled && !stopping) {
                 Phrase(rate, Phrase.PRO_SECONDS, vad).use { phrase ->
-                    while (!cancelled && !stopping && !phrase.finished) {
+                    while (!cancelled && !stopping && !phrase.finished(quick)) {
                         // Leave samples past the segment limit in AudioRecord for the next phrase.
                         val count = mic.read(data, 0, minOf(data.size, phrase.remainingSamples), AudioRecord.READ_NON_BLOCKING)
                         val now = SystemClock.elapsedRealtime()
