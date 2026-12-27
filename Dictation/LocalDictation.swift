@@ -150,6 +150,8 @@ final class LocalDictation {
         phase = .starting
         logMemory("before_capture")
         onChange?()
+        // Refreshing the keyboard can synchronously cancel or replace this action.
+        guard phase == .starting, phraseID == phrase else { return }
         capture.start(in: hostView)
     }
 
@@ -165,6 +167,8 @@ final class LocalDictation {
         phase = .transcribing
         logMemory("before_inference duration=\(String(format: "%.2f", duration))s")
         onChange?()
+        // Never bind these samples to a replacement phrase's online recognizer.
+        guard phase == .transcribing, phraseID == phrase else { return }
 
         let transcribe = self.transcribe
         let unload = self.unload

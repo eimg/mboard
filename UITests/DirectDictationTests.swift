@@ -106,6 +106,39 @@ final class DirectDictationTests: XCTestCase {
         XCTAssertEqual(failures, 2)
     }
 
+    @MainActor func testCancelDuringPhaseChangeCannotStartCaptureOrSendTheOldAudio() async {
+        let capture = DictationCaptureFixture()
+        let voice = LocalDictation(capture: capture, microphoneAllowed: { true },
+                                   transcribe: { _, _ in XCTFail("Cancelled input"); return [] }, unload: {})
+        voice.onChange = { [weak voice] in
+            if voice?.phase == .starting { voice?.cancel() }
+        }
+        voice.start(in: UIView(), phrase: UUID())
+        XCTAssertTrue(capture.stopped)
+        XCTAssertEqual(voice.phase, .idle)
+
+        // A field change can cancel the old action while its status is being displayed.
+        // The next request must never see the previous microphone buffer.
+        let upload = expectation(description: "old audio reached the new recognizer")
+        upload.isInverted = true
+        let next = UUID()
+        voice.onChange = { [weak voice] in
+            guard let voice, voice.phase == .transcribing else { return }
+            voice.cancel()
+            voice.start(in: UIView(), phrase: next) { _ in
+                upload.fulfill()
+                return "unexpected"
+            }
+        }
+        voice.start(in: UIView(), phrase: UUID())
+        capture.speech()
+        voice.finish()
+        await fulfillment(of: [upload], timeout: 0.5)
+        XCTAssertEqual(voice.phraseID, next)
+        XCTAssertEqual(voice.phase, .recording)
+        voice.cancel()
+    }
+
     @MainActor func testCanceledInferenceCannotDeliverIntoANewerPhrase() async {
         let capture = DictationCaptureFixture()
         let started = expectation(description: "first inference started")
