@@ -286,8 +286,14 @@ internal class Notebook(app: Context) : SQLiteOpenHelper(app, "voice-notes.db", 
     }
 
     fun deleteAudio(id: Long? = null) {
-        val records = readableDatabase.rawQuery("SELECT id, audio FROM notes WHERE audio IS NOT NULL" +
-            if (id == null) "" else " AND id=?", id?.let { arrayOf(it.toString()) }).use { rows ->
+        if (id == null) deleteMatchingAudio("", null)
+        else deleteMatchingAudio(" AND id=?", arrayOf(id.toString()))
+    }
+
+    private fun deleteMatchingAudio(filter: String, args: Array<String>?) {
+        val records = readableDatabase.rawQuery(
+            "SELECT id, audio FROM notes WHERE audio IS NOT NULL$filter", args
+        ).use { rows ->
             buildList { while (rows.moveToNext()) add(rows.getLong(0) to rows.getString(1)) }
         }
         records.forEach { (key, name) -> removeAudio(key, name) }
@@ -325,8 +331,15 @@ internal class Notebook(app: Context) : SQLiteOpenHelper(app, "voice-notes.db", 
     }
 
     fun clear(): Int {
-        deleteAudio()
-        return writableDatabase.delete("notes", null, null)
+        // Capture commits on a separate connection while files are being
+        // removed. Limit both steps to the same AUTOINCREMENT high-water mark.
+        val last = readableDatabase.rawQuery("SELECT MAX(id) FROM notes", null).use {
+            if (!it.moveToFirst() || it.isNull(0)) return 0
+            it.getLong(0)
+        }
+        val args = arrayOf(last.toString())
+        deleteMatchingAudio(" AND id<=?", args)
+        return writableDatabase.delete("notes", "id<=?", args)
     }
 
     companion object {

@@ -77,6 +77,24 @@ class NotebookTest {
         }
     }
 
+    @Test fun clearPreservesNotesCommittedDuringRecordingCleanup() {
+        val app = RuntimeEnvironment.getApplication()
+        val file = NoteAudio.directory(app).apply { mkdirs() }
+            .resolve(UUID.randomUUID().toString() + ".m4a").apply { writeBytes(byteArrayOf(1)) }
+        Notebook(app).use { db ->
+            db.save(null, "Old", audio = NoteAudio(file, 0, emptyList()))
+            // Insert at the exact point a separate capture writer could finish.
+            // The recording can have an earlier start time than the deleted note.
+            db.writableDatabase.execSQL("""CREATE TEMP TRIGGER finish_capture AFTER UPDATE OF audio ON notes
+                WHEN OLD.audio IS NOT NULL AND NEW.audio IS NULL BEGIN
+                    INSERT INTO notes(stamp, body) VALUES(1, 'New recording');
+                END""")
+            assertEquals(1, db.clear())
+            assertFalse(file.exists())
+            assertEquals("New recording", db.list().single().body)
+        }
+    }
+
     @Test fun damagedExpiryCannotTurnAnAttachmentIntoAnUnlimitedRecording() {
         val app = RuntimeEnvironment.getApplication()
         val dir = NoteAudio.directory(app).apply { mkdirs() }
