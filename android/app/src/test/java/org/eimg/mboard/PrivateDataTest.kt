@@ -8,6 +8,7 @@ import org.eimg.mboard.editor.WordStore
 import org.eimg.mboard.engine.Shortcut
 import org.eimg.mboard.ui.PersonalWords
 import org.eimg.mboard.speech.Notebook
+import org.eimg.mboard.speech.NoteBlock
 import org.eimg.mboard.speech.NoteAudio
 import org.eimg.mboard.speech.RecordingRetention
 import org.eimg.mboard.speech.ReadingVoice
@@ -338,6 +339,46 @@ class PrivateDataTest {
             saveEditor()
             await("Saved on retry") { root.descendants().any { it.contentDescription == "Note options" } }
             Notebook(app).use { assertEquals("မင်္ဂလာပါ", it.list().single().body) }
+        }
+    }
+
+    @Test fun confirmedDiscardRemovesOnlyTheUnfinishedRecordingThatWasOffered() = discardRecording(false)
+
+    @Test fun oldDiscardDialogCannotDeleteANewerRecordingWithTheSameRowId() = discardRecording(true)
+
+    private fun discardRecording(replaced: Boolean) {
+        val block = NoteBlock(byteArrayOf(0, 1), 12, false, 0, 0)
+        val first = Notebook(app).use { db ->
+            val seq = db.enqueue(block, 1000L, true)
+            db.decodeBlock(seq) { "Original" }
+            db.writableDatabase.execSQL("CREATE TRIGGER blocked BEFORE INSERT ON notes BEGIN SELECT RAISE(ABORT, 'busy'); END")
+            seq
+        }
+        Robolectric.buildActivity(VoiceNotes::class.java, Intent().putExtra(SPEECH_TAB, true)).setup().use {
+            await("Recovery dialog") {
+                ShadowAlertDialog.getLatestAlertDialog()?.getButton(AlertDialog.BUTTON_NEUTRAL)?.text == "Discard…"
+            }
+            ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_NEUTRAL).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            val confirm = ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE)
+            assertEquals("Discard", confirm.text)
+            if (replaced) Notebook(app).use { db ->
+                db.writableDatabase.execSQL("DROP TRIGGER blocked")
+                assertEquals("Original", db.commitRecording()!!.body)
+                assertEquals(first, db.enqueue(block, 2000L, true))
+            }
+            confirm.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            var drained = false
+            Notebook.run(app, {}) { drained = true }
+            await("Discard completed") { drained }
+            Notebook(app).use { db ->
+                if (replaced) {
+                    assertEquals(listOf(first), db.pendingBlocks())
+                    db.decodeBlock(first) { "Newer" }
+                    assertEquals("Newer", db.commitRecording()!!.body)
+                } else assertTrue(db.pendingBlocks().isEmpty())
+            }
         }
     }
 

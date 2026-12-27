@@ -355,8 +355,8 @@ class VoiceNotes : MBoardActivity() {
             renderRecorder()
         } else if (session == null && canModify && reader == null) {
             val result = NoteRecording.takeResult()
-            if (result != null) completed(result) else Notebook.run(this, { pendingBlocks().isNotEmpty() }) {
-                if (it.getOrNull() == true && canModify && reader == null && !isDestroyed && !isFinishing &&
+            if (result != null) completed(result) else Notebook.run(this, { pendingStamp() }) {
+                if (it.getOrNull() != null && canModify && reader == null && !isDestroyed && !isFinishing &&
                     NoteRecording.current == null && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) recover()
             }
         }
@@ -694,6 +694,7 @@ class VoiceNotes : MBoardActivity() {
     }
 
     private fun recover() {
+        if (!canModify || reader != null || NoteRecording.current != null || isDestroyed || isFinishing) return
         val session = NoteRecording(this, continuous = false, recovering = true)
         recorder = session
         session.observer = { receive(session, it) }
@@ -729,15 +730,16 @@ class VoiceNotes : MBoardActivity() {
         idle()
         when (event) {
             is VoiceUpdate.Problem -> {
-                message(event.description, temporary = !event.pending)
-                if (event.pending) AlertDialog.Builder(this).setMessage(event.description)
+                val stamp = event.pendingStamp
+                message(event.description, temporary = stamp == null)
+                if (stamp != null) AlertDialog.Builder(this).setMessage(event.description)
                     .setPositiveButton("Retry") { _, _ -> recover() }
                     .setNegativeButton("Later", null)
                     .setNeutralButton("Discard…") { _, _ ->
                         AlertDialog.Builder(this).setMessage("Permanently delete the unfinished recording?")
                             .setNegativeButton("Cancel", null).setPositiveButton("Discard") { _, _ ->
-                                Notebook.run(this, { discardPending() }) {
-                                    if (!isDestroyed) message(if (it.isSuccess) "" else "Could not discard recording.")
+                                if (NoteRecording.current == null) Notebook.run(this, { discardPending(stamp) }) {
+                                    if (!isDestroyed) message(if (it.getOrNull() == true) "" else "Could not discard recording.")
                                 }
                             }.show()
                     }.show()

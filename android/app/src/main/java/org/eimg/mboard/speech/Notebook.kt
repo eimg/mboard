@@ -166,6 +166,10 @@ internal class Notebook(app: Context) : SQLiteOpenHelper(app, "voice-notes.db", 
     fun hasContinuous() = readableDatabase.rawQuery("SELECT 1 FROM notes WHERE continuous=1 LIMIT 1", null)
         .use { it.moveToFirst() }
 
+    fun pendingStamp(): Long? = readableDatabase.rawQuery(
+        "SELECT stamp FROM pending ORDER BY seq LIMIT 1", null
+    ).use { if (it.moveToFirst()) it.getLong(0) else null }
+
     fun pendingBlocks() = readableDatabase.rawQuery("SELECT seq FROM pending ORDER BY seq", null)
         .use { rows -> buildList { while (rows.moveToNext()) add(rows.getLong(0)) } }
 
@@ -200,7 +204,10 @@ internal class Notebook(app: Context) : SQLiteOpenHelper(app, "voice-notes.db", 
         return text
     }
 
-    fun discardPending() = writableDatabase.delete("pending", null, null)
+    // Row IDs restart at 1 after a successful recovery. A confirmation can
+    // still be on screen when a different recording starts using the queue.
+    fun discardPending(stamp: Long) =
+        writableDatabase.delete("pending", "stamp=?", arrayOf(stamp.toString())) > 0
 
     fun commitRecording(seconds: Int = 0, audio: NoteAudio? = null): Note? {
         val db = writableDatabase
@@ -224,7 +231,7 @@ internal class Notebook(app: Context) : SQLiteOpenHelper(app, "voice-notes.db", 
                 val id = save(null, body, stamp, continuous, duration, audio)
                 Note(id, stamp, body, null, continuous = continuous, seconds = duration, audio = audio)
             }
-            discardPending()
+            db.delete("pending", null, null)
             db.setTransactionSuccessful()
             return note
         } finally {

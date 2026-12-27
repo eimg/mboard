@@ -225,7 +225,7 @@ New quick and continuous notes keep their original audio on this device by defau
 
 Tap the waveform to play the original, adjust the speed or seek. In **Details**, tap a timed paragraph to listen from there. **Play Original** also works while editing. Notes without recordings offer **Read Aloud**. Close an inline translation with × or use the translate icon with the left chevron to return to the original in long notes.
 
-For continuous notes and longer dictation, the app temporarily queues unprocessed audio in private storage on the device. It replaces each block in this temporary queue with text as recognition finishes. Reopen MSpeech after an interruption to recover saved sections. The last unfinished section can be lost.
+For continuous notes and longer dictation, the app temporarily queues unprocessed audio in private storage on the device. It replaces each block in this temporary queue with text as recognition finishes. Reopen MSpeech after an interruption to recover saved sections. The last unfinished section can be lost. A delayed Discard confirmation must only remove blocks from the recording that prompted it, even if another recording has since reused the same row numbers.
 
 Schema 4 adds an optional private AAC filename, expiry and paragraph offsets to the schema 3 notes table. Store audio in the app’s no-backup directory. Encoder failure must leave text saving available. Freococo is the sole recognizer. Only show a speech model selector for saved alternatives, which Android does not currently store. Replace PCM with decoded text in the same row, then commit the complete note and remove the queue in one transaction. Preserve older notes and translations. Limit each stored text to 240,000 UTF-16 units.
 

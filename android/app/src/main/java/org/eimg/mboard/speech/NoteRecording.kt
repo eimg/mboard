@@ -57,8 +57,8 @@ internal class NoteRecording(context: Context, val continuous: Boolean, val reco
             val result = try {
                 Notebook(app).use { db -> process(db) }
             } catch (_: Throwable) {
-                val pending = runCatching { Notebook(app).use { it.pendingBlocks().isNotEmpty() } }.getOrDefault(false)
-                if (pending) VoiceUpdate.Problem("Unfinished recording. Retry to recover the saved parts.", true)
+                val pending = runCatching { Notebook(app).use { it.pendingStamp() } }.getOrNull()
+                if (pending != null) VoiceUpdate.Problem("Unfinished recording. Retry to recover the saved parts.", pending)
                 else VoiceUpdate.Problem("Could not record or save. Check microphone access and device storage.")
             }
             main.post { finish(result) }
@@ -97,8 +97,10 @@ internal class NoteRecording(context: Context, val continuous: Boolean, val reco
     }
 
     private fun process(db: Notebook): VoiceUpdate {
-        val pending = db.pendingBlocks()
-        if (!recovering && pending.isNotEmpty()) return VoiceUpdate.Problem("Recover the unfinished note first.", true)
+        if (!recovering) db.pendingStamp()?.let {
+            return VoiceUpdate.Problem("Recover the unfinished note first.", it)
+        }
+        val pending = if (recovering) db.pendingBlocks() else emptyList()
         var original: OriginalAudio? = null
         try {
             return captureNote(db, pending) { rate ->

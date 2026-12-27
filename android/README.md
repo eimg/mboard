@@ -117,6 +117,8 @@ Tap **Save Audio** beside Play in the MSpeech reader. In Language Tools, hold th
 
 Open **MBoard → သိမ်းထားသောအသံများ** or **MSpeech → Menu → Saved Audio**. Each reading shows **Waiting**, **Preparing** or **Ready** with its duration. Tap Play or Share Audio to prepare a reading first. Keep the app open until it’s ready. You can also copy or share the text, filter by date, and delete one or all readings. Clearing voice note history leaves Saved Audio intact.
 
+The recovery tests in `./gradlew :app:testDebugUnitTest --tests '*PrivateDataTest.*Discard*'` cover discarding an unfinished recording and a delayed confirmation after a newer recording has reused its queue rows.
+
 ## Listen in MSpeech Lite
 
 Tap a translation speaker to hear the result. Tap the voice name in the playback controls for **Automatic** or a language override. Automatic recognizes Thai, Japanese kana, Korean Hangul and Chinese characters. Other languages may need manual selection. Play sends the passage to your Android speech engine using an installed offline voice. Manage these voices in Android text-to-speech settings. System voices are for playback only.
