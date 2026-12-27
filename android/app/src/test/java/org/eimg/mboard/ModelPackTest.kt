@@ -48,18 +48,7 @@ class ModelPackTest {
         val model = ModelPack(root)
         assertEquals(266_060_051L, model.downloadSize)
         assertEquals(424_023_615L, model.size)
-        model.download(ModelPack.Work(model.downloadSize), ModelTransfer { url ->
-            assertTrue(url.startsWith("https://github.com/eimg/mboard/releases/download/translation-v1/"))
-            val file = File(release, url.substringAfterLast('/'))
-            object : HttpURLConnection(URL(url)) {
-                override fun connect() = Unit
-                override fun disconnect() = Unit
-                override fun usingProxy() = false
-                override fun getInputStream() = file.inputStream()
-                override fun getResponseCode() = 200
-                override fun getContentLengthLong() = file.length()
-            }
-        })
+        model.installRelease(release)
         val relaunched = ModelPack(root)
         assertTrue(relaunched.present())
         relaunched.verify()
@@ -192,4 +181,20 @@ class ModelPackTest {
         assertEquals(5L, pack.savedBytes())
         assertFalse(pack.present())
     }
+}
+
+// Exercise the production download and verification path without network access.
+internal fun ModelPack.installRelease(release: File) {
+    download(ModelPack.Work(downloadSize), ModelTransfer { url ->
+        assertTrue(url.startsWith("https://github.com/eimg/mboard/releases/download/translation-v1/"))
+        val file = File(release, url.substringAfterLast('/'))
+        object : HttpURLConnection(URL(url)) {
+            override fun connect() = Unit
+            override fun disconnect() = Unit
+            override fun usingProxy() = false
+            override fun getInputStream() = file.inputStream()
+            override fun getResponseCode() = 200
+            override fun getContentLengthLong() = file.length()
+        }
+    })
 }

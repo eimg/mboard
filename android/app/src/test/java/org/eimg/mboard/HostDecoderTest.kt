@@ -16,7 +16,8 @@ class HostDecoderTest {
         val pack = ModelPack(temp.newFolder())
         val start = System.nanoTime()
         val file = File(requireNotNull(System.getProperty("modelPack")))
-        file.inputStream().use { pack.unpack(it, ModelPack.Work(pack.size)) }
+        if (file.isDirectory) pack.installRelease(file)
+        else file.inputStream().use { pack.unpack(it, ModelPack.Work(pack.size)) }
         assertTrue(pack.present())
         pack.verify()
         println("Install and re-verify ms = ${(System.nanoTime() - start) / 1_000_000}")

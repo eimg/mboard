@@ -189,7 +189,15 @@ For key feedback, include `GestureTest` and `BoundaryTest`. Check both custom vi
 
 The setup and palettes test follows the Offline Tools and guide links. Run `./gradlew :app:testDebugUnitTest --tests '*VisualTest.setupAndPalettes' --tests '*KeyboardTest.missingBaseModelOffersSetupWithoutSharingTheDraft' --tests '*KeyboardTest.workspaceCountsStacksRejectsExcessAndPicksTheVoiceLanguage'` to check those links and that setup actions leave drafts out of intents.
 
-For release verification, run `bash ci/check.sh`. This enables PNG output for the review kit. Ordinary host runs still check layout and interaction. To regenerate just the preview images during design review, use `./gradlew :app:testDebugUnitTest --tests '*VisualTest' -PrenderPreviews=true`. Run the full check again before export so all host reports are present.
+The release gate requires all standard tests to run without skips. From this directory, stage the two [translation-v1](https://github.com/eimg/mboard/releases/tag/translation-v1) files once, then run the check. The install test verifies their sizes and hashes offline. Ordinary host runs skip that test when the directory is absent.
+
+```sh
+gh release download translation-v1 --repo eimg/mboard --pattern tokenizer.model --pattern model.q10 \
+  --dir ../releases/translation-v1 --skip-existing
+bash ci/check.sh
+```
+
+The full check enables PNG output for the review kit. Ordinary host runs still check layout and interaction. To regenerate just the preview images during design review, use `./gradlew :app:testDebugUnitTest --tests '*VisualTest' -PrenderPreviews=true`. Run the full check again before export so all host reports are present.
 
 For the extended randomized replay, run the following before the final clean check. Failure messages identify the seed. Use that seed as the start and a count of one to isolate the run.
 
@@ -197,7 +205,7 @@ For the extended randomized replay, run the following before the final clean che
 ./gradlew --offline :app:testDebugUnitTest --tests '*StressTest' -PstressStart=4096 -PstressSeeds=8192
 ```
 
-The full check cleans generated outputs, runs JVM and Robolectric tests, builds the debug, instrumentation, editor probe and unsigned release APKs, runs lint and inspects manifests, assets, signers, native ABIs and 16 KiB alignment. Use `bash ci/check.sh --offline` for an offline replay. Native rebuilds and external model files are unnecessary for this step.
+The full check cleans generated outputs, runs JVM and Robolectric tests, builds the debug, instrumentation, editor probe and unsigned release APKs, runs lint and inspects manifests, assets, signers, native ABIs and 16 KiB alignment. Use `bash ci/check.sh --offline` for an offline replay. No native rebuild is needed.
 
 | Output | Path |
 | --- | --- |
@@ -283,10 +291,10 @@ bash tools/build_translator.sh /tmp/spm.tar.gz /tmp/mb-native android
 bash tools/build_translator.sh /tmp/spm.tar.gz /tmp/mb-native host
 /tmp/mb-native/host/bridge/benchmark /path/to/originals
 ./gradlew :app:testDebugUnitTest --tests '*HostDecoderTest' \
-  -PmodelPack=/tmp/MBoard-English-Myanmar.zip -PnativeTestDir=/tmp/mb-native/host/bridge
+  -PmodelPack="$(realpath ../releases/translation-v1)" -PnativeTestDir=/tmp/mb-native/host/bridge
 ```
 
-The optional full-model test is enabled only when both absolute paths are supplied. Rerun the complete check before exporting.
+The optional full-model test is enabled only when both absolute paths are supplied. It installs the published files through the production download code using local responses. To use the original test archive instead, pass `-PmodelPack=/tmp/MBoard-English-Myanmar.zip`. Rerun the complete check before exporting.
 
 For ARM64 arithmetic and output checks on Linux, use qemu-aarch64 (tested with QEMU user mode 10.0.13) after the two native builds. The following runs the real model with a static Android ARM64 benchmark, redirects test-only protobuf diagnostics to stderr, then compares all 14 raw outputs with the Linux build. Neither the Android UI nor the Java bridge runs in that process. Ignore the software emulator timings.
 

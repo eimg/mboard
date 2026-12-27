@@ -115,6 +115,10 @@ tasks.withType(Test).configureEach {
     systemProperty 'stressStart', project.findProperty('stressStart') ?: '0'
     systemProperty 'stressSeeds', project.findProperty('stressSeeds') ?: '160'
     systemProperty 'renderPreviews', project.findProperty('renderPreviews') ?: 'false'
+    // Re-evaluate the offline installation test when the optional release appears or changes.
+    inputs.files(rootProject.fileTree('../releases/translation-v1') {
+        include 'tokenizer.model', 'model.q10'
+    })
 }
 
 // Optional direct Kotlin + JNI verification against the separate, full model.
@@ -122,7 +126,9 @@ tasks.withType(Test).configureEach {
     if (project.hasProperty('modelPack') && project.hasProperty('nativeTestDir')) {
         systemProperty 'modelPack', project.property('modelPack')
         systemProperty 'java.library.path', project.property('nativeTestDir')
-        inputs.file(project.property('modelPack'))
+        def pack = project.file(project.property('modelPack'))
+        if (pack.isDirectory()) inputs.dir(pack)
+        else inputs.file(pack)
         inputs.file(new File(project.property('nativeTestDir'), 'libmbtranslate.so'))
     } else {
         exclude '**/HostDecoderTest*'
