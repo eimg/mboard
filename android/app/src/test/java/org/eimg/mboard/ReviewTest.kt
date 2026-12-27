@@ -619,10 +619,35 @@ class ReviewTest {
         board.setPrimaryClip(ClipData.newPlainText("", "One").apply { addItem(ClipData.Item("Two")) })
         assertTrue(input.onTextContextMenuItem(android.R.id.paste))
         assertEquals("undo", input.text.toString())
+        for (unusable in listOf("", "partial\uD83D", "\uDFFF", "bad\u0000text")) {
+            input.selectAll()
+            board.setPrimaryClip(ClipData.newPlainText("", unusable))
+            assertTrue(input.onTextContextMenuItem(android.R.id.pasteAsPlainText))
+            assertEquals("undo", input.text.toString())
+        }
         input.selectAll()
         assertTrue(input.onTextContextMenuItem(android.R.id.copy))
         assertTrue(board.primaryClipDescription!!.extras.getBoolean("android.content.extra.IS_SENSITIVE"))
         assertEquals("undo", activity.explicitPaste())
+    }
+
+    @Test fun privateCutAndPasteNeverSplitAnEmoji() {
+        val input = activity.reviewField("Draft", 10000)
+        input.setText("A😀B")
+        activity.copyPrivate("new")
+        input.setSelection(2)
+        assertTrue(input.onTextContextMenuItem(android.R.id.paste))
+        assertEquals("A😀B", input.text.toString())
+        input.setSelection(1, 2)
+        assertTrue(input.onTextContextMenuItem(android.R.id.cut))
+        assertEquals("A😀B", input.text.toString())
+        assertEquals("new", activity.explicitPaste())
+        input.setSelection(1, 3)
+        assertTrue(input.onTextContextMenuItem(android.R.id.cut))
+        assertEquals("AB", input.text.toString())
+        assertEquals("😀", activity.explicitPaste())
+        assertTrue(input.onTextContextMenuItem(android.R.id.paste))
+        assertEquals("A😀B", input.text.toString())
     }
 
     @Test fun pasteOnlyAcceptsSinglePlainTextAndReviewNeverAutoPastes() {

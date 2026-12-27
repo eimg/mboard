@@ -8,6 +8,7 @@ import android.view.WindowManager
 import android.widget.*
 import androidx.core.view.doOnLayout
 import org.eimg.mboard.R
+import org.eimg.mboard.engine.isWellFormedUtf16
 import org.eimg.mboard.speech.Note
 import org.eimg.mboard.speech.Notebook
 import org.eimg.mboard.translation.*
@@ -26,7 +27,7 @@ internal fun Context.explicitPaste(privateLimit: Int? = null,
     }
     text.toString().also {
         if (privateLimit == null) Passage.validate(it)
-        else require('\u0000' !in it)
+        else require(it.isNotEmpty() && '\u0000' !in it && it.isWellFormedUtf16())
     }
 }.onFailure { if (it is Passage.Problem && it.oversized) tooLong() }.getOrNull()
 

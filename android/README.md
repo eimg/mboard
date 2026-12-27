@@ -263,7 +263,7 @@ bash ci/speech.sh /path/to/example.mp3
 
 ## Verify translation
 
-Run `./gradlew :app:testDebugUnitTest --tests '*KeyboardTest.translationReplace*' --tests '*ReviewTest' --tests '*EditsTest'` for the draft review and editing checks. The keyboard tests simulate editors that delay selection until the batch ends, return stale text, ignore commands or truncate the result. They also cover cancellation, Copy after failure, a single commit and verified Undo. `ReviewTest` replaces the Pro microphone and network to check sending, late replies, retry and a rejected registration. `KeyboardTest` does the same for online dictation at the caret and the microphone’s hold and release.
+Run `./gradlew :app:testDebugUnitTest --tests '*KeyboardTest.translationReplace*' --tests '*ReviewTest' --tests '*EditsTest'` for the draft review and editing checks. Private note fields preserve selections on empty or malformed pastes and reject cutting through a surrogate pair. The keyboard tests simulate editors that delay selection until the batch ends, return stale text, ignore commands or truncate the result. They also cover cancellation, Copy after failure, a single commit and verified Undo. `ReviewTest` replaces the Pro microphone and network to check sending, late replies, retry and a rejected registration. `KeyboardTest` does the same for online dictation at the caret and the microphone’s hold and release.
 
 On a disposable emulator, use the app to download English ↔ Burmese and Thai. Enable airplane mode and disable Wi-Fi. Run the following after installing the matching instrumentation APK. This checks the installed downloads, the English intermediate step and Thai source detection using synthetic text. It leaves the downloads in place.
 

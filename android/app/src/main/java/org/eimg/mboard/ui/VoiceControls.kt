@@ -15,11 +15,13 @@ import android.view.View.VISIBLE
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import org.eimg.mboard.R
+import org.eimg.mboard.engine.isWellFormedUtf16
 import org.eimg.mboard.speech.Listening
 import org.eimg.mboard.speech.Recording
 import org.eimg.mboard.speech.VoiceUpdate
 
 internal fun Context.copyPrivate(text: String): Boolean {
+    if (!text.isWellFormedUtf16()) return false
     val clip = ClipData.newPlainText("MBoard", text)
     clip.description.extras = PersistableBundle().apply {
         putBoolean("android.content.extra.IS_SENSITIVE", true)
@@ -88,6 +90,10 @@ internal fun Context.privateInput(limit: Int, allowPaste: ((String) -> Boolean)?
             }
             android.R.id.paste, android.R.id.pasteAsPlainText -> {
                 if (keyListener == null || start < 0) return false
+                // A host selection can point between the two halves of an emoji.
+                fun splitsPair(offset: Int) = offset in 1 until text.length &&
+                    text[offset - 1].isHighSurrogate() && text[offset].isLowSurrogate()
+                if (splitsPair(start) || splitsPair(end)) return true
                 val plain = context.explicitPaste(limit)
                 if (plain == null || text.length - (end - start) + plain.length > limit) {
                     Toast.makeText(context, "စာသားတစ်ခုတည်းကို အတိုချုံ့၍ ကူးပြီး ပြန်စမ်းပါ။", Toast.LENGTH_SHORT).show()
