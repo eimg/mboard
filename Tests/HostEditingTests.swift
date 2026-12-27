@@ -1465,6 +1465,10 @@ final class HostEditingTests: XCTestCase {
         XCTAssertEqual(host.left, "")
         SpacebarCursorDrag.move(1, document: host.document, in: host)
         XCTAssertEqual(host.left, "ကို")
+        // The alternative UTF-16 projection splits the first emoji surrogate pair.
+        SpacebarCursorDrag.move(1, document: host.document, in: host)
+        XCTAssertEqual(host.left, "ကို👩🏽‍💻")
+        XCTAssertEqual(host.right, "")
     }
 
     @MainActor func testSpaceDragLeavesSelectionUntouched() {

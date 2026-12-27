@@ -20,6 +20,15 @@ extension Language {
     }
 }
 
+extension String {
+    // A hypothetical UTF-16 offset may bisect a surrogate pair. Decode each
+    // side only for comparing host windows, never to rewrite the source text.
+    func caretSplit(atUTF16Offset offset: Int) -> (String, String) {
+        (String(decoding: utf16.prefix(offset), as: UTF16.self),
+         String(decoding: utf16.dropFirst(offset), as: UTF16.self))
+    }
+}
+
 /// Convert drag distance to visible characters, regardless of the host’s caret units.
 struct SpacebarCursorDrag {
     let document: UUID
@@ -79,16 +88,16 @@ struct SpacebarCursorDrag {
         guard count > 0 else { return nil }
         let direction = forward ? 1 : -1
         host.moveCaret(byUTF16: direction * count)
-        let units = crossed as NSString
-        guard units.length > count else { return nil }
+        let units = crossed.utf16
+        guard units.count > count else { return nil }
         let targetLeft = forward ? left + crossed : String(left.dropLast(count))
         let targetRight = forward ? String(right.dropFirst(count)) : crossed + right
-        let split = forward ? count : units.length - count
+        let (head, tail) = crossed.caretSplit(atUTF16Offset: forward ? count : units.count - count)
         let correction = Correction(start: start,
-                                    partialLeft: (forward ? left : targetLeft) + units.substring(to: split),
-                                    partialRight: units.substring(from: split) + (forward ? targetRight : right),
+                                    partialLeft: (forward ? left : targetLeft) + head,
+                                    partialRight: tail + (forward ? targetRight : right),
                                     targetLeft: targetLeft, targetRight: targetRight,
-                                    remaining: direction * (units.length - count))
+                                    remaining: direction * (units.count - count))
         return correction.finish(in: host) ? nil : correction
     }
 

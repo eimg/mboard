@@ -236,14 +236,14 @@ struct TranslationField {
             count += 1
         }
         await move(sign * count, in: host, crossing: previous)
-        let units = chunk as NSString
-        guard units.length > count, active(host.context), host.context != previous else { return }
-        let split = forward ? count : units.length - count
-        let partialLeft = (forward ? previous.before ?? "" : "") + units.substring(to: split)
-        let partialRight = units.substring(from: split) + (forward ? "" : previous.after ?? "")
+        let units = chunk.utf16
+        guard units.count > count, active(host.context), host.context != previous else { return }
+        let (head, tail) = chunk.caretSplit(atUTF16Offset: forward ? count : units.count - count)
+        let partialLeft = (forward ? previous.before ?? "" : "") + head
+        let partialRight = tail + (forward ? "" : previous.after ?? "")
         if host.context.matchesCaret(in: previous, before: partialLeft, after: partialRight) {
             utf16 = true
-            await move(sign * (units.length - count), in: host, crossing: host.context)
+            await move(sign * (units.count - count), in: host, crossing: host.context)
         }
     }
 
