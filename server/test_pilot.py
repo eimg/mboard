@@ -331,7 +331,8 @@ class PrivatePilot(unittest.TestCase):
         self.state.key = "synthetic-managed-credential"
         body = b'{"op":"style","style":"Polite","draft":"sample"}'
         for case, content in (("credential echo", "response " + self.state.key),
-                              ("invalid Unicode", "response \ud800")):
+                              ("invalid Unicode", "response \ud800"),
+                              ("embedded null", "response \u0000tail")):
             with self.subTest(case=case):
                 self.state.client.post.return_value = SimpleNamespace(
                     raise_for_status=lambda: None,
@@ -340,7 +341,22 @@ class PrivatePilot(unittest.TestCase):
                 result = self.post(body)
                 self.assertEqual(result.status_code, 503)
                 self.assertNotIn(self.state.key, result.text)
-        self.assertEqual(self.state.client.post.await_count, 2)
+        self.assertEqual(self.state.client.post.await_count, 3)
+
+    def test_unusable_transcript_is_not_relayed_to_the_writing_model(self):
+        self.state.routes = {(pilot.SPEECH_MODEL, "elevenlabs"), (pilot.MODEL, "digitalocean")}
+        self.state.fresh = time.monotonic() + 60
+        self.state.key = "synthetic-managed-credential"
+        data = dict(op="intent", cloud=True, draft="draft",
+                    audio=base64.b64encode(bytes(6400)).decode())
+        self.state.client.post.return_value = SimpleNamespace(
+            raise_for_status=lambda: None, json=lambda: {"text": "instruction\u0000tail"},
+        )
+        with patch.object(pilot.speech, "has_signal", return_value=True):
+            result = self.post(json.dumps(data).encode())
+        self.assertEqual(result.status_code, 503)
+        self.assertEqual(self.state.client.post.await_count, 1)
+        self.assertEqual(self.state.client.post.await_args.kwargs["json"]["model"], pilot.SPEECH_MODEL)
 
     def test_routes_and_reservations(self):
         route = {

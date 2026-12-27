@@ -472,6 +472,7 @@ def validated_text(text, credential):
     if (
         not isinstance(text, str)
         or len(text) > 5000
+        or "\x00" in text
         or text.strip() == "[EMPTY]"
         or not intent.compact(text)
     ):
