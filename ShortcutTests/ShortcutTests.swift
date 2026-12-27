@@ -1001,6 +1001,37 @@ final class LongNoteTests: XCTestCase {
         }
     }
 
+    @MainActor func testFailedCleanupOfEmptyRecoveryReportsPendingAudio() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = TranscriptStore(directory: directory)
+        let journal = RecordingJournal(store: store)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: journal.directory.path)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        try journal.start(.init(note: SavedTranscript(id: UUID(), created: Date(), text: "")))
+        let audio = journal.directory.appendingPathComponent("1.audio")
+        try Data("damaged".utf8).write(to: audio)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: journal.directory.path)
+        let session = RecordingSession(store: store)
+        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+        while session.phase != .ready && ContinuousClock.now < deadline {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertEqual(session.phase, .ready)
+        XCTAssertTrue(session.entries.isEmpty)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: audio.path))
+        XCTAssertEqual(session.notice?.kind, .history)
+
+        // Losing the checkpoint while storage is unavailable must still block the next recording.
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: journal.directory.path)
+        try FileManager.default.removeItem(at: journal.directory.appendingPathComponent("progress.json"))
+        await session.record(continuous: true)
+        XCTAssertTrue(session.invalidCheckpoint)
+        XCTAssertEqual(session.phase, .ready)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: audio.path))
+    }
+
     @MainActor func testCorruptAudioMetadataKeepsCheckpointAndLaterSpeech() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

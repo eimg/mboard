@@ -482,8 +482,8 @@ final class RecordingSession: ObservableObject {
             storageError = storageError || capture.backedUp
         }
         guard !progress.note.text.isEmpty else {
-            try? journal.clear()
             notice = Notice(text: "စကားသံ မကြားရပါ။ ပြန်ပြောကြည့်ပါ။", kind: .microphone)
+            clearFinishedJournal()
             return
         }
         if recorded, let capture {
@@ -491,7 +491,7 @@ final class RecordingSession: ObservableObject {
         }
         unsaved = progress.note
         saveResult()
-        if unsaved == nil {
+        if unsaved == nil && !needsRecovery {
             if storageError {
                 notice = Notice(text: "သိမ်းရန် နေရာမလုံလောက်ပါ။ ရရှိထားသော စာကို သိမ်းထားပါသည်။", kind: .history)
             } else if writer != nil && !recorded {
@@ -596,12 +596,17 @@ final class RecordingSession: ObservableObject {
             notice = nil
             if unsaved.recording != nil { expireRecordings() }
             lastSavedID = unsaved.id
-            do { try journal.clear() }
-            catch {
-                needsRecovery = true
-                notice = Notice(text: "ယာယီအသံဖိုင်များ ဖျက်၍မရပါ။", kind: .history)
-            }
+            clearFinishedJournal()
         } catch { notice = Notice(text: "စာကို မသိမ်းနိုင်သေးပါ။", kind: .history) }
+    }
+
+    private func clearFinishedJournal() {
+        do { try journal.clear() }
+        catch {
+            // Even an empty transcript can leave queued audio. Recheck it before recording again.
+            needsRecovery = true
+            notice = Notice(text: "ယာယီအသံဖိုင်များ ဖျက်၍မရပါ။", kind: .history)
+        }
     }
 
     func recordingURL(_ id: UUID) -> URL { store.recordingURL(id) }

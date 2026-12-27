@@ -101,8 +101,7 @@ struct RecordingJournal {
     }
 
     func clear() throws {
-        if FileManager.default.fileExists(atPath: directory.path) {
-            try FileManager.default.removeItem(at: directory)
-        }
+        do { try FileManager.default.removeItem(at: directory) }
+        catch let error as CocoaError where error.code == .fileNoSuchFile { }
     }
 }
