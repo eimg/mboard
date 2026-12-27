@@ -3,6 +3,8 @@ package org.eimg.mboard.engine
 internal interface Editor {
     // Local-only editors have one lifetime. Android can synchronously restart input.
     val epoch: Long get() = 0L
+    // Local editors own their span. A remote host may have moved or replaced it.
+    fun canReplaceMark(start: Int, mark: String): Boolean = true
     fun mark(value: String): Boolean
     fun finish()
     fun commit(value: String)
@@ -56,8 +58,13 @@ internal class Session(private val editor: Editor) {
     fun finish(): Boolean {
         val epoch = editor.epoch
         if (markedText != text) {
-            editor.mark(text)
+            // A tool or language switch can arrive before onUpdateSelection.
+            val owned = editor.canReplaceMark(start, markedText)
             if (epoch != editor.epoch) return false
+            if (owned && markedText != text) {
+                editor.mark(text)
+                if (epoch != editor.epoch) return false
+            }
         }
         release()
         return epoch == editor.epoch

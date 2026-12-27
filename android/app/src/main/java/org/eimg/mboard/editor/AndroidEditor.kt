@@ -105,6 +105,11 @@ internal class AndroidEditor(private val connection: () -> InputConnection?, pri
         host(false) { ic?.endBatchEdit() == true }
     }
 
+    override fun canReplaceMark(start: Int, mark: String): Boolean {
+        val at = read(mark.length) ?: return false
+        return start >= 0 && at.collapsed && at.position - mark.length == start && at.left.endsWith(mark)
+    }
+
     override fun mark(value: String): Boolean {
         val ic = writable ?: return false
         // A remote exception can occur after a write. An absent method cannot dispatch it.

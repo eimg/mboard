@@ -2247,6 +2247,41 @@ class KeyboardTest {
         assertEquals("B တႄႉတႄႉ A", field.text.toString())
     }
 
+    @org.robolectric.annotation.Config(sdk = [26, 35])
+    @Test fun finishingAPendingShanSignCannotReplaceANewSelection() {
+        prefs.set("shn", true)
+        prefs.set("englishEnabled", false)
+        for (changed in listOf(false, true)) {
+            val field = start(text = "ၼႆ")
+            tap("Switch to Shan", "ႄ")
+            assertEquals("ၼႆ\u200Cႄ", field.text.toString())
+            if (changed) {
+                // A host can replace the text before delivering onUpdateSelection.
+                field.setText("keep this")
+                field.setSelection(0, 4)
+            }
+            tap("Switch to Burmese")
+            assertEquals(if (changed) "keep this" else "ၼႆႄ", field.text.toString())
+        }
+    }
+
+    @org.robolectric.annotation.Config(sdk = [26, 35])
+    @Test fun finishingAPendingShanSignCannotDisconnectTheNextField() {
+        prefs.set("shn", true)
+        prefs.set("englishEnabled", false)
+        lateinit var host: SwitchingHost
+        start(text = "ၼႆ") { SwitchingHost(it).also { connection -> host = connection } }
+        tap("Switch to Shan", "ႄ")
+        lateinit var replacement: EditText
+        host.afterRead = {
+            replacement = start(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD, "safe")
+        }
+        service.onFinishInputView(true)
+        assertEquals("safe", replacement.text.toString())
+        tap("a")
+        assertEquals("safea", replacement.text.toString())
+    }
+
     @Test fun delayedAckCannotBreakTheNextSyllable() {
         val field = start()
         tap("က", "ေ")
@@ -2309,6 +2344,34 @@ class KeyboardTest {
 
     private fun pressPanel(text: String) {
         assertTrue(view.descendants().filterIsInstance<android.widget.Button>().single { it.text == text }.performClick())
+    }
+
+    @Test fun finishingOldInputCannotEnableClipboardHistoryInANewPrivateField() {
+        historyClipboard()
+        prefs.set("quickPaste", false)
+        var armed = false
+        start { base ->
+            object : InputConnectionWrapper(base, false) {
+                override fun finishComposingText(): Boolean {
+                    val finished = super.finishComposingText()
+                    if (armed) {
+                        armed = false
+                        start(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+                    }
+                    return finished
+                }
+            }
+        }
+        tap("က")
+        armed = true
+        service.onFinishInput()
+        assertFalse(armed)
+        copyText("private")
+        start()
+        tap("Saved Text")
+        assertTrue(historyRows().isEmpty())
+        copyText("public")
+        assertEquals(listOf("public"), historyRows())
     }
 
     @Test fun delayedClipboardNotificationCannotImportALockedCopyOrRestoreADeletedCopy() {

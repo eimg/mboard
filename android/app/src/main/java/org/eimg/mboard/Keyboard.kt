@@ -326,7 +326,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         lowerIAt = null
     }
 
-    private fun closeField(hiding: Boolean = false) {
+    private fun closeField(hiding: Boolean = false): Boolean {
         savedAudio.busy(this, false)
         quickPaste.watch(false)
         if (!hiding) clearHidden()
@@ -341,10 +341,12 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         surface?.setEmojiRow(null)
         clearInteractions()
         writing = null
-        session.finish()
+        // The host can start another field while confirming or releasing the old mark.
+        if (!session.finish()) return false
         editor.disconnect()
         surface?.floating?.cancel()
         surface?.toolbar(emptyList())
+        return true
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -353,8 +355,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
     }
 
     override fun onFinishInput() {
-        closeField()
-        recentClips.restrict(false)
+        if (closeField()) recentClips.restrict(false)
         super.onFinishInput()
     }
 
