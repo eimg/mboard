@@ -3,9 +3,11 @@ package org.eimg.mboard.ui
 import android.content.Context
 import android.view.View
 import org.eimg.mboard.R
+import org.eimg.mboard.speech.ReadingLimit
 import org.eimg.mboard.speech.ReadingVoice
 import org.eimg.mboard.speech.SavedReading
 import org.eimg.mboard.speech.savedAudio
+import org.eimg.mboard.translation.Passage
 
 /** A check is acknowledgement of the on-disk request, independent of playback. */
 internal class SaveAudioButton(context: Context, private val feedback: () -> Unit = {},
@@ -40,7 +42,11 @@ internal class SaveAudioButton(context: Context, private val feedback: () -> Uni
     private fun save(context: Context) {
         val source = input ?: return
         if (writing || saved != null) return
-        val item = SavedReading(source.text, source.voice, source.speed)
+        val item = try {
+            SavedReading(source.text, source.voice, source.speed)
+        } catch (problem: Passage.Problem) {
+            return error(if (problem.oversized) ReadingLimit.READER.message else problem.explanation)
+        }
         feedback()
         writing = true
         paint()

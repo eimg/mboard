@@ -630,6 +630,10 @@ internal class WorkspacePanel(
                 }
                 is Status.Failure -> translationFailed(update, route, remember)
                 is Status.Result -> {
+                    // A result can fit the translator's byte limit and still
+                    // exceed the keyboard's written-unit limit.
+                    val result = update.review.text
+                    if (result.isNotBlank() && !fits(result)) return@request abort(ReadingLimit.KEYBOARD.message)
                     val from = when {
                         route == null -> update.direction?.language ?: "en"
                         route.from == Direction.AUTOMATIC -> update.direction?.from ?: "my"
@@ -638,7 +642,7 @@ internal class WorkspacePanel(
                     val to = if (route == null || route.incoming) "my" else route.language
                     val credit = (update.direction ?: route)?.extra == true
                     if (remember && from == "my" && to != "my") Languages.remember(context, Direction(false, to))
-                    translated(update.review.text, from, to, credit,
+                    translated(result, from, to, credit,
                         if (update.review.uncertain || update.review.retried) update.review.explanation() else null)
                 }
             }

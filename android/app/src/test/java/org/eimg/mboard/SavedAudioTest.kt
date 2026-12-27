@@ -64,6 +64,16 @@ class SavedAudioTest {
         assertEquals(listOf(next), SavedReading.load(app))
     }
 
+    @Test fun invalidReaderInputDoesNotCrashTheSaveAction() {
+        val errors = mutableListOf<String>()
+        val control = org.eimg.mboard.ui.SaveAudioButton(app) { errors.add(it) }
+        control.update("sample\u0000text", ReadingVoice.HTET_MYAT, 1f, valid = true)
+        control.button.performClick()
+        assertTrue(errors.single().isNotBlank())
+        assertNull(control.saved)
+        assertTrue(SavedReading.load(app).isEmpty())
+    }
+
     @Test fun firstDownloadSelectsOnceAndRemovalOnlyFallsBackToInstalledVoices() {
         val voices = ReadingVoices(app)
         assertNull(voices.selected)

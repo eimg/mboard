@@ -2906,6 +2906,32 @@ class KeyboardTest {
         item.delete(service)
     }
 
+    @Test fun oversizedOfflineTranslationLeavesReaderAndSaveOnOriginalDraft() {
+        stageVoice(activity, org.eimg.mboard.speech.ReadingVoice.HTET_MYAT)
+        // Within the translator's 32 KiB output budget, above both reading limits.
+        service.createTranslator = {
+            Translator { _, _, _, report ->
+                report(Status.Result(Translation("က".repeat(10001), false, false)))
+                TranslationJob()
+            }
+        }
+        val sample = "Hello world."
+        val field = start(text = sample)
+        tap("Language Tools")
+        translate()
+        val rejected = view.descendants().filterIsInstance<TextView>().any {
+            it.text.toString() == org.eimg.mboard.speech.ReadingLimit.KEYBOARD.message
+        }
+        playbackControls()
+        tap("Save Audio")
+        settle { has("Saved") }
+        val item = org.eimg.mboard.speech.SavedReading.load(service).single()
+        assertTrue(rejected)
+        assertEquals(sample, item.text)
+        assertEquals(sample, field.text.toString())
+        item.delete(service)
+    }
+
     @Test fun workspaceCountsStacksRejectsExcessAndPicksTheVoiceLanguage() {
         val field = start(text = "ကျောင်း မြန်မာ။")
         tap("Language Tools")
