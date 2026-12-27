@@ -138,7 +138,9 @@ final class WorkspacePanel: KeyboardToolPanel {
     private var job: Task<Void, Never>?, feedback: Task<Void, Never>?
     private let current: () -> Bool
     var onContext: ((HostContext) -> Bool)?
-    var process: (ProRequest) async throws -> ProReply = { try await ProConnection.call($0) }
+    var process: (ProRequest) async throws -> ProReply = { [session = ProConnection.sessionID] request in
+        try await ProConnection.call(request, sessionID: session)
+    }
 
     init(online: Bool, fullAccess: Bool, microphone: Bool, canInsert: Bool,
          onlineDotTint: UIColor = KeyboardPalette.system.onlineDotTint,

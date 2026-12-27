@@ -2168,6 +2168,12 @@ final class TypingTests: XCTestCase {
         // The Settings landing page varies by iOS version. Some routes
         // lead through the system keyboard list before the MBoard switch.
         for _ in 0..<10 where !accessSwitch.exists {
+            // Settings can resume where the text replacement fixture left it.
+            let replacements = settings.navigationBars["Text Replacement"]
+            if replacements.buttons["BackButton"].exists {
+                replacements.buttons["BackButton"].tap()
+                continue
+            }
             let keyboardSwitch = settings.switches["MBoard"].firstMatch
             if keyboardSwitch.exists && keyboardSwitch.value as? String == "0" {
                 keyboardSwitch.tap()
@@ -2293,7 +2299,7 @@ final class TypingTests: XCTestCase {
         let folder = try XCTUnwrap(ProcessInfo.processInfo.environment["MBOARD_PREFERENCES_TEST_GROUP"])
         let fixture = URL(fileURLWithPath: folder).appendingPathComponent("pro-toolbar-test")
         try Data().write(to: fixture, options: .withoutOverwriting)
-        defer { try? FileManager.default.removeItem(at: fixture) }
+        addTeardownBlock { try FileManager.default.removeItem(at: fixture) }
         app.launch()
         let field = app.textViews["practice"]
         field.tap()

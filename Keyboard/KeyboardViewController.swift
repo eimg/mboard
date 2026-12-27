@@ -151,6 +151,7 @@ final class KeyboardViewController: UIInputViewController {
     // A meter refresh must not reopen a dismissed recording strip.
     private var stripDismissed = false
     private var onlineAnchor: HostContext?
+    private var onlineSession = 0
     private var displayedProMic = false
     private var readAloud: ReadAloud?
     private let suggestionSlot = UIView()
@@ -1266,6 +1267,7 @@ final class KeyboardViewController: UIInputViewController {
         playKeyFeedback()
         // Keep one mode through the asynchronous whole-field scan.
         let online = workspaceOnline
+        let session = ProConnection.sessionID
         dismissQuickPaste()
         clearTranslation()
         finishComposition()
@@ -1292,7 +1294,7 @@ final class KeyboardViewController: UIInputViewController {
         let panel = WorkspacePanel(online: online, fullAccess: access, microphone: microphone,
                                    canInsert: anchor.selection?.isEmpty != false && observesCurrentCaret,
                                    onlineDotTint: theme.palette.onlineDotTint,
-                                   proEnabled: { ProConnection.enabled },
+                                   proEnabled: { ProConnection.enabled && ProConnection.sessionID == session },
                                    current: current, close: { [weak self] in self?.closeTool() })
         // As in EmojiPicker, keep the clear space around toolbar icons tappable
         // when the typing surface underneath is hidden.
@@ -4178,6 +4180,7 @@ private extension KeyboardViewController {
 
     private var onlinePhraseCurrent: Bool {
         canInsertDictation && directVoiceEnabled && permitsLocalTextActions && ProConnection.enabled
+            && onlineSession == ProConnection.sessionID
             && onlineAnchor?.matchesWorkspace(editHost.context) == true && speechBridge?.shortcutReservation() == nil
             && usesDirectVoice(speechBridge?.state())
     }
@@ -4414,9 +4417,11 @@ private extension KeyboardViewController {
                 if !offline { playKeyFeedback(startingCapture: true) }
                 onlineAnchor = online ? context : nil
                 if online {
-                    localVoice.start(in: view, phrase: phrase) { [weak self] audio in
+                    onlineSession = ProConnection.sessionID
+                    localVoice.start(in: view, phrase: phrase) { [weak self, onlineSession] audio in
                         guard self?.onlinePhraseCurrent == true else { throw CancellationError() }
-                        let reply = try await ProConnection.call(.init(op: "dictate", audio: audio, cloud: true))
+                        let reply = try await ProConnection.call(.init(op: "dictate", audio: audio, cloud: true),
+                                                                 sessionID: onlineSession)
                         guard self?.onlinePhraseCurrent == true, !Task.isCancelled else { throw CancellationError() }
                         guard let text = reply.text else { throw SpeechProblem.noTranscript }
                         guard text.unicodeScalars.count <= 5000 else { throw SpeechProblem("စာရှည်လွန်းပါတယ်။") }

@@ -190,7 +190,7 @@ class ProSetup : MBoardActivity() {
             prefs.data.edit().remove("personalVoice").remove("personalText").remove("personalProvider").apply()
         }
         if (!prefs.personal) return update()
-        val resume = !deleting && prefs.proEnabled && enrolled
+        val resume = !deleting && prefs.resumeInvitation && enrolled
         prefs.personal = false
         snapshot = ""
         if (resume) request() else update()
@@ -334,6 +334,7 @@ class ProSetup : MBoardActivity() {
                 return false
             }
             saved = profile
+            if (prefs.personal) prefs.invalidateProSession()
             prefs.data.edit().putString("personalProvider", profile.getString("provider"))
                 .putString("personalVoice", profile.getString("voice"))
                 .putString("personalText", profile.getString("writing")).apply()

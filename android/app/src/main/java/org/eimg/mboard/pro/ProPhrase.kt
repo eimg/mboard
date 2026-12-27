@@ -145,11 +145,12 @@ internal class ProPhrase(
         report(VoiceUpdate.Reading)
         client.request(main, { try { voice(audio, false, "") } finally { audio.fill(0) } }) { response ->
             if (!live) return@request
+            // Even an old 401 must not switch off a new activation.
+            if (!current()) return@request fail(CHANGED)
             response.fold({ reply ->
                 val text = (reply.opt("text") as? String).orEmpty().trim()
                 when {
                     text.isEmpty() -> fail(VoiceUpdate.Problem.NO_TRANSCRIPT)
-                    !current() -> fail(CHANGED)
                     else -> {
                         cancel()
                         report(VoiceUpdate.Result(text))

@@ -59,6 +59,47 @@ struct PersonalEnvelope<Request: Encodable>: Encodable {
     let request: Request
 }
 
+struct ProSwitches {
+    let suite: UserDefaults?
+
+    // A request from an earlier activation must not affect a replacement key,
+    // even when both sessions use BYOK and the switch is already back on.
+    var session: Int { suite?.integer(forKey: "pro.session") ?? 0 }
+    func invalidateSession() { suite?.set(session &+ 1, forKey: "pro.session") }
+
+    // An invitation can stay enrolled while switched off. Only remember an
+    // active switch on entry, never overwrite it when replacing a BYOK key.
+    var resumeInvitation: Bool {
+        personal && enabled && suite?.bool(forKey: "pro.resumeInvitation") == true
+    }
+
+    var personal: Bool {
+        get { suite?.string(forKey: "pro.personal") != nil }
+        nonmutating set {
+            if newValue && !personal {
+                suite?.set(enabled, forKey: "pro.resumeInvitation")
+            } else if !newValue {
+                suite?.removeObject(forKey: "pro.resumeInvitation")
+            }
+            // Keep the legacy switch off in Personal mode, including across a downgrade.
+            suite?.set(false, forKey: "pro.enabled.v1")
+            suite?.set(newValue ? "off" : nil, forKey: "pro.personal")
+        }
+    }
+
+    var enabled: Bool {
+        get {
+            if let state = suite?.string(forKey: "pro.personal") { return state == "on" }
+            return suite?.bool(forKey: "pro.enabled.v1") == true
+        }
+        nonmutating set {
+            if newValue { invalidateSession() }
+            if personal { suite?.set(newValue ? "on" : "off", forKey: "pro.personal") }
+            else { suite?.set(newValue, forKey: "pro.enabled.v1") }
+        }
+    }
+}
+
 #if os(iOS)
 import CryptoKit
 import Security
@@ -128,14 +169,12 @@ enum ProConnection {
         }
     }
 
-    private static let suite = UserDefaults(suiteName: "group.com.eimg.mboard")
-    // Keep the legacy switch off in Personal mode, including across a downgrade.
+    private static let switches = ProSwitches(suite: UserDefaults(suiteName: "group.com.eimg.mboard"))
+    static var sessionID: Int { switches.session }
+    static var resumeInvitation: Bool { switches.resumeInvitation }
     static var personal: Bool {
-        get { suite?.string(forKey: "pro.personal") != nil }
-        set {
-            enabled = false
-            suite?.set(newValue ? "off" : nil, forKey: "pro.personal")
-        }
+        get { switches.personal }
+        set { switches.personal = newValue }
     }
 
     private static var credentialQuery: [String: Any] {
@@ -174,6 +213,7 @@ enum ProConnection {
             let entry = credentialQuery.merging(fields) { _, new in new }
             guard SecItemAdd(entry as CFDictionary, nil) == errSecSuccess else { throw Failure.unavailable }
         } else if result != errSecSuccess { throw Failure.unavailable }
+        if personal { switches.invalidateSession() }
     }
 
     static var enabled: Bool {
@@ -183,13 +223,9 @@ enum ProConnection {
             if let folder = KeyboardPreferences.sharedContainer,
                FileManager.default.fileExists(atPath: folder.appendingPathComponent("pro-toolbar-test").path) { return true }
             #endif
-            if personal { return suite?.string(forKey: "pro.personal") == "on" }
-            return suite?.bool(forKey: "pro.enabled.v1") == true
+            return switches.enabled
         }
-        set {
-            if personal { suite?.set(newValue ? "on" : "off", forKey: "pro.personal") }
-            else { suite?.set(newValue, forKey: "pro.enabled.v1") }
-        }
+        set { switches.enabled = newValue }
     }
 
     #if targetEnvironment(simulator)
@@ -249,12 +285,12 @@ enum ProConnection {
         return URLSession(configuration: config, delegate: VoiceTransport(), delegateQueue: nil)
     }()
 
-    static func call(_ request: ProRequest) async throws -> ProReply {
-        guard enabled else { throw Failure.enrollment }
+    static func call(_ request: ProRequest, sessionID: Int) async throws -> ProReply {
+        guard enabled, sessionID == switches.session else { throw Failure.enrollment }
         if personal {
-            return try await personalCall(request, profile: profile())
+            return try await personalCall(request, profile: profile(), sessionID: sessionID)
         }
-        return try await send(request, path: "/v1/voice")
+        return try await send(request, path: "/v1/voice", sessionID: sessionID)
     }
 
     // Only the content-free connection test may run across a different active billing source.
@@ -267,10 +303,10 @@ enum ProConnection {
         return reply
     }
 
-    static func personalCall(_ request: ProRequest, profile: ProProfile) async throws -> ProReply {
+    static func personalCall(_ request: ProRequest, profile: ProProfile, sessionID: Int? = nil) async throws -> ProReply {
         let envelope = PersonalEnvelope(personal: profile, request: request)
         let reply = try await send(envelope, path: "/v1/voice", checkingEnrollment: request.op == "status",
-                                   personalRequest: true)
+                                   personalRequest: true, sessionID: sessionID)
         guard reply.provider == profile.provider, reply.asr == profile.voice, reply.model == profile.writing,
               request.op != "status" || reply.quota != nil else { throw Failure.credential }
         return reply
@@ -301,7 +337,7 @@ enum ProConnection {
     }
 
     private static func send<T: Encodable>(_ request: T, path: String, checkingEnrollment: Bool = false,
-                                            personalRequest: Bool = false) async throws -> ProReply {
+                                            personalRequest: Bool = false, sessionID: Int? = nil) async throws -> ProReply {
         #if DEBUG && targetEnvironment(simulator) && MBOARD_DICTATION_SAMPLE
         throw Failure.unavailable
         #else
@@ -325,12 +361,15 @@ enum ProConnection {
         post.httpBody = body
         try Task.checkCancellation()
         let boundToSource = path == "/v1/voice" && !(request is BYOKTest)
-        if boundToSource {
-            guard personalRequest == personal, enabled || checkingEnrollment else { throw Failure.enrollment }
+        func checkSource() throws {
+            guard boundToSource else { return }
+            guard personalRequest == personal,
+                  checkingEnrollment || (enabled && sessionID == switches.session) else { throw Failure.enrollment }
         }
+        try checkSource()
         let (data, response) = try await session.data(for: post)
         try Task.checkCancellation()
-        if boundToSource, personalRequest != personal { throw Failure.enrollment }
+        try checkSource()
         let status = (response as? HTTPURLResponse)?.statusCode
         if status == 401, path == "/v1/voice", !checkingEnrollment {
             enabled = false

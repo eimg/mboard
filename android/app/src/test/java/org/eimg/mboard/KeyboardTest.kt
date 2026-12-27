@@ -974,6 +974,12 @@ class KeyboardTest {
         assertEquals(1, pro.uploads)
         assertEquals(typed, field.text.toString())
         assertFalse(has("Insert dictation"))
+        // A new activation can replace the billing source without moving the caret.
+        tap("Dictation, Pro online")
+        prefs.proEnabled = false
+        prefs.proEnabled = true
+        assertTrue(pro.speak().all { it == 0.toByte() })
+        assertEquals(1, pro.uploads)
     }
 
     @Test fun offlineSpeechNeedsATapAndLateRepliesCannotInsertTwice() {
@@ -1020,6 +1026,16 @@ class KeyboardTest {
         Thread.sleep(20)
         shadowOf(android.os.Looper.getMainLooper()).idle()
         assertEquals("", next.text.toString())
+        val previousCancels = pro.cancels
+        pro.answer = {
+            prefs.personal = true
+            prefs.proEnabled = true
+            throw org.eimg.mboard.pro.ProError(401)
+        }
+        tap("Dictation, Pro online")
+        pro.speak()
+        settle { pro.cancels > previousCancels }
+        assertTrue("A late rejection must leave the new source enabled", prefs.personal && prefs.proEnabled)
         pro.answer = { throw org.eimg.mboard.pro.ProError(401) }
         tap("Dictation, Pro online")
         pro.speak()
@@ -1090,6 +1106,13 @@ class KeyboardTest {
         assertFalse(has("Dictate, Pro online"))
         tap("Close panel")
         prefs.proEnabled = true
+        start()
+        tap("Language Tools, Pro online", "Dictate, Pro online")
+        prefs.personal = true
+        prefs.proEnabled = true
+        assertTrue(pro.speak().all { it == 0.toByte() })
+        assertEquals(0, pro.uploads)
+        tap("Close panel")
         // A host that exposes no editor window still permits an independent local preview.
         start { host ->
             object : InputConnectionWrapper(host, false) {

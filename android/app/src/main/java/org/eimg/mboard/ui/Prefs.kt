@@ -9,6 +9,8 @@ internal class Prefs(context: Context) {
         const val HISTORY = "clipboardHistory"
         const val PERSONAL = "proPersonal"
         const val PRO_ENABLED = "proEnabled"
+        private const val RESUME_INVITATION = "proResumeInvitation"
+        private const val PRO_SESSION = "proSession"
     }
     private val app = context.applicationContext
     val data = app.getSharedPreferences("keyboard", Context.MODE_PRIVATE)
@@ -109,17 +111,31 @@ internal class Prefs(context: Context) {
             else set("hapticPercent", value)
         }
     val haptics by lazy { KeyboardHaptics(app, this) }
-    // Older clients must always see Pro off when Personal is selected.
+    // Enrollment survives switching Pro off. Remember the actual switch separately,
+    // including across app restarts and replacement of the active key.
+    val resumeInvitation get() = personal && proEnabled && flag(RESUME_INVITATION)
     var personal: Boolean
         get() = data.contains(PERSONAL)
         set(value) {
             data.edit().putBoolean(PRO_ENABLED, false).apply {
-                if (value) putBoolean(PERSONAL, false) else remove(PERSONAL)
+                if (value) {
+                    if (!personal) putBoolean(RESUME_INVITATION, proEnabled)
+                    putBoolean(PERSONAL, false)
+                } else {
+                    remove(RESUME_INVITATION)
+                    remove(PERSONAL)
+                }
             }.apply()
         }
+    val proSession get() = data.getLong(PRO_SESSION, 0)
+    fun invalidateProSession() = data.edit().putLong(PRO_SESSION, proSession + 1).apply()
     var proEnabled: Boolean
         get() = flag(if (personal) PERSONAL else PRO_ENABLED)
-        set(value) = set(if (personal) PERSONAL else PRO_ENABLED, value)
+        set(value) {
+            data.edit().putBoolean(if (personal) PERSONAL else PRO_ENABLED, value).apply {
+                if (value) putLong(PRO_SESSION, proSession + 1)
+            }.apply()
+        }
     var keyboardDictation: Boolean
         get() = flag("voice", true)
         set(value) {

@@ -784,6 +784,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         }
         val action = if (initial == null) WorkspacePanel.Opening.PREVIEW else opening
         val online = proAllowed()
+        val proSession = prefs.proSession
         var at = initial
         lateinit var panel: WorkspacePanel
         fun current() = active && tray === panel && editor.epoch == epoch && editor.usable && rules.assist &&
@@ -794,7 +795,8 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             applyReviewed(caret, before, value, draftEdit = draftEdit)
         }
         val host = WorkspaceHost(
-            microphone = { voiceAllowed() }, proAllowed = ::proAllowed, current = ::current,
+            microphone = { voiceAllowed() },
+            proAllowed = { proAllowed() && prefs.proSession == proSession }, current = ::current,
             verified = {
                 val window = at
                 current() && window != null &&
@@ -900,9 +902,10 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         }
         anchored = at
         val online = !offline && proAllowed()
+        val proSession = prefs.proSession
         fun unchanged() = anchored === at && at.matches(editor.readForExplicitEdit(256))
         val record: (android.content.Context, (VoiceUpdate) -> Unit) -> Recording = { context, report ->
-            if (online) ProPhrase(context, pro, { proAllowed() && unchanged() }, report)
+            if (online) ProPhrase(context, pro, { proAllowed() && prefs.proSession == proSession && unchanged() }, report)
             else createRecording(context, report)
         }
         fun offer(text: String, offline: Boolean) {

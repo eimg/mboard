@@ -2,6 +2,29 @@ import XCTest
 @testable import MBoardCore
 
 final class ProQuotaTests: XCTestCase {
+    func testLeavingBYOKOnlyRechecksPreviouslyActiveInvitation() throws {
+        let name = "ProSwitches." + UUID().uuidString
+        let suite = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { suite.removePersistentDomain(forName: name) }
+        let switches = ProSwitches(suite: suite)
+        for active in [true, false] {
+            switches.enabled = active
+            switches.personal = true
+            XCTAssertFalse(switches.enabled)
+            switches.enabled = true
+            XCTAssertFalse(suite.bool(forKey: "pro.enabled.v1"))
+            let original = switches.session
+            switches.personal = true // Replace the key while BYOK is enabled.
+            switches.enabled = true
+            XCTAssertNotEqual(switches.session, original)
+            XCTAssertEqual(ProSwitches(suite: suite).resumeInvitation, active)
+            switches.enabled = false
+            XCTAssertFalse(switches.resumeInvitation)
+            switches.personal = false
+            XCTAssertFalse(switches.enabled)
+        }
+    }
+
     func testBudgetScopeAndMissingLimit() throws {
         func summary(_ json: String, personal: Bool = true) throws -> String {
             try JSONDecoder().decode(ProQuota.self, from: Data(json.utf8)).summary(personal: personal)

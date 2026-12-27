@@ -251,7 +251,7 @@ struct ProSetup: View {
     private func stopUsingKey(deleting: Bool) {
         showBYOK = false
         guard personal else { return }
-        let resume = !deleting && enabled && enrolled
+        let resume = !deleting && ProConnection.resumeInvitation && enrolled
         task?.cancel()
         ProConnection.personal = false
         personal = false

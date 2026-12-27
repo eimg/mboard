@@ -177,6 +177,10 @@ class ProSetupTest {
             returning.window!!.decorView.descendants().filterIsInstance<Switch>().single().performClick()
             settle { !prefs.personal && prefs.proEnabled }
             assertNotNull(saved)
+            // An enrolled user who switched Pro off before choosing BYOK must
+            // stay offline when leaving BYOK, even after a successful key test.
+            screen.toggle.performClick()
+            assertFalse(prefs.proEnabled)
             offline = true
             open()
             settle { button("Retry")?.visibility == android.view.View.VISIBLE }
@@ -189,6 +193,21 @@ class ProSetupTest {
             settle { switch()?.isEnabled == true }
             switch()!!.performClick()
             main.idle()
+            assertTrue(prefs.personal && prefs.proEnabled)
+            open()
+            switch()!!.performClick()
+            main.idle()
+            assertFalse(prefs.personal || prefs.proEnabled)
+            assertTrue(screen.toggle.isEnabled)
+            assertNotNull(saved)
+            // Deleting the active key must suppress even a valid invitation restore.
+            screen.toggle.performClick()
+            settle { prefs.proEnabled }
+            open()
+            settle { switch()?.isEnabled == true }
+            switch()!!.performClick()
+            main.idle()
+            assertTrue(prefs.resumeInvitation)
             open()
             button("Delete Key")!!.performClick()
             getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick()

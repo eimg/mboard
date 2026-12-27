@@ -36,7 +36,9 @@ internal class ProError(val status: Int) : Exception() {
 internal open class ProClient(private val context: Context?) {
     constructor() : this(null)
 
-    private val personal = context?.let { Prefs(it).personal } == true
+    private val prefs = context?.let(::Prefs)
+    private val personal = prefs?.personal == true
+    private val session = prefs?.proSession
 
     companion object {
         val providers = listOf("OpenRouter", "Hugging Face", "OpenAI", "Google Gemini")
@@ -181,8 +183,7 @@ internal open class ProClient(private val context: Context?) {
 
     private fun inference(request: JSONObject): JSONObject {
         val app = checkNotNull(context)
-        val prefs = Prefs(app)
-        check(prefs.proEnabled && prefs.personal == personal)
+        check(prefs != null && prefs.proEnabled && prefs.personal == personal && prefs.proSession == session)
         return if (personal) personalPost(request, PersonalKey(app).read()) else post("/v1/voice", request)
     }
 
@@ -227,11 +228,10 @@ internal open class ProClient(private val context: Context?) {
             check(!cancelled)
             http.outputStream.use {
                 check(!cancelled)
-                if (path == "/v1/voice" && context != null && request.getString("op") != "testKey") {
-                    val prefs = Prefs(context)
+                if (path == "/v1/voice" && prefs != null && request.getString("op") != "testKey") {
                     check(prefs.personal == (request.getString("op") == "personal"))
                     val operation = request.optJSONObject("request") ?: request
-                    check(operation.getString("op") == "status" || prefs.proEnabled)
+                    check(operation.getString("op") == "status" || (prefs.proEnabled && prefs.proSession == session))
                 }
                 it.write(body)
             }
