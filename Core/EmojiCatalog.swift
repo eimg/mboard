@@ -25,6 +25,18 @@ struct EmojiItem: Equatable, Sendable {
     ]
 }
 
+/// Browsing follows the caret within the original field. Search edits a
+/// separate query and must stop if the host changes behind it.
+struct EmojiInputTarget {
+    let document: UUID?
+    var search: HostContext?
+
+    func accepts(_ current: HostContext) -> Bool {
+        guard let document, current.document == document else { return false }
+        return search == nil || search == current
+    }
+}
+
 struct EmojiRecents {
     static let capacity = 8
     private(set) var newestFirst: [EmojiItem] = []

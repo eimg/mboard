@@ -8,6 +8,29 @@ final class EmojiCatalogTests: XCTestCase {
         return EmojiCatalog(tsv: tsv, maximumVersion: version)
     }
 
+    func testPickerStaysInItsDocumentAndSearchRequiresTheExactHostPosition() {
+        let document = UUID()
+        let original = HostContext(document: document, before: "Café", after: "က", selection: nil)
+        let selected = HostContext(document: document, before: "Café", after: "က", selection: "go")
+        let switched = HostContext(document: UUID(), before: "Café", after: "က", selection: nil)
+        let missing = HostContext(document: nil, before: "Café", after: "က", selection: nil)
+        var target = EmojiInputTarget(document: document)
+        XCTAssertFalse(EmojiInputTarget(document: nil).accepts(missing))
+        XCTAssertTrue(target.accepts(selected))
+        XCTAssertFalse(target.accepts(switched))
+        target.search = original
+        XCTAssertTrue(target.accepts(original))
+        XCTAssertFalse(target.accepts(switched))
+        XCTAssertFalse(target.accepts(missing))
+        XCTAssertFalse(target.accepts(selected))
+        XCTAssertFalse(target.accepts(HostContext(document: document, before: "Caf", after: "éက", selection: nil)))
+        XCTAssertFalse(target.accepts(HostContext(document: document, before: "Cafe\u{301}", after: "က", selection: nil)))
+        let inserted = HostContext(document: document, before: "Café🎈", after: "က", selection: nil)
+        target.search = inserted
+        XCTAssertTrue(target.accepts(inserted))
+        XCTAssertFalse(target.accepts(original))
+    }
+
     func testCommonQueriesFindIntendedEmojiWithoutSubstringNoise() throws {
         let catalog = try catalog()
         func matches(_ query: String) -> [String] { catalog.matches(query).map(\.glyph) }

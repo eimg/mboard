@@ -320,7 +320,7 @@ final class KeyboardViewController: UIInputViewController {
             toolbar.isHidden = isSearchingEmoji
         }
     }
-    private var emojiSearchContext: HostContext?
+    private var emojiTarget: EmojiInputTarget?
     private var isInsertingEmoji = false
     private var enabledLayouts = TypingLayout.primary
     private var activeLayout = TypingLayout.burmese
@@ -1516,9 +1516,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func switchTypingLanguage(to layout: TypingLayout) {
-        let wasSearching = isSearchingEmoji
-        endEmojiSearchIfHostChanged()
-        guard wasSearching == isSearchingEmoji, typingLayouts.contains(layout),
+        guard canRouteEmojiInput(), typingLayouts.contains(layout),
               layout.language != language || layout.extra != regional else { return }
         if deferDuringCaretAdjustment({ [weak self] in self?.switchTypingLanguage(to: layout) }) { return }
         if isSearchingEmoji {
@@ -2207,8 +2205,15 @@ final class KeyboardViewController: UIInputViewController {
         // The typing surface is hidden in browse and stops below the search header.
         // Keep iOS forwarding touches even on the clear area around the arrow.
         picker.backgroundColor = touchSurface.backgroundColor
-        picker.onInsert = { [weak self] in self?.insertEmoji($0) }
-        picker.onClose = { [weak self] in self?.closeEmoji() }
+        emojiTarget = EmojiInputTarget(document: HostContext.identifier(textDocumentProxy))
+        picker.onInsert = { [weak self, weak picker] value in
+            guard let self, let picker, self.emojiPicker === picker else { return false }
+            return self.insertEmoji(value)
+        }
+        picker.onClose = { [weak self, weak picker] in
+            guard let self, let picker, self.emojiPicker === picker else { return }
+            self.closeEmoji()
+        }
         picker.onSearchLayoutChange = { [weak self] in self?.updateEmojiLayout() }
         picker.translatesAutoresizingMaskIntoConstraints = false
         board.addSubview(picker)
@@ -2242,7 +2247,7 @@ final class KeyboardViewController: UIInputViewController {
                 emojiSearchLanguage = activeLayout.extra == nil && TypingLayout.primary.allSatisfy(enabledLayouts.contains)
                     ? activeLayout.language : Language(rawValue: previous ?? "") ?? activeLayout.language
             }
-            emojiSearchContext = isSearchingEmoji ? HostContext(textDocumentProxy) : nil
+            emojiTarget?.search = isSearchingEmoji ? HostContext(textDocumentProxy) : nil
             if !isSearchingEmoji, primaryLanguage != typingCode { primaryLanguage = typingCode }
             pickerBottom?.isActive = false
             let bottom = isSearchingEmoji ? keyArea.topAnchor : board.safeAreaLayoutGuide.bottomAnchor
@@ -2268,7 +2273,7 @@ final class KeyboardViewController: UIInputViewController {
         emojiPicker = nil
         pickerBottom = nil
         isSearchingEmoji = false
-        emojiSearchContext = nil
+        emojiTarget = nil
         if primaryLanguage != typingCode { primaryLanguage = typingCode }
         setTypingHidden(false)
         if observingSpeech {
@@ -2295,28 +2300,34 @@ final class KeyboardViewController: UIInputViewController {
         if deferDuringCaretAdjustment({ [weak self] in self?.typeEmoji(value) }) { return }
         caseChoice = nil
         finishTypingHistory()
-        insertEmoji(value.glyph)
-        emojiRow.record(value)
+        if insertEmoji(value.glyph) { emojiRow.record(value) }
     }
 
-    private func insertEmoji(_ value: String) {
+    private func insertEmoji(_ value: String) -> Bool {
+        guard canRouteEmojiInput() else { return false }
         clearRecentTap()
         playKeyFeedback()
-        endEmojiSearchIfHostChanged()
         // An emoji result edits the host while keeping search available for more results.
         // Ignore synchronous callbacks and remember the resulting caret for later ones.
         isInsertingEmoji = true
         defer {
-            emojiSearchContext = isSearchingEmoji ? HostContext(textDocumentProxy) : nil
+            emojiTarget?.search = isSearchingEmoji ? HostContext(textDocumentProxy) : nil
             isInsertingEmoji = false
         }
         insertHostText(value)
+        return true
     }
 
-    private func endEmojiSearchIfHostChanged() {
-        guard isSearchingEmoji, !isInsertingEmoji,
-              emojiSearchContext != HostContext(textDocumentProxy) else { return }
-        closeEmoji()
+    // The triggering action belongs to the picker. Closing search must not
+    // reinterpret a query key (especially Delete or Return) as a host edit.
+    private func canRouteEmojiInput() -> Bool {
+        guard let emojiTarget else { return true }
+        guard !isInsertingEmoji else { return false }
+        guard hostIsActive, viewIfLoaded?.window != nil, emojiTarget.accepts(HostContext(textDocumentProxy)) else {
+            closeEmoji()
+            return false
+        }
+        return true
     }
 
     private func finishComposition() {
@@ -2441,10 +2452,7 @@ final class KeyboardViewController: UIInputViewController {
         dismissQuickPaste()
         if deferDuringCaretAdjustment({ [weak self] in self?.insert(value) }) { return }
         cancelAutomaticUndo()
-        let keyLanguage = language
-        endEmojiSearchIfHostChanged()
-        // A key from English emoji search may outlive its layout when the host moves the caret.
-        guard keyLanguage == language else { return }
+        guard canRouteEmojiInput() else { return }
         playKeyFeedback()
         doubleSpace = DoubleSpaceShortcut()
         if symbolPage != nil { typedOnSymbols = true }
@@ -2594,7 +2602,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private func tapSpace() {
         if deferDuringCaretAdjustment({ [weak self] in self?.tapSpace() }) { return }
-        endEmojiSearchIfHostChanged()
+        guard canRouteEmojiInput() else { return }
         deferredSpace = DeferredEnglishSpace()
         if isSearchingEmoji {
             emojiPicker?.appendToQuery(" ")
@@ -2645,7 +2653,7 @@ final class KeyboardViewController: UIInputViewController {
     @objc private func tapReturn() {
         clearRecentTap()
         if deferDuringCaretAdjustment({ [weak self] in self?.tapReturn() }) { return }
-        endEmojiSearchIfHostChanged()
+        guard canRouteEmojiInput() else { return }
         guard canReturn else { return }
         let dismissAfterSearch = !isSearchingEmoji && textDocumentProxy.returnKeyType == .search
         let sendReturn = { [weak self] in
@@ -2669,7 +2677,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func insertLiteral(_ value: String) {
-        endEmojiSearchIfHostChanged()
+        guard canRouteEmojiInput() else { return }
         if isSearchingEmoji {
             if value == "\n" { emojiPicker?.confirmSearch() }
             else { emojiPicker?.appendToQuery(value) }
@@ -2776,7 +2784,7 @@ final class KeyboardViewController: UIInputViewController {
     private func backspace() {
         dismissQuickPaste()
         if deferDuringCaretAdjustment({ [weak self] in self?.backspace() }) { return }
-        endEmojiSearchIfHostChanged()
+        guard canRouteEmojiInput() else { return }
         doubleSpace = DoubleSpaceShortcut()
         if isSearchingEmoji {
             emojiPicker?.deleteQueryCharacter()

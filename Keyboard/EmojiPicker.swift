@@ -201,7 +201,7 @@ final class EmojiPicker: UIView, UICollectionViewDataSource, UICollectionViewDel
         }
     }
 
-    var onInsert: ((String) -> Void)?
+    var onInsert: ((String) -> Bool)?
     var onClose: (() -> Void)?
     var onSearchLayoutChange: (() -> Void)?
     private var recents = EmojiRecents()
@@ -611,9 +611,9 @@ final class EmojiPicker: UIView, UICollectionViewDataSource, UICollectionViewDel
 
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
         guard let item = item(at: indexPath) else { return }
-        onInsert?(item.glyph)
-        recents.saveSelection(item)
         collectionView.deselectItem(at: indexPath, animated: false)
+        guard onInsert?(item.glyph) == true else { return }
+        recents.saveSelection(item)
         // A tap in the recent row must leave the same glyph under the finger.
         if browsing && indexPath.section != 0 { updateRecentRow() }
         if variants != nil {
