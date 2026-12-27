@@ -355,7 +355,7 @@ class VoiceNotes : MBoardActivity() {
     override fun onResume() {
         super.onResume()
         prefs.data.registerOnSharedPreferenceChangeListener(voiceListener)
-        savedAudio.changed = { reader?.refreshSaved() }
+        savedAudio.resume(this, changed = { reader?.refreshSaved() })
         reader?.refreshVoice()
         maintainAudio()
         updateOptions()
@@ -388,7 +388,7 @@ class VoiceNotes : MBoardActivity() {
     }
 
     override fun onPause() {
-        savedAudio.changed = null
+        savedAudio.pause(this)
         prefs.data.unregisterOnSharedPreferenceChangeListener(voiceListener)
         notice.removeCallbacks(expireAudio)
         playback.closeReader()

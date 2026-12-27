@@ -6,7 +6,6 @@ import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import org.eimg.mboard.speech.savedAudio
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -51,17 +50,6 @@ abstract class MBoardActivity : ComponentActivity() {
         } else {
             window.isNavigationBarContrastEnforced = false
         }
-    }
-
-    override fun onResume() {
-        super.onResume()
-        if (this is org.eimg.mboard.Practice || this is VoiceNotes || this is SavedAudioActivity)
-            savedAudio.resume(this)
-    }
-
-    override fun onPause() {
-        savedAudio.pause(this)
-        super.onPause()
     }
 
     override fun onStart() {

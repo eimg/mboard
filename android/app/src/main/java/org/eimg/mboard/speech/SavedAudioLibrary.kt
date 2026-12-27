@@ -17,7 +17,9 @@ internal data class LibraryItem(val reading: SavedReading, val state: AudioState
 internal class SavedAudioLibrary(private val app: Context) {
     private val disk = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
-    private val foreground = mutableSetOf<Any>()
+    // More than one window can be resumed on a tablet. Each one owns its callbacks.
+    private class Observer(val changed: () -> Unit, val interrupted: () -> Unit)
+    private val foreground = mutableMapOf<Any, Observer>()
     private val busy = mutableSetOf<Any>()
     private var renderer: BurmeseVoice? = null
     var reader: BurmeseVoice? = null
@@ -29,18 +31,18 @@ internal class SavedAudioLibrary(private val app: Context) {
     var items = emptyList<LibraryItem>()
         private set
     var problem: String? = null
-    var changed: (() -> Unit)? = null
-    var interrupted: (() -> Unit)? = null
     private val releaseText = Runnable { if (foreground.isEmpty()) items = emptyList() }
 
-    fun resume(owner: Any) {
+    private fun changed() = foreground.values.toList().forEach { it.changed() }
+
+    fun resume(owner: Any, changed: () -> Unit = {}, interrupted: () -> Unit = {}) {
         main.removeCallbacks(releaseText)
-        foreground.add(owner)
+        foreground[owner] = Observer(changed, interrupted)
         refresh()
     }
 
     fun pause(owner: Any) {
-        if (!foreground.remove(owner)) return
+        if (foreground.remove(owner) == null) return
         if (foreground.isEmpty()) {
             priority = null
             revision++
@@ -55,7 +57,7 @@ internal class SavedAudioLibrary(private val app: Context) {
     fun busy(owner: Any, value: Boolean) {
         if (value) {
             busy.add(owner)
-            interrupted?.invoke()
+            foreground.values.toList().forEach { it.interrupted() }
             interrupt()
         } else if (busy.remove(owner)) schedule()
     }
@@ -66,7 +68,7 @@ internal class SavedAudioLibrary(private val app: Context) {
             main.post {
                 if (saved && foreground.isNotEmpty()) {
                     items = listOf(LibraryItem(reading, AudioState.WAITING)) + items.filterNot { it.reading.id == reading.id }
-                    changed?.invoke()
+                    changed()
                     schedule()
                 }
                 result(saved)
@@ -81,7 +83,7 @@ internal class SavedAudioLibrary(private val app: Context) {
         disk.execute {
             var failed = false
             for (entry in entries) try { entry.reading.delete(app) } catch (_: Exception) { failed = true }
-            main.post { if (failed) { problem = "Couldn’t delete saved audio."; changed?.invoke() } }
+            main.post { if (failed) { problem = "Couldn’t delete saved audio."; changed() } }
         }
         refresh()
     }
@@ -132,7 +134,7 @@ internal class SavedAudioLibrary(private val app: Context) {
                 else items = result.map {
                     if (it.reading.id == rendering) it.copy(state = AudioState.PREPARING) else it
                 }
-                changed?.invoke()
+                changed()
                 schedule()
             }
         }
@@ -154,7 +156,7 @@ internal class SavedAudioLibrary(private val app: Context) {
             if (it.reading.id == id && (!onlyFailed || it.state == AudioState.FAILED))
                 LibraryItem(it.reading, state, duration) else it
         }
-        changed?.invoke()
+        changed()
     }
 
     private fun interrupt() {

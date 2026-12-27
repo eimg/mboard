@@ -68,14 +68,12 @@ class SavedAudioActivity : MBoardActivity() {
         super.onResume()
         ContextCompat.registerReceiver(this, route, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
             ContextCompat.RECEIVER_NOT_EXPORTED)
-        savedAudio.interrupted = ::cancelRequest
-        savedAudio.changed = ::refresh
+        savedAudio.resume(this, ::refresh, ::cancelRequest)
         refresh()
     }
 
     override fun onPause() {
-        savedAudio.interrupted = null
-        savedAudio.changed = null
+        savedAudio.pause(this)
         cancelRequest()
         playback.stop()
         unregisterReceiver(route)

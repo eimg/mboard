@@ -18,6 +18,7 @@ import android.widget.*
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.core.view.ViewCompat
 import org.eimg.mboard.speech.canRecord
+import org.eimg.mboard.speech.savedAudio
 import org.eimg.mboard.ui.*
 
 class Practice : MBoardActivity() {
@@ -184,6 +185,7 @@ class Practice : MBoardActivity() {
 
     override fun onResume() {
         super.onResume()
+        savedAudio.resume(this)
         updateProButton()
         syncMicrophone()
         prefs.data.registerOnSharedPreferenceChangeListener(themeListener)
@@ -193,6 +195,7 @@ class Practice : MBoardActivity() {
 
     override fun onPause() {
         prefs.data.unregisterOnSharedPreferenceChangeListener(themeListener)
+        savedAudio.pause(this)
         super.onPause()
     }
 

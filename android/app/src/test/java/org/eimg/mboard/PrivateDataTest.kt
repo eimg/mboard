@@ -21,6 +21,8 @@ import org.eimg.mboard.speech.RecordingRetention
 import org.eimg.mboard.speech.ReadingVoice
 import org.eimg.mboard.speech.ReadingVoices
 import org.eimg.mboard.speech.SavedReading
+import org.eimg.mboard.speech.AudioState
+import org.eimg.mboard.speech.savedAudio
 import org.eimg.mboard.speech.Recording
 import org.eimg.mboard.speech.VoiceUpdate
 import org.eimg.mboard.ui.Translate
@@ -211,6 +213,46 @@ class PrivateDataTest {
                 assertEquals(target.name, shadowOf(activity).nextStartedActivity.component?.className)
             }
         }
+    }
+
+    @org.robolectric.annotation.Config(sdk = [26, 35])
+    @Test fun savedAudioPausingAnotherWindowCannotLeaveDeletedReadingsOrPendingPlaybackOnScreen() {
+        grantLocalReceiverPermission()
+        stageVoice(app, ReadingVoice.SHOON)
+        val library = app.savedAudio
+        library.busy(this, true) // Hold synthesis until the waiting Play action is interrupted.
+        val first = SavedReading("Read later", ReadingVoice.SHOON, 1f)
+        first.save(app)
+        fun screen() = Robolectric.buildActivity(SavedAudioActivity::class.java).setup()
+        try {
+            screen().use { old ->
+                screen().use { current ->
+                    val root = current.get().window.decorView
+                    fun control(name: String) = root.descendants().singleOrNull { it.contentDescription == name }
+                    await("No saved reading") { control("Play saved audio") != null }
+                    assertEquals(AudioState.WAITING, library.items.single().state)
+                    checkNotNull(control("Play saved audio")).performClick()
+                    assertNotNull(control("Cancel request"))
+                    old.pause()
+                    library.busy(current, true)
+                    val wasCancelled = control("Cancel request") == null
+                    assertNotNull(control("Play saved audio"))
+                    library.busy(current, false)
+                    library.delete(library.items)
+                    await("Reading still in the library") { library.items.isEmpty() }
+                    assertFalse(first.metadata(app).exists())
+                    assertNull(control("Reading options"))
+                    assertTrue(wasCancelled)
+
+                    old.resume()
+                    var saved = false
+                    library.save(SavedReading("New reading", ReadingVoice.SHOON, 1f)) { saved = it }
+                    await("New reading was not saved") { saved }
+                    assertNotNull(control("Reading options"))
+                    assertTrue(old.get().window.decorView.descendants().any { it.contentDescription == "Reading options" })
+                }
+            }
+        } finally { library.busy(this, false) }
     }
 
     @org.robolectric.annotation.Config(sdk = [26, 35])
