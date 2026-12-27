@@ -5,6 +5,7 @@ internal interface Editor {
     val epoch: Long get() = 0L
     // Local editors own their span. A remote host may have moved or replaced it.
     fun canReplaceMark(start: Int, mark: String): Boolean = true
+    fun stillAtCaret(position: Int): Boolean = true
     fun mark(value: String): Boolean
     fun finish()
     fun commit(value: String)
@@ -54,9 +55,11 @@ internal class Session(private val editor: Editor) {
         preceding = ""
     }
 
-    /** False if the host switched input while we were ending the old span. */
+    /** False if ending the old span changed the input or moved its caret. */
     fun finish(): Boolean {
+        if (!composing) return true
         val epoch = editor.epoch
+        val expected = if (start < 0) -1 else start + text.length
         if (markedText != text) {
             // A tool or language switch can arrive before onUpdateSelection.
             val owned = editor.canReplaceMark(start, markedText)
@@ -66,7 +69,7 @@ internal class Session(private val editor: Editor) {
                 if (epoch != editor.epoch) return false
             }
         }
-        return release()
+        return release() && editor.stillAtCaret(expected) && epoch == editor.epoch
     }
 
     // On an external selection or field change the old span is no longer

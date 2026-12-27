@@ -1347,6 +1347,18 @@ internal class Keyboard : InputMethodService(), TouchTarget {
                 session.type(" ")
                 spaced = true
             }
+            if (spaced) {
+                // A host can change its selection from inside commitText.
+                // Only continue at the inserted gap or the unchanged caret
+                // of an editor that rejected the space.
+                if (editor.epoch != epoch) return
+                val current = editor.read(48) ?: return
+                if (!current.matches(at.afterInsertion(" "))) {
+                    if (!current.matches(at)) return
+                    spaced = false
+                    session.align(current)
+                }
+            }
         }
         if (editor.epoch != epoch) return
         if (manualLower && value == "i" && at != null) lowerIAt = at.position + if (spaced) 2 else 1

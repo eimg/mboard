@@ -3340,6 +3340,53 @@ class KeyboardTest {
         assertEquals("safe", checkNotNull(replacement).text.toString())
     }
 
+    @org.robolectric.annotation.Config(sdk = [26, 35])
+    @Test fun automaticSpaceCannotSendTheFollowingKeyToANewSelection() {
+        for (end in listOf(4, 0)) {
+            val field = start(text = "keep word") { base ->
+                object : InputConnectionWrapper(base, false) {
+                    override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+                        val result = super.commitText(text, newCursorPosition)
+                        if (text.toString() == " ") super.setSelection(0, end)
+                        return result
+                    }
+                }
+            }
+            tap("က")
+            assertEquals("keep word ", field.text.toString())
+            assertEquals(0, field.selectionStart)
+            assertEquals(end, field.selectionEnd)
+            tap("ခ")
+            assertEquals("ခ" + "keep word ".drop(end), field.text.toString())
+        }
+    }
+
+    @Test fun automaticSpaceRejectionKeepsTheTypedSyllable() {
+        val field = start(text = "word") { base ->
+            object : InputConnectionWrapper(base, false) {
+                override fun commitText(text: CharSequence?, newCursorPosition: Int) =
+                    text.toString() != " " && super.commitText(text, newCursorPosition)
+            }
+        }
+        tap("က", "ိ")
+        assertEquals("wordကိ", field.text.toString())
+    }
+
+    @org.robolectric.annotation.Config(sdk = [26, 35])
+    @Test fun finishingCompositionCannotCommitToANewSelection() {
+        for (key in listOf("Space", "ခ")) {
+            lateinit var host: SwitchingHost
+            val field = start(text = "keep ") { SwitchingHost(it).also { wrapper -> host = wrapper } }
+            tap("က")
+            host.afterFinish = { host.setSelection(0, 4) }
+            tap(key)
+            assertEquals("keep က", field.text.toString())
+            assertEquals("keep", field.text.subSequence(field.selectionStart, field.selectionEnd).toString())
+            tap("ဂ")
+            assertEquals("ဂ က", field.text.toString())
+        }
+    }
+
     private fun switchWhileFinishingComposition(action: String): EditText {
         var armed = false
         var replacement: EditText? = null

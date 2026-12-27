@@ -110,6 +110,13 @@ internal class AndroidEditor(private val connection: () -> InputConnection?, pri
         return start >= 0 && at.collapsed && at.position - mark.length == start && at.left.endsWith(mark)
     }
 
+    override fun stillAtCaret(position: Int): Boolean {
+        // A custom host can select a different range in finishComposingText.
+        // Keep ordinary typing available to editors that hide all context.
+        val at = read(1) ?: return true
+        return at.collapsed && (position < 0 || position == at.position)
+    }
+
     override fun mark(value: String): Boolean {
         val ic = writable ?: return false
         // A remote exception can occur after a write. An absent method cannot dispatch it.
