@@ -39,6 +39,16 @@ final class DirectDictationResultTests: XCTestCase {
         }
     }
 
+    func testEquivalentSpellingChangeRequiresExplicitInsertion() {
+        let start = HostContext(document: original.document, before: "Café", after: "", selection: nil)
+        let changed = HostContext(document: original.document, before: "Cafe\u{301}", after: "", selection: nil)
+        var result = DirectDictationResult()
+        let id = result.begin(at: start)
+        result.complete("စာ", phrase: id, now: now)
+        XCTAssertNil(result.take(id, at: changed, eligible: true, automatically: true, now: now))
+        XCTAssertEqual(result.take(id, at: changed, eligible: true, now: now), "စာ")
+    }
+
     func testHidingKeyboardAndSelectingTextProtectsTheResult() {
         var result = DirectDictationResult()
         let id = result.begin(at: original)

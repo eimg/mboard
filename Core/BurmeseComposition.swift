@@ -451,6 +451,17 @@ struct HostContext: Equatable {
     let before: String?
     let after: String?
     let selection: String?
+
+    // A host edit can change the scalar sequence without changing how Swift
+    // compares the strings. Preserve nil for a window the host did not expose.
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        func same(_ a: String?, _ b: String?) -> Bool {
+            guard let a, let b else { return a == nil && b == nil }
+            return a.utf8.elementsEqual(b.utf8)
+        }
+        return lhs.document == rhs.document && same(lhs.selection, rhs.selection)
+            && same(lhs.before, rhs.before) && same(lhs.after, rhs.after)
+    }
 }
 
 @MainActor

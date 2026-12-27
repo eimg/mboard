@@ -648,13 +648,15 @@ final class HostEditingTests: XCTestCase {
 
     @MainActor func testSelectionTranslationDoesNotTouchChangedSelection() {
         let host = EditingHost("a", right: "b")
-        host.selected = "စာ"
-        let original = host.context
-        host.selected = "changed"
-        let edit = TextReplacementMatch(input: "စာ", replacement: "Hello")
-        XCTAssertFalse(edit.replaceSelection(at: original, in: host))
-        XCTAssertEqual(host.text, "achangedb")
-        XCTAssertEqual(host.deletions, 0)
+        for (source, changed) in [("စာ", "changed"), ("Café", "Cafe\u{301}")] {
+            host.selected = source
+            let original = host.context
+            host.selected = changed
+            let edit = TextReplacementMatch(input: source, replacement: "Hello")
+            XCTAssertFalse(edit.replaceSelection(at: original, in: host))
+            XCTAssertTrue(host.text.utf8.elementsEqual(("a" + changed + "b").utf8))
+            XCTAssertEqual(host.deletions, 0)
+        }
     }
 
     @MainActor func testTranslationUndoAcceptsEquivalentEndButRejectsChangedBytes() throws {
