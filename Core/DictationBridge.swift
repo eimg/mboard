@@ -228,12 +228,17 @@ struct DictationBridge {
         FileManager.default.fileExists(atPath: result(id).path)
     }
 
-    /// Rename first so two visible keyboards cannot both accept the same phrase.
+    /// Each phrase is published once. Read it before claiming so that a
+    /// protected-file read failure leaves the result available for retry.
     func take(_ id: UUID) -> String? {
+        let source = result(id)
+        guard let text = try? String(contentsOf: source, encoding: .utf8), !text.isEmpty else { return nil }
+        // Only the keyboard that wins the rename may insert the phrase.
         let claimed = file(UUID().uuidString + ".claimed")
-        do { try FileManager.default.moveItem(at: result(id), to: claimed) } catch { return nil }
-        defer { try? FileManager.default.removeItem(at: claimed); signal(Self.updates) }
-        return try? String(contentsOf: claimed, encoding: .utf8)
+        do { try FileManager.default.moveItem(at: source, to: claimed) } catch { return nil }
+        try? FileManager.default.removeItem(at: claimed)
+        signal(Self.updates)
+        return text
     }
 
     func discard(_ id: UUID) { try? FileManager.default.removeItem(at: result(id)) }
