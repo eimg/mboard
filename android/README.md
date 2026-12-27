@@ -245,6 +245,8 @@ bash ci/smoke.sh editing
 bash ci/upgrade.sh /absolute/path/to/previous-debug-build
 ```
 
+On Android 12, the automation service can keep the old window list after the keyboard appears. The Practice checks verify the IME insets and tab layout first, then refresh the window subscription once if the keyboard is absent. Key presses still require accessible keyboard controls.
+
 Run `KeyboardTest.workspaceShortcutsWaitForTheDraftAndIgnoreClosedPanels` for Proofread selection, Voice Instruction, cancellation and a same-length host edit before the first frame. Run `BoundaryTest.toolbarRejectsMalformedAndOversizedLayouts` for saved phone and tablet defaults and custom rows. Run `VisualTest.workspaceFitsEveryStateOnNarrowKeyboards` to check both Refine pages, swiping across a button, and returning to the draft at phone and floating widths. Run `bash ci/smoke.sh assist` on a disposable emulator to replace the dimmed wand with Read Aloud, type through the empty-field hint and check playback controls. For toolbar changes, run `KeyboardTest` and `BoundaryTest.toolbar*` to check saved layouts, switching tablet widths, new copies over active suggestions, preview expiry and removal, and access to Undo after a delayed suggestion, customization or caret movement. Run `bash ci/editors.sh` on a disposable emulator for the long press, removal, reset and clipboard flow.
 
 For clipboard changes, run `KeyboardTest` and `EditsTest` for mixed captions, standalone web links, unsupported clips, length limits, privacy and Undo. Run `bash ci/editors.sh` to paste a caption paired with a web URI into another app and undo it.

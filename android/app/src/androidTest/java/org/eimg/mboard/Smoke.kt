@@ -85,6 +85,13 @@ class Smoke : Instrumentation() {
             contrast = darkIcons == !activity.night
         }
         check(contrast) { "Status bar icons lost contrast against the app background" }
+        // Android 12 can retain the pre-resize accessibility windows indefinitely.
+        // Refresh the subscription once. Every tap still needs a real accessible key.
+        if (!visible && uiAutomation.windows.none { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }) {
+            val retrieve = AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            uiAutomation.serviceInfo = uiAutomation.serviceInfo.apply { flags = flags and retrieve.inv() }
+            uiAutomation.serviceInfo = uiAutomation.serviceInfo.apply { flags = flags or retrieve }
+        }
     }
 
     private fun tap(key: String, longPress: Boolean = false) {
