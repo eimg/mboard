@@ -1030,6 +1030,44 @@ extension DirectDictationTests {
         XCTAssertEqual(recovered, "FirstLast")
     }
 
+    @MainActor func testAudioOnlyDictationAndRecoveryRespectTheLocalBurmeseDraftLimit() async throws {
+        let source = String(repeating: "က္က", count: 1666)
+        XCTAssertEqual(source.unicodeScalars.count, 4998)
+        let mic = DictationCaptureFixture()
+        let panel = WorkspacePanel(online: true, fullAccess: true, microphone: true, canInsert: true,
+                                   proEnabled: { true }, current: { true }, capture: mic, close: {})
+        defer { panel.retire() }
+        var sends = 0
+        panel.process = { request in
+            sends += 1
+            XCTAssertEqual(request.op, "dictate")
+            XCTAssertNil(request.draft)
+            if sends == 2 { throw URLError(.timedOut) }
+            return ProReply(text: "ok")
+        }
+        panel.transcribePreview = { _, _ in ["next"] }
+        panel.begin(TranslationField(anchor: HostContext(document: UUID(), before: source, after: "", selection: nil)))
+        let views = descendants(panel)
+        let dictate = try XCTUnwrap(views.first { $0.accessibilityIdentifier == "proDictate" } as? UIButton)
+        let preview = try XCTUnwrap(views.first { $0.accessibilityIdentifier == "proPreview" } as? UILabel)
+        let undo = try XCTUnwrap(views.first { $0.accessibilityIdentifier == "workspaceUndo" } as? UIControl)
+        for suffix in [" ok", " ok next"] {
+            dictate.sendActions(for: .touchUpInside)
+            mic.speech()
+            dictate.sendActions(for: .touchUpInside)
+            for _ in 0..<100 where !dictate.isEnabled { try await Task.sleep(for: .milliseconds(10)) }
+            XCTAssertEqual(preview.text, source + suffix)
+        }
+        let instruct = try XCTUnwrap(views.first { $0.accessibilityIdentifier == "proInstruction" } as? UIControl)
+        instruct.sendActions(for: .touchUpInside)
+        XCTAssertTrue(mic.stopped, "A spoken instruction would send the over-limit draft")
+        XCTAssertEqual(sends, 2)
+        undo.sendActions(for: .touchUpInside)
+        XCTAssertEqual(preview.text, source + " ok")
+        undo.sendActions(for: .touchUpInside)
+        XCTAssertEqual(preview.text, source)
+    }
+
     @MainActor func testProDraft() async throws {
         let mic = DictationCaptureFixture()
         let maximum = ProRequest(op: "intent", audio: Data(repeating: 255, count: 960_000),

@@ -1133,7 +1133,7 @@ final class WorkspacePanel: KeyboardToolPanel {
             guard valid, !recovered.isEmpty else { abort(failure); return }
             let words = recovered.joined(separator: " ")
             let result = joined(words)
-            guard result.unicodeScalars.count <= 5000 else { abort("Draft too long."); return }
+            guard ReadingLimit.keyboard.count(result) != nil else { abort(ReadingLimit.keyboard.message); return }
             job = nil
             resetProPreview()
             updateDraft(result, raw: words)
@@ -1235,7 +1235,12 @@ final class WorkspacePanel: KeyboardToolPanel {
                     return
                 }
                 let result = op == "dictate" ? joined(text) : text
-                guard result.unicodeScalars.count <= 5000 else { abort("Draft too long."); return }
+                // A dictation request sends audio alone. Limit each reply, then
+                // count the combined local draft in the same units as Paste.
+                guard text.unicodeScalars.count <= 5000, ReadingLimit.keyboard.count(result) != nil else {
+                    abort(ReadingLimit.keyboard.message)
+                    return
+                }
                 if let destination {
                     acceptTranslation(result, language: destination)
                     return
