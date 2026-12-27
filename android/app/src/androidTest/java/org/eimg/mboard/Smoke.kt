@@ -46,7 +46,7 @@ class Smoke : Instrumentation() {
         start()
     }
 
-    private fun awaitResult(step: String, condition: () -> Boolean) {
+    private fun awaitResult(step: String, detail: (() -> String)? = null, condition: () -> Boolean) {
         val deadline = SystemClock.elapsedRealtime() + when (suite) {
             "review" -> 720000L
             "editing" -> 20000L
@@ -57,7 +57,7 @@ class Smoke : Instrumentation() {
             if (condition()) return
             SystemClock.sleep(if (suite == "review") 400 else 80)
         }
-        error(step)
+        error(if (detail == null) step else "$step (${detail()})")
     }
 
     private fun tap(key: String, longPress: Boolean = false) {
@@ -997,10 +997,18 @@ class Smoke : Instrumentation() {
                     activity.getSystemService(InputMethodManager::class.java)
                         .showSoftInput(activity.field, 0)
                 }
-                fun expect(value: String) = awaitResult("Practice mismatch") {
-                    var matches = false
-                    runOnMainSync { matches = activity.field.text.toString() == value }
-                    matches
+                var checkpoint = 0
+                fun expect(value: String) {
+                    checkpoint++
+                    var actual = ""
+                    // Identify the failing editor assertion without printing either draft.
+                    awaitResult("Practice mismatch", {
+                        val first = actual.commonPrefixWith(value).length
+                        "$suite check $checkpoint, offset $first, expected length ${value.length}, got ${actual.length}"
+                    }) {
+                        runOnMainSync { actual = activity.field.text.toString() }
+                        actual == value
+                    }
                 }
                 if (suite == "store") {
                     fun capture(name: String) {
