@@ -1369,7 +1369,8 @@ final class KeyboardViewController: UIInputViewController {
         globe?.addTarget(self, action: #selector(handleInputModeList(from:with:)), for: .allTouchEvents)
         let panel = HandwritingPanel(globe: globe, theme: theme,
             requestSetup: hasFullAccess ? { OfflineSetupRequest.request(.handwriting) } : nil,
-            current: current, edit: { [weak self] text in
+            current: current, hasSelection: { [weak self] in self?.textDocumentProxy.selectedText?.isEmpty == false },
+            edit: { [weak self] text in
             guard let self, current() else { return }
             if text == "\n", !canReturn { return }
             let dismissAfterSearch = text == "\n" &&

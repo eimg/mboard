@@ -182,7 +182,9 @@ final class HandwritingTests: XCTestCase {
     func testBackspacePrefersInkAndDismissalIgnoresPendingRead() async throws {
         let reader = Reader()
         var edits = [String?]()
-        let panel = HandwritingPanel(globe: nil, current: { true }, edit: { edits.append($0) }, close: {})
+        var selected = false
+        let panel = HandwritingPanel(globe: nil, current: { true }, hasSelection: { selected },
+                                     edit: { edits.append($0) }, close: {})
         panel.start(reader)
         let pad = try XCTUnwrap(panel.subviews.compactMap { $0 as? HandwritingPad }.first)
         let delete = try XCTUnwrap(buttons(panel).first { $0.accessibilityLabel == "Backspace" })
@@ -192,7 +194,14 @@ final class HandwritingTests: XCTestCase {
         XCTAssertTrue(pad.lines.isEmpty)
         delete.sendActions(for: .touchUpInside)
         XCTAssertEqual(edits, [nil])
+        XCTAssertTrue(panel.repeatBackspace())
+        selected = true
+        XCTAssertFalse(panel.repeatBackspace())
+        XCTAssertEqual(edits, [nil, nil])
+        delete.sendActions(for: .touchUpInside)
+        XCTAssertEqual(edits, [nil, nil, nil])
         panel.retire()
+        XCTAssertFalse(panel.repeatBackspace())
         try XCTUnwrap(reader.pending.first)(["က"])
         XCTAssertFalse(panel.heading.isHidden)
         XCTAssertFalse(buttons(panel).contains { $0.currentTitle == "က" })

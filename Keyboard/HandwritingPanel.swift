@@ -69,6 +69,7 @@ final class HandwritingPanel: KeyboardToolPanel {
     ]
     private let requestSetup: (() -> Bool)?
     private let current: () -> Bool
+    private let hasSelection: () -> Bool
     private let edit: (String?) -> Void
     private var reader: HandwritingReader?
     private var revision = 0
@@ -79,10 +80,11 @@ final class HandwritingPanel: KeyboardToolPanel {
     private var repeatingDelete: Task<Void, Never>?
 
     init(globe: UIButton?, theme: KeyboardTheme = .system, requestSetup: (() -> Bool)? = nil,
-         current: @escaping () -> Bool, edit: @escaping (String?) -> Void,
-         close: @escaping () -> Void) {
+         current: @escaping () -> Bool, hasSelection: @escaping () -> Bool = { false },
+         edit: @escaping (String?) -> Void, close: @escaping () -> Void) {
         self.requestSetup = requestSetup
         self.current = current
+        self.hasSelection = hasSelection
         self.edit = edit
         super.init(title: InkModel.name, closeLabel: "Back to keyboard", close: close)
         accessibilityIdentifier = "handwriting"
@@ -229,6 +231,13 @@ final class HandwritingPanel: KeyboardToolPanel {
         if pad.lines.isEmpty { edit(nil) } else { pad.undo() }
     }
 
+    func repeatBackspace() -> Bool {
+        // Only the initial press may delete selected editor text.
+        guard canEdit, !pad.lines.isEmpty || !hasSelection() else { return false }
+        backspace()
+        return true
+    }
+
     @objc private func holdBackspace(_ hold: UILongPressGestureRecognizer) {
         if hold.state == .changed, let button = hold.view, button.bounds.contains(hold.location(in: button)) { return }
         repeatingDelete?.cancel()
@@ -238,8 +247,7 @@ final class HandwritingPanel: KeyboardToolPanel {
         repeatingDelete = Task { [weak self] in
             while !Task.isCancelled {
                 do { try await Task.sleep(nanoseconds: 85_000_000) } catch { return }
-                guard let self, self.window != nil, self.canEdit else { return }
-                self.backspace()
+                guard let self, self.window != nil, self.repeatBackspace() else { return }
             }
         }
     }

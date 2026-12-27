@@ -21,7 +21,7 @@ For Android, follow the [Android build and test guide](android/README.md#build) 
 
 ### Check Burmese handwriting
 
-The menu and editing flow checks that a stroke disables Return, removing it restores Return, and two taps insert two newlines without leaving handwriting. It also checks that holding Backspace clears multiple spaces and releasing it preserves the next input. On device, hold through multiple strokes into the draft and release, then check cancellation by dragging off the button.
+The menu and editing flow checks that a stroke disables Return, removing it restores Return, and two taps insert two newlines without leaving handwriting. It also checks that holding Backspace clears multiple spaces and releasing it preserves the next input. On device, hold through multiple strokes into the draft and release, then check cancellation by dragging off the button. Select text while holding Backspace. Confirm the selection survives the repeat and a new tap erases it.
 
 Run `swift test` for the shared-store fixtures. Run `HandwritingTests`, `TypingTests/testHandwritingMenuAndEditing`, `TypingTests/testHandwritingAutomaticSend` (empty-field Send availability) and `TypingTests/testHandwritingSetup` in MBoardUITests on both phone and tablet simulators. On a wide iPad check the vertical actions beside the pad and verify that a short or narrow keyboard keeps the bottom row. The pinned SDK lacks an arm64 simulator binary. Simulators support drawing and editing, and only the test target supplies recognition results.
 

@@ -245,7 +245,7 @@ The app and keyboard exchange commands, microphone level, draft and a temporary 
 
 ## Burmese handwriting on iOS
 
-Hold Backspace to repeat the same stroke-first deletion until release. Dragging off the button, losing the current field or closing the panel stops the repeat.
+Hold Backspace to repeat the same stroke-first deletion until release. Dragging off the button, losing the current field or closing the panel stops the repeat. Once the pad is empty, stop repeating before deleting a host selection. A fresh tap can delete selected text.
 
 In the MBoard tab, **လက်ရေး** opens the optional **မြန်မာလက်ရေး** model download (about 12 MB, cellular allowed) and confirmed removal. The keyboard offers the logo menu item on phones and tablets, plus a pen by default on iPads at least 680 points wide when idle. Limit it to ordinary prose fields and keep it separate from active dictation and translation. Show the app setup hint when the model is missing. There is no separate visibility toggle.
 
