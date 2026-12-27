@@ -45,6 +45,48 @@ final class ProQuotaTests: XCTestCase {
         XCTAssertFalse(switches.resumeInvitation)
     }
 
+    func testLegacyAndRolloverSessionsCanStillBeActivated() throws {
+        let name = "ProSwitches." + UUID().uuidString
+        let suite = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { suite.removePersistentDomain(forName: name) }
+        let switches = ProSwitches(suite: suite)
+        suite.set(true, forKey: "pro.enabled.v1")
+        XCTAssertTrue(switches.enabled)
+        XCTAssertEqual(switches.session, 0)
+        for previous in [Int.max, Int.min] {
+            suite.set(previous, forKey: "pro.session")
+            switches.enabled = true
+            XCTAssertTrue(switches.enabled)
+            XCTAssertNotEqual(switches.session, previous)
+        }
+    }
+
+    func testDamagedSessionCannotKeepAnEarlierRequestAuthorized() throws {
+        let name = "ProSwitches." + UUID().uuidString
+        let suite = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { suite.removePersistentDomain(forName: name) }
+        let switches = ProSwitches(suite: suite)
+        for personal in [false, true] {
+            switches.personal = personal
+            for invalid in ["1", true, 1.0, 1.25, ["invalid"]] as [Any] {
+                suite.set(0, forKey: "pro.session")
+                switches.enabled = true
+                let pending = switches.session
+                // Defaults can skip replacing integer 1 with double 1.0 as equal.
+                suite.removeObject(forKey: "pro.session")
+                suite.set(invalid, forKey: "pro.session")
+                XCTAssertFalse(switches.enabled)
+                XCTAssertNotEqual(switches.session, pending)
+                // Editing a saved profile invalidates old work without authorizing uploads.
+                switches.invalidateSession()
+                XCTAssertFalse(switches.enabled)
+                switches.enabled = true
+                XCTAssertTrue(switches.enabled)
+                XCTAssertNotEqual(switches.session, pending)
+            }
+        }
+    }
+
     func testBudgetScopeAndMissingLimit() throws {
         func summary(_ json: String, personal: Bool = true) throws -> String {
             try JSONDecoder().decode(ProQuota.self, from: Data(json.utf8)).summary(personal: personal)

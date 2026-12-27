@@ -65,8 +65,21 @@ struct ProSwitches {
 
     // A request from an earlier activation must not affect a replacement key,
     // even when both sessions use BYOK and the switch is already back on.
-    var session: Int { suite?.integer(forKey: "pro.session") ?? 0 }
-    func invalidateSession() { suite?.set(session &+ 1, forKey: "pro.session") }
+    var session: Int {
+        // A missing counter predates session tracking. A damaged counter must
+        // never be coerced to the identifier of a pending request.
+        guard let raw = suite?.object(forKey: "pro.session") else { return 0 }
+        guard let value = raw as? NSNumber, CFGetTypeID(value) == CFNumberGetTypeID(),
+              !["f", "d"].contains(String(cString: value.objCType)) else { return .min }
+        return Int(exactly: value) ?? .min
+    }
+
+    func invalidateSession() {
+        let current = session
+        // A profile edit can repair the counter without authorizing uploads.
+        if current == .min { enabled = false }
+        suite?.set(current == .max ? Int.min + 1 : current + 1, forKey: "pro.session")
+    }
 
     // UserDefaults.bool also accepts numbers and strings. Only an explicit
     // Boolean can authorize uploads or restore invitation billing.
@@ -98,6 +111,7 @@ struct ProSwitches {
 
     var enabled: Bool {
         get {
+            guard session != .min else { return false }
             if let state = suite?.object(forKey: "pro.personal") { return state as? String == "on" }
             return optedIn("pro.enabled.v1")
         }
