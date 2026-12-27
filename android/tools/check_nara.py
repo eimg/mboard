@@ -33,6 +33,15 @@ const unknown = convert('qzx'.repeat(600));
 if (unknown.length !== 1800) throw Error('Unknown word letters were skipped');
 const assert = require('node:assert/strict');
 const read = input => readingPhrases(input, convert);
+// Android 8 and 9 shipped with WebViews older than Chromium 69.
+const flatMap = Array.prototype.flatMap;
+try {
+    delete Array.prototype.flatMap;
+    assert.deepEqual(read('helloWorld'), read('Hello world'));
+    assert.deepEqual(read('ဒီနေ့ MyMessage'), read('ဒီနေ့ My Message'));
+} finally {
+    Array.prototype.flatMap = flatMap;
+}
 const symbols = input => read(input).flatMap(p => p.symbols);
 const words = tokens => tokens.filter(t => !',.!?'.includes(t));
 const sample = 'ဒီနေ့ မိုးရွာတယ်။ အပြင်မထွက်ဖြစ်ဘူး။ အိမ်မှာပဲ နေလိုက်တယ်။';

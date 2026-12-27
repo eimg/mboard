@@ -30,7 +30,12 @@ function english(word) {
         if (direct) return [symbols(direct)];
         // Preserve the pronunciation of known components in compound product names.
         const parts = word.replace(/([a-z])([A-Z])/g, '$1 $2').split(' ');
-        if (parts.length > 1) return parts.flatMap(english);
+        if (parts.length > 1) {
+            // Array.flatMap is missing from the original Android 8 and 9 WebViews.
+            const tokens = [];
+            for (const part of parts) tokens.push(...english(part));
+            return tokens;
+        }
         if (lower.endsWith("'s")) {
             const base = pronunciation(lower.slice(0,-2));
             if (base) return [symbols(base + 'z')];
