@@ -56,8 +56,26 @@ struct DictationBridge {
     }
     #endif
 
-    func prepare() throws {
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    func prepare(continuing: Bool = false) throws {
+        let files = FileManager.default
+        try files.createDirectory(at: directory, withIntermediateDirectories: true)
+        guard !continuing else { return }
+        // Either process can die after saving or claiming a phrase. Keep other
+        // owners' live results and allow time for a write before publication.
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .contentModificationDateKey]
+        guard let items = try? files.contentsOfDirectory(at: directory, includingPropertiesForKeys: Array(keys)) else { return }
+        let now = Date()
+        let current = storedState()
+        for item in items where item.pathExtension == "text" || item.pathExtension == "claimed" {
+            guard let id = UUID(uuidString: item.deletingPathExtension().lastPathComponent),
+                  let info = try? item.resourceValues(forKeys: keys), info.isRegularFile == true else { continue }
+            let owner = item.pathExtension == "text" && id == current?.phrase ? current : nil
+            if let owner, owner.expires > now { continue }
+            // An unreferenced file can span both the idle and released-result windows.
+            if owner?.microphoneReleased == true || (info.contentModificationDate ?? .distantFuture) <= now.addingTimeInterval(-240) {
+                try? files.removeItem(at: item)
+            }
+        }
     }
 
     private func file(_ name: String) -> URL { directory.appendingPathComponent(name) }
@@ -92,7 +110,7 @@ struct DictationBridge {
 
     @available(macOS 13, *)
     private func confirm(_ check: ShortcutCheck) async throws -> Bool {
-        try prepare()
+        try prepare(continuing: check.previousInsertion != nil)
         try write(JSONEncoder().encode(check), to: file("shortcut-check"))
         var confirmed = false
         defer {

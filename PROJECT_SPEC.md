@@ -239,7 +239,7 @@ During capture, the waveform appears on the normal typing toolbar. Drafts appear
 
 Before acknowledging an initial shortcut request, an idle eligible keyboard reserves microphone ownership for that request for up to five seconds. The toolbar shows Starting dictation and local microphone taps are blocked until the MBoard app publishes its active session, releases the reservation, or the reservation expires. Typing, caret changes, keyboard dismissal and loss of eligibility release a reservation owned by that keyboard. Local startup, recording and transcription never acknowledge a competing shortcut. Legacy requests also receive a five-second reservation while retaining the original UUID readiness response, and continuous-session continuation checks keep their existing behavior.
 
-Keep the existing `com.eimg.mboard.dictation-v1` URL scheme and versioned handoffs for users running older MSpeech actions. Never clear another app’s active session or adopt a different request’s reservation.
+Keep the existing `com.eimg.mboard.dictation-v1` URL scheme and versioned handoffs for users running older MSpeech actions. Never clear another app’s active session or adopt a different request’s reservation. On the next invocation, remove expired released results and abandoned transcript files older than both two-minute windows combined.
 
 The app and keyboard exchange commands, microphone level, draft and a temporary result using protected files in the dictation App Group. During dictation the keyboard sends no host text, learns no dictated words and never opens another app.
 

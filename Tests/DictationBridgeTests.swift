@@ -116,6 +116,38 @@ final class DictationBridgeTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: check.path))
     }
 
+    func testNewInvocationCleansUpAfterProducerOrKeyboardTermination() throws {
+        let files = FileManager.default
+        let bridge = DictationBridge(directory: files.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        try bridge.prepare()
+        defer { bridge.clear() }
+        let expired = UUID(), fresh = UUID(), live = UUID(), orphan = UUID()
+        try bridge.save("expired", for: expired)
+        try bridge.publish(.init(session: UUID(), phrase: expired, phase: .finished, preview: "",
+                                 expires: .distantPast, microphoneReleased: true))
+        try bridge.prepare()
+        XCTAssertFalse(bridge.hasResult(expired))
+
+        for id in [live, orphan, fresh] { try bridge.save("sample", for: id) }
+        let owner = DictationBridge.State(session: UUID(), phrase: live, phase: .finished, preview: "",
+                                          expires: Date().addingTimeInterval(60), microphoneReleased: true)
+        try bridge.publish(owner)
+        let claimed = UUID().uuidString + ".claimed"
+        for name in [claimed, "unrelated.text"] {
+            try Data("sample".utf8).write(to: bridge.directory.appendingPathComponent(name))
+        }
+        for name in [claimed, "unrelated.text", live.uuidString + ".text", orphan.uuidString + ".text"] {
+            let path = bridge.directory.appendingPathComponent(name).path
+            try files.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -600)], ofItemAtPath: path)
+        }
+        try bridge.prepare()
+        XCTAssertEqual(bridge.state(), owner)
+        XCTAssertTrue(bridge.hasResult(fresh))
+        XCTAssertFalse(bridge.hasResult(orphan))
+        XCTAssertFalse(files.fileExists(atPath: bridge.directory.appendingPathComponent(claimed).path))
+        XCTAssertTrue(files.fileExists(atPath: bridge.directory.appendingPathComponent("unrelated.text").path))
+    }
+
     func testReleasedMicrophoneOffersOnlyAnUnclaimedFinalUntilExpiry() throws {
         let bridge = DictationBridge(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
         try bridge.prepare()
