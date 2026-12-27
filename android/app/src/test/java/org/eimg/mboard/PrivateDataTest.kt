@@ -799,6 +799,21 @@ class PrivateDataTest {
                 assertEquals(lines.last(), selected.original)
                 assertEquals(times.last(), selected.startMs)
                 assertEquals(body.removeSuffix(lines.last()) + "Edited", selected.body("Edited"))
+
+                // Keep the same filter across Save, including original breaks around the edited paragraph.
+                val prefix = "\r\n\t \r" + lines.dropLast(1).joinToString("\r") + "\n \t\n"
+                val updated = lines.last() + " မြန်မာ  "
+                val suffix = "\r\n  \n\t\r"
+                reader.saved(prefix + updated + suffix)
+                edit = null
+                val refreshed = paragraphs().single()
+                assertEquals(updated, refreshed.text.toString())
+                refreshed.performLongClick()
+                shadowOf(ShadowAlertDialog.getLatestAlertDialog()).clickOnItem(1)
+                val reopened = requireNotNull(edit)
+                assertEquals(updated, reopened.original)
+                assertEquals(times.last(), reopened.startMs)
+                assertEquals(prefix + "Edited" + suffix, reopened.body("Edited"))
             } finally {
                 reader.dismiss()
             }

@@ -135,8 +135,18 @@ internal class LongNoteReader(
     private fun display(text: String, speak: Boolean, language: String? = null): Unit = with(host) {
         if (text != displayed) playback.stop()
         displayed = text
-        paragraphs = Regex("[^\r\n]+").findAll(text).filterNot { it.value.isBlank() }
-            .mapIndexed { index, line -> Paragraph(index, line.range, line.value) }.toList()
+        // Scan once. Restarting a regex search per line stalls long notes on Android.
+        paragraphs = buildList {
+            var start = 0
+            for (end in 0..text.length) {
+                if (end < text.length && text[end] != '\r' && text[end] != '\n') continue
+                if (end > start) {
+                    val line = text.substring(start, end)
+                    if (line.isNotBlank()) add(Paragraph(size, start until end, line))
+                }
+                start = end + 1
+            }
+        }
         actions.removeAllViews()
         with(actions) {
             if (review == null) {
