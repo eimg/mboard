@@ -3252,7 +3252,9 @@ class KeyboardTest {
         assertFalse(view.descendants().single { it.contentDescription == "Read Aloud" }.isEnabled)
     }
 
+    @org.robolectric.annotation.Config(sdk = [26, 35])
     @Test fun disconnectDuringPreparationStopsSpeechAndLeavesDraftAlone() {
+        grantLocalReceiverPermission()
         stageVoice(activity, org.eimg.mboard.speech.ReadingVoice.HTET_MYAT)
         val field = start(text = "မင်္ဂလာပါ။")
         tap("Language Tools", "Read Aloud")

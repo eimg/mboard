@@ -8,7 +8,6 @@ import android.view.MotionEvent
 import android.view.MotionEvent.*
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
-import android.view.inspector.WindowInspector
 import android.widget.FrameLayout
 import android.widget.ListView
 import org.eimg.mboard.engine.*
@@ -94,7 +93,7 @@ class GestureTest {
     }
 
     @Test
-    @Config(qualifiers = "w360dp-h260dp-mdpi", fontScale = 1.5f)
+    @Config(sdk = [26, 35], qualifiers = "w360dp-h260dp-mdpi", fontScale = 1.5f)
     fun heldGlobeCanDragToTheFirstRowInsideAShortWindow() {
         // Directly dispatched events bypass the system transition into touch mode.
         Instrumentation().setInTouchMode(true)
@@ -103,7 +102,7 @@ class GestureTest {
                 RegionalLanguage.entries.map { TypingLanguage(true, it) }
         }
         val globe = key(Key("Switch to English", command = Command.LANGUAGE), target = target)
-        val windows = WindowInspector.getGlobalWindowViews().toSet()
+        val windows = testWindowViews().toSet()
         val origin = IntArray(2)
         globe.getLocationOnScreen(origin)
         val down = SystemClock.uptimeMillis()
@@ -114,7 +113,7 @@ class GestureTest {
         }
         send(ACTION_DOWN, origin[0] + 18, origin[1] + 22)
         waitFor(android.view.ViewConfiguration.getLongPressTimeout().toLong() + 100)
-        val window = WindowInspector.getGlobalWindowViews().single { it !in windows }
+        val window = testWindowViews().single { it !in windows }
         val list = window.descendants().filterIsInstance<ListView>().single()
         val location = IntArray(2)
         list.getLocationOnScreen(location)

@@ -38,7 +38,6 @@ import org.robolectric.annotation.LooperMode
 import org.robolectric.shadows.ShadowAlertDialog
 import android.view.View
 import android.view.WindowManager
-import android.view.inspector.WindowInspector
 import org.eimg.mboard.ui.SpeechMenuActivity
 import org.eimg.mboard.ui.RegionalLanguages
 import org.eimg.mboard.ui.SavedAudioActivity
@@ -160,10 +159,10 @@ class PrivateDataTest {
     private fun View.openNoteMenu(): View {
         // Compose polls its anchor once per frame while a popup is visible.
         org.robolectric.shadows.ShadowChoreographer.setPaused(true)
-        val previous = WindowInspector.getGlobalWindowViews().toSet()
+        val previous = testWindowViews().toSet()
         descendants().first { it.contentDescription == "Note options" }.performClick()
         repeat(24) { shadowOf(Looper.getMainLooper()).idleFor(16, TimeUnit.MILLISECONDS) }
-        val popup = WindowInspector.getGlobalWindowViews().single { it !in previous }
+        val popup = testWindowViews().single { it !in previous }
         assertEquals(WindowManager.LayoutParams.TYPE_APPLICATION_SUB_PANEL,
             (popup.layoutParams as WindowManager.LayoutParams).type)
         assertTrue((popup.layoutParams as WindowManager.LayoutParams).flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
@@ -173,7 +172,7 @@ class PrivateDataTest {
     private fun View.chooseMenu(label: String) {
         clickMaterial(label)
         repeat(24) { shadowOf(Looper.getMainLooper()).idleFor(16, TimeUnit.MILLISECONDS) }
-        assertFalse(WindowInspector.getGlobalWindowViews().contains(this))
+        assertFalse(testWindowViews().contains(this))
         org.robolectric.shadows.ShadowChoreographer.setPaused(false)
     }
 
@@ -207,7 +206,9 @@ class PrivateDataTest {
         }
     }
 
+    @org.robolectric.annotation.Config(sdk = [26, 35])
     @Test fun savedAudioDateMatchingTheWholeFirstPageCanBeCleared() {
+        grantLocalReceiverPermission()
         val zone = java.time.ZoneId.systemDefault()
         val latest = java.time.LocalDate.of(2026, 12, 12)
         repeat(36) { index ->
@@ -223,9 +224,9 @@ class PrivateDataTest {
             root.descendants().single { view -> view.contentDescription == "Choose date" }.performClick()
             await("Calendar") {
                 shadowOf(Looper.getMainLooper()).idleFor(16, TimeUnit.MILLISECONDS)
-                WindowInspector.getGlobalWindowViews().any { view -> view !== root }
+                testWindowViews().any { view -> view !== root }
             }
-            WindowInspector.getGlobalWindowViews().single { view -> view !== root }.clickMaterial("12")
+            testWindowViews().single { view -> view !== root }.clickMaterial("12")
             await("Date filter") { action("Show all") != null }
             assertNull(action("Older readings"))
             action("Show all")!!.performClick()
@@ -535,6 +536,7 @@ class PrivateDataTest {
         }
     }
 
+    @org.robolectric.annotation.Config(sdk = [26, 35])
     @Test fun speechTabRemembersSelectionAndGuardsAnEditedNote() {
         val launcher = Intent(app, Practice::class.java).setAction(Intent.ACTION_MAIN)
         val intent = Robolectric.buildActivity(Practice::class.java, launcher).setup().use {
@@ -636,6 +638,7 @@ class PrivateDataTest {
         }
     }
 
+    @org.robolectric.annotation.Config(sdk = [26, 35])
     @Test fun calendarSelectsOnlySavedDaysAndRestoresFloatingMic() {
         val zone = java.time.ZoneId.systemDefault()
         val first = java.time.LocalDate.of(2026, 12, 3)
@@ -664,9 +667,9 @@ class PrivateDataTest {
             calendar.performClick()
             await("Calendar window") {
                 shadowOf(Looper.getMainLooper()).idleFor(16, TimeUnit.MILLISECONDS)
-                !micVisible() && WindowInspector.getGlobalWindowViews().any { v -> v !== root }
+                !micVisible() && testWindowViews().any { v -> v !== root }
             }
-            val picker = WindowInspector.getGlobalWindowViews().single { v -> v !== root }
+            val picker = testWindowViews().single { v -> v !== root }
             assertTrue((picker.layoutParams as WindowManager.LayoutParams).flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
             picker.clickMaterial("3")
             await("Date filtered") { micVisible() && root.descendants().filterIsInstance<TextView>().any { v -> v.text == "Older day" } }
@@ -765,6 +768,7 @@ class PrivateDataTest {
         }
     }
 
+    @org.robolectric.annotation.Config(sdk = [26, 35])
     @Test fun noteMenuConfirmsDeletionOfOnlyTheChosenNote() {
         Notebook(app).use { notes ->
             notes.save(null, "Keep")
@@ -984,7 +988,7 @@ class PrivateDataTest {
     }
 
     @Test
-    @org.robolectric.annotation.Config(qualifiers = "w1024dp-h768dp-land-mdpi")
+    @org.robolectric.annotation.Config(sdk = [26, 35], qualifiers = "w1024dp-h768dp-land-mdpi")
     fun tabletEditAndDeleteFollowTheSelectedNote() {
         Notebook(app).use {
             it.save(null, "First")
@@ -1009,6 +1013,7 @@ class PrivateDataTest {
         }
     }
 
+    @org.robolectric.annotation.Config(sdk = [26, 35])
     @Test fun noteEditCanBeKeptDiscardedOrExplicitlySaved() {
         Notebook(app).use { it.save(null, "Original") }
         Robolectric.buildActivity(VoiceNotes::class.java).setup().use { controller ->
@@ -1143,6 +1148,7 @@ class PrivateDataTest {
         }
     }
 
+    @org.robolectric.annotation.Config(sdk = [26, 35])
     @Test fun failedSaveDuringRotationReturnsTheUnsavedDraft() {
         Notebook(app).use { it.save(null, "Version one") }
         Robolectric.buildActivity(VoiceNotes::class.java).setup().use { controller ->
