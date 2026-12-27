@@ -1102,6 +1102,23 @@ final class LongNoteTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: audio.path))
     }
 
+    func testRecoveryRejectsOversizedAudioBeforeDecoding() async throws {
+        let files = FileManager.default
+        let file = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? files.removeItem(at: file) }
+        try Data().write(to: file)
+        let handle = try FileHandle(forWritingTo: file)
+        try handle.truncate(atOffset: 32 * 1024 * 1024)
+        try handle.close()
+        let item = RecordingJournal.Item(number: 1, file: file, memory: nil)
+        do {
+            _ = try await item.read()
+            XCTFail("Oversized speech block was accepted")
+        } catch let error as CocoaError {
+            XCTAssertEqual(error.code, .fileReadTooLarge)
+        }
+    }
+
     @MainActor func testCorruptAudioMetadataKeepsCheckpointAndLaterSpeech() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

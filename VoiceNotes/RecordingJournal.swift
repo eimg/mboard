@@ -17,16 +17,26 @@ struct RecordingJournal {
         let file: URL?
         let memory: NoteCapture.Section?
 
+        private static let rates: ClosedRange<Double> = 8_000...384_000
+        private static let maximumDuration = 16.0
+        // The writer uses a binary plist with one PCM payload and a few scalar fields.
+        private static let maximumBytes = Int(rates.upperBound * maximumDuration) * MemoryLayout<Float>.size + 4096
+
         func read() async throws -> NoteCapture.Section {
             if let memory { return memory }
             guard let file else { throw CocoaError(.fileNoSuchFile) }
-            guard let data = try? Data(contentsOf: file) else { throw UnavailableAudio() }
+            guard let attributes = try? FileManager.default.attributesOfItem(atPath: file.path),
+                  let size = attributes[.size] as? NSNumber else { throw UnavailableAudio() }
+            guard attributes[.type] as? FileAttributeType == .typeRegular else { throw CocoaError(.fileReadCorruptFile) }
+            guard size.int64Value <= Self.maximumBytes else { throw CocoaError(.fileReadTooLarge) }
+            guard let data = try? Data(contentsOf: file, options: .mappedIfSafe) else { throw UnavailableAudio() }
+            guard data.count <= Self.maximumBytes else { throw CocoaError(.fileReadTooLarge) }
             let chunk = try PropertyListDecoder().decode(Chunk.self, from: data)
             let frames = chunk.samples.count / MemoryLayout<Float>.size
-            guard chunk.rate.isFinite, (8000...384000).contains(chunk.rate),
+            guard chunk.rate.isFinite, Self.rates.contains(chunk.rate),
                   chunk.elapsed >= 0, chunk.elapsed < Double(Int.max),
                   chunk.samples.count.isMultiple(of: MemoryLayout<Float>.size),
-                  frames <= Int(chunk.rate * 16),
+                  frames <= Int(chunk.rate * Self.maximumDuration),
                   chunk.leading >= 0, chunk.leading < frames,
                   chunk.trailing >= 0, chunk.trailing < frames - chunk.leading else {
                 throw CocoaError(.fileReadCorruptFile)
