@@ -10,6 +10,7 @@ import org.eimg.mboard.engine.Shortcut
 import org.eimg.mboard.ui.PersonalWords
 import org.eimg.mboard.speech.Note
 import org.eimg.mboard.speech.Notebook
+import org.eimg.mboard.ui.LongNoteReader
 import org.eimg.mboard.ui.NoteEdit
 import org.eimg.mboard.ui.NoteEditor
 import org.eimg.mboard.ui.NotePlayback
@@ -715,6 +716,53 @@ class PrivateDataTest {
         }
     }
 
+    @org.robolectric.annotation.Config(sdk = [26, 35])
+    @Test fun longReaderLimitsAttachedRowsAndKeepsFilteredParagraphOffsets() {
+        val lines = List(512) { "Line $it မင်္ဂလာပါ 👋🏽" }
+        val body = lines.joinToString("\r\n  \n")
+        val times = lines.indices.map { it * 3000 }
+        val recording = NoteAudio(app.cacheDir.resolve("example.m4a"), 0, times)
+        val note = Note(1, 0, body, null, continuous = true, audio = recording)
+        Robolectric.buildActivity(VoiceNotes::class.java, Intent().putExtra(SPEECH_TAB, true)).setup().use { screen ->
+            val host = screen.get()
+            var edit: NoteEdit? = null
+            val reader = LongNoteReader(host, note, NotePlayback(host), host.createTranslator(), { edit = it }, {})
+            reader.show()
+            try {
+                val content = org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView
+                fun paragraphs(): List<TextView> {
+                    shadowOf(Looper.getMainLooper()).idle()
+                    return content.descendants().filterIsInstance<TextView>().filter { it.text.startsWith("Line ") }.toList()
+                }
+                val visible = paragraphs()
+                assertEquals(lines.first(), visible.first().text.toString())
+                assertTrue("Offscreen paragraphs should not all have views", visible.size < lines.size)
+                content.descendants().single { it.contentDescription == "Search" }.performClick()
+                val search = content.descendants().filterIsInstance<EditText>().single()
+                search.setText("missing")
+                assertTrue(paragraphs().isEmpty())
+                assertTrue(content.descendants().any { it is TextView && it.text == "No matches" && it.isShown })
+                search.setText("line")
+                assertTrue(paragraphs().size in 1 until lines.size)
+                search.setText("line ${lines.lastIndex}")
+                val match = paragraphs().single()
+                assertEquals(lines.last(), match.text.toString())
+                val marked = match.text as android.text.Spanned
+                val span = marked.getSpans(0, marked.length, android.text.style.BackgroundColorSpan::class.java).single()
+                assertEquals(0, marked.getSpanStart(span))
+                assertEquals(search.length(), marked.getSpanEnd(span))
+                match.performLongClick()
+                shadowOf(ShadowAlertDialog.getLatestAlertDialog()).clickOnItem(1)
+                val selected = requireNotNull(edit)
+                assertEquals(lines.last(), selected.original)
+                assertEquals(times.last(), selected.startMs)
+                assertEquals(body.removeSuffix(lines.last()) + "Edited", selected.body("Edited"))
+            } finally {
+                reader.dismiss()
+            }
+        }
+    }
+
     @Test fun continuousReaderSearchesDisplayedTextAndEditsOnlyOneParagraph() {
         val original = "အပိုင်းတစ်\n\nအပိုင်းနှစ်"
         val id = Notebook(app).use { db ->
@@ -738,10 +786,12 @@ class PrivateDataTest {
             tap("Search")
             val search = content.descendants().filterIsInstance<EditText>().single()
             search.setText("second")
+            shadowOf(Looper.getMainLooper()).idle() // Bind the visible search results.
             assertNull(text("First"))
             assertNotNull(text("Second"))
             search.setText("")
             tap("Return to original transcript")
+            shadowOf(Looper.getMainLooper()).idle()
             text("အပိုင်းနှစ်")!!.performLongClick()
             val options = ShadowAlertDialog.getLatestAlertDialog()
             shadowOf(options).clickOnItem(1)

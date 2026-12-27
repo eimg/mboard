@@ -6,6 +6,7 @@ import android.content.Intent
 import android.text.SpannableString
 import android.text.style.BackgroundColorSpan
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.*
 import androidx.core.widget.doAfterTextChanged
@@ -23,8 +24,14 @@ internal class LongNoteReader(
     private val translator: Translator, private val edit: (NoteEdit) -> Unit, private val changed: () -> Unit
 ) {
     private val dialog = Dialog(host)
-    private val paragraphs = host.column()
-    private val scroll = ScrollView(host).apply { addView(paragraphs) }
+    // Keep source indices when filtering. A 240,000-unit note can have over 100,000 paragraphs.
+    private class Paragraph(val index: Int, val range: IntRange, val value: String)
+    private var paragraphs = emptyList<Paragraph>()
+    private val scroll = ListView(host).apply {
+        divider = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
+        dividerHeight = host.dp(8)
+        setPadding(0, host.dp(8), 0, 0)
+    }
     private val languages = host.column()
     private val audio = host.column()
     private val actions = host.row()
@@ -34,13 +41,17 @@ internal class LongNoteReader(
         visibility = View.GONE
         doAfterTextChanged { render() }
     }
-    private val visibleLines = mutableMapOf<Int, TextView>()
     private var active = -1
     private fun highlight(index: Int) {
         if (active == index) return
-        visibleLines[active]?.background = null
+        for (i in 0 until scroll.childCount) {
+            val row = scroll.getChildAt(i)
+            when (row.tag) {
+                active -> row.background = null
+                index -> row.background = host.tile(host.colors.soft, 8)
+            }
+        }
         active = index
-        visibleLines[active]?.background = host.tile(host.colors.soft, 8)
     }
 
     private var displayed = note.body
@@ -52,9 +63,7 @@ internal class LongNoteReader(
         note = note.copy(audio = null)
         if (review == null && dialog.isShowing) {
             playback.stop(audio)
-            val position = scroll.scrollY
-            display(note.body, true)
-            scroll.post { scroll.scrollTo(0, position) }
+            refreshOriginal()
         }
     }
 
@@ -83,6 +92,9 @@ internal class LongNoteReader(
             }, 0)
             item(search, 0)
             addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+            val empty = label("No matches", 15f, colors.muted)
+            addView(empty, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(8) })
+            scroll.emptyView = empty
             item(languages, 0)
             item(audio, 0)
             item(actions, 4)
@@ -103,6 +115,8 @@ internal class LongNoteReader(
     private fun display(text: String, speak: Boolean, language: String? = null): Unit = with(host) {
         if (text != displayed) playback.stop()
         displayed = text
+        paragraphs = Regex("[^\r\n]+").findAll(text).filterNot { it.value.isBlank() }
+            .mapIndexed { index, line -> Paragraph(index, line.range, line.value) }.toList()
         actions.removeAllViews()
         with(actions) {
             if (review == null) {
@@ -143,53 +157,64 @@ internal class LongNoteReader(
     }
 
     private fun render(): Unit = with(host) {
-        paragraphs.removeAllViews()
         val query = search.text.toString().trim()
-        val lines = Regex("[^\r\n]+").findAll(displayed)
-        val parts = lines.filterNot { it.value.isBlank() }.toList()
-        val times = note.audio?.paragraphs?.takeIf { review == null && it.size == parts.size }
-        visibleLines.clear()
-        for ((index, line) in parts.withIndex()) {
-            if (line.value.isBlank() || !line.value.contains(query, ignoreCase = true)) continue
-            val text = SpannableString(line.value)
-            if (query.isNotEmpty()) {
-                var at = line.value.indexOf(query, ignoreCase = true)
-                while (at >= 0) {
-                    text.setSpan(BackgroundColorSpan(colors.soft), at, at + query.length, 0)
-                    at = line.value.indexOf(query, at + query.length, ignoreCase = true)
+        val matches = if (query.isEmpty()) paragraphs else paragraphs.filter { it.value.contains(query, ignoreCase = true) }
+        val times = note.audio?.paragraphs?.takeIf { review == null && it.size == paragraphs.size }
+        scroll.adapter = object : BaseAdapter() {
+            override fun getCount() = matches.size
+            override fun getItem(position: Int) = matches[position]
+            override fun getItemId(position: Int) = getItem(position).index.toLong()
+
+            override fun getView(position: Int, recycled: View?, parent: ViewGroup): View {
+                val line = getItem(position)
+                val row = recycled as? TextView ?: privateLabel("", 18f).apply {
+                    setLineSpacing(dp(6).toFloat(), 1f)
+                    setPadding(dp(6), dp(4), dp(6), dp(4))
                 }
-            }
-            paragraphs.item(privateLabel("", 18f).apply {
-                setText(text)
-                setLineSpacing(dp(6).toFloat(), 1f)
-                setPadding(dp(6), dp(4), dp(6), dp(4))
-                if (times != null) {
-                    visibleLines[index] = this
-                    if (index == active) background = host.tile(host.colors.soft, 8)
-                    setOnClickListener { playback.replay(audio, note, times[index], ::highlight) }
-                }
-                setOnLongClickListener {
+                row.text = highlighted(line.value, query)
+                row.tag = if (times == null) null else line.index
+                row.background = if (row.tag == active) tile(colors.soft, 8) else null
+                row.setOnClickListener(if (times == null) null else View.OnClickListener {
+                    playback.replay(audio, note, times[line.index], ::highlight)
+                })
+                row.isClickable = times != null
+                row.setOnLongClickListener {
                     val options = if (review == null) arrayOf("Copy paragraph", "Edit paragraph")
                         else arrayOf("Copy paragraph")
                     AlertDialog.Builder(host).setItems(options) { _, which ->
                         if (which == 0) copyPrivate(line.value) else {
                             playback.stop()
-                            edit(NoteEdit(note, line.range, times?.get(index) ?: 0))
+                            edit(NoteEdit(note, line.range, times?.get(line.index) ?: 0))
                         }
                     }.show()
                     true
                 }
-            })
+                return row
+            }
         }
-        if (paragraphs.childCount == 0) paragraphs.note("No matches")
-        scroll.scrollTo(0, 0)
+    }
+
+    private fun highlighted(value: String, query: String): CharSequence {
+        if (query.isEmpty()) return value
+        val text = SpannableString(value)
+        var at = value.indexOf(query, ignoreCase = true)
+        while (at >= 0) {
+            text.setSpan(BackgroundColorSpan(host.colors.soft), at, at + query.length, 0)
+            at = value.indexOf(query, at + query.length, ignoreCase = true)
+        }
+        return text
+    }
+
+    private fun refreshOriginal() {
+        val index = scroll.firstVisiblePosition
+        val offset = scroll.getChildAt(0)?.top?.minus(scroll.paddingTop) ?: 0
+        display(note.body, true)
+        if (scroll.count > 0) scroll.setSelectionFromTop(index.coerceIn(0, scroll.count - 1), offset)
     }
 
     fun saved(body: String) {
         if (note.body == body) return
-        val position = scroll.scrollY
         note = note.copy(body = body, translations = emptyMap(), language = null)
-        display(body, true)
-        scroll.post { scroll.scrollTo(0, position) }
+        refreshOriginal()
     }
 }
