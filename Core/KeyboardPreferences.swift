@@ -305,9 +305,24 @@ struct KeyboardPreferences: Codable, Equatable {
     var longPressDelay: LongPressDelay?
     var themeBehindToolbar: Bool?
 
+    private static func decodeChoices(_ data: Data) -> Self? {
+        let decoder = JSONDecoder()
+        if let choices = try? decoder.decode(Self.self, from: data) { return choices }
+
+        // Every choice is optional. If one value is malformed or from a newer
+        // enum, keep the other choices when the app next saves this file.
+        guard let fields = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        let valid = fields.filter { key, value in
+            guard let field = try? JSONSerialization.data(withJSONObject: [key: value]) else { return false }
+            return (try? decoder.decode(Self.self, from: field)) != nil
+        }
+        guard let recovered = try? JSONSerialization.data(withJSONObject: valid) else { return nil }
+        return try? decoder.decode(Self.self, from: recovered)
+    }
+
     static func load(from file: URL?) -> Self {
         guard let file, let data = try? Data(contentsOf: file),
-              var preferences = try? JSONDecoder().decode(Self.self, from: data) else { return Self() }
+              var preferences = decodeChoices(data) else { return Self() }
         if preferences.taAng == true {
             preferences.languages = (preferences.languages ?? []).union([RegionalLanguage.taAng.rawValue])
         }

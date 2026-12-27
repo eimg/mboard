@@ -451,6 +451,30 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(photo.crop(image: wide, viewport: wide), CGRect(x: 0, y: 0, width: 1, height: 1))
     }
 
+    func testDamagedPreferenceDoesNotEraseUnrelatedChoicesOnNextSave() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let data = Data(#"""
+        {"languages":["shn"],"paO":true,"englishEnabled":false,"numberRow":true,
+         "haptics":"unknown","onDemandDictation":1,"tapSoundVolume":"soft"}
+        """#.utf8)
+        try data.write(to: file)
+        var preferences = KeyboardPreferences.load(from: file)
+        XCTAssertNil(preferences.onDemandDictation)
+        XCTAssertNil(preferences.haptics)
+        XCTAssertEqual(try Data(contentsOf: file), data)
+        preferences.themeBehindToolbar = true
+        try preferences.save(to: file)
+        let updated = KeyboardPreferences.load(from: file)
+        XCTAssertEqual(updated.languages, ["shn", RegionalLanguage.paO.rawValue])
+        XCTAssertNil(updated.paO)
+        XCTAssertEqual(updated.englishEnabled, false)
+        XCTAssertEqual(updated.numberRow, true)
+        XCTAssertEqual(updated.tapSoundVolume, .soft)
+        XCTAssertNil(updated.onDemandDictation)
+        XCTAssertEqual(updated.themeBehindToolbar, true)
+    }
+
     func testAppKeyboardPreferencesOverrideOnlyExplicitChoices() throws {
         let suite = UUID().uuidString
         let defaults = UserDefaults(suiteName: suite)!
