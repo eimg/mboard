@@ -164,7 +164,7 @@ class ProSetup : MBoardActivity() {
         refreshButton.visibility = if (enabled) View.VISIBLE else View.GONE
         refreshButton.isEnabled = !busy
         quota.visibility = if (enabled && snapshot.isNotEmpty()) View.VISIBLE else View.GONE
-        quota.text = (if (stale) "အချက်အလက်ဟောင်း · " else "") + snapshot
+        quota.text = if (stale) getString(R.string.pro_quota_stale, snapshot) else snapshot
         voiceModel.text = if (personal) modelName(prefs.data.getString("personalVoice", "—").orEmpty())
             else prefs.data.getString("proVoice", "Scribe v3")
         textModel.text = if (personal) modelName(prefs.data.getString("personalText", "—").orEmpty())
@@ -330,7 +330,7 @@ class ProSetup : MBoardActivity() {
 
         fun store(profile: JSONObject): Boolean {
             if (runCatching { credential.save(profile) }.isFailure) {
-                notice.text = "Key နှင့် Model များကို မသိမ်းနိုင်ပါ။"
+                notice.setText(R.string.pro_key_save_failed)
                 return false
             }
             saved = profile
@@ -468,7 +468,7 @@ class ProSetup : MBoardActivity() {
                 "Hugging Face" -> "Inference Providers ခွင့်ပါသော Token ကို သုံးပါ။ Hugging Face မှတစ်ဆင့် အသုံးပြုသော Provider များက အသံနှင့် စာကို သိမ်းထားနိုင်ပါသည်။"
                 else -> "$name ၏ မူဝါဒအရ အသံနှင့် စာကို သိမ်းထားနိုင်ပါသည်။"
             }
-            disclosure.text = "API Key ကို ဤဖုန်းတွင်သာ သိမ်းပါသည်။ MBoard ဆာဗာမှတစ်ဆင့် $name သို့ လုံခြုံစွာ ပို့ပြီး ဆာဗာတွင် မသိမ်းပါ။ $policy"
+            disclosure.text = getString(R.string.pro_key_disclosure, name, policy)
             field.hint = existing()?.let { "API Key   ••••" + it.getString("key").takeLast(4) } ?: "API Key"
             test.isEnabled = candidate().isNotEmpty()
             test.visibility = if (showingSaved()) View.GONE else View.VISIBLE
@@ -500,7 +500,7 @@ class ProSetup : MBoardActivity() {
                     if (dialog === sheet) runCatching { credential.remove() }.onSuccess {
                         closeKeyDialog(sheet)
                         stopUsingKey(true)
-                    }.onFailure { notice.text = "Key ကို မဖျက်နိုင်ပါ။" }
+                    }.onFailure { notice.setText(R.string.pro_key_delete_failed) }
                 }.show()
         }.apply {
             setTextColor(if (android.graphics.Color.luminance(colors.base) < 0.5) 0xFFFF8982.toInt() else 0xFFBB2424.toInt())
