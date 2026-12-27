@@ -11,6 +11,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 
 @RunWith(RobolectricTestRunner::class)
+@org.robolectric.annotation.Config(sdk = [26, 35])
 class NotebookTest {
     @Test fun recordingChoicesOnlyAffectNewNotes() {
         val app = RuntimeEnvironment.getApplication()

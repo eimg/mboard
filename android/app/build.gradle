@@ -94,17 +94,23 @@ dependencies {
     testImplementation 'junit:junit:4.13.2'
 }
 
-// Resolve the exact Robolectric Android runtime via Gradle so offline replays
-// never contact Maven from inside a running test.
-configurations { androidTestPlatform }
+// Keep the two versions in separate configurations so Gradle resolves both
+// before offline runs, without making a network request inside Robolectric.
+configurations {
+    androidTestPlatform
+    minimumTestPlatform
+}
 dependencies {
     testImplementation 'org.robolectric:robolectric:4.15.1'
     androidTestPlatform('org.robolectric:android-all-instrumented:15-robolectric-12650502-i7') {
         transitive = false
     }
+    minimumTestPlatform('org.robolectric:android-all-instrumented:8.0.0_r4-robolectric-r1-i7') {
+        transitive = false
+    }
 }
 def preparePlatform = tasks.register('prepareTestPlatform', Sync) {
-    from configurations.androidTestPlatform
+    from configurations.androidTestPlatform, configurations.minimumTestPlatform
     into layout.buildDirectory.dir('android-test-platform')
 }
 android.testOptions.unitTests.includeAndroidResources = true

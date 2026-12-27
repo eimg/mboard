@@ -13,6 +13,7 @@ import org.robolectric.RuntimeEnvironment
 import java.nio.LongBuffer
 
 @RunWith(RobolectricTestRunner::class)
+@org.robolectric.annotation.Config(sdk = [26, 35])
 class LongNoteTest {
     private val app get() = RuntimeEnvironment.getApplication()
 
