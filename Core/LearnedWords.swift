@@ -126,7 +126,7 @@ final class LearnedWordStore: @unchecked Sendable {
         NSFileCoordinator().coordinate(writingItemAt: file, options: [], error: &error) { url in
             do { result = try operation(url) } catch { return }
         }
-        return result
+        return error == nil ? result : fallback
     }
 
     private func load(from url: URL) throws -> LearnedWords {
@@ -173,23 +173,32 @@ final class LearnedWordStore: @unchecked Sendable {
         update { $0.record(word, language: language, regional: regional, previous: previous, typed: typed, intentionalCase: intentionalCase) }
     }
 
-    func forget(_ word: String, language: Language, regional: RegionalLanguage? = nil) {
-        update { $0.forget(word, language: language, regional: regional) }
+    typealias Completion = @MainActor @Sendable (Bool) -> Void
+
+    func forget(_ word: String, language: Language, regional: RegionalLanguage? = nil, completion: Completion? = nil) {
+        update(completion: completion) { $0.forget(word, language: language, regional: regional) }
     }
 
-    private func update(_ change: @escaping (inout LearnedWords) -> Void) {
-        Self.queue.async {
-            self.withStorage(fallback: ()) { url in
-                var words = try self.load(from: url)
-                change(&words)
-                try self.save(words, to: url)
-            }
+    func clear(completion: Completion? = nil) {
+        // Clearing must still work when the previous file cannot be decoded.
+        write(completion) { _ in LearnedWords() }
+    }
+
+    private func update(completion: Completion? = nil, _ change: @escaping @Sendable (inout LearnedWords) -> Void) {
+        write(completion) { url in
+            var words = try self.load(from: url)
+            change(&words)
+            return words
         }
     }
 
-    func clear() {
+    private func write(_ completion: Completion?, words: @escaping @Sendable (URL) throws -> LearnedWords) {
         Self.queue.async {
-            self.withStorage(fallback: ()) { url in try self.save(LearnedWords(), to: url) }
+            let saved = self.withStorage(fallback: false) { url in
+                try self.save(words(url), to: url)
+                return true
+            }
+            if let completion { DispatchQueue.main.async { completion(saved) } }
         }
     }
 }

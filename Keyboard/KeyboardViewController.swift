@@ -1055,6 +1055,13 @@ final class KeyboardViewController: UIInputViewController {
         updateToolbarLayout()
     }
 
+    private func learnedWordsRemoved(_ saved: Bool) {
+        guard !saved, viewIfLoaded?.window != nil, presentedViewController == nil else { return }
+        let alert = UIAlertController(title: "Couldn’t remove learned words", message: "Try again.", preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        present(alert, animated: true)
+    }
+
     private func configureSettingsMenu() {
         menuAllowsProse = textDocumentProxy.permitsPersonalSuggestions
         let paste = UIAction(title: "Quick Paste", state: Self.copyWindow.enabled ? .on : .off) { [weak self] _ in
@@ -1083,7 +1090,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         let clear = UIAction(title: "Clear for All Languages", attributes: .destructive) { [weak self] _ in
             self?.typingHistory = EnglishTypingHistory()
-            LearnedWordStore.shared.clear()
+            LearnedWordStore.shared.clear { [weak self] saved in self?.learnedWordsRemoved(saved) }
             self?.updateSuggestions(force: true)
         }
         let learned = UIMenu(title: "Clear Learned Words", children: [clear])
@@ -3369,7 +3376,9 @@ final class KeyboardViewController: UIInputViewController {
         if candidate.learned {
             let forget = UIAction(title: "Forget This Suggestion", attributes: .destructive) { [weak self] _ in
                 self?.typingHistory = EnglishTypingHistory()
-                LearnedWordStore.shared.forget(candidate.title, language: mode, regional: extra)
+                LearnedWordStore.shared.forget(candidate.title, language: mode, regional: extra) { [weak self] saved in
+                    self?.learnedWordsRemoved(saved)
+                }
                 self?.updateSuggestions(force: true)
             }
             button.menu = UIMenu(children: [forget])

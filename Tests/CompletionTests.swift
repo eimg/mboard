@@ -534,6 +534,60 @@ final class CompletionTests: XCTestCase {
         XCTAssertTrue(fresh.isEmpty)
     }
 
+    func testLearnedWordRemovalReportsStorageFailuresAndCanRetry() async throws {
+        let name = "mboard.review." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        defer {
+            defaults.removePersistentDomain(forName: name)
+            try? FileManager.default.removeItem(at: root)
+        }
+        let folder = root.appendingPathComponent("history")
+        let held = root.appendingPathComponent("held")
+        let file = folder.appendingPathComponent("words.json")
+        let store = LearnedWordStore(defaults: defaults, file: file)
+        store.record("first", language: .english)
+        store.record("second", language: .english)
+        let original = await store.ranked(for: .english)
+        XCTAssertEqual(Set(original), ["first", "second"])
+
+        // The history folder is temporarily unavailable. Both edits must report failure.
+        try FileManager.default.moveItem(at: folder, to: held)
+        try Data().write(to: folder)
+        let refused = expectation(description: "failed removals")
+        refused.expectedFulfillmentCount = 2
+        store.forget("first", language: .english) { saved in
+            XCTAssertFalse(saved)
+            refused.fulfill()
+        }
+        store.clear { saved in
+            XCTAssertFalse(saved)
+            refused.fulfill()
+        }
+        await fulfillment(of: [refused], timeout: 5)
+        try FileManager.default.removeItem(at: folder)
+        try FileManager.default.moveItem(at: held, to: folder)
+        let restored = await store.ranked(for: .english)
+        XCTAssertEqual(Set(restored), ["first", "second"])
+
+        let saved = expectation(description: "successful retries")
+        saved.expectedFulfillmentCount = 2
+        store.forget("first", language: .english) { success in
+            XCTAssertTrue(success)
+            saved.fulfill()
+        }
+        let remaining = await store.ranked(for: .english)
+        XCTAssertEqual(remaining, ["second"])
+        store.clear { success in
+            XCTAssertTrue(success)
+            saved.fulfill()
+        }
+        await fulfillment(of: [saved], timeout: 5)
+        let reopened = LearnedWordStore(defaults: defaults, file: file)
+        let empty = await reopened.ranked(for: .english)
+        XCTAssertTrue(empty.isEmpty)
+    }
+
     func testClearSurvivesWriteFromPreviouslyLoadedInstance() async throws {
         let name = "mboard.review." + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
