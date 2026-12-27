@@ -13,6 +13,12 @@ internal class History {
     private val words = linkedMapOf<String, Word>()
     private fun key(text: String, regional: RegionalLanguage?) = (regional?.code.orEmpty() + ":" + text.lowercase())
     val names get() = words.values.map { it.word }.distinct().sorted()
+    fun copy() = History().also { copy ->
+        for ((key, w) in words) {
+            copy.words[key] = Word(w.word, w.uses, w.weight, w.date, w.regional, w.context.toMutableMap())
+        }
+    }
+
     fun forget(name: String) {
         words.entries.removeAll { it.value.word.equals(name, ignoreCase = true) }
         for (word in words.values) word.context.remove(name.lowercase())

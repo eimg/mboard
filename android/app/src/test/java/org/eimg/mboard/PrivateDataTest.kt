@@ -893,9 +893,9 @@ class PrivateDataTest {
 
     @Test fun learningRequiresOptInAndBothEraseActionsPersist() {
         val prefs = Prefs(app)
-        fun entries(forget: String? = null, clear: Boolean = false): List<String> {
+        fun entries(forget: String? = null, clear: Boolean = false, expectedSuccess: Boolean = true): List<String> {
             var words: List<String>? = null
-            WordStore.edit(app, forget, clear) { items, ok -> assertTrue(ok); words = items }
+            WordStore.edit(app, forget, clear) { items, ok -> assertEquals(expectedSuccess, ok); words = items }
             await("Personal dictionary") { words != null }
             return words!!
         }
@@ -912,6 +912,19 @@ class PrivateDataTest {
         prefs.set("suggest", false)
         WordStore.record(app, "Another", null, true, false)
         assertEquals(listOf("Example", "Sample"), entries())
+        // A blocked rename can fail silently in AtomicFile.finishWrite.
+        val prior = file.resolveSibling("prior")
+        assertTrue(file.renameTo(prior))
+        assertTrue(file.mkdir())
+        val blocker = file.resolve("block").apply { writeText("busy") }
+        try {
+            assertEquals(listOf("Example", "Sample"), entries(forget = "Example", expectedSuccess = false))
+            assertEquals(listOf("Example", "Sample"), entries(clear = true, expectedSuccess = false))
+        } finally {
+            blocker.delete()
+            file.delete()
+            assertTrue(prior.renameTo(file))
+        }
         assertEquals(listOf("Sample"), entries(forget = "Example"))
         assertFalse(file.readBytes().decodeToString().contains("example", true))
         assertTrue(entries(clear = true).isEmpty())

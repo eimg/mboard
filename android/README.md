@@ -181,6 +181,8 @@ For Mon, `LayoutsTest.monDirectKeysAndStacks` checks holds with and without Numb
 
 For keyboard switching, `KeyboardTest` checks transient navigation bar changes, matching screen sizes and immediate input after replacing an active keyboard view. See the device checklist for a switch between two keyboard apps.
 
+Run `PrivateDataTest.learningRequiresOptInAndBothEraseActionsPersist` to check that Forget and Clear remain retryable after a storage failure.
+
 For Saved Text recovery and exact Unicode storage, run `./gradlew :app:testDebugUnitTest --tests '*PrivateDataTest.savedText*' --tests '*KeyboardTest.savedText*'`.
 
 For key feedback, include `GestureTest` and `BoundaryTest`. Check both custom vibration modes and Reset with the [device checklist](DEVICE_CHECKLIST.md). The globe drag test checks that a continuous press reaches the first choice even when the list needs to scroll. Check overlapping taps, character-to-alternate transitions and no previews in passwords. With one keyboard enabled, a quick Space swipe should neither insert text nor switch languages. Compare System and MBoard with Touch sounds off, preview all three levels and check typing in silent and vibrate modes. The bundled `key_tap.wav` is the trimmed mono Mechanical sample from [Kenney’s UI Audio](https://kenney.nl/assets/ui-audio) (`click4.wav`, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)).

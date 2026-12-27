@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.util.AtomicFile
+import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.util.concurrent.Executors
@@ -15,7 +16,7 @@ import org.json.JSONArray
 internal object WordStore {
     private val executor = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
-    private val memory = History()
+    private var memory = History()
     private var loaded = false
     private var dictionary: Lexicon? = null
     private var regionalList: Pair<RegionalLanguage, RegionalWordList>? = null
@@ -30,17 +31,21 @@ internal object WordStore {
         return memory
     }
 
-    private fun persist(context: Context): Boolean {
+    private fun persist(context: Context, words: History = memory, verify: Boolean = false): Boolean {
         val output = file(context)
         val stream = try { output.startWrite() } catch (_: Exception) { return false }
-        return try {
-            memory.save(DataOutputStream(stream))
+        val data = ByteArrayOutputStream()
+        try {
+            words.save(DataOutputStream(data))
+            data.writeTo(stream)
             output.finishWrite(stream)
-            true
         } catch (_: Exception) {
             output.failWrite(stream)
-            false
+            return false
         }
+        // AtomicFile can log a failed rename without throwing. Confirm explicit
+        // deletions before retiring the original list and its retry actions.
+        return !verify || runCatching { output.readFully().contentEquals(data.toByteArray()) }.getOrDefault(false)
     }
 
     fun shortcuts(prefs: Prefs): List<Shortcut> = runCatching {
@@ -64,17 +69,21 @@ internal object WordStore {
             val words = history(app)
             val success = when {
                 clear -> {
-                    words.clear()
-                    file(app).delete()
-                    !file(app).baseFile.exists()
+                    val store = file(app)
+                    store.delete()
+                    val base = store.baseFile
+                    val deleted = !base.exists() && !base.resolveSibling(base.name + ".bak").exists() &&
+                        !base.resolveSibling(base.name + ".new").exists()
+                    if (deleted) words.clear()
+                    deleted
                 }
                 forget != null -> {
-                    words.forget(forget)
-                    persist(app)
+                    val changed = words.copy().apply { forget(forget) }
+                    persist(app, changed, verify = true).also { if (it) memory = changed }
                 }
                 else -> true
             }
-            val result = words.names
+            val result = memory.names
             main.post { show(result, success) }
         }
     }
