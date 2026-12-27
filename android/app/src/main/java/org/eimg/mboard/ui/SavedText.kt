@@ -16,6 +16,7 @@ import android.widget.ScrollView
 import android.widget.Toast
 import org.eimg.mboard.R
 import org.eimg.mboard.engine.VerifiedEdits
+import org.eimg.mboard.engine.isWellFormedUtf16
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -33,7 +34,7 @@ internal fun String.previewPrefix(limit: Int): String {
 internal data class Snippet(val text: String, val title: String = "", val pinned: Boolean = false,
     val id: String = UUID.randomUUID().toString()) {
     val valid get() = text.isNotBlank() && text.length <= 4096 && title.length <= 80 &&
-        '\u0000' !in text && '\u0000' !in title
+        '\u0000' !in text && '\u0000' !in title && text.isWellFormedUtf16() && title.isWellFormedUtf16()
     val caption get() = (if (pinned) "★ " else "") + title.ifBlank { text.previewPrefix(96) }
 }
 
@@ -47,13 +48,18 @@ internal class SavedText(context: Context) {
 
     fun load(): List<Snippet>? = synchronized(SavedText::class.java) {
         runCatching {
-            if (!file.baseFile.exists()) return emptyList()
-            val data = JSONArray(file.readFully().decodeToString())
+            // Let AtomicFile restore a legacy backup before deciding the library is empty.
+            val bytes = try { file.readFully() } catch (missing: java.io.FileNotFoundException) {
+                if (file.baseFile.exists() || File(file.baseFile.path + ".bak").exists()) throw missing
+                return emptyList()
+            }
+            val data = JSONArray(bytes.decodeToString(throwOnInvalidSequence = true))
             require(data.length() <= LIMIT)
             List(data.length()) { index ->
                 val item = data.getJSONObject(index)
-                Snippet(item.getString("text"), item.getString("title"), item.getBoolean("pinned"),
-                    item.getString("id"))
+                // JSONObject.getString also coerces null, numbers and objects into text.
+                Snippet(item.get("text") as String, item.get("title") as String, item.get("pinned") as Boolean,
+                    item.get("id") as String)
             }.also { require(valid(it)) }
         }.getOrNull()
     }
@@ -66,14 +72,18 @@ internal class SavedText(context: Context) {
                 data.put(JSONObject().put("id", it.id).put("text", it.text)
                     .put("title", it.title).put("pinned", it.pinned))
             }
+            val bytes = data.toString().encodeToByteArray(throwOnInvalidSequence = true)
             val out = file.startWrite()
             try {
-                out.write(data.toString().encodeToByteArray())
+                out.write(bytes)
                 file.finishWrite(out)
             } catch (e: Exception) {
                 file.failWrite(out)
                 throw e
             }
+            // finishWrite can log a failed rename without throwing. Only dismiss
+            // the editor or remove a recent copy after the new contents are visible.
+            check(file.readFully().contentEquals(bytes))
         }.isSuccess
     }
 }

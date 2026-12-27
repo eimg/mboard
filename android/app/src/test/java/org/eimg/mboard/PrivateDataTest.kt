@@ -36,13 +36,44 @@ import android.view.inspector.WindowInspector
 import org.eimg.mboard.ui.SpeechMenuActivity
 import org.eimg.mboard.ui.RegionalLanguages
 import org.eimg.mboard.ui.SavedAudioActivity
+import org.eimg.mboard.ui.SavedText
 import org.eimg.mboard.ui.SavedTextActivity
+import org.eimg.mboard.ui.Snippet
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @LooperMode(LooperMode.Mode.PAUSED)
 class PrivateDataTest {
     private val app by lazy { RuntimeEnvironment.getApplication() }
+    @Test fun savedTextRecoversInterruptedWriteBeforeAcceptingAnotherEdit() {
+        val store = SavedText(app)
+        val saved = listOf(Snippet("မင်္ဂလာပါ 👋"))
+        assertTrue(store.save(emptyList(), saved))
+        val file = app.noBackupFilesDir.resolve("saved-text.json")
+        // Older AtomicFile implementations move the last good file aside first.
+        assertTrue(file.renameTo(app.noBackupFilesDir.resolve("saved-text.json.bak")))
+        assertFalse(store.save(emptyList(), listOf(Snippet("stale"))))
+        assertEquals(saved, store.load())
+        assertTrue(store.save(saved, emptyList()))
+    }
+
+    @Test fun savedTextRefusesLossyUnicodeRoundTrips() {
+        val store = SavedText(app)
+        val saved = listOf(Snippet("keep"))
+        assertTrue(store.save(emptyList(), saved))
+        assertFalse(store.save(saved, listOf(Snippet("bad\uD800"))))
+        assertFalse(store.save(saved, listOf(Snippet("ok", "bad\uDC00"))))
+        val file = app.noBackupFilesDir.resolve("saved-text.json")
+        val bytes = file.readBytes()
+        bytes[bytes.decodeToString().indexOf("keep")] = 0xff.toByte()
+        file.writeBytes(bytes)
+        assertNull(store.load())
+        assertFalse(store.save(emptyList(), saved))
+        assertArrayEquals(bytes, file.readBytes())
+        file.writeText("""[{"id":"1","text":null,"title":"","pinned":false}]""")
+        assertNull(store.load())
+    }
+
     private fun await(description: String, check: () -> Boolean) {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15)
         do {
