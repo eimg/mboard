@@ -210,6 +210,8 @@ Check an absent model, cancellation, retry, and reuse in both installation order
 
 ## Check direct keyboard dictation
 
+Run `swift test --filter ProQuotaTests` for the Personal envelope and quota presentation. On a simulator with synthetic replies, verify that switching to Personal stays off, the password field remains masked and Done never enables access. Check the two model choices, a failed replacement, removal, an expired selection, shared exhaustion, an uncapped key and refresh failure with VoiceOver and large type. Check cancellation when navigating away. Verify the legacy switch stays off for Personal. Never enter a real key or contact the live service during fixture tests.
+
 For iOS Pro changes, run these MBoardUITests with local fixtures and Pro disabled. They make no paid calls.
 
 - `TypingTests/testProSetup` checks that opening the mode guide leaves Pro off, first-time and returning setup, automatic focus, keyboard dismissal, cancellation and clearing the code.

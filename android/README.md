@@ -14,6 +14,12 @@ If you used the built-in Htet Myat voice, download it once after updating. Exist
 
 ## MBoard Pro
 
+For **Personal**, leave Pro off, choose Personal and request model choices. Select the voice and text models, enter an OpenRouter inference key and tap Enable Pro. Personal requires verified boot and hardware proof without an invitation. MBoard passes your key and requested content through its server to OpenRouter. Your key pays for processing. Turn Pro off before changing the models or replacing or removing the key. Check remaining key limits and usage under the switch. Refresh manually or reopen enabled settings. Managed shows your installation’s daily percentage and local reset time.
+
+Run `./gradlew :app:testDebugUnitTest --tests '*ProSetupTest' --tests '*PolicyTest'` for invitation and Personal setup, failed validation, missing encrypted storage, legacy switch isolation and quota. With synthetic responses on a disposable emulator, check TalkBack, large type, rotation, permission denial, refresh cancellation and offline recovery. Verify ciphertext only under no-backup storage and removal after deletion. Keep live keys out of tests.
+
+### Managed
+
 MBoard Pro adds optional online tools. On a supported device, choose **MBoard → Pro**, turn on **MBoard Pro**, enter your invitation code and tap **Enable Pro**. Allow microphone access. Turning Pro off keeps your device registration. Turning it back on checks access over the internet. You only need another code if your registration has ended or is missing. The official Play app and the Play-signed direct APK verify automatically using Android hardware key attestation. Pro requires a supported Google-rooted hardware proof. Phones with an unlocked bootloader that report Android’s ORANGE boot state can use the same activation steps. These installations share an additional daily spending limit. Unsupported proofs and failed boot states cannot enroll. Existing development pins remain restricted to their approved keys. Ordinary typing and the standard microphone continue to work offline.
 
 Run `PolicyTest` to check the challenge binding and `VisualTest.setupAndPalettes` to check that Done cannot activate Pro. Run `ProSetupTest` for returning users, microphone denial, retry, registration loss and disabling during a status check. Test initial enrollment on a supported device using a Play-signed build. A debug build cannot substitute for release verification.

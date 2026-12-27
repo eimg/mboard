@@ -118,7 +118,14 @@ With Full Access, tap the keyboard setup action and open MBoard within five minu
 
 ## MBoard Pro on iOS
 
-To use optional online voice tools in a Pro-enabled build, open **MBoard → Pro**, read the Burmese notices and turn on **MBoard Pro**. On first use, enter your invitation code in the sheet and tap **Enable MBoard Pro**. Allow microphone access and enable Full Access in iOS keyboard settings. Once enrolled, use the switch on this same screen to turn Pro on or off. Turning it back on checks your device registration.
+Open **MBoard → Pro** and read the Burmese notices. Choose a mode while Pro is off.
+
+- **Managed** uses an invitation. Turn on **MBoard Pro**, enter the code on first use and tap **Enable MBoard Pro**.
+- **Personal** requires device verification without an invitation. Load the OpenRouter model list, choose voice and text models, enter your inference key and turn on Pro. MBoard passes your key and the content needed for your request through its server to OpenRouter. Usage can cost money. Turn Pro off to replace or remove the key.
+
+Under the enabled switch, check your Managed daily percentage or your Personal key limits and usage. Reopen Pro or tap refresh for a new snapshot.
+
+Allow microphone access and enable Full Access in iOS keyboard settings. Once enrolled, use the switch on this same screen to turn Pro on or off. Turning it back on checks your device registration.
 
 - A small dot in your theme color marks the toolbar microphone when dictation is online. Tap the microphone to start recording immediately. Lighter text shows the on-device preview as you speak. Pause or tap Stop. The online result may differ. Pro inserts the finished phrase at the unchanged cursor. Check the words and tap Undo if needed. If Pro is slow or the connection fails, tap the **Offline** result when available to insert it instead. A later reply cannot overwrite it.
 - Open **Language Tools** to review before inserting. The center mic adds a phrase to the preview. The speaking head writes or edits from an instruction. Tap **∞** for continuous dictation in segments, then Stop. If the connection fails, recording stops and the panel adds any speech it can recover offline to the draft. Review it before inserting.

@@ -17,7 +17,7 @@ In 0.8.5, choose your keyboards in **MBoard → ကီးဘုတ်ဘာသ�
 
 From 0.8.0, enable **Emoji တန်း (Emoji Row)** below Number Row in Keyboard Preferences. If there is too little room, the keyboard hides the row to keep the keys usable.
 
-For optional online dictation, open **MBoard → Pro**. Keep your invitation code private. Hold a marked mic until **Offline** appears, then release to dictate offline once. In **Language Tools**, tap **Pro Mode** to use Offline for that session. Turn Pro off for offline use by default.
+For optional online dictation, open **MBoard → Pro**. Keep your invitation code or Personal inference key private. Never include either in a support request. Turn Pro off before switching modes or changing a key. Hold a marked mic until **Offline** appears, then release to dictate offline once. In **Language Tools**, tap **Pro Mode** to use Offline for that session. Turn Pro off for offline use by default.
 
 In 0.8.0, the bookmark stays beside Quick Paste. Open **MBoard logo → Saved Text** when suggestions hide it. With Full Access off, add or edit entries in **MBoard → သိမ်းထားသောစာများ** (in 0.7.0 and 0.7.1, **Keyboard Preferences → Saved Text**). Turn off **MBoard logo → Keyboard Options → Quick Paste** to hide the temporary Paste button. Undo appears only when MBoard can verify the insertion.
 
