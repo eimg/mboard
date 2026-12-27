@@ -2222,6 +2222,25 @@ class KeyboardTest {
         assertTrue(view.descendants().any { it.contentDescription == "Saved Text" })
     }
 
+    @Test fun immediateSpaceAcknowledgementDoesNotMoveTheShanSyllableStart() {
+        prefs.set("shn", true)
+        val field = start(text = "B A") { delegate ->
+            object : InputConnectionWrapper(delegate, false) {
+                override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+                    val accepted = super.commitText(text, newCursorPosition)
+                    if (text == " ") service.onUpdateSelection(1, 1, 2, 2, -1, -1)
+                    return accepted
+                }
+            }
+        }
+        field.setSelection(1)
+        tap("Switch to English", "Switch to Shan", "ႄ")
+        assertEquals("B ႄ A", field.text.toString())
+        service.onUpdateSelection(2, 2, 3, 3, 2, 3)
+        tap("တ", "ႉ", "ႄ", "တ", "ႉ")
+        assertEquals("B တႄႉတႄႉ A", field.text.toString())
+    }
+
     @Test fun delayedAckCannotBreakTheNextSyllable() {
         val field = start()
         tap("က", "ေ")

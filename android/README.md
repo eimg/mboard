@@ -183,7 +183,7 @@ For keyboard switching, `KeyboardTest` checks transient navigation bar changes, 
 
 Run `PrivateDataTest.learningRequiresOptInAndBothEraseActionsPersist` to check that Forget and Clear remain retryable after a storage failure.
 
-For synchronous editor restarts during ordinary typing, Delete, automatic spacing, composition release and dictation, run `./gradlew :app:testDebugUnitTest --tests '*ConnectionStressTest' --tests '*KeyboardTest.ordinaryKeysCannot*' --tests '*KeyboardTest.automaticSpaceCannot*' --tests '*KeyboardTest.finishingCompositionCannot*' --tests '*KeyboardTest.dictationReadback*'`.
+For immediate selection callbacks and synchronous editor restarts during ordinary typing, Delete, automatic spacing, composition release and dictation, run `./gradlew :app:testDebugUnitTest --tests '*ConnectionStressTest' --tests '*KeyboardTest.ordinaryKeysCannot*' --tests '*KeyboardTest.automaticSpaceCannot*' --tests '*KeyboardTest.immediateSpace*' --tests '*KeyboardTest.finishingCompositionCannot*' --tests '*KeyboardTest.dictationReadback*'`.
 
 For Saved Text recovery and exact Unicode storage, run `./gradlew :app:testDebugUnitTest --tests '*PrivateDataTest.savedText*' --tests '*KeyboardTest.savedText*'`.
 

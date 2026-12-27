@@ -107,9 +107,10 @@ internal class Session(private val editor: Editor) {
 
     fun commitLiteral(key: String) {
         if (!finish()) return
-        val epoch = editor.epoch
+        // An editor can report the actual selection from inside commitText.
+        // Predict first so that an immediate callback or restart always wins.
+        if (start >= 0) start += key.length
         editor.commit(key)
-        if (epoch == editor.epoch && start >= 0) start += key.length
     }
 
     fun type(key: String, correctAA: Boolean = false, context: String = "", mayReviseWa: Boolean = false,
