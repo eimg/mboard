@@ -440,7 +440,7 @@ async def invoke(state, body, authorized, personal=None):
     elif not audio:
         pref["max_price"] = {"prompt": 0.16, "completion": 0.65, "request": 0}
     reserve = VOICE_HOLD if audio else WRITING_HOLD
-    kid = authorized()
+    kid = await authorized()
     if not personal:
         reservation = state.ledger.reserve(reserve, kid)
     res = await state.client.post(
@@ -778,7 +778,11 @@ async def handle(request: Request):
             state.inflight.metrics["client_limit"] += 1
         return reject(result, 60)
 
-    def authorized():
+    async def authorized():
+        # Route discovery and an earlier model call can both outlive the keyboard.
+        # Check the connection before reserving or sending each inference, including retries.
+        if await request.is_disconnected():
+            raise ClientDisconnect()
         if PAUSED.exists():
             raise InterruptedError()
         if not lookup(kid):
@@ -794,17 +798,15 @@ async def handle(request: Request):
         recovery_event("throttle")
         return reject(429)
     try:
-        authorized()
-        if await request.is_disconnected():
-            return reject(408)
+        await authorized()
         async with asyncio.timeout(50):
             if data.op == "status":
                 quota = await key_quota(state, personal) if personal.provider == "OpenRouter" else {}
-                authorized()
+                await authorized()
                 # A legacy profile must still have an eligible zero-retention
                 # route for each saved model, even if its IDs remain allowlisted.
                 options = await byok.discover(state, personal) if personal.providerPolicy else await catalog(state)
-                authorized()
+                await authorized()
                 if testing:
                     return dict(configured=True, catalog=options, quota=quota)
                 byok.require_selection(personal, options)
@@ -819,16 +821,16 @@ async def handle(request: Request):
                     {"model": SPEECH_MODEL, "language": "my", "input_audio": speech.wav_data(pcm)},
                     authorized, personal,
                 )
-                authorized()
+                await authorized()
                 out.update(raw=raw, speechMS=round((time.monotonic() - t) * 1000))
                 if data.op == "dictate":
                     return dict(out, text=raw)
-            if await request.is_disconnected():
-                return reject(408)
             t = time.monotonic()
             text = await write(state, data, raw, authorized, personal)
-            authorized()
+            await authorized()
             return dict(out, text=text, writingMS=round((time.monotonic() - t) * 1000))
+    except ClientDisconnect:
+        return reject(408)
     except byok.InvalidModel:
         return reject(406)
     except byok.InvalidKey:

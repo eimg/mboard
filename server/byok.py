@@ -201,7 +201,7 @@ async def invoke(state, body, authorized, profile, audio):
     model = profile.voice if audio else profile.writing
     auth = headers(profile)
     client = state.client
-    authorized()
+    await authorized()
     if profile.provider == "Google Gemini":
         reply = checked(await client.post(f"{GEMINI}/{model}:generateContent", headers=auth,
                                           json=gemini_body(body, audio)))

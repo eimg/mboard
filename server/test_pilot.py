@@ -180,6 +180,17 @@ class PrivatePilot(unittest.TestCase):
             access.assert_called_once()
         self.assertEqual(self.state.inflight.metrics["cleanup_error"], 1)
 
+    def test_disconnect_during_route_lookup_avoids_upload_and_hold(self):
+        with (
+            patch.object(pilot, "eligible", return_value=["digitalocean"]) as lookup,
+            patch.object(pilot.Request, "is_disconnected", side_effect=lambda: lookup.await_count > 0),
+        ):
+            response = self.post(b'{"op":"style","style":"Polite","draft":"sample"}')
+        self.state.client.post.assert_not_awaited()
+        self.assertEqual(response.status_code, 408)
+        self.assertIsNone(self.db.execute("SELECT * FROM budget").fetchone())
+        self.assertFalse(self.state.inflight.active)
+
     def test_revoke_while_waiting_for_provider(self):
         async def route(*args, **kwargs):
             self.db.execute("UPDATE codes SET state='revoked'")
@@ -324,6 +335,29 @@ class PrivatePilot(unittest.TestCase):
         for call in calls:
             self.assertTrue(call.kwargs["json"]["provider"]["zdr"])
         self.assertNotIn(data["draft"], str(list(self.db.iterdump())))
+
+    def test_disconnected_intent_does_not_retry_an_echo(self):
+        self.state.routes = {(pilot.MODEL, "digitalocean"), (pilot.SPEECH_MODEL, "elevenlabs")}
+        self.state.fresh = time.monotonic() + 60
+        instruction = "tell them ten"
+        post = self.state.client.post
+        post.side_effect = [
+            SimpleNamespace(raise_for_status=lambda: None, json=lambda: {"text": instruction}),
+            SimpleNamespace(raise_for_status=lambda: None, json=lambda: {
+                "choices": [{"finish_reason": "stop", "message": {"content": instruction}}]}),
+        ]
+        body = dict(op="intent", cloud=True, draft="sample", audio=base64.b64encode(bytes(6400)).decode())
+        with (
+            patch.object(pilot.speech, "has_signal", return_value=True),
+            patch.object(pilot.Request, "is_disconnected", side_effect=lambda: post.await_count >= 2),
+        ):
+            response = self.post(json.dumps(body).encode())
+        self.assertEqual(post.await_count, 2)
+        self.assertEqual(response.status_code, 408)
+        # Keep both existing holds when the mock supplies no usage data.
+        self.assertEqual(self.db.execute("SELECT amount FROM budget").fetchone()[0],
+                         pilot.VOICE_HOLD + pilot.WRITING_HOLD)
+        self.assertFalse(self.state.inflight.active)
 
     def test_unusable_provider_text_stays_out_of_managed_replies(self):
         self.state.routes = {(pilot.MODEL, "digitalocean")}
@@ -875,6 +909,19 @@ class PersonalPilot(unittest.TestCase):
             self.assertEqual(call["provider"]["data_collection"], "deny")
             self.assertFalse(call["provider"]["allow_fallbacks"])
         self.assertNotIn(self.secret, str(calls))
+
+    def test_disconnect_during_personal_model_check_avoids_upload(self):
+        self.enroll()
+        request = json.loads(self.body("style", style="Polite", draft="sample"))
+        request["personal"]["providerPolicy"] = True
+        with (
+            patch.object(pilot.byok, "verify_models") as lookup,
+            patch.object(pilot.Request, "is_disconnected", side_effect=lambda: lookup.await_count > 0),
+        ):
+            response = self.post(json.dumps(request).encode())
+        self.state.client.post.assert_not_awaited()
+        self.assertEqual(response.status_code, 408)
+        self.assertFalse(self.state.inflight.active)
 
     def test_provider_policy_across_connection_status_voice_and_text(self):
         import httpx
