@@ -135,10 +135,10 @@ final class LearnedWordStore: @unchecked Sendable {
             data = try Data(contentsOf: url)
         } catch CocoaError.fileReadNoSuchFile {
             decoded = nil
-            guard let legacy = defaults.data(forKey: legacyKey),
-                  let history = try? JSONDecoder().decode(LearnedWords.self, from: legacy)
-            else { return LearnedWords() }
-            return history
+            guard let legacy = defaults.object(forKey: legacyKey) else { return LearnedWords() }
+            // Keep unreadable legacy data until the user explicitly clears it.
+            guard let data = legacy as? Data else { throw CocoaError(.coderReadCorrupt) }
+            return try JSONDecoder().decode(LearnedWords.self, from: data)
         }
         if let decoded, decoded.data == data { return decoded.words }
         let words = try JSONDecoder().decode(LearnedWords.self, from: data)

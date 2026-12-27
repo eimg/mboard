@@ -336,6 +336,28 @@ final class CompletionTests: XCTestCase {
         XCTAssertEqual(words.ranked(for: .english, at: date), ["sample"])
     }
 
+    func testUnreadableLegacyHistorySurvivesNewTypingUntilExplicitClear() async throws {
+        let name = "mboard.review." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(name + ".json")
+        defer {
+            defaults.removePersistentDomain(forName: name)
+            try? FileManager.default.removeItem(at: file)
+        }
+        let key = "learnedCompletions.v1"
+        let damaged = Data("{".utf8)
+        defaults.set(damaged, forKey: key)
+        let store = LearnedWordStore(defaults: defaults, file: file)
+        store.record("later", language: .english)
+        _ = await store.ranked(for: .english)
+        XCTAssertEqual(defaults.data(forKey: key), damaged)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        store.clear()
+        let empty = await store.ranked(for: .english)
+        XCTAssertTrue(empty.isEmpty)
+        XCTAssertNil(defaults.data(forKey: key))
+    }
+
     func testReadsLegacyHistoryAndPersistsTypedPairCounts() async throws {
         let suite = "com.eimg.mboard.tests." + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
