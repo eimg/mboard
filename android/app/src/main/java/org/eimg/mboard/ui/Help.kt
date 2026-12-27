@@ -176,7 +176,7 @@ class Help : MBoardActivity() {
         step("Offline Mode",
             "မြန်မာစကားကို စာပြောင်းရန် မော်ဒယ်ပါပြီးသား ဖြစ်ပါသည်။ ဘာသာပြန်ရန်၊ မြန်မာစာ ဖတ်ပြရန်နှင့် လက်ရေးသုံးရန် လိုအပ်သည့်ဖိုင်များကို Offline Tools မှ ရယူပါ။")
         step("Pro Mode",
-            "MBoard → Pro တွင် ဖွင့်ပါ။ ပထမအကြိမ်တွင် Invitation Code လိုပါသည်။ အစက်ပါသော မိုက်ကို တို့လျှင် ချက်ချင်း အသံဖမ်းပြီး အင်တာနက်မှတစ်ဆင့် အသံကို ပို့ပါမည်။ ဘာသာပြန်ရန် မော်ဒယ် ဒေါင်းလုဒ်လုပ်စရာ မလိုပါ။")
+            "MBoard → Pro တွင် ဖွင့်ပါ။ Managed အတွက် Invitation Code၊ Personal အတွက် ကိုယ်ပိုင် OpenRouter API Key လိုပါသည်။ အစက်ပါသော မိုက်ကို တို့လျှင် ချက်ချင်း အသံဖမ်းပြီး အင်တာနက်မှတစ်ဆင့် အသံကို ပို့ပါမည်။ ဘာသာပြန်ရန် မော်ဒယ် ဒေါင်းလုဒ်လုပ်စရာ မလိုပါ။")
         step("တစ်ကြိမ်သာ Offline သုံးရန်",
             "အစက်ပါသော မိုက်ကို Offline ပေါ်သည်အထိ ဖိထားပြီး လွှတ်မှ ပြောပါ။ မပြောလိုတော့လျှင် ခလုတ်မှ လက်ကို ဘေးသို့ ဆွဲထုတ်ပြီး လွှတ်ပါ။")
         step("Language Tools တွင် ပြောင်းရန်",
@@ -265,12 +265,14 @@ class Help : MBoardActivity() {
                 "It reads nearby text to compose words and suggest completions. Ordinary fields that disable suggestions or provide autocomplete can still show bundled dictionary suggestions without learned words or personal shortcuts. " +
                 "It skips composition and suggestion reads in password and private fields. If you start dictation in a private text field, MBoard checks context for insertion and Undo.")
         step("Optional MBoard Pro",
-            "Pro starts off. It uses the internet and third-party AI. Turn on MBoard Pro and enter your invitation code to register. MBoard sends the code and your device’s public key over HTTPS to MBoard in Singapore. Registration can complete before the microphone prompt. Enabling Pro requires microphone permission and turns on keyboard dictation. " +
+            "Pro starts off. It uses the internet and third-party AI. For Managed, enter your invitation code to register. MBoard sends the code and your device’s public key over HTTPS to MBoard in Singapore. Registration can complete before the microphone prompt. Enabling Pro requires microphone permission and turns on keyboard dictation. " +
                 "To verify this installation, Android Keystore supplies a one-time hardware proof and certificate chain. MBoard checks the app signature and boot state, then discards the proof. The private key stays in Android Keystore. MBoard remembers registration without saving your code. Turning Pro back on or opening Pro settings while enabled checks access and model names without audio or drafts. Unlocked devices repeat hardware verification when turning Pro back on.")
+        step("Personal Pro",
+            "Personal uses device proof without an invitation. Your OpenRouter inference key is encrypted with Android Keystore outside backups. MBoard receives it over signed HTTPS for validation, quota checks and each online operation. MBoard forwards it to OpenRouter in memory. Your key pays for usage. Opening enabled Pro settings checks key usage and available limits. Turn Pro off to replace or remove the key. Removal does not revoke it at OpenRouter.")
         step("What Pro sends",
-            "Opening Language Tools does not record or send text. The microphone and ∞ send audio through MBoard and OpenRouter to ElevenLabs Scribe. Continuous mode sends clips as you speak. " +
+            "Opening Language Tools does not record or send text. The microphone and ∞ send audio through MBoard and OpenRouter to your selected voice model (Managed uses ElevenLabs Scribe). Continuous mode sends clips as you speak. " +
                 "Voice Instruction also sends the transcript and active draft for writing. Refine sends the draft and your choice, including for translation. " +
-                "These writing requests go through OpenRouter to DeepSeek V4.1 Flash on DigitalOcean or Fireworks AI. Providers may process requests outside Singapore. " +
+                "These writing requests go through OpenRouter to the selected text model. Managed uses DeepSeek V4.1 Flash on DigitalOcean or Fireworks AI. Personal choices may also include OpenAI. Providers may process requests outside Singapore. " +
                 "Paste and Restore original draft run on your device. Check the preview before requesting an online edit.")
         step("Pro privacy and controls",
             "MBoard processes audio, transcripts, drafts and replies in memory without saving or logging them on our server. We require zero data retention routes and disallow provider training. " +

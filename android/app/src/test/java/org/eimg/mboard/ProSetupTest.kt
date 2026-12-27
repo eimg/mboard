@@ -9,6 +9,7 @@ import org.eimg.mboard.pro.ProClient
 import org.eimg.mboard.pro.ProError
 import org.eimg.mboard.ui.Prefs
 import org.eimg.mboard.ui.ProSetup
+import org.eimg.mboard.ui.quotaText
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -36,6 +37,62 @@ class ProSetupTest {
             Thread.sleep(5)
         }
         fail("No registration reply")
+    }
+
+    @Test fun personalSetupNeverEnablesLegacySwitchOrStoresFailedKey() {
+        prefs.set("proEnrolled", true)
+        prefs.personal = true
+        prefs.proEnabled = true
+        assertFalse(prefs.flag(Prefs.PRO_ENABLED))
+        // No local credential. The client must fail before attempting a managed operation.
+        assertEquals(424, assertThrows(ProError::class.java) {
+            ProClient(app).refine("synthetic", "Natural")
+        }.status)
+        prefs.proEnabled = false
+        Robolectric.buildActivity(ProSetup::class.java).setup().use {
+            val screen = it.get()
+            var attempts = 0
+            screen.makeClient = {
+                object : ProClient() {
+                    override fun catalog() = JSONObject("""{"provider":"OpenRouter","voices":["v"],"writings":["w"]}""")
+                    override fun personalStatus(profile: JSONObject, activate: Boolean): JSONObject {
+                        check(activate && profile.getString("voice") == "v" && profile.getString("writing") == "w")
+                        attempts++
+                        throw ProError(424)
+                    }
+                }
+            }
+            screen.toggle.performClick()
+            settle { getLatestAlertDialog()?.isShowing == true }
+            val sheet = getLatestAlertDialog()
+            val key = sheet.window!!.decorView.descendants().filterIsInstance<EditText>().single()
+            assertFalse(key.isSaveEnabled)
+            assertTrue(key.transformationMethod is android.text.method.PasswordTransformationMethod)
+            val sample = "sk-or-v1-0123456789abcdef"
+            key.setText(sample)
+            key.onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_DONE)
+            assertEquals(0, attempts)
+            sheet.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            settle { screen.toggle.isEnabled }
+            assertEquals(1, attempts)
+            assertTrue(key.text.isEmpty())
+            assertFalse(prefs.data.all.toString().contains(sample))
+            assertFalse(prefs.proEnabled)
+            assertTrue(prefs.flag("proEnrolled"))
+        }
+    }
+
+    @Test fun quotaKeepsKeyLimitsSeparateFromUsageAndSharedExhaustion() {
+        val missing = quotaText(JSONObject().put("usage", 2), true)
+        assertTrue(missing.contains("$2.0000"))
+        assertFalse(missing.contains("$0.0000"))
+        val key = JSONObject().put("limit_remaining", 5).put("effective_budget", 0)
+        assertTrue(quotaText(key, true).contains("$5.0000"))
+        assertTrue(quotaText(key, true).contains("$0.0000"))
+        val managed = JSONObject().put("percent", 75).put("resetAt", 86400)
+        val normal = quotaText(managed, false)
+        assertTrue(normal.contains("75%"))
+        assertNotEquals(normal, quotaText(managed.put("shared", true), false))
     }
 
     @Test fun registrationSurvivesPermissionDenialAndDisabling() {

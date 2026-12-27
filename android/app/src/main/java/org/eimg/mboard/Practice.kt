@@ -35,7 +35,7 @@ class Practice : MBoardActivity() {
     private lateinit var allowMicrophone: Button
     private lateinit var theme: Button
     private val themeListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == Prefs.PRO_ENABLED) updateProButton()
+        if (key == Prefs.PRO_ENABLED || key == Prefs.PERSONAL) updateProButton()
         if (key == "theme") updateThemeLabel()
     }
     private var syncing = false
