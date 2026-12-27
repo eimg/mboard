@@ -9,6 +9,7 @@ import org.robolectric.RobolectricTestRunner
 import java.util.Random
 
 @RunWith(RobolectricTestRunner::class)
+@org.robolectric.annotation.Config(sdk = [26, 35])
 class ConnectionStressTest {
     private class Host : InputConnectionWrapper(null, false) {
         var reads = 0
@@ -35,7 +36,13 @@ class ConnectionStressTest {
         }
         override fun getExtractedText(request: ExtractedTextRequest?, flags: Int): ExtractedText? {
             reads++
-            return null
+            onRead()
+            return ExtractedText().apply {
+                text = "A😀က"
+                selectionStart = if (selected == 0) 4 else 3
+                selectionEnd = 4
+                partialStartOffset = -1
+            }
         }
         override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
             writes++

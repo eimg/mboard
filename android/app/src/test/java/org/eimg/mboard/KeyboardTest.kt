@@ -20,6 +20,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputBinding
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputConnectionWrapper
@@ -1189,6 +1190,7 @@ class KeyboardTest {
         assertEquals("example.org", field.text.toString())
     }
 
+    @org.robolectric.annotation.Config(sdk = [26, 35])
     @Test fun privateChatAllowsExplicitDictationAndUndoWithoutOrdinaryTextReads() {
         val callbacks = voice()
         val type = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or
@@ -1201,6 +1203,10 @@ class KeyboardTest {
                     android.view.inputmethod.SurroundingText? {
                     reads++
                     return super.getSurroundingText(beforeLength, afterLength, flags)
+                }
+                override fun getExtractedText(request: ExtractedTextRequest?, flags: Int): android.view.inputmethod.ExtractedText? {
+                    reads++
+                    return super.getExtractedText(request, flags)
                 }
                 override fun performEditorAction(actionCode: Int): Boolean = error("Unexpected submission")
             }
@@ -3037,8 +3043,14 @@ class KeyboardTest {
             afterRead?.also { afterRead = null }?.invoke()
             return result
         }
+        override fun getExtractedText(request: ExtractedTextRequest?, flags: Int): android.view.inputmethod.ExtractedText? {
+            val result = super.getExtractedText(request, flags)
+            afterRead?.also { afterRead = null }?.invoke()
+            return result
+        }
     }
 
+    @org.robolectric.annotation.Config(sdk = [26, 35])
     @Test fun dictationReadbackCannotOfferAPhraseToAnotherField() {
         val callbacks = voice()
         lateinit var host: SwitchingHost
@@ -3052,6 +3064,7 @@ class KeyboardTest {
         assertFalse(view.descendants().any { it.contentDescription == "Insert dictation" })
     }
 
+    @org.robolectric.annotation.Config(sdk = [26, 35])
     @Test fun ordinaryKeysCannotFollowAReadIntoAnotherField() {
         for (key in listOf("က", "Delete")) {
             lateinit var host: SwitchingHost

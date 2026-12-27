@@ -15,6 +15,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
+@org.robolectric.annotation.Config(sdk = [26, 35])
 class AndroidTest {
     @Test fun androidEditTextCompositionReplacementAndPrivateReadGuard() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
@@ -52,17 +53,20 @@ class AndroidTest {
 
     @Test fun dictationDoesNotRetryAReadAfterTheHostSwitchesToAPrivateField() {
         lateinit var editor: AndroidEditor
+        var reads = 0
         val connection = object : InputConnectionWrapper(null, true) {
-            override fun getSurroundingText(beforeLength: Int, afterLength: Int, flags: Int): SurroundingText? {
+            private fun switchField(): Nothing? {
+                if (++reads > 1) throw AssertionError("Read from the new private field")
                 editor.restart(false)
                 return null
             }
-            override fun getExtractedText(request: ExtractedTextRequest, flags: Int): Nothing =
-                throw AssertionError("Read from the new private field")
+            override fun getSurroundingText(beforeLength: Int, afterLength: Int, flags: Int): SurroundingText? = switchField()
+            override fun getExtractedText(request: ExtractedTextRequest, flags: Int): android.view.inputmethod.ExtractedText? = switchField()
         }
         editor = AndroidEditor({ connection }) { error("unexpected delete") }
         editor.restart(false, allowExplicitEdits = true)
         assertNull(editor.readForExplicitEdit(256))
         assertNull(editor.readForExplicitEdit(256))
+        assertEquals(1, reads)
     }
 }
