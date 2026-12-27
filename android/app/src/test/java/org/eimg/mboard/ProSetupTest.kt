@@ -238,6 +238,71 @@ class ProSetupTest {
         }
     }
 
+    @org.robolectric.annotation.Config(sdk = [26, 35])
+    @Test fun changingProviderBlocksOldActionsBeforeTheNextLayout() {
+        // The default Robolectric spinner delivers onItemSelected synchronously.
+        val timing = "robolectric.useRealSpinnerSelection"
+        val previous = System.setProperty(timing, "true")
+        try {
+            shadowOf(app).grantPermissions(RECORD_AUDIO)
+            var saved: JSONObject? = null
+            var calls = 0
+            Robolectric.buildActivity(ProSetup::class.java).use { controller ->
+                val screen = controller.get()
+                screen.credential = object : BYOKStore {
+                    override fun exists() = saved != null
+                    override fun read() = checkNotNull(saved)
+                    override fun save(profile: JSONObject) { saved = profile }
+                    override fun remove() { saved = null }
+                }
+                screen.makeClient = {
+                    calls++
+                    object : ProClient() {
+                        override fun testKey(provider: String, key: String, saved: Boolean) =
+                            JSONObject("""{"catalog":{"provider":"$provider","voices":["a"],"writings":["b"]},"quota":{}}""")
+                    }
+                }
+                controller.setup()
+                screen.window.decorView.descendants().filterIsInstance<Button>()
+                    .single { it.text.startsWith("BYOK") }.performClick()
+                main.idle()
+                val root = getLatestAlertDialog().window!!.decorView
+                val field = root.descendants().filterIsInstance<EditText>().single()
+                val provider = root.descendants().filterIsInstance<Spinner>().single()
+                val test = root.descendants().filterIsInstance<Button>().single { it.text == "Test Connection" }
+                field.setText("first")
+                provider.setSelection(2)
+                test.performClick()
+                main.idle()
+                assertTrue(field.text.isEmpty())
+                assertEquals(0, calls)
+
+                field.setText("second")
+                test.performClick()
+                fun use() = root.descendants().filterIsInstance<Switch>().singleOrNull { it.text == "Use BYOK" }
+                settle { use()?.isEnabled == true }
+                assertEquals(1, calls)
+                val old = checkNotNull(use())
+                provider.setSelection(1)
+                old.performClick()
+                main.idle()
+                assertNull(saved)
+                assertFalse(prefs.personal || prefs.proEnabled)
+                assertTrue(field.text.isEmpty())
+
+                field.setText("third")
+                test.performClick()
+                settle { use()?.isEnabled == true }
+                checkNotNull(use()).performClick()
+                assertTrue(prefs.personal && prefs.proEnabled)
+                assertEquals(provider.selectedItem, saved?.getString("provider"))
+                assertEquals("third", saved?.getString("key"))
+            }
+        } finally {
+            if (previous == null) System.clearProperty(timing) else System.setProperty(timing, previous)
+        }
+    }
+
     @Test fun byokSwitchesOnlyAfterConfirmationAndDeletionDoesNotEnableOtherBilling() {
         shadowOf(app).grantPermissions(RECORD_AUDIO)
         prefs.set("proEnrolled", true)

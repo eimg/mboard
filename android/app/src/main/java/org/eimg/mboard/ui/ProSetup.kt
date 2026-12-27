@@ -317,9 +317,13 @@ class ProSetup : MBoardActivity() {
             .setNegativeButton("Close", null).create()
         dialog = sheet
         sheet.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        // Spinner exposes the new selection before onItemSelected clears the previous
+        // provider's key, disclosure and models. Ignore queued actions during that gap.
+        var displayedProvider = provider.selectedItem
         fun isCurrentSetup(): Boolean {
             if (dialog !== sheet || isFinishing || isDestroyed) return false
-            if (prefs.personalRevision == revision && prefs.proSession == session) return true
+            if (prefs.personalRevision == revision && prefs.proSession == session)
+                return provider.selectedItem == displayedProvider
             closeKeyDialog(sheet)
             snapshot = ""
             update()
@@ -493,11 +497,10 @@ class ProSetup : MBoardActivity() {
         }
         field.doAfterTextChanged { invalidate() }
         provider.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            private var selected = provider.selectedItem
             override fun onNothingSelected(parent: AdapterView<*>) {}
             override fun onItemSelected(parent: AdapterView<*>, view: View?, position: Int, id: Long) {
-                if (selected != provider.selectedItem) {
-                    selected = provider.selectedItem
+                if (displayedProvider != provider.selectedItem) {
+                    displayedProvider = provider.selectedItem
                     if (field.text.isEmpty()) invalidate() else field.text.clear()
                 }
             }
