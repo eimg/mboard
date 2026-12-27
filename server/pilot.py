@@ -22,13 +22,15 @@ from fastapi.responses import JSONResponse
 from starlette.requests import ClientDisconnect
 
 import intent
+import refine
 import speech
 from enrollment import PAUSED, RECOVERY_SEATS, Access, Activation, Grant, digest
 from settings import CONFIG
-from voice_schema import MODEL, SPEECH_MODEL, STYLES, SYSTEM, TASKS, Payload
+from voice_schema import MODEL, SPEECH_MODEL, SYSTEM, TASKS, TRANSLATIONS, Payload
 
 ROOT = "https://openrouter.ai/api/v1/"
 HOST = CONFIG.host
+STYLES = refine.STYLES.keys() | TRANSLATIONS.keys()
 ROUTES = {SPEECH_MODEL: ("elevenlabs",), MODEL: ("digitalocean", "fireworks")}
 # USD, in millionths. Keep the reservation on ambiguous provider failures.
 DAY, MONTH = CONFIG.daily_micros, CONFIG.monthly_micros
@@ -348,17 +350,22 @@ async def write(state, data, raw, authorized):
     for attempt in range(2 if data.op == "intent" else 1):
         if data.op == "intent":
             messages = intent.messages(raw, data.draft, retry=bool(attempt))
+            temperature = 0.15
+        elif data.style in refine.STYLES:
+            messages = refine.messages(data.style, data.draft)
+            temperature = refine.temperature(data.style)
         else:
             messages = [
-                {"role": "system", "content": SYSTEM + "\n" + TASKS["style"] + STYLES[data.style]},
+                {"role": "system", "content": SYSTEM + "\n" + TASKS["style"] + TRANSLATIONS[data.style]},
                 {"role": "user", "content": json.dumps({"draft": data.draft}, ensure_ascii=False)},
             ]
+            temperature = 0.15
         text = await invoke(
             state,
             {
                 "model": MODEL,
                 "messages": messages,
-                "temperature": 0.15,
+                "temperature": temperature,
                 "max_tokens": 1500,
                 "reasoning": {"enabled": False},
             },
