@@ -37,9 +37,12 @@ abstract class MBoardActivity : ComponentActivity() {
             theme.applyStyle(org.eimg.mboard.R.style.SystemColors, true)
         }
         super.onCreate(state)
-        // Install the decor before overriding its theme defaults. App brightness
-        // can differ from the device, so match the buttons to our own surface.
-        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = !night
+        // On Android 12, setting only the navigation flag can drop the
+        // theme's status bar flag. Match both sets of icons to the app.
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !night
+            isAppearanceLightNavigationBars = !night
+        }
         window.setBackgroundDrawable(ColorDrawable(palette.base))
         @Suppress("DEPRECATION")
         if (Build.VERSION.SDK_INT < 35) {

@@ -18,6 +18,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
@@ -35,6 +36,7 @@ import org.eimg.mboard.ui.Keys
 import org.eimg.mboard.ui.Prefs
 import org.eimg.mboard.ui.SavedText
 import org.eimg.mboard.ui.Snippet
+import org.eimg.mboard.ui.night
 
 /** Run only on a disposable test image with MBoard enabled. */
 class Smoke : Instrumentation() {
@@ -76,6 +78,13 @@ class Smoke : Instrumentation() {
             }
             matched
         }
+        var contrast = false
+        runOnMainSync {
+            val appearance = activity.window.insetsController?.systemBarsAppearance ?: return@runOnMainSync
+            val darkIcons = appearance and WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS != 0
+            contrast = darkIcons == !activity.night
+        }
+        check(contrast) { "Status bar icons lost contrast against the app background" }
     }
 
     private fun tap(key: String, longPress: Boolean = false) {
