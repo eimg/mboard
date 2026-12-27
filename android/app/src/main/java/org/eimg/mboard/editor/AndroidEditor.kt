@@ -60,7 +60,7 @@ internal enum class EditCommand(val key: Int = 0, val ctrl: Boolean = false, val
 /** Binds a read or transaction to one specific Android input generation. */
 internal class AndroidEditor(private val connection: () -> InputConnection?, private val erase: () -> Unit) :
     EditPort, Editor {
-    var epoch = 0L
+    override var epoch = 0L
         private set
     private var readable = false
     private var explicitEditReadable = false

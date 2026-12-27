@@ -1,6 +1,8 @@
 package org.eimg.mboard.engine
 
 internal interface Editor {
+    // Local-only editors have one lifetime. Android can synchronously restart input.
+    val epoch: Long get() = 0L
     fun mark(value: String): Boolean
     fun finish()
     fun commit(value: String)
@@ -50,9 +52,15 @@ internal class Session(private val editor: Editor) {
         preceding = ""
     }
 
-    fun finish() {
-        if (markedText != text) editor.mark(text)
+    /** False if the host switched input while we were ending the old span. */
+    fun finish(): Boolean {
+        val epoch = editor.epoch
+        if (markedText != text) {
+            editor.mark(text)
+            if (epoch != editor.epoch) return false
+        }
         release()
+        return epoch == editor.epoch
     }
 
     // On an external selection or field change the old span is no longer
@@ -68,9 +76,10 @@ internal class Session(private val editor: Editor) {
     /** A confirmed live selection wins over any delayed callback. */
     fun align(at: Window?) {
         at ?: return
+        val epoch = editor.epoch
         if (composing && (!at.collapsed || !at.left.endsWith(markedText) ||
                 start >= 0 && at.position != start + markedText.length)) release()
-        start = at.position - markedText.length
+        if (epoch == editor.epoch) start = at.position - markedText.length
     }
 
     fun confirms(left: Int, right: Int, from: Int, to: Int) =
@@ -97,9 +106,10 @@ internal class Session(private val editor: Editor) {
     }
 
     fun commitLiteral(key: String) {
-        finish()
+        if (!finish()) return
+        val epoch = editor.epoch
         editor.commit(key)
-        if (start >= 0) start += key.length
+        if (epoch == editor.epoch && start >= 0) start += key.length
     }
 
     fun type(key: String, correctAA: Boolean = false, context: String = "", mayReviseWa: Boolean = false,
@@ -114,11 +124,11 @@ internal class Session(private val editor: Editor) {
         if (digit) {
             if (!allowDigits || !Burmese.acceptsDigit(text, key, preceding, context)) return commitLiteral(key)
         } else if (!Burmese.accepts(key)) return commitLiteral(key)
-        if (text.length >= 64) finish()
+        if (text.length >= 64 && !finish()) return
         if (Burmese.boundary(text, key, preceding)) {
             if (mayReviseWa && key == "ဝ" && waPrefix.isEmpty() && (text.first() in 'က'..'ဪ' || text.first() == 'ႎ')) {
                 waPrefix = text
-            } else finish()
+            } else if (!finish()) return
         }
         if (!composing) preceding = context.takeLast(32)
         prior = text
@@ -149,7 +159,7 @@ internal class Session(private val editor: Editor) {
         val resolvesSign = signOffset > 0 && RegionalLanguage.base(key.first())
         if (markedText.length >= 64 || !resolvesSign && language.boundary(tail, key)) {
             val previous = text.lastOrNull()
-            finish()
+            if (!finish()) return
             afterRegionalLetter = previous?.let(RegionalLanguage::letterOrMark) == true
         } else if (!composing) {
             afterRegionalLetter = context.lastOrNull()?.let(RegionalLanguage::letterOrMark) == true
@@ -216,11 +226,14 @@ internal class Session(private val editor: Editor) {
             (afterRegionalLetter || monPrefix.isNotEmpty()) && monTail.startsWith('ေ')
         else afterRegionalLetter && regional?.pendingSign(next) == true
         markedText = if (separate) "$monPrefix\u200C$monTail" else next
-        if (!editor.mark(markedText)) {
+        val epoch = editor.epoch
+        val accepted = editor.mark(markedText)
+        if (epoch != editor.epoch) return
+        if (!accepted) {
             reset()
             start = -1
-            editor.finish()
             literal = true
+            editor.finish()
         } else if (next.isEmpty()) {
             reset()
             editor.finish()

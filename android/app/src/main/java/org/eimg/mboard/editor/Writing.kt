@@ -117,7 +117,7 @@ internal class Writing(
         if (candidate !in offers || !prefs.suggest || !at.matches(editor.read(320))) return false
         val wasShortcut = offers.any { it.kind == Offer.SHORTCUT }
         val contextWord = trustedPrevious(at, candidate.before, my)
-        session.finish()
+        if (!session.finish()) return false
         clear()
         edits.forget()
         if (!candidate.keep && edits.apply(at, candidate.before, candidate.input, candidate.after,
@@ -149,7 +149,7 @@ internal class Writing(
         if (value == " " && prefs.autoReplace && !literal) {
             val shortcut = Shortcuts.replacements(at, saved).singleOrNull()
             if (shortcut != null) {
-                session.finish()
+                if (!session.finish()) return true
                 val result = edits.apply(at, shortcut.before, shortcut.input.trimEnd(' ') + " ", backspace = true)
                 // A rejected selection can still move the caret or select unrelated
                 // text. Consume this key even when the expansion could not proceed.

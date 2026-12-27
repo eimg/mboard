@@ -183,6 +183,8 @@ For keyboard switching, `KeyboardTest` checks transient navigation bar changes, 
 
 Run `PrivateDataTest.learningRequiresOptInAndBothEraseActionsPersist` to check that Forget and Clear remain retryable after a storage failure.
 
+For synchronous editor restarts during ordinary typing, Delete, automatic spacing, composition release and dictation, run `./gradlew :app:testDebugUnitTest --tests '*ConnectionStressTest' --tests '*KeyboardTest.ordinaryKeysCannot*' --tests '*KeyboardTest.automaticSpaceCannot*' --tests '*KeyboardTest.finishingCompositionCannot*' --tests '*KeyboardTest.dictationReadback*'`.
+
 For Saved Text recovery and exact Unicode storage, run `./gradlew :app:testDebugUnitTest --tests '*PrivateDataTest.savedText*' --tests '*KeyboardTest.savedText*'`.
 
 For key feedback, include `GestureTest` and `BoundaryTest`. Check both custom vibration modes and Reset with the [device checklist](DEVICE_CHECKLIST.md). The globe drag test checks that a continuous press reaches the first choice even when the list needs to scroll. Check overlapping taps, character-to-alternate transitions and no previews in passwords. With one keyboard enabled, a quick Space swipe should neither insert text nor switch languages. Compare System and MBoard with Touch sounds off, preview all three levels and check typing in silent and vibrate modes. The bundled `key_tap.wav` is the trimmed mono Mechanical sample from [Kenney’s UI Audio](https://kenney.nl/assets/ui-audio) (`click4.wav`, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)).

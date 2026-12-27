@@ -2985,6 +2985,102 @@ class KeyboardTest {
         assertTrue(view.descendants().none { it.contentDescription == "Close panel" })
     }
 
+    private class SwitchingHost(base: InputConnection) : InputConnectionWrapper(base, false) {
+        var afterRead: (() -> Unit)? = null
+        override fun getSurroundingText(beforeLength: Int, afterLength: Int, flags: Int): SurroundingText? {
+            val result = super.getSurroundingText(beforeLength, afterLength, flags)
+            afterRead?.also { afterRead = null }?.invoke()
+            return result
+        }
+    }
+
+    @Test fun dictationReadbackCannotOfferAPhraseToAnotherField() {
+        val callbacks = voice()
+        lateinit var host: SwitchingHost
+        val original = start { SwitchingHost(it).also { connection -> host = connection } }
+        tap("Burmese dictation")
+        lateinit var next: EditText
+        host.afterRead = { next = start() }
+        callbacks.single()(VoiceUpdate.Result("ခ"))
+        assertEquals("", original.text.toString())
+        assertEquals("", next.text.toString())
+        assertFalse(view.descendants().any { it.contentDescription == "Insert dictation" })
+    }
+
+    @Test fun ordinaryKeysCannotFollowAReadIntoAnotherField() {
+        for (key in listOf("က", "Delete")) {
+            lateinit var host: SwitchingHost
+            lateinit var replacement: EditText
+            val original = start(text = "က") { SwitchingHost(it).also { connection -> host = connection } }
+            host.afterRead = {
+                replacement = start(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD, "safe")
+            }
+            tap(key)
+            assertEquals("က", original.text.toString())
+            assertEquals("safe", replacement.text.toString())
+            tap("a")
+            assertEquals("safea", replacement.text.toString())
+        }
+    }
+
+    @Test fun automaticSpaceCannotSendTheFollowingKeyToANewField() {
+        var replacement: EditText? = null
+        val original = start(text = "word") { base ->
+            object : InputConnectionWrapper(base, false) {
+                override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+                    val result = super.commitText(text, newCursorPosition)
+                    if (text.toString() == " ") {
+                        replacement = start(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD, "safe")
+                    }
+                    return result
+                }
+            }
+        }
+        tap("က")
+        assertEquals("word ", original.text.toString())
+        assertEquals("safe", checkNotNull(replacement).text.toString())
+    }
+
+    private fun switchWhileFinishingComposition(action: String): EditText {
+        var armed = false
+        var replacement: EditText? = null
+        start { base ->
+            object : InputConnectionWrapper(base, false) {
+                override fun finishComposingText(): Boolean {
+                    val sent = super.finishComposingText()
+                    if (armed) {
+                        armed = false
+                        replacement = start(text = "new field")
+                    }
+                    return sent
+                }
+            }
+        }
+        tap("က")
+        armed = true
+        tap(action)
+        return checkNotNull(replacement)
+    }
+
+    @Test fun finishingCompositionCannotCommitToANewField() {
+        for (action in listOf("Space", "ခ")) {
+            val next = switchWhileFinishingComposition(action)
+            assertEquals("new field", next.text.toString())
+            tap("က")
+            assertEquals("new field က", next.text.toString())
+        }
+    }
+
+    @Test fun finishingCompositionCannotOpenToolsOrRecordInANewField() {
+        val callbacks = voice()
+        switchWhileFinishingComposition("Burmese dictation")
+        assertTrue(callbacks.isEmpty())
+        for (action in listOf("Keyboard tools", "Language Tools")) {
+            switchWhileFinishingComposition(action)
+            assertFalse((view as Keys).showingPanel)
+        }
+    }
+
     @Test fun replacementsAndSensitiveRestart() {
         prefs.set("autoReplace", true)
         prefs.set("suggest", false)
