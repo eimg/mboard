@@ -329,6 +329,8 @@ Use the current store listing in each language as the baseline. Compare it with 
 
 Use the [App Store submission record](APP_STORE.md) for the current release notes, reviewer instructions, screenshot device sizes and validation limitations. All app and extension targets must share the release version and build number. Preserve the established API/cloud distribution signing path; an account-only command may report no local distribution certificate even when API signing works.
 
+In Xcode Organizer, generate a privacy report from the archive. Compare the [app](App/PrivacyInfo.xcprivacy) and [keyboard](Keyboard/PrivacyInfo.xcprivacy) manifests with [Apple’s required reasons](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitypereasons). Both targets use private and App Group defaults, file metadata within their containers and elapsed time. Only the app checks available disk space before installing a translation pack.
+
 Use a disposable simulator with MBoard selected in the practice field, Burmese active, the regional layouts off and the system appearance set to light. Check that setup is complete. Set `device` to the simulator UDID and install the English translation model with English selected as the target. Both store tests are opt-in.
 
 ```sh
