@@ -65,10 +65,13 @@ class Smoke : Instrumentation() {
             val root = uiAutomation.windows.firstOrNull {
                 it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD
             }?.root ?: return@awaitResult false
-            // Android 8–10 include the spoken language in Space's description.
-            // Every Space action in these suites follows a switch to English.
-            val description = if (android.os.Build.VERSION.SDK_INT < 30 && key == "Space")
-                "Space, English" else key
+            // Before API 30 KeyCap includes the state in the spoken name.
+            // These steps use Space in English and turn on an inactive Shift.
+            val description = if (android.os.Build.VERSION.SDK_INT >= 30) key else when (key) {
+                "Space" -> "Space, English"
+                "Shift" -> "Shift, Off"
+                else -> key
+            }
             root.findAccessibilityNodeInfosByText(key).firstOrNull {
                 it.packageName == targetContext.packageName && it.isEnabled && (if (longPress) it.isLongClickable else it.isClickable) &&
                     (it.contentDescription?.toString() == description || it.text?.toString() == key)
