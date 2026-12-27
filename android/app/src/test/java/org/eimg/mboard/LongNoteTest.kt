@@ -63,12 +63,16 @@ class LongNoteTest {
             db.save(null, "short")
             repeat(2) { db.enqueue(NoteBlock(byteArrayOf(0, 1), 12, it > 0, 0, 0), 12345L, true) }
             db.decodeBlock(1) { "First" }
+            assertThrows(IllegalArgumentException::class.java) { db.decodeBlock(2) { "malformed\uD83D" } }
             assertTrue(runCatching { db.commitRecording() }.isFailure)
         }
         Notebook(app).use { db ->
             assertEquals(2, db.pendingBlocks().size)
             assertEquals(" First", db.decodeBlock(1) { error("Already decoded") })
-            db.decodeBlock(2) { "Second" }
+            db.decodeBlock(2) {
+                assertArrayEquals(byteArrayOf(0, 1), it.pcm)
+                "Second"
+            }
             val note = db.commitRecording(42)!!
             assertEquals("First\n\nSecond", note.body)
             assertEquals(42, note.seconds)

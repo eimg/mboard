@@ -143,7 +143,7 @@ For a repository checkout, [prepare the pronunciation assets](../CONTRIBUTING.md
 
 Run `./gradlew :app:testDebugUnitTest --tests "*SavedAudioTest"` to check invalid Save Audio input, pitch, duration and continuity across model windows at all three speeds. Run `KeyboardTest.oversizedOfflineTranslationLeavesReaderAndSaveOnOriginalDraft` for the preview limit after translation. Run `bash ci/smoke.sh saved` on a disposable emulator to check saving a multi-section passage while paused, status and playback of the ready file in the reader, cancelling a queued Play, offline export, playback, share access, recovery from a damaged M4A, playback after removing its voice and deletion.
 
-Run `NotebookTest` for recording retention, damaged expiry metadata, history upgrades and translations. Run `PrivateDataTest.automaticTextRetryDisclosesLostRecording` for text recovery when microphone permission expires after capture and the original recording could not be saved.
+Run `NotebookTest` for recording retention, damaged expiry metadata, history upgrades and lossless note and translation saves. Run `LongNoteTest.replaySkipsCompletedBlocksAndCommitIsAtomic` to verify that a failed decode keeps its audio for retry. Run `PrivateDataTest.automaticTextRetryDisclosesLostRecording` for text recovery when microphone permission expires after capture and the original recording could not be saved.
 
 Run `bash ci/smoke.sh recordings` on a disposable emulator to verify AAC encoding, seeking, muted playback and cleanup at 16 and 48 kHz using generated samples.
 

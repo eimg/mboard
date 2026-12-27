@@ -6,6 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.os.Handler
 import android.os.Looper
+import org.eimg.mboard.engine.isWellFormedUtf16
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -78,7 +79,7 @@ internal class Notebook(app: Context) : SQLiteOpenHelper(app, "voice-notes.db", 
 
     fun save(existing: Note?, text: String, created: Long = System.currentTimeMillis(),
              continuous: Boolean = false, seconds: Int = 0, audio: NoteAudio? = null): Long {
-        require(text.isNotBlank() && text.length <= LIMIT)
+        require(text.isNotBlank() && text.length <= LIMIT && text.isWellFormedUtf16())
         val values = ContentValues().apply { put("body", text) }
         if (existing == null) {
             values.put("stamp", created)
@@ -99,7 +100,7 @@ internal class Notebook(app: Context) : SQLiteOpenHelper(app, "voice-notes.db", 
     }
 
     fun attach(note: Note, language: String, translation: String, overwrite: Boolean = true): Boolean {
-        require(translation.isNotBlank() && translation.length <= LIMIT)
+        require(translation.isNotBlank() && translation.length <= LIMIT && translation.isWellFormedUtf16())
         val db = writableDatabase
         db.beginTransaction()
         try {
@@ -188,6 +189,9 @@ internal class Notebook(app: Context) : SQLiteOpenHelper(app, "voice-notes.db", 
             NoteBlock(it.getBlob(0), it.getInt(1), it.getInt(2) != 0, it.getInt(3), it.getInt(4))
         }
         val text = try { block.format(decode(block)) } finally { block.pcm.fill(0) }
+        // SQLite can consume the next character after a lone surrogate.
+        // Keep the original block available for retry if conversion would be lossy.
+        require(text.isWellFormedUtf16())
         check(writableDatabase.update("pending", ContentValues().apply {
             putNull("pcm")
             put("result", text)

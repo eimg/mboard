@@ -153,6 +153,22 @@ class NotebookTest {
         }
     }
 
+    @Test fun invalidUtf16CannotReplaceSavedNotesOrTranslations() {
+        Notebook(RuntimeEnvironment.getApplication()).use { book ->
+            val text = "note😀 ကေ e\u0301"
+            val first = book.find(book.save(null, text))!!
+            assertEquals(text, first.body)
+            assertTrue(book.attach(first, "en", "Saved"))
+            for (broken in listOf("note\uD83Dend", "note\uDE00end")) {
+                assertThrows(IllegalArgumentException::class.java) { book.save(first, broken) }
+                assertThrows(IllegalArgumentException::class.java) { book.attach(first, "en", broken) }
+                val unchanged = book.find(first.id)!!
+                assertEquals(text, unchanged.body)
+                assertEquals("Saved", unchanged.translation)
+            }
+        }
+    }
+
     @Test fun pagingFilterAndClear() {
         Notebook(RuntimeEnvironment.getApplication()).use { book ->
             repeat(35) { book.save(null, "Note $it", it.toLong()) }
