@@ -706,6 +706,8 @@ class PersonalPilot(unittest.TestCase):
         import httpx
 
         self.enroll()
+        self.state.routes = {(pilot.MODEL, "digitalocean"), (pilot.SPEECH_MODEL, "elevenlabs")}
+        self.state.fresh = time.monotonic() + 300
         data = dict(usage=2.5, limit=None, label=self.secret, limit_reset="weekly",
                     limit_remaining=0, effective_budget=1, extra=self.secret)
         client = self.state.client
@@ -731,6 +733,10 @@ class PersonalPilot(unittest.TestCase):
         self.assertEqual(filtered.json()["quota"]["effective_budget"], 0)
         self.assertEqual(filtered.json()["quota"]["effectiveResetAt"], 1767225600)
         self.assertNotIn(self.secret, filtered.text)
+        # The model IDs are still allowed, but the saved ZDR route has vanished.
+        self.state.routes.remove((pilot.MODEL, "digitalocean"))
+        self.assertEqual(self.post(body).status_code, 406)
+        client.post.assert_not_awaited()
         client.get.return_value = httpx.Response(401, text=self.secret)
         failure = self.post(body)
         self.assertEqual(failure.status_code, 424)
@@ -861,6 +867,7 @@ class PersonalPilot(unittest.TestCase):
 
                 async def upstream(req):
                     calls.append(req)
+                    self.assertNotIn("cookie", req.headers)
                     path = req.url.path
                     auth = req.headers.get("authorization")
                     google = req.headers.get("x-goog-api-key")
@@ -874,7 +881,8 @@ class PersonalPilot(unittest.TestCase):
                         self.assertIsNone(auth)
                     if req.method == "GET":
                         if path.endswith("/key"):
-                            return httpx.Response(200, json={"data": {"usage": 1, "label": key}})
+                            return httpx.Response(200, json={"data": {"usage": 1, "label": key}},
+                                                  headers={"Set-Cookie": "session=synthetic; Path=/"})
                         if path.endswith("whoami-v2"):
                             return httpx.Response(200, json={"type": "user", "name": key})
                         if path.endswith("transcriptions/models"):
@@ -914,7 +922,7 @@ class PersonalPilot(unittest.TestCase):
                     return httpx.Response(200, json={"choices": [
                         {"finish_reason": "stop", "message": {"content": "edited"}}]})
 
-                self.state.client = httpx.AsyncClient(transport=httpx.MockTransport(upstream))
+                self.state.client = pilot.provider_client(transport=httpx.MockTransport(upstream))
                 try:
                     wrong = "OpenAI" if provider != "OpenAI" else "OpenRouter"
                     self.assertEqual(send(dict(test, provider=wrong)).status_code, 400)

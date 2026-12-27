@@ -11,6 +11,7 @@ import time
 from collections import Counter
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from http.cookiejar import CookieJar
 from pathlib import Path
 
 import httpx
@@ -291,6 +292,20 @@ def purge(state):
             state.inflight.metrics["cleanup_error"] += 1
 
 
+class NoProviderCookies(CookieJar):
+    def extract_cookies(self, response, request):
+        # This pool serves different installations, public catalogs and Managed calls.
+        # Never retain a provider session for a subsequent request.
+        pass
+
+
+def provider_client(transport=None):
+    return httpx.AsyncClient(
+        timeout=18, trust_env=False, follow_redirects=False, cookies=NoProviderCookies(),
+        limits=httpx.Limits(keepalive_expiry=45), transport=transport,
+    )
+
+
 @asynccontextmanager
 async def life(app):
     CONFIG.require_deployment()
@@ -303,9 +318,7 @@ async def life(app):
         raise RuntimeError("Missing credential")
     state.refresh_lock = asyncio.Lock()
     state.fresh = 0
-    async with httpx.AsyncClient(
-        timeout=18, trust_env=False, follow_redirects=False, limits=httpx.Limits(keepalive_expiry=45)
-    ) as client:
+    async with provider_client() as client:
         state.client = client
 
         # Purge expired metadata even on an idle pilot.
@@ -783,16 +796,13 @@ async def handle(request: Request):
             if data.op == "status":
                 quota = await key_quota(state, personal) if personal.provider == "OpenRouter" else {}
                 authorized()
-                if personal.providerPolicy:
-                    options = await byok.discover(state, personal)
-                    authorized()
-                    if not testing:
-                        byok.require_selection(personal, options)
-                elif testing:
-                    options = await catalog(state)
-                    authorized()
+                # A legacy profile must still have an eligible zero-retention
+                # route for each saved model, even if its IDs remain allowlisted.
+                options = await byok.discover(state, personal) if personal.providerPolicy else await catalog(state)
+                authorized()
                 if testing:
                     return dict(configured=True, catalog=options, quota=quota)
+                byok.require_selection(personal, options)
                 return dict(out, quota=quota)
             raw = ""
             if pcm:
