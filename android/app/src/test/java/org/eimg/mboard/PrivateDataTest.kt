@@ -61,6 +61,19 @@ class PrivateDataTest {
         assertTrue(store.save(saved, emptyList()))
     }
 
+    @Test fun savedTextBoundsDamagedFilesButAcceptsMaximumEscapedLibrary() {
+        val store = SavedText(app)
+        val items = List(SavedText.LIMIT) { Snippet("a" + "\u0001".repeat(4095), "\u0001".repeat(80)) }
+        assertTrue(store.save(emptyList(), items))
+        assertTrue(store.load() == items)
+        val file = app.noBackupFilesDir.resolve("saved-text.json")
+        val damaged = ("[]" + " ".repeat(4 * 1024 * 1024)).toByteArray()
+        file.writeBytes(damaged)
+        assertNull(store.load())
+        assertFalse(store.save(emptyList(), items))
+        assertTrue(file.readBytes().contentEquals(damaged))
+    }
+
     @Test fun savedTextRefusesLossyUnicodeRoundTrips() {
         val store = SavedText(app)
         val saved = listOf(Snippet("keep"))

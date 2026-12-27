@@ -41,7 +41,20 @@ internal data class Snippet(val text: String, val title: String = "", val pinned
 // Both clients run in the app process. Reject stale edits instead of overwriting newer entries.
 internal class SavedText(context: Context) {
     private val file = AtomicFile(File(context.noBackupFilesDir, "saved-text.json"))
-    companion object { const val LIMIT = 128 }
+    companion object {
+        const val LIMIT = 128
+        // Even if every UTF-16 unit requires a six-byte JSON escape.
+        private const val MAX_BYTES = 4 * 1024 * 1024
+    }
+
+    private fun read() = file.openRead().use { stream ->
+        val size = stream.channel.size()
+        require(size in 1L..MAX_BYTES.toLong())
+        val bytes = ByteArray(size.toInt())
+        java.io.DataInputStream(stream).readFully(bytes)
+        check(stream.read() == -1)
+        bytes
+    }
 
     private fun valid(items: List<Snippet>) = items.size <= LIMIT && items.all { it.valid } &&
         items.map { it.id }.distinct().size == items.size
@@ -49,7 +62,7 @@ internal class SavedText(context: Context) {
     fun load(): List<Snippet>? = synchronized(SavedText::class.java) {
         runCatching {
             // Let AtomicFile restore a legacy backup before deciding the library is empty.
-            val bytes = try { file.readFully() } catch (missing: java.io.FileNotFoundException) {
+            val bytes = try { read() } catch (missing: java.io.FileNotFoundException) {
                 if (file.baseFile.exists() || File(file.baseFile.path + ".bak").exists()) throw missing
                 return emptyList()
             }
@@ -73,6 +86,7 @@ internal class SavedText(context: Context) {
                     .put("title", it.title).put("pinned", it.pinned))
             }
             val bytes = data.toString().encodeToByteArray(throwOnInvalidSequence = true)
+            require(bytes.size <= MAX_BYTES)
             val out = file.startWrite()
             try {
                 out.write(bytes)
@@ -83,7 +97,7 @@ internal class SavedText(context: Context) {
             }
             // finishWrite can log a failed rename without throwing. Only dismiss
             // the editor or remove a recent copy after the new contents are visible.
-            check(file.readFully().contentEquals(bytes))
+            check(read().contentEquals(bytes))
         }.isSuccess
     }
 }

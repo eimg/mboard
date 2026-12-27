@@ -88,6 +88,26 @@ final class KeyboardToolsTests: XCTestCase {
         XCTAssertEqual(try store.changes(since: changed)?.items, [])
     }
 
+    func testSavedTextBoundsDamagedFilesButAcceptsMaximumEscapedLibrary() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = SavedTextStore(root: root)
+        let items = (0..<SavedTextStore.limit).map { _ in
+            SavedText(title: String(repeating: "\u{1}", count: 80),
+                      text: "a" + String(repeating: "\u{1}", count: 4095))
+        }
+        try store.save(items, replacing: [])
+        XCTAssertTrue(try store.load() == items)
+        let previous = try store.changes(since: nil)
+        let file = root.appendingPathComponent("SavedText/items.json")
+        let damaged = Data("[]".utf8) + Data(repeating: 32, count: 4 * 1024 * 1024)
+        try damaged.write(to: file)
+        XCTAssertThrowsError(try store.load())
+        XCTAssertThrowsError(try store.changes(since: previous))
+        XCTAssertThrowsError(try store.save([], replacing: []))
+        XCTAssertTrue(try Data(contentsOf: file) == damaged)
+    }
+
     func testSavedTextRoundTripsAndRejectsInvalidOrStaleChanges() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

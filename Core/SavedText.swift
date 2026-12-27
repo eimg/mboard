@@ -23,6 +23,8 @@ struct SavedText: Identifiable, Codable, Equatable {
 struct SavedTextStore {
     enum Failure: Error { case unavailable, invalid, stale }
     static let limit = 128
+    // 128 titles and bodies need under 4 MiB even at six JSON bytes per UTF-16 unit.
+    private static let maximumBytes = 4 * 1024 * 1024
     var root = KeyboardPreferences.sharedFile?.deletingLastPathComponent()
 
     private var directory: URL? { root?.appendingPathComponent("SavedText", isDirectory: true) }
@@ -37,10 +39,15 @@ struct SavedTextStore {
     private func read() throws -> Data? {
         guard let file = directory?.appendingPathComponent("items.json") else { throw Failure.unavailable }
         do {
-            return try Data(contentsOf: file, options: .mappedIfSafe)
-        } catch CocoaError.fileReadNoSuchFile {
-            return nil
-        }
+            let attributes = try FileManager.default.attributesOfItem(atPath: file.path)
+            guard attributes[.type] as? FileAttributeType == .typeRegular,
+                  let size = attributes[.size] as? NSNumber,
+                  size.int64Value <= Self.maximumBytes else { throw Failure.invalid }
+            let data = try Data(contentsOf: file, options: .mappedIfSafe)
+            guard data.count <= Self.maximumBytes else { throw Failure.invalid }
+            return data
+        } catch CocoaError.fileReadNoSuchFile { return nil }
+        catch CocoaError.fileNoSuchFile { return nil }
     }
 
     private func decode(_ data: Data?) throws -> [SavedText] {
