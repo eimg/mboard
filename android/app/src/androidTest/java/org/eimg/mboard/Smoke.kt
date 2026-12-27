@@ -16,6 +16,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
@@ -58,6 +59,23 @@ class Smoke : Instrumentation() {
             SystemClock.sleep(if (suite == "review") 400 else 80)
         }
         error(if (detail == null) step else "$step (${detail()})")
+    }
+
+    // Wait for the resize before searching the IME accessibility tree.
+    private fun checkPracticeTabs(activity: Practice, visible: Boolean) {
+        if (android.os.Build.VERSION.SDK_INT < 30) return
+        var gap = 0
+        awaitResult("Expected practice tabs visible=$visible", { "viewport gap $gap" }) {
+            var matched = false
+            runOnMainSync {
+                val tabs = activity.requireViewById<View>(android.R.id.tabs)
+                val ime = activity.window.decorView.rootWindowInsets?.isVisible(WindowInsets.Type.ime())
+                val page = tabs.parent as ViewGroup
+                gap = page.height - page.paddingBottom - page.getChildAt(0).bottom
+                matched = ime == !visible && tabs.isShown == visible && gap == (if (visible) tabs.height else 0)
+            }
+            matched
+        }
     }
 
     private fun tap(key: String, longPress: Boolean = false) {
@@ -1011,6 +1029,7 @@ class Smoke : Instrumentation() {
                     activity.getSystemService(InputMethodManager::class.java)
                         .showSoftInput(activity.field, 0)
                 }
+                checkPracticeTabs(activity, visible = false)
                 var checkpoint = 0
                 fun expect(value: String) {
                     checkpoint++
@@ -1236,6 +1255,13 @@ class Smoke : Instrumentation() {
                     expect("3+4=❤️၁က😂😂👍🏽")
                     tap("က")
                     expect("3+4=❤️၁က😂😂👍🏽က")
+                    if (android.os.Build.VERSION.SDK_INT >= 30) {
+                        runOnMainSync {
+                            activity.getSystemService(InputMethodManager::class.java)
+                                .hideSoftInputFromWindow(activity.field.windowToken, 0)
+                        }
+                        checkPracticeTabs(activity, visible = true)
+                    }
                     return@runCatching
                 }
                 tap("ေ")
