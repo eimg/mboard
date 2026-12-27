@@ -55,6 +55,30 @@ final class SavedAudioTests: XCTestCase {
         XCTAssertNil(ReadingLimit.reader.count("က" + String(repeating: "\u{1037}", count: 11_000)))
     }
 
+    func testDamagedMetadataDoesNotHideOtherReadingsOrTriggerSynthesis() throws {
+        let manager = FileManager.default
+        let root = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? manager.removeItem(at: root) }
+        let store = SavedAudioStore(root: root)
+        let good = SavedAudio(text: "မြန်မာ", voice: .shoon, speed: 1)
+        let oversized = SavedAudio(text: "Padded", voice: .thazin, speed: 1)
+        try store.save(good)
+        try store.save(oversized)
+        let file = try store.folder(oversized.id).appendingPathComponent("reading.json")
+        // JSON permits unbounded trailing whitespace. No writer emits such a request.
+        var data = try Data(contentsOf: file)
+        data.append(Data(repeating: 0x20, count: 2 << 20))
+        try data.write(to: file)
+        XCTAssertEqual(try store.load(), [good])
+
+        let directory = try store.folder(UUID()).appendingPathComponent("reading.json")
+        try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data().write(to: root.appendingPathComponent(UUID().uuidString))
+        XCTAssertEqual(try store.load(), [good])
+        XCTAssertTrue(manager.fileExists(atPath: directory.path))
+        XCTAssertEqual(try Data(contentsOf: file), data)
+    }
+
     func testRejectInvalidAndIncompleteItems() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

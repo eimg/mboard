@@ -93,17 +93,26 @@ struct SavedAudioStore {
         guard let root else { throw Failure.unavailable }
         let folders: [URL]
         do {
-            folders = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
+            folders = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey])
         } catch CocoaError.fileReadNoSuchFile { return [] }
         return try folders.compactMap { folder -> SavedAudio? in
             try Task.checkCancellation()
             guard let id = UUID(uuidString: folder.lastPathComponent),
                   id.uuidString == folder.lastPathComponent else { return nil }
-            // Reading requests are immutable. Editing or resaving creates a new ID.
-            if let existing = previous[id] { return existing }
             let data: Data
-            do { data = try Data(contentsOf: folder.appendingPathComponent("reading.json")) }
-            catch CocoaError.fileReadNoSuchFile { return nil } // Still being written or just deleted.
+            do {
+                guard try folder.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true else { return nil }
+                // Reading requests are immutable. Editing or resaving creates a new ID.
+                if let existing = previous[id] { return existing }
+                let file = folder.appendingPathComponent("reading.json")
+                // Bound the read before decoding. Allow six bytes per escaped character plus metadata.
+                let attributes = try FileManager.default.attributesOfItem(atPath: file.path)
+                guard attributes[.type] as? FileAttributeType == .typeRegular,
+                      let size = attributes[.size] as? NSNumber,
+                      size.int64Value <= 6 * ReadingLimit.reader.bytes + 1024 else { return nil }
+                data = try Data(contentsOf: file)
+            } catch CocoaError.fileReadNoSuchFile { return nil } // Still being written or just deleted.
+            catch CocoaError.fileNoSuchFile { return nil }
             guard let item = try? JSONDecoder().decode(SavedAudio.self, from: data),
                   item.id == id, item.valid else { return nil }
             return item
