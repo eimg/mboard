@@ -325,6 +325,23 @@ class PrivatePilot(unittest.TestCase):
             self.assertTrue(call.kwargs["json"]["provider"]["zdr"])
         self.assertNotIn(data["draft"], str(list(self.db.iterdump())))
 
+    def test_unusable_provider_text_stays_out_of_managed_replies(self):
+        self.state.routes = {(pilot.MODEL, "digitalocean")}
+        self.state.fresh = time.monotonic() + 60
+        self.state.key = "synthetic-managed-credential"
+        body = b'{"op":"style","style":"Polite","draft":"sample"}'
+        for case, content in (("credential echo", "response " + self.state.key),
+                              ("invalid Unicode", "response \ud800")):
+            with self.subTest(case=case):
+                self.state.client.post.return_value = SimpleNamespace(
+                    raise_for_status=lambda: None,
+                    json=lambda: {"choices": [{"finish_reason": "stop", "message": {"content": content}}]},
+                )
+                result = self.post(body)
+                self.assertEqual(result.status_code, 503)
+                self.assertNotIn(self.state.key, result.text)
+        self.assertEqual(self.state.client.post.await_count, 2)
+
     def test_routes_and_reservations(self):
         route = {
             "model_id": pilot.MODEL,
@@ -926,6 +943,10 @@ class PersonalPilot(unittest.TestCase):
                 try:
                     wrong = "OpenAI" if provider != "OpenAI" else "OpenRouter"
                     self.assertEqual(send(dict(test, provider=wrong)).status_code, 400)
+                    for ambiguous in ("true", 1):
+                        self.assertEqual(send(dict(test, providerPolicy=ambiguous)).status_code, 400)
+                        invalid = dict(status, personal=dict(profile, providerPolicy=ambiguous))
+                        self.assertEqual(send(invalid).status_code, 400)
                     if provider != "OpenRouter":
                         self.assertEqual(send(dict(test, providerPolicy=False)).status_code, 400)
                     self.assertFalse(calls)

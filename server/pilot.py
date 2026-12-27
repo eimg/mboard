@@ -425,9 +425,10 @@ async def key_quota(state, personal):
 
 async def invoke(state, body, authorized, personal=None):
     audio = body["model"] == SPEECH_MODEL
+    credential = personal.key if personal else state.key
     if personal and personal.providerPolicy:
         text = await byok.invoke(state, body, authorized, personal, audio)
-        return validated_text(text, personal)
+        return validated_text(text, credential)
     if personal:
         body["model"] = personal.voice if audio else personal.writing
     routes = await eligible(state, body["model"])
@@ -445,7 +446,7 @@ async def invoke(state, body, authorized, personal=None):
     res = await state.client.post(
         ROOT + ("audio/transcriptions" if audio else "chat/completions"),
         json={**body, "provider": pref},
-        headers={"Authorization": "Bearer " + (personal.key if personal else state.key)},
+        headers={"Authorization": "Bearer " + credential},
     )
     if personal and res.status_code in (402, 403):
         raise Limit()
@@ -464,10 +465,10 @@ async def invoke(state, body, authorized, personal=None):
         if choice["finish_reason"] != "stop":
             raise ValueError()
         text = choice["message"]["content"]
-    return validated_text(text, personal)
+    return validated_text(text, credential)
 
 
-def validated_text(text, personal):
+def validated_text(text, credential):
     if (
         not isinstance(text, str)
         or len(text) > 5000
@@ -475,8 +476,11 @@ def validated_text(text, personal):
         or not intent.compact(text)
     ):
         raise ValueError()
-    if personal and personal.key in text:
+    if credential in text:
         raise ValueError()
+    # JSON can contain unpaired surrogate escapes. Reject them here, before
+    # sending a transcript to another model or leaving the guarded handler.
+    text.encode("utf-8")
     return text.strip()
 
 
