@@ -589,7 +589,10 @@ private struct BYOKSetup: View {
                     Section {
                         Toggle("Use BYOK", isOn: Binding(get: { selected }, set: { on in
                             if on { task = Task { await commit() } }
-                            else { stop(false) }
+                            else {
+                                cancelRefresh()
+                                stop(false)
+                            }
                         }))
                         .disabled(!selected && !validModels)
                         .accessibilityIdentifier("useBYOK")
@@ -634,7 +637,13 @@ private struct BYOKSetup: View {
                 Text("မော်ဒယ်ပြောင်းလျှင် \(provider) ၏ မူဝါဒအတိုင်း အသံနှင့် စာကို သိမ်းထားနိုင်ပါသည်။ Zero Data Retention ကို အာမမခံပါ။")
             }
             .navigationTitle("BYOK").navigationBarTitleDisplayMode(.inline)
-            .toolbar { SheetCloseItem(identifier: "closeBYOK") { task?.cancel(); dismiss() } }
+            .toolbar {
+                SheetCloseItem(identifier: "closeBYOK") {
+                    task?.cancel()
+                    cancelRefresh()
+                    dismiss()
+                }
+            }
             .onAppear {
                 guard !loaded else { return }
                 loaded = true
@@ -646,7 +655,7 @@ private struct BYOKSetup: View {
             }
             .onDisappear {
                 task?.cancel()
-                refresh?.cancel()
+                cancelRefresh()
                 input = ""
                 saved = nil
             }
@@ -730,9 +739,16 @@ private struct BYOKSetup: View {
         }
     }
 
-    private func invalidate() {
+    // A saved-key check can renew its installation grant and send the key again.
+    // Stop it at the action, before key removal or the sheet dismissal animation.
+    private func cancelRefresh() {
         refresh?.cancel()
+        refresh = nil
         refreshing = false
+    }
+
+    private func invalidate() {
+        cancelRefresh()
         tested = nil
         message = ""
         needsSettings = false
@@ -789,6 +805,7 @@ private struct BYOKSetup: View {
 
 
     private func remove() {
+        cancelRefresh()
         do {
             try save(nil)
             stop(true)

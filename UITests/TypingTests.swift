@@ -4598,6 +4598,7 @@ final class TypingTests: XCTestCase {
 
 extension TypingTests {
     func testSavedBYOKModels() {
+        continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-lastMBoardTab", "keyboard", "-TestBYOKSetup", "-TestBYOKSaved"]
         app.launch()
@@ -4625,6 +4626,22 @@ extension TypingTests {
         XCTAssertTrue(current.waitForExistence(timeout: 4))
         XCTAssertTrue(current.label.contains("Text 21"))
         XCTAssertEqual(app.switches["useBYOK"].value as? String, "0")
+
+        #if DEBUG && targetEnvironment(simulator)
+        // -TestBYOKSetup uses an in-memory profile on the debug simulator.
+        app.buttons["deleteBYOK"].tap()
+        let action = NSPredicate(format: "label == 'Delete Key' AND identifier != 'deleteBYOK'")
+        let confirm = app.buttons.matching(action).firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 4))
+        confirm.tap()
+        XCTAssertTrue(current.waitForNonExistence(timeout: 4))
+        app.buttons["openBYOK"].tap()
+        XCTAssertTrue(app.secureTextFields["personalKey"].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["deleteBYOK"].exists)
+        XCTAssertFalse(app.switches["useBYOK"].exists)
+        XCTAssertTrue(app.buttons["testConnection"].exists)
+        XCTAssertFalse(app.buttons["testConnection"].isEnabled)
+        #endif
     }
 
     func testProSetup() {
