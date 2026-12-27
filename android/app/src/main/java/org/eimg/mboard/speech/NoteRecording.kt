@@ -103,6 +103,12 @@ internal class NoteRecording(context: Context, val continuous: Boolean, val reco
         if (!recovering) db.pendingStamp()?.let {
             return VoiceUpdate.Problem("Recover the unfinished note first.", it)
         }
+        // Retrying a failed final save needs no decoder. Replaying each
+        // completed block would post every growing prefix to the main thread.
+        if (recovering && !db.needsDecoding()) {
+            update(VoiceUpdate.Reading)
+            return recordingResult(db.commitRecording(), interrupted = true)
+        }
         val pending = if (recovering) db.pendingBlocks() else emptyList()
         var original: OriginalAudio? = null
         try {
@@ -167,11 +173,14 @@ internal class NoteRecording(context: Context, val continuous: Boolean, val reco
                 }
             }
             if (note != null && audio != null) original?.committed()
-            return if (note != null) VoiceUpdate.Result(note.body, note, interrupted,
-                !recovering && retention != RecordingRetention.OFF && audio == null)
-                else if (interrupted) VoiceUpdate.Problem("Recording interrupted. No speech recovered.")
-                else VoiceUpdate.Problem("စကားသံ မကြားရပါ။ ပြန်ပြောကြည့်ပါ။")
+            return recordingResult(note, interrupted, !recovering && retention != RecordingRetention.OFF && audio == null)
         }
+    }
+
+    private fun recordingResult(note: Note?, interrupted: Boolean, audioFailed: Boolean = false) = when {
+        note != null -> VoiceUpdate.Result(note.body, note, interrupted, audioFailed)
+        interrupted -> VoiceUpdate.Problem("Recording interrupted. No speech recovered.")
+        else -> VoiceUpdate.Problem("စကားသံ မကြားရပါ။ ပြန်ပြောကြည့်ပါ။")
     }
 
     private class InputInterrupted : Exception()

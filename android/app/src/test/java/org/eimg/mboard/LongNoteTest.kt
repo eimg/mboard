@@ -59,6 +59,42 @@ class LongNoteTest {
         }
     }
 
+    @Test fun fullyDecodedRecoveryCommitsOnceWithoutPostingEveryHistoricalDraft() {
+        val text = "က္က".repeat(200)
+        val count = 300
+        Notebook(app).use { db ->
+            db.writableDatabase.beginTransaction()
+            try {
+                repeat(count) {
+                    val seq = db.enqueue(NoteBlock(ByteArray(4), it + 1, it > 0, 0, 0), 1234L, true)
+                    db.decodeBlock(seq) { text }
+                }
+                db.writableDatabase.setTransactionSuccessful()
+            } finally { db.writableDatabase.endTransaction() }
+        }
+        var draftUnits = 0L
+        var result: VoiceUpdate.Result? = null
+        val session = NoteRecording(app, continuous = false, recovering = true)
+        session.observer = {
+            if (it is VoiceUpdate.Draft) draftUnits += it.text.length
+            if (it is VoiceUpdate.Result) result = it
+        }
+        session.start()
+        val main = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+        val until = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(15)
+        while (NoteRecording.current === session && System.nanoTime() < until) {
+            main.idle()
+            Thread.sleep(5)
+        }
+        val recovered = checkNotNull(result)
+        assertTrue(recovered.interrupted)
+        assertEquals(List(count) { text }.joinToString("\n\n"), recovered.text)
+        val note = checkNotNull(recovered.saved)
+        assertEquals(count, note.seconds)
+        assertTrue(note.continuous)
+        assertEquals(0L, draftUnits)
+    }
+
     @Test fun recordingAtExactlyTheStoredLimitRemainsOneNote() {
         val body = "က".repeat(Notebook.LIMIT)
         Notebook(app).use { db ->

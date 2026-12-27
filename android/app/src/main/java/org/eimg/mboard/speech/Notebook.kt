@@ -170,6 +170,9 @@ internal class Notebook(app: Context) : SQLiteOpenHelper(app, "voice-notes.db", 
         "SELECT stamp FROM pending ORDER BY seq LIMIT 1", null
     ).use { if (it.moveToFirst()) it.getLong(0) else null }
 
+    fun needsDecoding() = readableDatabase.rawQuery("SELECT 1 FROM pending WHERE result IS NULL LIMIT 1", null)
+        .use { it.moveToFirst() }
+
     fun pendingBlocks() = readableDatabase.rawQuery("SELECT seq FROM pending ORDER BY seq", null)
         .use { rows -> buildList { while (rows.moveToNext()) add(rows.getLong(0)) } }
 
