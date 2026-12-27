@@ -2346,32 +2346,60 @@ class KeyboardTest {
         assertTrue(view.descendants().filterIsInstance<android.widget.Button>().single { it.text == text }.performClick())
     }
 
-    @Test fun finishingOldInputCannotEnableClipboardHistoryInANewPrivateField() {
+    @Test fun finishingOldInputCannotEnableClipboardHistoryInANewPrivateField() =
+        checkPrivateSwitch { service.onFinishInput() }
+
+    @Test fun restartingOldInputCannotEnableClipboardHistoryInANewPrivateField() =
+        checkPrivateSwitch {
+            // A same-connection restart releases the previous composing span.
+            service.onStartInput(EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT }, true)
+        }
+
+    private fun checkPrivateSwitch(action: () -> Unit) {
         historyClipboard()
         prefs.set("quickPaste", false)
-        var armed = false
-        start { base ->
-            object : InputConnectionWrapper(base, false) {
-                override fun finishComposingText(): Boolean {
-                    val finished = super.finishComposingText()
-                    if (armed) {
-                        armed = false
-                        start(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
-                    }
-                    return finished
-                }
-            }
-        }
+        lateinit var host: SwitchingHost
+        start { SwitchingHost(it).also { connection -> host = connection } }
         tap("က")
-        armed = true
-        service.onFinishInput()
-        assertFalse(armed)
+        host.afterFinish = {
+            start(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        }
+        action()
+        assertNull(host.afterFinish)
         copyText("private")
         start()
         tap("Saved Text")
         assertTrue(historyRows().isEmpty())
         copyText("public")
         assertEquals(listOf("public"), historyRows())
+    }
+
+    @Test fun restartingAnUnmarkedFieldCannotResetANewPendingVowel() {
+        lateinit var host: SwitchingHost
+        start { SwitchingHost(it).also { connection -> host = connection } }
+        lateinit var next: EditText
+        host.afterFinish = {
+            next = start()
+            tap("ေ")
+        }
+        service.onStartInput(EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT }, true)
+        tap("ခ")
+        assertEquals("ခေ", next.text.toString())
+    }
+
+    @org.robolectric.annotation.Config(sdk = [26, 35])
+    @Test fun selectionReadCannotReleaseAPendingVowelInANewField() {
+        lateinit var host: SwitchingHost
+        start { SwitchingHost(it).also { connection -> host = connection } }
+        tap("က")
+        lateinit var next: EditText
+        host.afterRead = {
+            next = start()
+            tap("ေ")
+        }
+        service.onUpdateSelection(1, 1, 0, 0, -1, -1)
+        tap("ခ")
+        assertEquals("ခေ", next.text.toString())
     }
 
     @Test fun delayedClipboardNotificationCannotImportALockedCopyOrRestoreADeletedCopy() {
@@ -3101,6 +3129,12 @@ class KeyboardTest {
 
     private class SwitchingHost(base: InputConnection) : InputConnectionWrapper(base, false) {
         var afterRead: (() -> Unit)? = null
+        var afterFinish: (() -> Unit)? = null
+        override fun finishComposingText(): Boolean {
+            val finished = super.finishComposingText()
+            afterFinish?.also { afterFinish = null }?.invoke()
+            return finished
+        }
         override fun getSurroundingText(beforeLength: Int, afterLength: Int, flags: Int): SurroundingText? {
             val result = super.getSurroundingText(beforeLength, afterLength, flags)
             afterRead?.also { afterRead = null }?.invoke()

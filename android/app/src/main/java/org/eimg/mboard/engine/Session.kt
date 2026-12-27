@@ -66,18 +66,18 @@ internal class Session(private val editor: Editor) {
                 if (epoch != editor.epoch) return false
             }
         }
-        release()
-        return epoch == editor.epoch
+        return release()
     }
 
     // On an external selection or field change the old span is no longer
     // ours to replace. Only end composition.
-    fun release() {
-        if (composing) {
-            if (start >= 0) start += text.length
-            reset()
-            editor.finish()
-        }
+    fun release(): Boolean {
+        if (!composing) return true
+        val epoch = editor.epoch
+        if (start >= 0) start += text.length
+        reset()
+        editor.finish()
+        return epoch == editor.epoch
     }
 
     /** A confirmed live selection wins over any delayed callback. */
@@ -107,7 +107,7 @@ internal class Session(private val editor: Editor) {
             } else if (sameSpan && pendingEnds.remove(to)) {
                 // Acknowledgement for an earlier edit delivered after the next tap.
                 return
-            } else release()
+            } else if (!release()) return
         }
         start = if (composing) from else minOf(left, right)
     }

@@ -172,7 +172,8 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         writing = null
         surface?.setEmojiRow(null)
         surface?.toolbar(emptyList())
-        session.release()
+        // A host can restart input on the same connection while releasing a mark.
+        if (!session.release()) return
         rules = fieldRules(info.inputType, info.imeOptions)
         // Chrome sets these display flags on ordinary pages with no focused editor.
         // Keep privacy flags and real TYPE_NULL input connections restricted.
@@ -181,7 +182,11 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             currentInputConnection === currentInputBinding?.connection
         recentClips.restrict(!noEditor && !rules.canInsertText)
         editor.restart(rules.prose, allowExplicitEdits = rules.canDictate)
-        if (restarting || !editor.usable) editor.finish()
+        if (restarting || !editor.usable) {
+            val epoch = editor.epoch
+            editor.finish()
+            if (editor.epoch != epoch) return
+        }
         selectionStart = info.initialSelStart
         selectionEnd = info.initialSelEnd
         session.begin(minOf(selectionStart, selectionEnd), rules.sensitive)
@@ -438,8 +443,11 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             shift != Shift.ONCE && layer == Layer.LETTERS
         val disputed = session.composing &&
             !session.confirms(newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        val epoch = editor.epoch
         val live = if (disputed || checkCaps) editor.read(128) else null
+        if (editor.epoch != epoch) return
         session.selection(newSelStart, newSelEnd, candidatesStart, candidatesEnd, live)
+        if (editor.epoch != epoch) return
         if (live != null && (minOf(newSelStart, newSelEnd) != live.position ||
                 maxOf(newSelStart, newSelEnd) != live.position + live.selected.length)) return
         if (checkCaps && live != null) {
