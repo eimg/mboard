@@ -42,6 +42,19 @@ class ProSetupTest {
         fail("No registration reply")
     }
 
+    @Test fun interruptedProfileWriteDoesNotSwitchBillingSource() {
+        // An older Android release can leave just the backup of the encrypted profile.
+        val backup = app.noBackupFilesDir.resolve("pro.personal.bak")
+        backup.writeBytes(ByteArray(32))
+        prefs.personal = true
+        Robolectric.buildActivity(ProSetup::class.java).setup().use {
+            assertTrue(prefs.personal)
+            assertFalse(prefs.proEnabled)
+            assertFalse(prefs.flag(Prefs.PRO_ENABLED))
+            assertTrue(it.get().credential.exists())
+        }
+    }
+
     @Test fun personalSetupNeverEnablesLegacySwitchOrStoresFailedKey() {
         prefs.set("proEnrolled", true)
         prefs.personal = true

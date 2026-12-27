@@ -37,17 +37,24 @@ internal class PersonalKey(context: Context) : BYOKStore {
         }
     }
 
-    override fun exists() = file.baseFile.exists()
+    // Settings and the IME open separate AtomicFile instances in the same
+    // process. A concurrent read can discard a writer’s staging file.
+    private companion object { val storage = Any() }
+
+    override fun exists() = synchronized(storage) {
+        // Older Android versions move the previous profile aside before writing.
+        file.baseFile.exists() || File(file.baseFile.path + ".bak").exists()
+    }
 
     override fun read(): JSONObject = try {
-        val bytes = file.readFully()
+        val bytes = synchronized(storage) { file.readFully() }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key(false), GCMParameterSpec(128, bytes, 0, 12))
         val plain = cipher.doFinal(bytes, 12, bytes.size - 12)
         try { JSONObject(plain.toString(Charsets.UTF_8)) } finally { plain.fill(0) }
     } catch (_: Exception) { throw ProError(424) }
 
-    override fun save(profile: JSONObject) {
+    override fun save(profile: JSONObject) = synchronized(storage) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key(true))
         check(cipher.iv.size == 12)
@@ -64,8 +71,9 @@ internal class PersonalKey(context: Context) : BYOKStore {
         check(file.readFully().contentEquals(bytes))
     }
 
-    override fun remove() {
+    override fun remove() = synchronized(storage) {
         file.delete()
         store.deleteEntry(alias)
+        check(!exists())
     }
 }
