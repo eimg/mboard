@@ -13,6 +13,8 @@ private final class EditingHost: BurmeseEditHost {
     var utf16Limit: Int?
     var delaysUnmarkContext = false
     var delaysInsertContext = false
+    var afterUnmark: ((EditingHost) -> Void)?
+    var afterInsert: ((EditingHost, String) -> Void)?
     var cachedContext: HostContext?
     var movesByGrapheme = false
     var ignoresCaretMoves = false
@@ -64,6 +66,7 @@ private final class EditingHost: BurmeseEditHost {
         if delaysUnmarkContext { cachedContext = context }
         if selected == nil { left += output(marked ?? "") }
         marked = nil
+        afterUnmark?(self)
     }
     func insert(_ text: String) {
         if delaysInsertContext { cachedContext = context }
@@ -74,6 +77,7 @@ private final class EditingHost: BurmeseEditHost {
             let available = max(0, maximumLength - left.utf16.count - right.utf16.count)
             left += (output(text) as NSString).substring(to: min(available, output(text).utf16.count))
         } else { left += output(text) }
+        afterInsert?(self, text)
     }
     private func output(_ text: String) -> String {
         stripsJoiner ? text.replacingOccurrences(of: "\u{200C}", with: "") : text
@@ -2084,6 +2088,59 @@ final class HostEditingTests: XCTestCase {
             editor.finish(in: host)
             XCTAssertTrue(host.text.utf8.elementsEqual(updated.utf8))
         }
+    }
+
+    @MainActor func testCompositionStopsWhenUnmarkChangesDocumentOrSelection() {
+        for (switchField, selection) in [(true, nil), (false, "Keep"), (false, "၄"), (false, nil)] {
+            for key in ["", "၁", "က", "finish"] {
+                let host = EditingHost()
+                var editor = BurmeseHostEditor()
+                editor.type("၄", in: host)
+                XCTAssertEqual(host.marked, "၄")
+                host.afterUnmark = { field in
+                    field.afterUnmark = nil
+                    if switchField { field.document = UUID() }
+                    field.selected = selection
+                    field.left = "Other"
+                }
+                if key.isEmpty { editor.backspace(in: host) }
+                else if key == "finish" { XCTAssertFalse(editor.finish(in: host)) }
+                else { editor.type(key, in: host) }
+                editor.finish(in: host)
+                XCTAssertEqual(host.left, "Other")
+                XCTAssertEqual(host.selected, selection)
+                XCTAssertEqual(host.deletions, 0)
+            }
+        }
+    }
+
+    @MainActor func testPartialMarkInBoundedFieldStillAcceptsNextMonKey() {
+        let host = EditingHost("Help ", right: "!")
+        host.excludesMark = true
+        host.maximumLength = 10
+        host.limit = 2
+        var editor = BurmeseHostEditor()
+        for key in ["ဂ", "ှ", "်", "ေ", "လ", "ဝ"] { editor.type(key, regional: .mon, in: host) }
+        XCTAssertEqual(host.left, "Help ဂှ်လ")
+        XCTAssertEqual(host.marked, "ဝ")
+        editor.backspace(in: host)
+        XCTAssertEqual(host.text, "Help ဂှ်လ!")
+    }
+
+    @MainActor func testCompositionStopsWhenInsertingAMarkSwitchesDocuments() {
+        let host = EditingHost("ဓာတ်", right: "!")
+        var editor = BurmeseHostEditor()
+        for key in ["ပ", "ံ"] { editor.type(key, in: host) }
+        host.afterInsert = { field, text in
+            guard text == "ု" else { return }
+            field.document = UUID()
+            field.left = "Keep"
+            field.right = " this"
+        }
+        editor.type("ု", in: host)
+        editor.finish(in: host)
+        XCTAssertEqual(host.left, "Keep")
+        XCTAssertEqual(host.right, " this")
     }
 
     @MainActor func testExternalEditAndDocumentSwitchDiscardOwnership() async {

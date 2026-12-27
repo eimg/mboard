@@ -509,15 +509,49 @@ struct BurmeseHostEditor {
     private var markBoundary: String?
     private var boundary: String? { markBoundary ?? (emptyBoundary ? "" : nil) }
 
-    mutating func finish(in host: BurmeseEditHost) {
+    /// A host edit can move focus or create a selection before this key
+    /// finishes. Callers with another edit to make must check the result.
+    @discardableResult
+    mutating func finish(in host: BurmeseEditHost) -> Bool {
         defer { self = BurmeseHostEditor() }
-        guard isMarked else { return }
+        guard isMarked else { return true }
         let context = host.context
-        guard owner?.document == context.document else { return }
+        guard owner?.document == context.document else { return true }
         if owns(context), context.selection?.isEmpty != false, excludesMark(context) || separatesPendingSign {
             host.insert(markedSuffix)
         } else {
             host.unmark()
+        }
+        return sameTarget(afterFinishing: context, at: host.context)
+    }
+
+    private func continuesEdit(from original: HostContext, at current: HostContext) -> Bool {
+        current.document == original.document && current.selection?.isEmpty != false &&
+            sameRightBoundary(original.after, current.after)
+    }
+
+    private func sameTarget(afterFinishing original: HostContext, at current: HostContext) -> Bool {
+        if original == current { return true }
+        guard current.document == original.document, original.selection?.isEmpty != false,
+              sameRightBoundary(original.after, current.after) else { return false }
+        if let selection = current.selection, !selection.isEmpty {
+            // Some hosts hide a selection of the marked range until unmark.
+            // Require the exact range in the same surrounding text.
+            return isMarked && owns(original) && !hostOmitsMark && HostContext.sameText(selection, markedText)
+                && HostContext.sameText((current.before ?? "") + selection, original.before)
+        }
+        if sameLeftBoundary(original.before, current.before) { return true }
+        guard isMarked, owns(original) else { return false }
+        let omitted = excludesMark(original)
+        let prefix = (omitted ? original.before : markBoundary) ?? ""
+        let suffix = markedSuffix
+        if sameLeftBoundary(prefix + suffix, current.before) { return true }
+        // A length limit can let only the start of a hidden mark through,
+        // shifting a bounded left window in the process.
+        guard omitted else { return false }
+        let scalars = suffix.unicodeScalars
+        return scalars.indices.dropFirst().contains { end in
+            sameLeftBoundary(prefix + String(scalars[..<end]), current.before)
         }
     }
 
@@ -564,7 +598,8 @@ struct BurmeseHostEditor {
         }
     }
 
-    mutating func check(_ context: HostContext, in host: BurmeseEditHost) {
+    @discardableResult
+    mutating func check(_ context: HostContext, in host: BurmeseEditHost) -> Bool {
         // Some fields strip the ZWNJ from a committed vowel-first placeholder.
         // Only adopt that exact projection at the original, unchanged caret.
         if !isMarked, !filteredPrebase, pending.text == "\u{200C}ေ", let anchor = plainAnchor,
@@ -573,9 +608,10 @@ struct BurmeseHostEditor {
             filteredPrebase = true
             owner = context
         }
-        if isIntermediate(context) { return }
+        if isIntermediate(context) { return true }
         intermediateContexts.removeAll()
-        if owner != nil, !owns(context) { finish(in: host) }
+        if owner != nil, !owns(context) { return finish(in: host) }
+        return true
     }
 
     /// UIKit omits the marked suffix from documentContextBeforeInput. Some
@@ -656,6 +692,13 @@ struct BurmeseHostEditor {
                 shifted.utf8.starts(with: edge.utf8) && sameRightBoundary(edge + right, shifted)
             }
         }
+        // A bounded left window might not have shown the neighbor we
+        // crossed. Return over it only if the right side still fits the move.
+        if counts.isEmpty {
+            let edges = [shifted.unicodeScalars.first.map(String.init), shifted.first.map(String.init)]
+            guard edges.compactMap({ $0 }).contains(where: { sameRightBoundary($0 + right, shifted) })
+            else { return nil }
+        }
         host.moveCaret(byUTF16: 1)
         let restored = host.context
         guard counts.count == 1, let count = counts.first, count > 0,
@@ -726,8 +769,10 @@ struct BurmeseHostEditor {
                   position.after?.hasPrefix(slots) == true else { self = Self(); return }
             intermediate.append(position)
             host.insert(addition)
-            intermediate.append(host.context)
-            beforeSlots = host.context.before
+            let inserted = host.context
+            guard continuesEdit(from: position, at: inserted) else { self = Self(); return }
+            intermediate.append(inserted)
+            beforeSlots = inserted.before
             host.moveCaret(byUTF16: count)
         } else {
             // The host left the caret after our stand-ins. Remove them from
@@ -837,6 +882,7 @@ struct BurmeseHostEditor {
                sameRightBoundary(suffix + (original.after ?? ""), position.after) {
                 let addition = String(new.dropFirst(shared).dropLast())
                 host.insert(addition)
+                guard continuesEdit(from: position, at: host.context) else { self = Self(); return }
                 host.moveCaret(byUTF16: suffix.utf16.count)
                 pending = next
                 expectPlain(target + addition + suffix, at: original, in: host)
@@ -889,11 +935,15 @@ struct BurmeseHostEditor {
             let owned = min(new.count, replacement.unicodeScalars.count)
             let neighbor = String(replacement.unicodeScalars.dropLast(owned))
             if !neighbor.isEmpty { host.insert(neighbor) }
+            let start = host.context
+            guard continuesEdit(from: original, at: start) else { self = Self(); return }
             committedPrefix = String(new.dropLast(owned))
-            markBoundary = host.context.before
+            markBoundary = start.before
             host.mark(markedText)
-            owner = host.context
-            hostOmitsMark = HostContext.sameText(owner?.before, markBoundary)
+            let marked = host.context
+            guard continuesEdit(from: start, at: marked) else { self = Self(); return }
+            owner = marked
+            hostOmitsMark = HostContext.sameText(marked.before, markBoundary)
             isMarked = true
             return
         }
@@ -934,18 +984,20 @@ struct BurmeseHostEditor {
                        in host: BurmeseEditHost) {
         let regional = layout?.composer
         intermediateContexts.removeAll()
-        check(host.context, in: host)
+        guard check(host.context, in: host) else { return }
         let digit = BurmeseComposition.isDigit(key)
         if digit {
             let left = contextForSuggestions(host.context)
             guard left.selection?.isEmpty != false, let before = left.before ?? (!host.hasText ? "" : nil),
                   pending.acceptsDigit(key, after: before) else {
-                finish(in: host)
+                guard finish(in: host) else { return }
                 host.insert(key)
                 return
             }
         }
-        if !pending.isEmpty, pending.regional != regional { finish(in: host) }
+        if !pending.isEmpty, pending.regional != regional {
+            guard finish(in: host) else { return }
+        }
         if pending.startsNewSegment(key) {
             if mayReviseWa, key == "ဝ", pending.canKeepForWa {
                 var next = pending
@@ -953,7 +1005,7 @@ struct BurmeseHostEditor {
                 apply(next, for: key, correctingAA: correctingAA, in: host)
                 return
             }
-            finish(in: host)
+            guard finish(in: host) else { return }
         }
         var next = pending
         if pending.isEmpty, key == "ဝ" || key == "ဉ" ||
@@ -1009,7 +1061,7 @@ struct BurmeseHostEditor {
             // A compound can replace the base itself. Finish the mark before editing that base.
             let active = pending
             let anchor = plainAnchor
-            finish(in: host)
+            guard finish(in: host) else { return }
             guard endsWith(host.context.before, active.text) else { host.insert(key); return }
             pending = active
             plainAnchor = anchor
@@ -1070,7 +1122,7 @@ struct BurmeseHostEditor {
         }
         host.mark(markedText)
         let updated = host.context
-        guard updated.document == context.document else { self = BurmeseHostEditor(); return }
+        guard continuesEdit(from: context, at: updated) else { self = Self(); return }
         hostOmitsMark = HostContext.sameText(updated.before, markBoundary)
         if !pending.canStillChangeTail {
             let confirmed = markedText
@@ -1117,7 +1169,7 @@ struct BurmeseHostEditor {
             expectPlain(full, at: context, in: host)
             return
         }
-        owner = host.context
+        owner = updated
     }
 
     mutating func backspace(in host: BurmeseEditHost) {
@@ -1143,13 +1195,17 @@ struct BurmeseHostEditor {
                 next.text.unicodeScalars.starts(with: committedPrefix.unicodeScalars)) {
             pending = next
             host.mark(markedText)
+            var updated = host.context
+            guard continuesEdit(from: raw, at: updated) else { self = Self(); return }
             if markedText.isEmpty {
                 host.unmark()
+                updated = host.context
+                guard continuesEdit(from: raw, at: updated) else { self = Self(); return }
                 isMarked = false
                 committedPrefix = ""
                 if pending.isEmpty { self = BurmeseHostEditor(); return }
             }
-            owner = host.context
+            owner = updated
             return
         }
         // Leave real selections and edits outside the owned mark to the host.
@@ -1158,7 +1214,9 @@ struct BurmeseHostEditor {
         let omitsMark = hostOmitsMark
         let expectedAnchor = plainAnchor ?? boundary
         let before = host.context
+        let canDelete = sameTarget(afterFinishing: raw, at: before)
         self = BurmeseHostEditor()
+        guard canDelete else { return }
         host.deleteBackward()
         let after = host.context
         guard before.document != nil, before.document == after.document, HostContext.sameText(before.after, after.after),
@@ -1178,11 +1236,12 @@ struct BurmeseHostEditor {
         // Continue composing only the surviving part of our own segment.
         // Pasted text, selections and moved carets are never adopted.
         guard ownsSuffix, let anchor = expectedAnchor else { return }
-        guard !next.isEmpty, let finalLeft = host.context.before,
-              endsWith(finalLeft, next.text) else { return }
+        let final = host.context
+        guard !next.isEmpty, continuesEdit(from: before, at: final),
+              endsWith(final.before, next.text) else { return }
         pending = next
         hostOmitsMark = omitsMark
         plainAnchor = anchor
-        owner = host.context
+        owner = final
     }
 }
