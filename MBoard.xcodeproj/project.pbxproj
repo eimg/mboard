@@ -121,6 +121,8 @@
 		86E2FE1668C5C9F1C1B8A440 /* Keyboard.appex in Embed Keyboard Extension */ = {isa = PBXBuildFile; fileRef = 2AA3D9F4716B12774721E86E /* Keyboard.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		911DA214BCC4CDCB3E15B544 /* EmojiPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92EEE2A9D3856B50E2F10BF2 /* EmojiPicker.swift */; };
 		9A4DD56AF10C3DEFC6A8AA65 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BEA3BFFABB2915C97979E583 /* Foundation.framework */; };
+		58522AF16D736C8C31C41893 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BEA3BFFABB2915C97979E583 /* Foundation.framework */; };
+		7BCCC8ABA65424AB69C20BF5 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BEA3BFFABB2915C97979E583 /* Foundation.framework */; };
 		AC2D6892EA9DF137BDCD4E98 /* Unicode-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 08A5328D04C481CECD6BB9B9 /* Unicode-LICENSE.txt */; };
 		D24B1F89DF7858278209C620 /* BurmeseComposition.swift in Sources */ = {isa = PBXBuildFile; fileRef = E03C7204A53E5071D4E7037F /* BurmeseComposition.swift */; };
 		EFADCE97CE25D0E50DB2062D /* TapSounds in Resources */ = {isa = PBXBuildFile; fileRef = D57BC6D89998AE43CC27CF91 /* TapSounds */; };
