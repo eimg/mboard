@@ -227,12 +227,19 @@ internal class Notebook(app: Context) : SQLiteOpenHelper(app, "voice-notes.db", 
         }
     }
 
+    // SQLite can coerce damaged text and fractions to 0. Only an explicit
+    // integer zero represents an original recording with unlimited retention.
+    private fun android.database.Cursor.validExpiry(column: Int, now: Long): Long? {
+        if (getType(column) != android.database.Cursor.FIELD_TYPE_INTEGER) return null
+        return getLong(column).takeIf { it == 0L || it > now }
+    }
+
     private fun android.database.Cursor.audio(column: Int): NoteAudio? {
         val name = getString(column) ?: return null
         if (!NoteAudio.validName.matches(name)) return null
         val file = java.io.File(directory, name)
-        val expiry = getLong(column + 1)
-        if (expiry > 0 && expiry <= System.currentTimeMillis() || !file.isFile) return null
+        val expiry = validExpiry(column + 1, System.currentTimeMillis()) ?: return null
+        if (!file.isFile) return null
         val times = getString(column + 2).orEmpty().split(',').map { it.toIntOrNull() }
         val offsets = if (times.any { it == null || it < 0 }) emptyList() else times.filterNotNull()
         return NoteAudio(file, expiry, offsets)
@@ -266,9 +273,9 @@ internal class Notebook(app: Context) : SQLiteOpenHelper(app, "voice-notes.db", 
             while (it.moveToNext()) {
                 val name = it.getString(1)
                 val file = java.io.File(directory, name)
-                val expires = it.getLong(2)
+                val expires = it.validExpiry(2, now)
                 orphans.remove(file)
-                if (!NoteAudio.validName.matches(name) || !file.isFile || expires in 1..now)
+                if (!NoteAudio.validName.matches(name) || !file.isFile || expires == null)
                     missing.add(it.getLong(0) to name)
                 else if (expires > 0) next = minOf(next ?: Long.MAX_VALUE, expires)
             }

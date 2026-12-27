@@ -22,6 +22,8 @@ class NotebookTest {
             it.save(app)
             assertEquals(it, RecordingRetention.selected(app))
         }
+        app.getSharedPreferences("lite-audio", 0).edit().putInt("retention", 7).apply()
+        assertEquals(RecordingRetention.OFF, RecordingRetention.selected(app))
     }
 
     @Test fun audioSurvivesEditsAndCanExpireOrBeDeletedWithoutLosingText() {
@@ -71,6 +73,22 @@ class NotebookTest {
             db.save(null, "Six", audio = final)
             assertEquals(5, db.clear())
             assertFalse(final.file.exists())
+        }
+    }
+
+    @Test fun damagedExpiryCannotTurnAnAttachmentIntoAnUnlimitedRecording() {
+        val app = RuntimeEnvironment.getApplication()
+        val dir = NoteAudio.directory(app).apply { mkdirs() }
+        Notebook(app).use { db ->
+            for (value in listOf(-1, "invalid", 0.25)) {
+                val file = dir.resolve(UUID.randomUUID().toString() + ".m4a").apply { writeBytes(byteArrayOf(1)) }
+                val id = db.save(null, "Keep text", audio = NoteAudio(file, 1234, emptyList()))
+                db.writableDatabase.execSQL("UPDATE notes SET expires=? WHERE id=?", arrayOf<Any>(value, id))
+                assertNull(db.find(id)!!.audio)
+                db.maintainAudio()
+                assertFalse(file.exists())
+                assertEquals("Keep text", db.find(id)!!.body)
+            }
         }
     }
 

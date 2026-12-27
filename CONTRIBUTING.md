@@ -148,7 +148,7 @@ Run `MBoardUITests/VoiceNotesTests` for tab switching, recording, retry and disc
 
 Keep the model, vocabulary and licenses in the embedded Keyboard.appex only. To exercise real inference, install a Debug build on the simulator, copy the [Freococo example](https://huggingface.co/freococo/myanmar_asr/resolve/e40d48e354f6ee1b8e15e4fc513cfba7d624e80a/example.mp3) or the matching MSpeech test fixture into its data container as `tmp/voice-note-test.mp3` and set `TEST_RUNNER_MBOARD_TEST_NOTE=1` for xcodebuild. The test uses a temporary history on the simulator only.
 
-Copy the Freococo example MP3 to a simulator-readable temporary directory outside Desktop or Documents. Set `TEST_RUNNER_MBOARD_SHORTCUT_AUDIO` to that absolute path and run `ShortcutTests/LongNoteTests` for capture, interruption, recovery and original recordings. Run `testRecordingOptOutSkipsOriginalAudioForBothModes` without an audio fixture to check recording privacy. Use `testContinuousRecorderAndUnifiedHistory` and `testSwitchingTabsStopsStandaloneRecording` for the Lite workflow. Verify keyboard isolation with `MBoardUITests/DirectDictationTests`.
+Copy the Freococo example MP3 to a simulator-readable temporary directory outside Desktop or Documents. Set `TEST_RUNNER_MBOARD_SHORTCUT_AUDIO` to that absolute path and run `ShortcutTests/LongNoteTests` for capture, interruption, recovery and original recordings. Run `testRecordingOptOutSkipsOriginalAudioForBothModes` to check opt-out and malformed preferences without an audio fixture. Use `testContinuousRecorderAndUnifiedHistory` and `testSwitchingTabsStopsStandaloneRecording` for the Lite workflow. Verify keyboard isolation with `MBoardUITests/DirectDictationTests`.
 
 ## Check toolbar translation
 

@@ -21,7 +21,7 @@ internal enum class RecordingRetention(val title: String, private val days: Int)
     companion object {
         private fun prefs(context: Context) = context.getSharedPreferences("lite-audio", Context.MODE_PRIVATE)
         fun selected(context: Context): RecordingRetention {
-            val saved = prefs(context).getString("retention", null) ?: return FOREVER
+            val saved = prefs(context).all["retention"] ?: return FOREVER
             return entries.firstOrNull { it.name == saved } ?: OFF
         }
     }

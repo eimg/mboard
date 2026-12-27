@@ -822,7 +822,7 @@ final class LongNoteTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         XCTAssertEqual(RecordingRetention.selected(in: defaults), .forever)
-        for value in [RecordingRetention.off.rawValue, "unknown"] {
+        for value: Any in [RecordingRetention.off.rawValue, "unknown", ["invalid"]] {
             defaults.set(value, forKey: RecordingRetention.key)
             for continuous in [false, true] {
                 let capture = NoteCapture(rate: 16_000, continuous: continuous, retention: .selected(in: defaults))

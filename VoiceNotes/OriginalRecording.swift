@@ -16,7 +16,8 @@ enum RecordingRetention: String, CaseIterable {
     }()
 
     static func selected(in defaults: UserDefaults = preferences) -> Self {
-        guard let value = defaults.string(forKey: key) else { return defaultValue }
+        guard let saved = defaults.object(forKey: key) else { return defaultValue }
+        guard let value = saved as? String else { return .off }
         return Self(rawValue: value) ?? .off
     }
 
