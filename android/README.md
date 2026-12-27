@@ -125,7 +125,7 @@ For Emoji Row, run `EmojiTest` and `KeyboardTest` for starter choices, variation
 
 For docked positioning, run `KeyboardTest.dockedPositionMovesTheTouchTargetsAndLeavesFloatingIndependent` for drag, save, reset, cancellation and returning from floating. It also checks that handwriting keeps its full width and closing it restores the narrower keys.
 
-For typing layout changes, run `VisualTest.nativeKeyboardLabelsAndGeometry` for key spacing, the Burmese bottom row, stable layer changes and English hint alignment in both cases at normal and enlarged sizes. Include `VisualTest.actualCompactSearchBudget` and `VisualTest.tabletLandscapeCentersKeysAndKeepsRowsStableDuringEmojiSearch` for small and wide search layouts.
+For typing layout changes, run `VisualTest.nativeKeyboardLabelsAndGeometry` for key spacing, the Burmese bottom row, stable layer changes, Burmese baselines with hints, English centering and alignment in both cases at normal and enlarged sizes. Include `VisualTest.actualCompactSearchBudget` and `VisualTest.tabletLandscapeCentersKeysAndKeepsRowsStableDuringEmojiSearch` for small and wide search layouts.
 
 `KeyboardTest.handwritingBackspaceAndClearProtectEditorTextWhileThereIsInk` checks taps, repeats, cancellation and dismissal. `KeyboardTest.handwritingReturnWaitsForInkAndUsesTheEditorAction` covers pending ink, newlines, Send, Search and stale buttons. `VisualTest.tabletInkAndNoteSelection` checks the side column and short-window fallback. On API 29 and later, `bash ci/smoke.sh editing` uses a simulated ready model to check Return and Backspace in the practice field without a download.
 

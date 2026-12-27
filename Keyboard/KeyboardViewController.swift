@@ -1844,7 +1844,8 @@ final class KeyboardViewController: UIInputViewController {
         englishNumberKeys.removeAll(keepingCapacity: true)
         englishLetters.removeAll(keepingCapacity: true)
         englishShiftButton = nil
-        previousSwitchRequirement = needsInputModeSwitchKey
+        let showsSystemGlobe = needsInputModeSwitchKey
+        previousSwitchRequirement = showsSystemGlobe
         currentReturnKey = textDocumentProxy.returnKeyType
         rows.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let digitsLabel = language == .burmese ? "?၁၂၃" : "?123"
@@ -1959,7 +1960,7 @@ final class KeyboardViewController: UIInputViewController {
             }]
         }
         bottom.addArrangedSubview(symbols)
-        if needsInputModeSwitchKey {
+        if showsSystemGlobe {
             let globe = KeyButton(title: "Next keyboard", symbol: "globe", modifier: true)
             globe.addTarget(self, action: #selector(handleInputModeList(from:with:)), for: .allTouchEvents)
             bottom.addArrangedSubview(globe)
@@ -2009,6 +2010,7 @@ final class KeyboardViewController: UIInputViewController {
                 let languages = command("Switch to " + next.name, symbol: "globe", symbolSize: 20) { [weak self] in
                     self?.switchTypingLanguage(to: next)
                 }
+                languages.showsLanguageBadge = showsSystemGlobe
                 languages.accessibilityHint = "Hold to choose a keyboard."
                 languages.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(holdGlobe(_:))))
                 languages.accessibilityCustomActions = typingLayouts.compactMap { layout in

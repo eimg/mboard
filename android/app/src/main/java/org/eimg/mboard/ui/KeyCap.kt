@@ -75,11 +75,21 @@ internal class KeySpacing(val horizontal: Int, val vertical: Int, val top: Int =
     val centerOffset = (top - bottom) / 2f
 }
 
-private fun Context.hintSpace(height: Int, scale: Float, enabled: Boolean) =
-    if (enabled && height >= dp(38)) dp((9 * scale).roundToInt()) else 0
+private fun Context.hintSpace(height: Int, scale: Float, enabled: Boolean, english: Boolean, gap: Int): Int {
+    if (!enabled || height < dp(38)) return 0
+    val limit = dp((9 * scale).roundToInt())
+    return if (english) minOf(limit, (height - gap) / 5) else limit
+}
 
 private fun Context.heightScale(h: Int, top: Int, reference: Rect, gap: Int) =
     minOf(1f, (h - maxOf(dp(9), gap + dp(4)) - top).coerceAtLeast(1).toFloat() / reference.height().coerceAtLeast(1))
+
+// Keep the natural font center fixed. Reserve the hint above the tallest
+// English letter, using the same baseline even if width fitting shrinks a W.
+private fun Context.englishScale(h: Int, top: Int, reference: Rect, gap: Int, fontCenter: Float): Float {
+    val above = (h - gap) * .5f - top - dp(3)
+    return minOf(1f, above.coerceAtLeast(1f) / (fontCenter - reference.top).coerceAtLeast(1f))
+}
 
 private fun Context.widthScale(w: Int, box: Rect) =
     (w - dp(9)).coerceAtLeast(1).toFloat() / box.width().coerceAtLeast(1)
@@ -91,15 +101,15 @@ internal fun Context.labelLimit(my: Boolean, size: Dimensions, w: Int, h: Int, h
     val metrics = KeyMetrics(this, font)
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = dp(font).toFloat() }
     val box = Rect()
-    val top = hintSpace(h, size.keyScale, hints)
+    val top = hintSpace(h, size.keyScale, hints, !my, gap)
+    val center = (paint.ascent() + paint.descent()) * .5f
     val capacities = Layouts.sizingRow(my).map { key ->
         paint.getTextBounds(key.label, 0, key.label.length, box)
-        val reference = when {
-            my -> metrics.myanmar(key.label)
-            top > 0 -> metrics.english
-            else -> box
+        val height = when {
+            my -> heightScale(h, top, metrics.myanmar(key.label), gap)
+            top > 0 -> englishScale(h, top, metrics.english, gap, center)
+            else -> heightScale(h, top, box, gap)
         }
-        val height = heightScale(h, top, reference, gap)
         minOf(height, widthScale(w, box)) * paint.textSize
     }.sorted()
     val mid = capacities.size / 2
@@ -280,7 +290,8 @@ internal class KeyCap(
                 smile.setBounds((w - side) / 2, y, (w + side) / 2, y + side)
                 y + side
             }
-            else -> context.hintSpace(h, keyScale, hint != null || prefs.hints && !privateField && (burmese || english))
+            else -> context.hintSpace(h, keyScale, hint != null || prefs.hints && !privateField && (burmese || english),
+                english, spacing.vertical)
         }
         if (top > 0) hint?.let {
             // Even a short hint can contain a stack or kinzi above the nominal font ascent.
@@ -300,8 +311,11 @@ internal class KeyCap(
             english && top > 0 -> metrics.english
             else -> box
         }
-        val scale = context.heightScale(h, top, reference, spacing.vertical)
-        val centerY = (h + top) * .5f + spacing.centerOffset
+        val fontCenter = (paint.ascent() + paint.descent()) * .5f
+        val centered = english && top > 0
+        val scale = if (centered) context.englishScale(h, top, reference, spacing.vertical, fontCenter)
+            else context.heightScale(h, top, reference, spacing.vertical)
+        val centerY = (if (centered) h else h + top) * .5f + spacing.centerOffset
         paint.textSize *= minOf(scale, context.widthScale(w, box))
         paint.getTextBounds(legend, 0, legend.length, box)
         centerX = w * .5f - box.exactCenterX()
@@ -315,8 +329,8 @@ internal class KeyCap(
                 smile.setBounds(smile.bounds.left, y, smile.bounds.right, y + smile.bounds.height())
                 (smile.bounds.bottom + gap - box.top).toFloat()
             }
-            // Width fitting can shrink a W or m, but must not move its baseline.
-            burmese || english && top > 0 -> centerY - reference.exactCenterY() * scale
+            centered -> centerY - fontCenter * scale
+            burmese -> centerY - reference.exactCenterY() * scale
             smile != null || myanmar -> centerY - box.exactCenterY()
             else -> (centerY - (fm.ascent + fm.descent) * .5f)
                 .coerceAtMost(h - spacing.bottom - context.dp(1) - box.bottom.toFloat())

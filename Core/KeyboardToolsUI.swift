@@ -88,32 +88,68 @@ enum KeyLabelFit {
         return value
     }
 
-    static func burmeseScale(_ size: CGSize, _ scale: CGFloat, _ reference: GlyphMetrics, _ glyph: GlyphMetrics) -> CGFloat {
-        min(1, max(1, size.height - 2 * scale) / max(1, reference.inkHeight),
-            max(1, size.width - 2 * scale) / max(1, glyph.inkWidth))
+    // Anchor the baseline before fitting individual wide letters or tall marks.
+    // Core Text measures upward from the baseline, UIKit downward from the top.
+    struct Burmese {
+        let scale: CGFloat
+        let center: CGPoint
+
+        init(size: CGSize, keyScale: CGFloat, font: UIFont, reference: GlyphMetrics,
+             glyph: GlyphMetrics, hint: Hint?) {
+            let fontCenter = (font.ascender + font.descender) / 2
+            let rowScale = min(1, max(1, size.height - 2 * keyScale) / max(1, reference.inkHeight))
+            let baseline = size.height / 2 + (fontCenter + reference.offset) * rowScale
+            let ascent = fontCenter + glyph.offset + glyph.inkHeight / 2
+            let descent = glyph.inkHeight - ascent
+            let width = max(1, size.width - 2 * keyScale) / max(1, glyph.inkWidth)
+            // Other Myanmar layouts can extend past the Burmese reference.
+            let top = max(1, baseline - keyScale) / max(1, ascent)
+            let bottom = max(1, size.height - keyScale - baseline) / max(1, descent)
+            let clearance = hint?.clearance(halfWidth: glyph.inkWidth / 2, ascent: ascent,
+                                             baseline: baseline) ?? 1
+            scale = min(rowScale, width, top, bottom, clearance)
+            center = CGPoint(x: size.width / 2 - glyph.horizontalOffset * scale,
+                             y: baseline - fontCenter * scale)
+        }
     }
 
     struct Hint {
         let scale: CGFloat
         let center: CGPoint
         let area: CGRect
+        private let corner: CGPoint
 
-        init(size: CGSize, keyScale: CGFloat, metrics: GlyphMetrics, number: Bool = false) {
+        init(size: CGSize, keyScale: CGFloat, metrics: GlyphMetrics, number: Bool = false, letter: Bool = false) {
             let inset = 2 * keyScale
             let side = number || size.height < 36 * keyScale
+            let heightLimit = letter ? 0.20 : (side ? 0.22 : 0.32)
             scale = min(1, max(0, size.width - 2 * inset) / max(1, metrics.width),
-                        min(15 * keyScale, size.height * (side ? 0.22 : 0.32)) / max(1, metrics.inkHeight))
+                        min(15 * keyScale, size.height * heightLimit) / max(1, metrics.inkHeight))
             let height = metrics.inkHeight * scale
             center = CGPoint(x: size.width - inset - metrics.width * scale / 2,
                              y: inset + height / 2 + metrics.offset * scale)
             let top = side ? keyScale : inset + height + keyScale
             let width = side ? max(0, size.width - metrics.width * scale - inset - keyScale) : size.width
             area = CGRect(x: 0, y: top, width: width, height: max(0, size.height - top - keyScale))
+            corner = CGPoint(x: size.width / 2 - inset - metrics.width * scale - keyScale,
+                             y: inset + height + keyScale)
+        }
+
+        // A centered letter can clear the hint either beside it or below it.
+        func clearance(halfWidth: CGFloat, ascent: CGFloat, baseline: CGFloat) -> CGFloat {
+            max(0, corner.x / max(1, halfWidth), (baseline - corner.y) / max(1, ascent))
         }
 
         func mainScale(_ main: GlyphMetrics) -> CGFloat {
             min(1, area.width / max(1, main.width), area.height / max(1, main.inkHeight))
         }
+    }
+
+    static func englishScale(_ size: CGSize, _ keyScale: CGFloat, _ main: GlyphMetrics) -> CGFloat {
+        let hint = Hint(size: size, keyScale: keyScale, metrics: englishHintMetrics(keyScale), letter: true)
+        let aboveCenter = main.inkHeight / 2 + main.offset
+        return min(1, size.width / main.width, size.height / main.height,
+                   hint.clearance(halfWidth: main.width / 2, ascent: aboveCenter, baseline: size.height / 2))
     }
 
     static func maximum(_ setting: KeyboardAdjustment, key: CGSize, scale: CGFloat, hints: Bool) -> Int {
@@ -122,17 +158,19 @@ enum KeyLabelFit {
         let row = KeyboardLayout.letters(my ? .burmese : .english, shift: false)[my ? 1 : 0]
         let face = font(my: my, percent: 150, scale: scale)
         if hints && !my {
-            let fit = Hint(size: key, keyScale: scale, metrics: englishHintMetrics(scale))
-            return max(75, Int((30 * fit.mainScale(englishLetterMetrics(face))).rounded()) * 5)
+            let factor = englishScale(key, scale, englishLetterMetrics(face))
+            return max(75, Int((30 * factor).rounded()) * 5)
         }
         let capacities = row.map { letter -> CGFloat in
-            let glyph = GlyphMetrics(letter.text, font: face)
+            let glyph = GlyphMetrics(LetterKey.label(for: letter.text), font: face)
+            var hint: Hint?
             if hints, letter.alternatives.indices.contains(letter.defaultIndex) {
-                let hint = GlyphMetrics(LetterKey.label(for: letter.alternatives[letter.defaultIndex]),
-                                        font: .systemFont(ofSize: 10 * scale))
-                return Hint(size: key, keyScale: scale, metrics: hint).mainScale(glyph)
+                let metrics = GlyphMetrics(LetterKey.label(for: letter.alternatives[letter.defaultIndex]),
+                                           font: .systemFont(ofSize: 10 * scale))
+                hint = Hint(size: key, keyScale: scale, metrics: metrics, letter: true)
             }
-            if my { return burmeseScale(key, scale, reference(face), glyph) }
+            if my { return Burmese(size: key, keyScale: scale, font: face, reference: reference(face),
+                                   glyph: glyph, hint: hint).scale }
             return min(1, key.height / face.lineHeight, key.width / glyph.width)
         }.sorted()
         // Measure once at the upper bound. The middle pair avoids letting a

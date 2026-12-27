@@ -5,7 +5,7 @@ import XCTest
 #if targetEnvironment(simulator)
 @MainActor
 final class KeyAppearanceTests: XCTestCase {
-    func testRebuiltKeysReceiveSizingEvenAtTheSameHeight() {
+    func testRebuiltKeysReceiveSizingEvenAtTheSameHeight() throws {
         let area = TypingKeyArea()
         let first = KeyButton(title: "က", labelPercent: 120)
         let initialLabel = first.subviews.compactMap { $0 as? UILabel }.first { $0.text == "က" }
@@ -20,6 +20,19 @@ final class KeyAppearanceTests: XCTestCase {
         area.updateSizing(scale: 1.2, labelPercent: 90)
         let label = replacement.subviews.compactMap { $0 as? UILabel }.first { $0.text == "ခ" }
         XCTAssertEqual(label?.font.pointSize, KeyLabelFit.font(my: true, percent: 90, scale: 1.2).pointSize)
+
+        // The switcher starts at default size, then resizes with the tablet.
+        let system = KeyButton(title: "Next keyboard", symbol: "globe", modifier: true)
+        let language = KeyButton(title: "Switch to English", symbol: "globe", modifier: true, symbolSize: 20)
+        language.showsLanguageBadge = true
+        area.keys = [system, language]
+        area.updateSizing(scale: 1, labelPercent: 100)
+        let badge = try XCTUnwrap(language.image(for: .normal))
+        XCTAssertFalse(badge.isSymbolImage)
+        XCTAssertEqual(badge.renderingMode, .alwaysTemplate)
+        area.updateSizing(scale: 1.2, labelPercent: 100)
+        XCTAssertGreaterThan(try XCTUnwrap(language.image(for: .normal)).size.width, badge.size.width)
+        XCTAssertTrue(try XCTUnwrap(system.image(for: .normal)).isSymbolImage)
     }
 
     func testTapsNearMiddleOfEnglishRowGapReachNearestKey() {

@@ -61,6 +61,8 @@ final class KeyButton: UIButton {
     private var characterLabelMetrics: GlyphMetrics?
     private var characterGlyphMetrics: GlyphMetrics?
     private var emojiShortcut: UIImageView?
+    var showsLanguageBadge = false
+    private static var languageIcon: (scale: CGFloat, image: UIImage)?
     private var commaMetrics: GlyphMetrics?
     private var alternativeHint: UILabel?
     private var hintMetrics: GlyphMetrics?
@@ -155,6 +157,9 @@ final class KeyButton: UIButton {
     }
 
     func updateSizing(scale: CGFloat, labelPercent: Int = 100) {
+        // A rebuilt key starts at 1× even on iPad. Wait for the actual scale
+        // before drawing the badge so switching layers reuses the cached image.
+        if showsLanguageBadge { updateLanguageBadge(scale: scale) }
         guard keyScale != scale || self.labelPercent != labelPercent else { return }
         keyScale = scale
         self.labelPercent = labelPercent
@@ -167,6 +172,36 @@ final class KeyButton: UIButton {
         alternativeHint?.font = .systemFont(ofSize: 10 * scale)
         updateHintMetrics()
         setNeedsLayout()
+    }
+
+    /// Distinguish the in-app switch from the system globe in the same row.
+    private func updateLanguageBadge(scale: CGFloat) {
+        if Self.languageIcon?.scale != scale {
+            let configuration = UIImage.SymbolConfiguration(pointSize: 20, weight: .medium)
+            guard let globe = UIImage(systemName: "globe", withConfiguration: configuration) else { return }
+            let size = CGSize(width: 26 * scale, height: 24 * scale)
+            let icon = UIGraphicsImageRenderer(size: size).image { renderer in
+                renderer.cgContext.scaleBy(x: scale, y: scale)
+                globe.draw(in: CGRect(x: 0, y: 0, width: 22, height: 22))
+                // Leave a transparent gap around the mark, even on borderless keys.
+                UIBezierPath(roundedRect: CGRect(x: 12.5, y: 14, width: 15, height: 12),
+                             cornerRadius: 5).fill(with: .clear, alpha: 1)
+                let mark = UIBezierPath()
+                for x in [CGFloat(15), 20] {
+                    mark.move(to: CGPoint(x: x, y: 23))
+                    mark.addLine(to: CGPoint(x: x, y: 18.5))
+                    mark.addArc(withCenter: CGPoint(x: x + 2.5, y: 18.5), radius: 2.5,
+                                startAngle: .pi, endAngle: 0, clockwise: true)
+                    mark.addLine(to: CGPoint(x: x + 5, y: 23))
+                }
+                mark.lineCapStyle = .round
+                mark.lineWidth = 2
+                mark.stroke()
+            }.withRenderingMode(.alwaysTemplate)
+            Self.languageIcon = (scale, icon)
+        }
+        setImage(Self.languageIcon?.image, for: .normal)
+        imageView?.contentMode = .scaleAspectFit
     }
 
     func showAlternativeHint(_ show: Bool) {
@@ -210,7 +245,9 @@ final class KeyButton: UIButton {
     private func updateHintMetrics() {
         guard let hint = alternativeHint, let text = hint.text else { return }
         hintMetrics = GlyphMetrics(text, font: hint.font)
-        hintedKeyMetrics = characterGlyphMetrics ?? GlyphMetrics(keyTitle ?? "", font: keyLabel.font)
+        // English letters use shared metrics and Myanmar already has its glyph.
+        hintedKeyMetrics = reservesAlternateHintSpace ? nil :
+            (characterGlyphMetrics ?? GlyphMetrics(keyTitle ?? "", font: keyLabel.font))
     }
 
     static func labelFont(for text: String, size: CGFloat, myanmarScale: CGFloat = 0.83) -> UIFont {
@@ -266,6 +303,16 @@ final class KeyButton: UIButton {
         let label = keyLabel
         label.transform = .identity
         label.frame = bounds
+        let myanmarLetter = characterLabelMetrics != nil && numberLabelMetrics == nil
+        let hintFit = hintMetrics.map {
+            KeyLabelFit.Hint(size: bounds.size, keyScale: keyScale, metrics: $0,
+                             number: numberLabelMetrics != nil, letter: myanmarLetter || reservesAlternateHintSpace)
+        }
+        if let hint = alternativeHint, let hintMetrics, let fit = hintFit {
+            hint.bounds = CGRect(x: 0, y: 0, width: hintMetrics.width, height: hintMetrics.height)
+            hint.center = fit.center
+            hint.transform = CGAffineTransform(scaleX: fit.scale, y: fit.scale)
+        }
         if let metrics = numberLabelMetrics {
             let height = max(bounds.height, metrics.height)
             // Fit short landscape keys before expanding the drawing bounds.
@@ -275,15 +322,18 @@ final class KeyButton: UIButton {
             label.frame = CGRect(x: label.frame.minX, y: (bounds.height - height) / 2 + metrics.offset * scale,
                                  width: label.frame.width, height: height)
             label.transform = CGAffineTransform(scaleX: scale, y: scale)
-        } else if alternativeHint == nil, !reservesAlternateHintSpace,
-                  let metrics = characterLabelMetrics, let glyph = characterGlyphMetrics {
-            // Fit keys against the whole character set, preserving a
-            // shared natural baseline rather than centering each glyph's ink.
-            let scale = KeyLabelFit.burmeseScale(bounds.size, keyScale, metrics, glyph)
+        } else if let metrics = characterLabelMetrics, let glyph = characterGlyphMetrics {
+            let fit = KeyLabelFit.Burmese(size: bounds.size, keyScale: keyScale, font: label.font,
+                                         reference: metrics, glyph: glyph, hint: hintFit)
             label.bounds = CGRect(x: 0, y: 0, width: glyph.width,
                                   height: max(bounds.height, metrics.height))
-            label.center = CGPoint(x: bounds.midX - glyph.horizontalOffset * scale,
-                                   y: bounds.midY + metrics.offset * scale)
+            label.center = fit.center
+            label.transform = CGAffineTransform(scaleX: fit.scale, y: fit.scale)
+        } else if reservesAlternateHintSpace {
+            let main = KeyLabelFit.englishLetterMetrics(label.font)
+            let scale = KeyLabelFit.englishScale(bounds.size, keyScale, main)
+            label.bounds = CGRect(x: 0, y: 0, width: main.width, height: main.height)
+            label.center = CGPoint(x: bounds.midX, y: bounds.midY)
             label.transform = CGAffineTransform(scaleX: scale, y: scale)
         }
         if let face = emojiShortcut {
@@ -313,20 +363,7 @@ final class KeyButton: UIButton {
             label.bounds.size.height = label.font.lineHeight
             label.transform = CGAffineTransform(scaleX: factor, y: factor)
         }
-        if let hint = alternativeHint, let hintMetrics {
-            let fit = KeyLabelFit.Hint(size: bounds.size, keyScale: keyScale, metrics: hintMetrics,
-                                       number: numberLabelMetrics != nil)
-            hint.bounds = CGRect(x: 0, y: 0, width: hintMetrics.width, height: hintMetrics.height)
-            hint.center = fit.center
-            hint.transform = CGAffineTransform(scaleX: fit.scale, y: fit.scale)
-        }
-        // Use the same available area and font fit for every English letter,
-        // including keys without an alternate. Other keys fit their own hint.
-        let reserved = reservesAlternateHintSpace ? KeyLabelFit.englishHintMetrics(keyScale) : hintMetrics
-        if let reserved, var main = reservesAlternateHintSpace
-            ? KeyLabelFit.englishLetterMetrics(label.font) : hintedKeyMetrics {
-            let fit = KeyLabelFit.Hint(size: bounds.size, keyScale: keyScale, metrics: reserved,
-                                       number: numberLabelMetrics != nil)
+        if !myanmarLetter, !reservesAlternateHintSpace, let fit = hintFit, var main = hintedKeyMetrics {
             if let numbers = numberLabelMetrics {
                 main.height = numbers.height
                 main.inkHeight = numbers.inkHeight

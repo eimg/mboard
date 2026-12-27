@@ -287,7 +287,7 @@ final class KeyAlternativeHintTests: XCTestCase {
             + KeyboardLayout.numberKeys(.burmese, punctuation: false)
             + [KeyboardLayout.period, KeyboardLayout.burmesePeriod(), KeyboardLayout.burmesePeriod(regional: .shan)]
         for (width, height, scale, percent) in [(CGFloat(25), CGFloat(41), CGFloat(1), 100),
-                                                 (39, 43, 1, 100), (70, 24, 1, 100), (95, 60, 1.3, 100),
+                                                 (39, 43, 1, 100), (32, 28, 1, 100), (70, 24, 1, 100), (95, 60, 1.3, 100),
                                                  (28, 41, 1, 150), (70, 24, 1, 150), (95, 60, 1.3, 150)] {
             for letter in keys where !letter.alternatives.isEmpty {
                 let description = "\(letter.text), \(width) × \(height), scale \(scale)"
@@ -330,20 +330,41 @@ final class KeyAlternativeHintTests: XCTestCase {
     }
 
     func testEnglishLetterLabelsStayAlignedWhenHintsAreOn() throws {
-        for size in [CGSize(width: 35, height: 42), CGSize(width: 32, height: 28)] {
-            var centers: [CGPoint] = []
+        for (size, percent) in [(CGSize(width: 35, height: 42), 100), (CGSize(width: 32, height: 28), 150)] {
+            var scales: [CGFloat] = []
             for letter in [false, true].flatMap({ KeyboardLayout.letters(.english, shift: $0).joined() }) {
-                let key = KeyButton(title: letter.text)
+                let key = KeyButton(title: letter.text, labelPercent: percent)
                 key.frame = CGRect(origin: .zero, size: size)
                 key.letter = letter
                 key.showAlternativeHint(true)
                 key.layoutIfNeeded()
                 let label = try XCTUnwrap(key.subviews.compactMap { $0 as? UILabel }.first { $0.text == letter.text })
-                centers.append(label.convert(CGPoint(x: label.bounds.midX, y: label.bounds.midY), to: key))
+                XCTAssertEqual(label.center.x, key.bounds.midX, accuracy: 0.5, letter.text)
+                XCTAssertEqual(label.center.y, key.bounds.midY, accuracy: 0.5, letter.text)
+                scales.append(label.transform.d)
             }
-            let xs = centers.map(\.x), ys = centers.map(\.y)
-            XCTAssertEqual(xs.max()! - xs.min()!, 0, accuracy: 0.5, "English hint labels drifted horizontally at \(size)")
-            XCTAssertEqual(ys.max()! - ys.min()!, 0, accuracy: 0.5, "English hint labels drifted vertically at \(size)")
+            XCTAssertEqual(scales.max(), scales.min())
+        }
+    }
+
+    func testBurmeseHintsPreserveBaselineAcrossUpperAndLowerMarks() throws {
+        let letters = KeyboardLayout.letters(.burmese, shift: false)
+            + KeyboardLayout.letters(.burmese, shift: true, numberRow: true)
+        for size in [CGSize(width: 35, height: 42), CGSize(width: 32, height: 28)] {
+            var baselines: [CGFloat] = []
+            for letter in letters.joined() {
+                let key = KeyButton(title: LetterKey.label(for: letter.text))
+                key.frame = CGRect(origin: .zero, size: size)
+                key.letter = letter
+                let label = try XCTUnwrap(key.subviews.compactMap { $0 as? UILabel }.first)
+                for hints in [false, true] {
+                    key.showAlternativeHint(hints)
+                    key.layoutIfNeeded()
+                    let fontCenter = (label.font.ascender + label.font.descender) / 2
+                    baselines.append(label.center.y + fontCenter * label.transform.d)
+                }
+            }
+            XCTAssertEqual(baselines.max()! - baselines.min()!, 0, accuracy: 0.5)
         }
     }
 }

@@ -851,6 +851,9 @@ class VisualTest {
             assertEquals(1, baselines.distinct().size)
         }
         checkBaselines("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+        val capital = cap("E")
+        val center = capital.height * .5f + capital.spacing.centerOffset
+        assertEquals(center, capital.baseline + (capital.paint.ascent() + capital.paint.descent()) * .5f, 1f)
         keys.render(english.copy(numberRow = true), true)
         layout(keys, 720, keys.boardHeight)
         checkBaselines("abcdefghijklmnopqrstuvwxyz")
@@ -873,6 +876,7 @@ class VisualTest {
         assertEquals(burmeseSpace, cap("Space").height)
         keys.render(Layout(true, Layer.LETTERS, Shift.OFF, FieldRules(), true, "Search"), true)
         capture("NumberRow", keys, 640, keys.boardHeight)
+        checkBaselines("ဆတနမအပကငသစ")
         val digits = keys.descendants().filterIsInstance<KeyCap>().filter {
             it.contentDescription.toString().singleOrNull()?.let { c -> c in '၀'..'၉' } == true
         }.toList()

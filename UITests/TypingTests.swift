@@ -1724,6 +1724,13 @@ final class TypingTests: XCTestCase {
         let field = app.textViews["practice"]
         field.tap()
         selectKeyboard("Burmese", in: app)
+        let language = app.buttons["Switch to English"]
+        language.press(forDuration: 0.8)
+        visibleMenuItem("English", in: app).tap()
+        let switchBack = app.buttons["Switch to Burmese"]
+        XCTAssertTrue(switchBack.waitForExistence(timeout: 3))
+        switchBack.tap()
+        XCTAssertTrue(language.waitForExistence(timeout: 3))
         let space = app.buttons["Space"].frame
         XCTAssertTrue(app.buttons["toolbarHandwriting"].exists)
         for layer in ["Show symbols", "Show numpad"] {
