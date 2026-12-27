@@ -87,6 +87,8 @@ internal object Photos {
     private val queue = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private fun file(context: Context) = AtomicFile(context.noBackupFilesDir.resolve("board.jpg"))
+    private val AtomicFile.staging get() = baseFile.resolveSibling(baseFile.name + ".new")
+    private val AtomicFile.backup get() = baseFile.resolveSibling(baseFile.name + ".bak")
     private var cached: Bitmap? = null
     fun load(context: Context, result: (Bitmap?) -> Unit) {
         val app = context.applicationContext
@@ -103,8 +105,9 @@ internal object Photos {
         val app = context.applicationContext
         queue.execute {
             cached = null
-            file(app).delete()
-            val success = !file(app).baseFile.exists()
+            val target = file(app)
+            target.delete()
+            val success = !target.baseFile.exists() && !target.staging.exists() && !target.backup.exists()
             main.post { done(success) }
         }
     }
@@ -141,13 +144,22 @@ internal object Photos {
                 val result = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
                 val target = file(app)
                 val output = target.startWrite()
-                try {
+                val bytes = try {
                     check(result.compress(Bitmap.CompressFormat.JPEG, 88, output))
+                    val size = output.channel.size()
                     target.finishWrite(output)
+                    size
                 } catch (failure: Throwable) {
                     target.failWrite(output)
                     throw failure
                 }
+                // AtomicFile may log a failed rename instead of throwing. Never
+                // switch themes or cache a replacement that won't survive restart.
+                if (target.staging.exists()) {
+                    target.staging.delete()
+                    error("Photo was not committed")
+                }
+                check(!target.backup.exists() && target.baseFile.isFile && bytes > 0 && target.baseFile.length() == bytes)
                 cached = result
             }.isSuccess
             main.post { done(saved) }

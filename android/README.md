@@ -153,6 +153,8 @@ Run `bash ci/smoke.sh recordings` on a disposable emulator to verify AAC encodin
 
 The `bash ci/smoke.sh reader` test grants MBoard microphone access on the disposable emulator. Run it to check keyboard dismissal on a vertical swipe in a long MSpeech draft, scrolling the page at both ends without moving the caret, mixed-script playback, immediate replay at another speed, Stop, cache invalidation on Clear, Undo, retaining the reader without its previous passage on Back, and continuous recording across an app switch, Pause and Resume. Run `bash ci/speech.sh /path/to/example.mp3` on a fresh disposable profile to check real offline speech recognition and recovery from a partially decoded note. With all four voice ZIPs available locally, run `bash ci/smoke.sh voices ../releases/voices-v1` to check offline samples, verified installation, synthesis, removal and fallback. Each run clears MBoard data on the emulator.
 
+Run `PhotoTest` for EXIF removal, orientation, import failures and deletion of private photos including interrupted writes.
+
 Run the `damaged*` tests in `KeyboardTest`, `ProSetupTest` and `PrivateDataTest` with the Android unit suite. They check that a malformed setting leaves other choices intact and does not block typing, rotation, voice management or translation. A damaged Pro session must stay off through model edits until explicit activation.
 
 Opening MSpeech history upgrades the local note database from schema 1, 2 or 3 to 4 and preserves existing translations. Older builds cannot open the upgraded database. Use a disposable profile for downgrade tests.

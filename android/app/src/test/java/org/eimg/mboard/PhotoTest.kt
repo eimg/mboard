@@ -38,6 +38,37 @@ class PhotoTest {
         return value as T
     }
 
+    @Test fun photoImportCannotPublishAnUncommittedPreviewAfterRenameFailure() {
+        val source = files.newFile("small.jpg")
+        val bitmap = Bitmap.createBitmap(48, 24, Bitmap.Config.ARGB_8888)
+        source.outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it)) }
+        bitmap.recycle()
+        val uri = Uri.parse("content://test.photo/small")
+        shadowOf(app.contentResolver).registerInputStreamSupplier(uri) { source.inputStream() }
+
+        // AtomicFile cannot replace a non-empty directory but finishWrite can still return.
+        val target = app.noBackupFilesDir.resolve("board.jpg")
+        assertTrue(target.mkdir())
+        target.resolve("block").writeText("keep")
+        assertFalse(result<Boolean> { Photos.import(app, uri, it) })
+        assertNull(result<Bitmap?> { Photos.load(app, it) })
+        assertFalse(target.resolveSibling("board.jpg.new").exists())
+        assertEquals("keep", target.resolve("block").readText())
+    }
+
+    @Test fun removalMustConfirmThereAreNoStagedOrRestorablePhotos() {
+        for (name in listOf("board.jpg.bak", "board.jpg.new")) {
+            val blocked = app.noBackupFilesDir.resolve(name)
+            assertTrue(blocked.mkdir())
+            val leftover = blocked.resolve("keep")
+            leftover.writeText("private")
+            assertFalse(result<Boolean> { Photos.remove(app, it) })
+            assertTrue(leftover.delete())
+            assertTrue(result<Boolean> { Photos.remove(app, it) })
+            assertFalse(blocked.exists())
+        }
+    }
+
     @Test fun stripMetadataApplyRotationAndRemovePrivateCopy() {
         val source = files.newFile("sample.jpg")
         val bitmap = Bitmap.createBitmap(1920, 960, Bitmap.Config.ARGB_8888)
