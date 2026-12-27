@@ -193,7 +193,7 @@ class ProSetup : MBoardActivity() {
 
     private fun stopUsingKey(deleting: Boolean) {
         if (deleting) {
-            prefs.data.edit().remove("personalVoice").remove("personalText").remove("personalProvider").apply()
+            prefs.profileChanged(null, null, null)
         }
         if (!prefs.personal) return update()
         val resume = !deleting && prefs.resumeInvitation && enrolled
@@ -274,6 +274,8 @@ class ProSetup : MBoardActivity() {
         client?.cancel()
         client = null
         update()
+        var revision = prefs.personalRevision
+        var session = prefs.proSession
         var saved = runCatching { credential.read() }.getOrNull()
         val fields = column().apply { setPadding(dp(20), dp(8), dp(20), dp(12)) }
         val providers = ProClient.providers
@@ -315,6 +317,14 @@ class ProSetup : MBoardActivity() {
             .setNegativeButton("Close", null).create()
         dialog = sheet
         sheet.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        fun isCurrentSetup(): Boolean {
+            if (dialog !== sheet || isFinishing || isDestroyed) return false
+            if (prefs.personalRevision == revision && prefs.proSession == session) return true
+            closeKeyDialog(sheet)
+            snapshot = ""
+            update()
+            return false
+        }
         fun existing() = saved?.takeIf { it.optString("provider") == provider.selectedItem }
         fun showingSaved() = field.text.isEmpty() && existing() != null
         fun candidate() = if (field.text.isEmpty()) existing()?.optString("key").orEmpty()
@@ -340,10 +350,9 @@ class ProSetup : MBoardActivity() {
                 return false
             }
             saved = profile
-            if (prefs.personal) prefs.invalidateProSession()
-            prefs.data.edit().putString("personalProvider", profile.getString("provider"))
-                .putString("personalVoice", profile.getString("voice"))
-                .putString("personalText", profile.getString("writing")).apply()
+            prefs.profileChanged(profile.getString("provider"), profile.getString("voice"), profile.getString("writing"))
+            revision = prefs.personalRevision
+            session = prefs.proSession
             return true
         }
 
@@ -353,7 +362,7 @@ class ProSetup : MBoardActivity() {
         fun activate(response: JSONObject, toggle: Switch) {
             val choice = profile()
             fun commit() {
-                if (dialog !== sheet || candidate() != choice.getString("key") ||
+                if (!isCurrentSetup() || candidate() != choice.getString("key") ||
                     provider.selectedItem != choice.getString("provider")) return
                 if (!store(choice)) {
                     toggle.isChecked = false
@@ -375,14 +384,14 @@ class ProSetup : MBoardActivity() {
             fun row(title: String, options: List<String>, current: String, select: (String) -> Unit) {
                 modelRows.item(settingRow(title, modelName(current), kind = RowKind.PAGE) {
                     chooseModel(title, options, current) { id ->
-                        if (dialog !== sheet) return@chooseModel
+                        if (!isCurrentSetup()) return@chooseModel
                         select(id)
                         if (!returning || !valid()) {
                             renderModels()
                             return@chooseModel
                         }
                         fun saveModels() {
-                            if (dialog !== sheet || !showingSaved()) return
+                            if (!isCurrentSetup() || !showingSaved()) return
                             if (store(profile())) {
                                 notice.text = ""
                                 update()
@@ -405,6 +414,7 @@ class ProSetup : MBoardActivity() {
             }
             lateinit var use: Switch
             use = settingSwitch("Use BYOK", selected) { on ->
+                if (!isCurrentSetup()) return@settingSwitch
                 if (on && valid()) tested?.let { activate(it, use) }
                 else if (!on && selected) {
                     closeKeyDialog(sheet)
@@ -418,6 +428,7 @@ class ProSetup : MBoardActivity() {
         }
 
         fun checkKey() {
+            if (!isCurrentSetup()) return
             val name = provider.selectedItem.toString()
             val key = candidate()
             val returning = showingSaved()
@@ -428,7 +439,7 @@ class ProSetup : MBoardActivity() {
             retryModels.visibility = View.GONE
             notice.text = if (returning) "Model များ ပြန်စစ်နေပါသည်…" else "ချိတ်ဆက်နေပါသည်…"
             call.request(Handler(mainLooper), { testKey(name, key, returning) }) done@{ result ->
-                if (dialog !== sheet || client !== call || isFinishing || isDestroyed) return@done
+                if (client !== call || !isCurrentSetup()) return@done
                 client = null
                 if (provider.selectedItem != name || candidate() != key) return@done
                 val response = result.getOrNull()
@@ -499,7 +510,7 @@ class ProSetup : MBoardActivity() {
             AlertDialog.Builder(this).setTitle("Delete Key?")
                 .setMessage("ဤစက်မှသာ Key ကို ဖျက်ပါမည်။ Provider တွင် Key မပျက်ပါ။")
                 .setNegativeButton("Cancel", null).setPositiveButton("Delete Key") { _, _ ->
-                    if (dialog === sheet) runCatching { credential.remove() }.onSuccess {
+                    if (isCurrentSetup()) runCatching { credential.remove() }.onSuccess {
                         closeKeyDialog(sheet)
                         stopUsingKey(true)
                     }.onFailure { notice.setText(R.string.pro_key_delete_failed) }

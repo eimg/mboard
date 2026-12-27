@@ -231,6 +231,48 @@ class ProSetupTest {
         }
     }
 
+    @Test fun staleSetupCannotRestoreAKeyDeletedInAnotherWindow() {
+        shadowOf(app).grantPermissions(RECORD_AUDIO)
+        var saved: JSONObject? = JSONObject().put("provider", "OpenRouter").put("key", "synthetic")
+            .put("voice", "a").put("writing", "b").put("providerPolicy", true)
+        val store = object : BYOKStore {
+            override fun exists() = saved != null
+            override fun read() = checkNotNull(saved)
+            override fun save(profile: JSONObject) { saved = profile }
+            override fun remove() { saved = null }
+        }
+        fun open() = Robolectric.buildActivity(ProSetup::class.java).apply {
+            get().credential = store
+            get().makeClient = {
+                object : ProClient() {
+                    override fun testKey(provider: String, key: String, saved: Boolean) =
+                        JSONObject("""{"catalog":{"provider":"OpenRouter","voices":["a"],"writings":["b"]}}""")
+                }
+            }
+            setup()
+            get().window.decorView.descendants().filterIsInstance<Button>()
+                .single { it.text.startsWith("BYOK") }.performClick()
+        }
+        fun views() = getLatestAlertDialog().window!!.decorView.descendants()
+        fun toggle() = views().filterIsInstance<Switch>().single { it.text == "Use BYOK" }
+        open().use {
+            settle { toggle().isEnabled }
+            val old = toggle()
+            val session = prefs.proSession
+            open().use {
+                views().filterIsInstance<Button>().single { it.text == "Delete Key" }.performClick()
+                getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+                main.idle()
+                assertNull(saved)
+                assertEquals(session, prefs.proSession) // The deleted profile was inactive.
+            }
+            old.performClick()
+            main.idle()
+            assertNull(saved)
+            assertFalse(prefs.personal || prefs.proEnabled)
+        }
+    }
+
     @Test fun quotaKeepsKeyLimitsSeparateFromUsageAndSharedExhaustion() {
         val missing = quotaText(JSONObject().put("usage", 2), true)
         assertTrue(missing.endsWith("$2.00"))

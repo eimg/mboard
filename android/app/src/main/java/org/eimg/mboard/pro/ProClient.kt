@@ -39,6 +39,7 @@ internal open class ProClient(private val context: Context?) {
     private val prefs = context?.let(::Prefs)
     private val personal = prefs?.personal == true
     private val session = prefs?.proSession
+    private val profileRevision = prefs?.personalRevision
 
     companion object {
         val providers = listOf("OpenRouter", "Hugging Face", "OpenAI", "Google Gemini")
@@ -227,8 +228,10 @@ internal open class ProClient(private val context: Context?) {
             }
             check(!cancelled)
             http.outputStream.use {
-                if (path == "/v1/voice" && prefs != null && request.getString("op") != "testKey") {
-                    check(prefs.personal == (request.getString("op") == "personal"))
+                val op = request.getString("op")
+                if (op == "testKey" || op == "personal") check(prefs?.personalRevision == profileRevision)
+                if (path == "/v1/voice" && prefs != null && op != "testKey") {
+                    check(prefs.personal == (op == "personal"))
                     val operation = request.optJSONObject("request") ?: request
                     check(operation.getString("op") == "status" || prefs.proEnabled)
                 }

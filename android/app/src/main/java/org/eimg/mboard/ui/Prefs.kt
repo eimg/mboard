@@ -11,6 +11,7 @@ internal class Prefs(context: Context) {
         const val PRO_ENABLED = "proEnabled"
         private const val RESUME_INVITATION = "proResumeInvitation"
         private const val PRO_SESSION = "proSession"
+        private const val PERSONAL_REVISION = "personalRevision"
     }
     private val app = context.applicationContext
     val data = app.getSharedPreferences("keyboard", Context.MODE_PRIVATE)
@@ -129,7 +130,15 @@ internal class Prefs(context: Context) {
             }.apply()
         }
     val proSession get() = data.getLong(PRO_SESSION, 0)
-    fun invalidateProSession() = data.edit().putLong(PRO_SESSION, proSession + 1).apply()
+    // Deleting or replacing an inactive profile also invalidates any open
+    // key picker, without interrupting an unrelated invitation session.
+    val personalRevision get() = data.getLong(PERSONAL_REVISION, 0)
+    fun profileChanged(provider: String?, voice: String?, writing: String?) {
+        data.edit().putString("personalProvider", provider).putString("personalVoice", voice)
+            .putString("personalText", writing).putLong(PERSONAL_REVISION, personalRevision + 1).apply {
+                if (personal) putLong(PRO_SESSION, proSession + 1)
+            }.apply()
+    }
     var proEnabled: Boolean
         get() = flag(if (personal) PERSONAL else PRO_ENABLED)
         set(value) {
