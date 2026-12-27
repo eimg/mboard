@@ -5,10 +5,11 @@ import hashlib
 from pathlib import Path
 import shutil
 import subprocess
+import tempfile
 import zipfile
 
 REVISION = "a54829110fb5e663fadd427c13270fde8636060c"
-BASE = f"https://huggingface.co/freococo/MyanmarTranslator-210M-Pro/resolve/{REVISION}/"
+BASE = "https://huggingface.co/freococo/MyanmarTranslator-210M-Pro/resolve/"
 FILES = {
     "tokenizer.model": (2210735, "abb0486c9edaaf32ee5b10074db0077263407d1fe4006c74ad2c6261285b6403"),
     "model.safetensors": (421812880, "b5792cccff854efe02b92ee77817de84786ddcadb022a26bdfe9ee6c594a2349"),
@@ -18,6 +19,26 @@ FILES = {
 def digest(path):
     with path.open("rb") as data:
         return hashlib.file_digest(data, "sha256").hexdigest()
+
+
+def download(path, size, check):
+    # Some mirrors lack the revision URL. Only accept the same pinned bytes
+    # from the original publisher, even when the current URL is used.
+    with tempfile.TemporaryDirectory(dir=path.parent) as folder:
+        tmp = Path(folder) / path.name
+        for revision in (REVISION, "main"):
+            result = subprocess.run([
+                "curl", "-fsSL", "--proto", "=https", "--retry", "2", "--max-filesize", str(size),
+                "--write-out", "%{http_code}", f"{BASE}{revision}/{path.name}", "-o", str(tmp),
+            ], stdout=subprocess.PIPE, text=True)
+            if revision == REVISION and result.returncode == 22 and result.stdout == "404":
+                continue
+            result.check_returncode()
+            break
+        if tmp.stat().st_size != size or digest(tmp) != check:
+            raise SystemExit("Bad download: " + path.name)
+        # Publish the verified file without replacing a concurrent writer.
+        path.hardlink_to(tmp)
 
 
 def main():
@@ -31,12 +52,7 @@ def main():
     for name, (size, check) in FILES.items():
         path = args.folder / name
         if args.download and not path.exists():
-            tmp = path.with_suffix(".partial")
-            subprocess.run(["curl", "-fL", "--proto", "=https", "--retry", "2", BASE + name,
-                            "-o", str(tmp)], check=True)
-            if tmp.stat().st_size != size or digest(tmp) != check:
-                raise SystemExit("Bad download: " + name)
-            tmp.rename(path)
+            download(path, size, check)
         if path.stat().st_size != size or digest(path) != check:
             raise SystemExit("Incorrect file: " + name)
     licenses = Path(__file__).resolve().parents[1] / "app/src/main/assets/licenses"
