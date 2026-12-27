@@ -59,6 +59,9 @@ final class TranslationDownload: ObservableObject {
             defer { task = nil; activeAsset = nil; progress = nil; refresh() }
             do {
                 try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+                await model.reclaimInterruptedCopy()
+                try Task.checkCancellation()
+                guard !model.installed else { return }
                 let base = TranslationPack.base
                 let space = try? staging.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
                 if let capacity = space?.volumeAvailableCapacityForImportantUsage,

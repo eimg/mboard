@@ -47,6 +47,16 @@ struct TranslationModel {
         try work()
     }
 
+    private var publishingDirectory: URL { root.appendingPathComponent(".publishing-" + Self.revision) }
+
+    // A crashed copy can consume the space needed to reach publish() again.
+    // The other app may still be copying, so use the same nonblocking lock.
+    func reclaimInterruptedCopy() async {
+        let temp = publishingDirectory
+        guard FileManager.default.fileExists(atPath: temp.path) else { return }
+        try? coordinated { try FileManager.default.removeItem(at: temp) }
+    }
+
     /// Accept only previously verified private downloads. Keep the original on failure.
     func publish(from source: URL) throws {
         guard Self.complete(source), source.resolvingSymlinksInPath().path != directory.resolvingSymlinksInPath().path else {
@@ -55,7 +65,7 @@ struct TranslationModel {
         let fm = FileManager.default
         try coordinated {
             // Only a crashed publisher can leave this path while we own the lock.
-            let temp = root.appendingPathComponent(".publishing-" + Self.revision)
+            let temp = publishingDirectory
             if fm.fileExists(atPath: temp.path) { try fm.removeItem(at: temp) }
             guard !installed else { return }
             if fm.fileExists(atPath: directory.path) { try fm.removeItem(at: directory) }

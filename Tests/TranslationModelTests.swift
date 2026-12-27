@@ -51,7 +51,7 @@ final class TranslationModelTests: XCTestCase {
         XCTAssertTrue(fm.fileExists(atPath: broken.path))
     }
 
-    func testBusyPublisherProtectsInstalledModelAndPrivateDownload() throws {
+    func testBusyPublisherProtectsInstalledModelAndPrivateDownload() async throws {
         let fm = FileManager.default
         let base = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? fm.removeItem(at: base) }
@@ -68,11 +68,23 @@ final class TranslationModelTests: XCTestCase {
         try Data().write(to: source.appendingPathComponent("ready"))
         try model.publish(from: source)
         try fm.copyItem(at: model.directory, to: source)
+        let copy = model.root.appendingPathComponent(".publishing-" + TranslationModel.revision)
+        let other = model.root.appendingPathComponent(".publishing-other")
+        try fm.createDirectory(at: copy, withIntermediateDirectories: false)
+        let weights = copy.appendingPathComponent("model.safetensors")
+        try Data([7]).write(to: weights)
+        try Data([8]).write(to: other)
         let lock = try FileHandle(forWritingTo: model.root.appendingPathComponent(".lock"))
         defer { try? lock.close() }
         XCTAssertEqual(flock(lock.fileDescriptor, LOCK_EX | LOCK_NB), 0)
         XCTAssertThrowsError(try model.remove())
         XCTAssertThrowsError(try model.publish(from: source))
+        await model.reclaimInterruptedCopy()
+        XCTAssertEqual(try Data(contentsOf: weights), Data([7]))
+        XCTAssertEqual(flock(lock.fileDescriptor, LOCK_UN), 0)
+        await model.reclaimInterruptedCopy()
+        XCTAssertFalse(fm.fileExists(atPath: copy.path))
+        XCTAssertEqual(try Data(contentsOf: other), Data([8]))
         XCTAssertTrue(model.installed)
         XCTAssertTrue(TranslationModel.complete(source))
     }
