@@ -66,6 +66,34 @@ final class ReadingVoiceTests: XCTestCase {
         XCTAssertFalse(pack.ready(in: old))
     }
 
+    func testRemovalClearsBothCopiesAfterInterruptedMigrationAndPreservesOtherFiles() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        let old = root.appendingPathComponent("preferences")
+        let shared = root.appendingPathComponent("shared")
+        let pack = VoicePack(id: .shoon, bytes: 1, sha256: "",
+                             files: [.init(name: "voice.json", offset: 0, compressed: 1, size: 2)])
+        for location in [old, shared] {
+            let folder = pack.folder(in: location)
+            try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data("{}".utf8).write(to: folder.appendingPathComponent("voice.json"))
+        }
+        let other = pack.folder(in: old).appendingPathComponent("other")
+        try Data("keep".utf8).write(to: other)
+        try pack.coordinated(in: shared) {
+            XCTAssertThrowsError(try pack.remove(in: shared, legacy: old))
+            XCTAssertTrue(pack.ready(in: old))
+            XCTAssertTrue(pack.ready(in: shared))
+        }
+        try pack.remove(in: shared, legacy: old)
+        XCTAssertFalse(pack.ready(in: old))
+        XCTAssertFalse(fm.fileExists(atPath: pack.folder(in: shared).path))
+        XCTAssertEqual(try Data(contentsOf: other), Data("keep".utf8))
+        try pack.migrate(from: old, to: shared)
+        XCTAssertFalse(pack.ready(in: shared))
+    }
+
     func testCatalogAndVerifiedInstallation() throws {
         let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         let library = repo.appendingPathComponent("android/app/src/main/assets/voices")

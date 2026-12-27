@@ -86,6 +86,21 @@ extension VoicePack {
         try fm.moveItem(at: staging, to: destination)
     }
 
+    // Migration can leave two complete copies. Delete the fallback first so an
+    // interruption cannot make a removed voice reappear on the next launch.
+    func remove(in root: URL, legacy: URL?) throws {
+        try coordinated(in: root) {
+            for location in [legacy, root].compactMap({ $0 }) where ready(in: location) {
+                let directory = folder(in: location)
+                for part in files {
+                    try FileManager.default.removeItem(at: directory.appendingPathComponent(part.name))
+                }
+                // Only remove an empty folder. Migration leaves unrelated files in place.
+                _ = rmdir(directory.path)
+            }
+        }
+    }
+
     // Earlier builds published verified voices beside keyboard preferences.
     // Move only a complete catalog entry. Retain the original on failure.
     func migrate(from old: URL, to root: URL) throws {

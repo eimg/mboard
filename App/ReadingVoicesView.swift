@@ -73,12 +73,10 @@ struct ReadingVoicesView: View {
     }
 
     private func remove(_ voice: ReadingVoice) {
-        guard let folder = voice.folder else { return }
+        guard voice.folder != nil else { return }
         do {
             guard let pack = voice.pack, let root = VoicePack.root else { throw URLError(.fileDoesNotExist) }
-            try pack.coordinated(in: root) {
-                try FileManager.default.removeItem(at: folder)
-            }
+            try pack.remove(in: root, legacy: VoicePack.legacyRoot)
             selected = .selected
             if KeyboardPreferences.readingVoiceID == voice.rawValue {
                 _ = KeyboardPreferences.saveReadingVoice(selected?.id ?? "")
