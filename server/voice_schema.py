@@ -75,6 +75,12 @@ class Personal(ProviderKey):
     voice: str = Field(max_length=128)
     writing: str = Field(max_length=128)
 
+    @model_validator(mode="after")
+    def validate_model_names(self):
+        if self.key in self.voice or self.key in self.writing:
+            raise ValueError("Invalid model selection")
+        return self
+
 
 class PersonalRequest(BaseModel):
     # Older workers reject the outer operation even if they ignore unknown fields.

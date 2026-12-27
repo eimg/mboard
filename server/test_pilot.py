@@ -925,7 +925,8 @@ class PersonalPilot(unittest.TestCase):
                                 dict(status="live", provider="deepinfra", task="automatic-speech-recognition")])])
                         if provider == "OpenAI":
                             return httpx.Response(200, json={"data": [
-                                {"id": v} for v in (voice, writing, "gpt-image-1", "text-embedding-3-small")
+                                {"id": v} for v in (voice, writing, writing + "-" + key,
+                                                   "gpt-image-1", "text-embedding-3-small")
                             ]})
                         if provider == "Google Gemini":
                             return httpx.Response(200, json={"models": [
@@ -991,6 +992,48 @@ class PersonalPilot(unittest.TestCase):
                 # Each provider case has its own synthetic burst.
                 self.db.execute("DELETE FROM counts")
                 self.db.commit()
+
+    def test_provider_credentials_stay_out_of_metadata_and_pagination(self):
+        import httpx
+
+        self.enroll()
+        key = "AQ." + "x" * 32
+        test = dict(op="testKey", provider="Google Gemini", providerPolicy=True, key=key)
+
+        def page(token=None):
+            data = {"models": [dict(name="models/gemini-2.5-flash", supportedGenerationMethods=["generateContent"])]}
+            if token:
+                data["nextPageToken"] = token
+            return httpx.Response(200, request=httpx.Request("GET", pilot.byok.GEMINI), json=data)
+
+        self.state.client.get.side_effect = [page("page-" + key), page()]
+        result = self.post(json.dumps(test).encode())
+        self.assertEqual(self.state.client.get.await_count, 1)
+        self.assertEqual(result.status_code, 503)
+        self.assertNotIn(key, result.text)
+        self.state.client.get.reset_mock()
+        self.state.client.get.side_effect = [page("next"), page()]
+        self.assertEqual(self.post(json.dumps(test).encode()).status_code, 200)
+        self.assertEqual(self.state.client.get.await_count, 2)
+        self.assertEqual(self.state.client.get.await_args.kwargs["params"]["pageToken"], "next")
+        self.state.client.post.assert_not_awaited()
+
+    def test_personal_selection_never_reuses_the_credential_as_metadata(self):
+        import httpx
+
+        self.enroll()
+        key = "sk-proj-" + "x" * 32
+        profile = dict(provider="OpenAI", providerPolicy=True, key=key,
+                       voice="whisper-1", writing="gpt-4.1-mini")
+        for field in ("voice", "writing"):
+            selection = {**profile, field: profile[field] + "-" + key}
+            envelope = dict(op="personal", personal=selection, request=dict(op="status"))
+            self.state.client.get.return_value = httpx.Response(
+                200, request=httpx.Request("GET", pilot.byok.OPENAI + "models"),
+                json={"data": [{"id": selection[name]} for name in ("voice", "writing")]})
+            self.assertEqual(self.post(json.dumps(envelope).encode()).status_code, 400)
+        self.state.client.get.assert_not_awaited()
+        self.state.client.post.assert_not_awaited()
 
     def test_provider_failures_do_not_forward_credentials_or_retry(self):
         import httpx

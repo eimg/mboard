@@ -140,7 +140,8 @@ async def discover(state, profile):
         return await shared_catalog(state, provider)
     if provider == "OpenAI":
         data = checked(await client.get(OPENAI + "models", headers=auth, timeout=8))
-        ids = [item["id"] for item in data["data"]]
+        # Account-specific model names can be displayed and saved by a client.
+        ids = [item["id"] for item in data["data"] if profile.key not in item["id"]]
         return catalog(provider, ordered(filter(openai_voice, ids), "gpt-transcribe",
                                          "gpt-4o-transcribe", "whisper-1"),
                        ordered(filter(openai_text, ids), "gpt-4.1-mini", "gpt-5-mini", "gpt-4o-mini"))
@@ -155,9 +156,13 @@ async def discover(state, profile):
             model = m["name"].removeprefix("models/")
             if gemini_model(model) and "generateContent" in m.get("supportedGenerationMethods", []):
                 ids.append(model)
-        if not data.get("nextPageToken"):
+        token = data.get("nextPageToken")
+        if not token:
             break
-        params["pageToken"] = data["nextPageToken"]
+        # Pagination becomes URL metadata. Never copy a credential into it.
+        if not isinstance(token, str) or profile.key in token:
+            raise ValueError()
+        params["pageToken"] = token
     models = ordered(ids, "gemini-2.5-flash", "gemini-3-flash-preview", "gemini-2.5-flash-lite")
     return catalog(provider, models, models)
 
