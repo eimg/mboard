@@ -1,0 +1,12 @@
+MyanmarTranslator 210M Pro by Freococo. Optional English ↔ Burmese model.
+https://huggingface.co/freococo/MyanmarTranslator-210M-Pro/tree/a54829110fb5e663fadd427c13270fde8636060c
+
+The BF16 weights and tokenizer are unmodified and distributed under the
+Apache License, Version 2.0. The model pack includes LICENSE.txt.
+The MBoard application includes the same text in Model-LICENSE.txt.
+
+The Android decoder is adapted from MBoard and MSpeech (MIT), based on
+the model author's architecture. Android uses a read-only mapping and
+native ARM64 and x86_64 kernels. It links the static SentencePiece 0.2.1
+processor by Google. See MBoard.txt, MSpeech-LICENSE.txt and
+SentencePiece-LICENSE.txt in the app's license list.

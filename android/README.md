@@ -283,7 +283,7 @@ On a disposable emulator, use the app to download English ↔ Burmese and Thai. 
 adb shell am instrument -w -e suite downloaded org.eimg.mboard.test/org.eimg.mboard.Smoke
 ```
 
-For automated tests only, prepare a local fixture from [the pinned Freococo release](https://huggingface.co/freococo/MyanmarTranslator-210M-Pro/tree/a54829110fb5e663fadd427c13270fde8636060c). The packaging tool accepts `--download` for an explicit fetch of missing files. It otherwise works offline and requires a fresh output path. The optional emulator suites need about 1.1 GB of free guest storage and may be slow on software emulation.
+For automated tests only, prepare a local fixture from [the pinned Freococo release](https://huggingface.co/freococo/MyanmarTranslator-210M-Pro/tree/a54829110fb5e663fadd427c13270fde8636060c). Keep the [original BF16 notice](tools/translation-fixture.txt) in the test ZIP. The in-app download has separate 10-bit model credits. The packaging tool accepts `--download` for an explicit fetch of missing files. It otherwise works offline and requires a fresh output path. The optional emulator suites need about 1.1 GB of free guest storage and may be slow on software emulation.
 
 ```sh
 python3 tools/make_model_pack.py /path/to/originals /tmp/MBoard-English-Myanmar.zip

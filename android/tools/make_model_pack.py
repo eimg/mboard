@@ -42,7 +42,9 @@ def main():
     licenses = Path(__file__).resolve().parents[1] / "app/src/main/assets/licenses"
     sources = {name: args.folder / name for name in FILES}
     sources["LICENSE.txt"] = licenses / "Model-LICENSE.txt"
-    sources["SOURCE.txt"] = licenses / "Translation.txt"
+    # The pinned test ZIP contains original BF16 weights. The app's
+    # Translation.txt describes the separately quantized 10-bit download.
+    sources["SOURCE.txt"] = Path(__file__).with_name("translation-fixture.txt")
     with zipfile.ZipFile(args.archive, "x", compression=zipfile.ZIP_STORED) as pack:
         for name, path in sources.items():
             info = zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0))
