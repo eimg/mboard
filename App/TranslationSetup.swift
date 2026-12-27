@@ -196,7 +196,7 @@ struct OfflineTools: View {
             HStack {
                 Label {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(name)
+                        Text(name).burmeseLineSpacing()
                         Text(status).font(.subheadline).foregroundStyle(.secondary)
                     }.fixedSize(horizontal: false, vertical: true)
                 } icon: { Image(systemName: icon) }
@@ -213,7 +213,7 @@ struct OfflineTools: View {
                 Label("Burmese Voice Typing · Included", systemImage: "mic")
                     .accessibilityIdentifier("includedVoiceTyping")
             } footer: {
-                Text("မြန်မာစကားကို စာပြောင်းရန် မော်ဒယ်ပါပြီးသား ဖြစ်ပါသည်။").lineSpacing(5)
+                Text("မြန်မာစကားကို စာပြောင်းရန် မော်ဒယ်ပါပြီးသား ဖြစ်ပါသည်။").burmeseLineSpacing(relativeTo: .footnote)
             }
             Section {
                 row(.translation, "Translation", "character.bubble",
@@ -222,7 +222,7 @@ struct OfflineTools: View {
                     voice.map { $0.name + " · " + $0.gender } ?? "Choose a voice", "openReadingVoices")
                 row(.handwriting, InkModel.title, "pencil.tip", inkStatus, "openHandwriting")
             } header: { Text("Downloads") } footer: {
-                Text("Pro Mode ဖြင့် ဘာသာပြန်ရန် မော်ဒယ် ဒေါင်းလုဒ်လုပ်စရာ မလိုပါ။ အသံထွက်ဖတ်ပြခြင်းနှင့် လက်ရေးကို စက်ထဲတွင်သာ လုပ်ဆောင်ပါသည်။").lineSpacing(5)
+                Text("Pro Mode ဖြင့် ဘာသာပြန်ရန် မော်ဒယ် ဒေါင်းလုဒ်လုပ်စရာ မလိုပါ။ အသံထွက်ဖတ်ပြခြင်းနှင့် လက်ရေးကို စက်ထဲတွင်သာ လုပ်ဆောင်ပါသည်။").burmeseLineSpacing(relativeTo: .footnote)
             }
             Section { ToolGuide.downloads.button }
         }

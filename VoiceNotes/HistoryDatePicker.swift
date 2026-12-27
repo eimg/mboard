@@ -101,6 +101,7 @@ struct HistoryDatePicker: View {
             } label: {
                 HStack(spacing: 6) {
                     Text(verbatim: monthName(month)).font(.headline)
+                        .burmeseLineSpacing(relativeTo: .headline)
                     Image(systemName: "chevron.down").font(.caption)
                 }.frame(minHeight: 44)
             }
@@ -130,6 +131,7 @@ struct HistoryDatePicker: View {
                     day.foregroundStyle(.tint)
                     Text(verbatim: date.formatted(Date.FormatStyle(locale: locale, calendar: calendar,
                                                                   timeZone: calendar.timeZone).weekday(.wide)))
+                        .burmeseLineSpacing()
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.vertical, 8)

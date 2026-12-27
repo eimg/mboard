@@ -123,7 +123,7 @@ struct SavedAudioView: View {
             Image(systemName: "waveform.circle").font(.system(size: 48)).foregroundStyle(.secondary)
             Text("No Saved Audio").font(.headline)
             Text("ကီးဘုတ် သို့မဟုတ် MSpeech Lite မှ အသံထွက်ဖတ်ရန် စာကို ဖွင့်ပြီး သိမ်းရန် ခလုတ်ကို နှိပ်ပါ။")
-                .lineSpacing(6).foregroundStyle(.secondary)
+                .burmeseLineSpacing().foregroundStyle(.secondary)
             Label("Save Audio", systemImage: "arrow.down.to.line").font(.subheadline)
         }
         .multilineTextAlignment(.center).padding(.top, 64).padding(.horizontal, 16)
@@ -241,7 +241,7 @@ private struct SavedReadingText: View {
     @State private var expanded = false
     var body: some View {
         Button { expanded.toggle() } label: {
-            Text(verbatim: text).font(.title3).lineSpacing(8)
+            Text(verbatim: text).font(.title3).burmeseLineSpacing(relativeTo: .title3)
                 .multilineTextAlignment(.leading).lineLimit(expanded ? nil : 5)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }.buttonStyle(.plain).accessibilityHint(expanded ? "Collapse" : "Expand")

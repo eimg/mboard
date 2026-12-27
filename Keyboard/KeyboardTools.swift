@@ -486,7 +486,7 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
         let font = UIFont.preferredFont(forTextStyle: .footnote)
         hint.attributedText = NSAttributedString(
             string: "ထည့်ရန် တို့ပါ။ ကြည့်ရန် ဖိထားပါ။\nပြင်ရန် MBoard App Settings ကို ကြည့်ပါ။",
-            attributes: [.font: font, .paragraphStyle: TranslationTypography.paragraph(font, alignment: .center)]
+            attributes: [.font: font, .paragraphStyle: MyanmarTypography.paragraph(font, alignment: .center)]
         )
         hint.translatesAutoresizingMaskIntoConstraints = false
         cell.contentView.addSubview(hint)
@@ -587,7 +587,7 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
                 for: .systemFont(ofSize: 16, weight: weight), maximumPointSize: 23
             )
             label.attributedText = NSAttributedString(string: text, attributes: [
-                .font: font, .paragraphStyle: TranslationTypography.paragraph(font, alignment: .natural)
+                .font: font, .paragraphStyle: MyanmarTypography.paragraph(font, alignment: .natural)
             ])
             label.numberOfLines = lines
             label.lineBreakMode = .byTruncatingTail

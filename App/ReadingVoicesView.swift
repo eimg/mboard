@@ -22,7 +22,7 @@ struct ReadingVoicesView: View {
                     Text("Optimized by MBoard").foregroundStyle(.secondary)
                     if downloads.showUpgradeNotice && selected == nil {
                         Text("MBoard ရဲ့ ဖိုင်အရွယ်အစားကို လျှော့ချနိုင်ဖို့ အသံတွေကို သီးခြားဒေါင်းလုဒ်လုပ်ရတဲ့စနစ် ပြောင်းထားပါတယ်။ အဆင်မပြေမှုအတွက် တောင်းပန်ပါတယ်။")
-                            .font(.footnote).foregroundStyle(.secondary).lineSpacing(4)
+                            .font(.footnote).foregroundStyle(.secondary).burmeseLineSpacing(relativeTo: .footnote)
                             .padding(.top, 6).accessibilityIdentifier("voiceUpgradeNotice")
                     }
                 }.font(.subheadline).padding(.vertical, 4)
@@ -33,7 +33,7 @@ struct ReadingVoicesView: View {
                 }
             } footer: {
                 Text("အသံနမူနာကို နားထောင်ရန် ▶ ကို နှိပ်ပါ။ ပထမဆုံး ဒေါင်းလုဒ်လုပ်သည့်အသံကို အလိုအလျောက် ရွေးပေးပါမည်။ အသံပြောင်းရန် ဒေါင်းလုဒ်လုပ်ထားသော အသံအမည်ကို နှိပ်ပါ။")
-                    .lineSpacing(4)
+                    .burmeseLineSpacing(relativeTo: .footnote)
             }
             if let message = error ?? sample.error {
                 Text(message).foregroundStyle(.secondary)

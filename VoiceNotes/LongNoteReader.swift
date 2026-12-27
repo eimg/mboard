@@ -97,7 +97,7 @@ struct LongNoteReader: View {
         return VStack(spacing: 4) {
             if let notice = session.notice {
                 HStack {
-                    Text(notice.text).font(.footnote).lineSpacing(4)
+                    Text(notice.text).font(.footnote).burmeseLineSpacing(relativeTo: .footnote)
                     Spacer(minLength: 0)
                     Button { session.dismissNotice(notice.id) } label: {
                         Label("Dismiss", systemImage: "xmark.circle.fill")

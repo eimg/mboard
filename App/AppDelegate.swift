@@ -215,27 +215,15 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
             editor.enablesReturnKeyAutomatically = true
         }
         #endif
-        let practiceFont = UIFont.preferredFont(forTextStyle: .title3)
-        editor.font = practiceFont
-        editor.adjustsFontForContentSizeCategory = true
         editor.textColor = .label
-        let practiceParagraph = NSMutableParagraphStyle()
-        practiceParagraph.lineSpacing = 8
-        editor.typingAttributes = [
-            .font: practiceFont,
-            .foregroundColor: UIColor.label,
-            .paragraphStyle: practiceParagraph
-        ]
         editor.backgroundColor = .clear
         editor.autocorrectionType = .no
         editor.textContainerInset = UIEdgeInsets(top: 12, left: 12, bottom: 12, right: 12)
         editor.delegate = self
-        placeholder.text = "ဒီနေရာမှာ စာရိုက်စမ်းကြည့်ပါ။"
-        placeholder.font = .preferredFont(forTextStyle: .body)
-        placeholder.adjustsFontForContentSizeCategory = true
         placeholder.textColor = .placeholderText
         placeholder.numberOfLines = 0
         placeholder.isAccessibilityElement = false
+        updatePracticeTypography()
         tableView.alwaysBounceVertical = true
         tableView.keyboardDismissMode = .onDrag
         NotificationCenter.default.addObserver(self, selector: #selector(revealPractice),
@@ -248,6 +236,30 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         dismissTap.cancelsTouchesInView = false
         dismissTap.delegate = self
         view.addGestureRecognizer(dismissTap)
+    }
+
+    private func updatePracticeTypography() {
+        let font = UIFont.preferredFont(forTextStyle: .title3, compatibleWith: traitCollection)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineSpacing = UIFontMetrics(forTextStyle: .title3)
+            .scaledValue(for: MyanmarTypography.proseSpacing, compatibleWith: traitCollection)
+        editor.font = font
+        // Update existing lines in place, including when the user has a selection.
+        editor.textStorage.addAttribute(.paragraphStyle, value: paragraph,
+                                        range: NSRange(location: 0, length: editor.textStorage.length))
+        editor.typingAttributes = [.font: font, .foregroundColor: UIColor.label, .paragraphStyle: paragraph]
+        placeholder.font = .preferredFont(forTextStyle: .body, compatibleWith: traitCollection)
+        placeholder.setMyanmarAwareText("ဒီနေရာမှာ စာရိုက်စမ်းကြည့်ပါ။")
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        guard isViewLoaded, let previousTraitCollection,
+              previousTraitCollection.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory else { return }
+        updatePracticeTypography()
+        // Rebuild attributed labels without detaching the active editor.
+        let rows = sections.indices.filter { sections[$0].rows != [.practice] }
+        tableView.reloadSections(IndexSet(rows), with: .none)
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -456,6 +468,7 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         content.textProperties.font = .preferredFont(forTextStyle: .subheadline)
         content.textProperties.numberOfLines = 0
         content.textProperties.transform = .none
+        content.applyMyanmarSpacing()
         header.contentConfiguration = content
         header.isAccessibilityElement = true
         header.accessibilityIdentifier = "setupHeading.\(section)"
@@ -586,6 +599,7 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
             cell.accessibilityIdentifier = "appInformation"
         }
         content.textProperties.numberOfLines = 0
+        content.applyMyanmarSpacing()
         cell.accessibilityTraits.insert(.button)
         cell.contentConfiguration = content
         return cell
@@ -707,6 +721,17 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
             placeholder.bottomAnchor.constraint(lessThanOrEqualTo: content.bottomAnchor, constant: -12)
         ])
         return cell
+    }
+}
+
+private extension UIListContentConfiguration {
+    mutating func applyMyanmarSpacing() {
+        if let title = MyanmarTypography.labelText(text, font: textProperties.font) {
+            attributedText = title
+        }
+        if let detail = MyanmarTypography.labelText(secondaryText, font: secondaryTextProperties.font) {
+            secondaryAttributedText = detail
+        }
     }
 }
 

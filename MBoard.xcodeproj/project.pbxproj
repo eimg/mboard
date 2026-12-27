@@ -45,6 +45,7 @@
 		B24F00000000000000000001 /* KeyboardToolsUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = B24F00000000000000000000 /* KeyboardToolsUI.swift */; };
 		B20000000000000000000001 /* KeyboardThemePalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000000 /* KeyboardThemePalette.swift */; };
 		B21000000000000000000001 /* ThemePhotoBackdrop.swift in Sources */ = {isa = PBXBuildFile; fileRef = B21000000000000000000000 /* ThemePhotoBackdrop.swift */; };
+		B2F000000000000000000001 /* MyanmarTypography.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2F000000000000000000000 /* MyanmarTypography.swift */; };
 		B19000000000000000000002 /* KeyboardPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = B19000000000000000000000 /* KeyboardPreferences.swift */; };
 		BCAF01000000000000000002 /* ProConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCAF01000000000000000001 /* ProConnection.swift */; };
 		B22000000000000000000002 /* KeyboardSizing.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22000000000000000000000 /* KeyboardSizing.swift */; };
@@ -55,6 +56,7 @@
 		B24F00000000000000000002 /* KeyboardToolsUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = B24F00000000000000000000 /* KeyboardToolsUI.swift */; };
 		B20000000000000000000002 /* KeyboardThemePalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000000 /* KeyboardThemePalette.swift */; };
 		B21000000000000000000002 /* ThemePhotoBackdrop.swift in Sources */ = {isa = PBXBuildFile; fileRef = B21000000000000000000000 /* ThemePhotoBackdrop.swift */; };
+		B2F000000000000000000002 /* MyanmarTypography.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2F000000000000000000000 /* MyanmarTypography.swift */; };
 		B19000000000000000000003 /* KeyboardPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = B19000000000000000000000 /* KeyboardPreferences.swift */; };
 		BCAF01000000000000000003 /* ProConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCAF01000000000000000001 /* ProConnection.swift */; };
 		B22000000000000000000003 /* KeyboardSizing.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22000000000000000000000 /* KeyboardSizing.swift */; };
@@ -65,6 +67,7 @@
 		B24F00000000000000000003 /* KeyboardToolsUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = B24F00000000000000000000 /* KeyboardToolsUI.swift */; };
 		B20000000000000000000003 /* KeyboardThemePalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000000 /* KeyboardThemePalette.swift */; };
 		B21000000000000000000003 /* ThemePhotoBackdrop.swift in Sources */ = {isa = PBXBuildFile; fileRef = B21000000000000000000000 /* ThemePhotoBackdrop.swift */; };
+		B2F000000000000000000003 /* MyanmarTypography.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2F000000000000000000000 /* MyanmarTypography.swift */; };
 		B19000000000000000000005 /* KeyboardPreferencesController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B19000000000000000000004 /* KeyboardPreferencesController.swift */; };
 		B25F00000000000000000005 /* SavedTextLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = B25F00000000000000000004 /* SavedTextLibrary.swift */; };
 		B65700000000000000000002 /* SetupGuideController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B65700000000000000000001 /* SetupGuideController.swift */; };
@@ -323,6 +326,7 @@
 		B24F00000000000000000000 /* KeyboardToolsUI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardToolsUI.swift; sourceTree = "<group>"; };
 		B20000000000000000000000 /* KeyboardThemePalette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/KeyboardThemePalette.swift; sourceTree = "<group>"; };
 		B21000000000000000000000 /* ThemePhotoBackdrop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/ThemePhotoBackdrop.swift; sourceTree = "<group>"; };
+		B2F000000000000000000000 /* MyanmarTypography.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/MyanmarTypography.swift; sourceTree = "<group>"; };
 		B19000000000000000000004 /* KeyboardPreferencesController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardPreferencesController.swift; sourceTree = "<group>"; };
 		B25F00000000000000000004 /* SavedTextLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedTextLibrary.swift; sourceTree = "<group>"; };
 		B65700000000000000000001 /* SetupGuideController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupGuideController.swift; sourceTree = "<group>"; };
@@ -550,6 +554,7 @@
 				B15000000000000000000001 /* KeyboardHaptics.swift */,
 				B20000000000000000000000 /* KeyboardThemePalette.swift */,
 				B21000000000000000000000 /* ThemePhotoBackdrop.swift */,
+				B2F000000000000000000000 /* MyanmarTypography.swift */,
 				D31400000000000000000000 /* TranslationModel.swift */,
 				D31400000000000000000009 /* OfflineTranslator.swift */,
 				D31400000000000000000001 /* Languages.swift */,
@@ -1040,6 +1045,7 @@
 				B24F00000000000000000003 /* KeyboardToolsUI.swift in Sources */,
 				B20000000000000000000003 /* KeyboardThemePalette.swift in Sources */,
 				B21000000000000000000003 /* ThemePhotoBackdrop.swift in Sources */,
+				B2F000000000000000000003 /* MyanmarTypography.swift in Sources */,
 				B16000000000000000000005 /* BurmeseComposition.swift in Sources */,
 				B23000000000000000000001 /* NextWords.swift in Sources */,
 				B16000000000000000000006 /* Completions.swift in Sources */,
@@ -1140,6 +1146,7 @@
 				B24F00000000000000000001 /* KeyboardToolsUI.swift in Sources */,
 				B20000000000000000000001 /* KeyboardThemePalette.swift in Sources */,
 				B21000000000000000000001 /* ThemePhotoBackdrop.swift in Sources */,
+				B2F000000000000000000001 /* MyanmarTypography.swift in Sources */,
 				B13000000000000000000010 /* PrivacyPolicyTextView.swift in Sources */,
 				B15000000000000000000010 /* KeyboardHaptics.swift in Sources */,
 			);
@@ -1200,6 +1207,7 @@
 				B24F00000000000000000002 /* KeyboardToolsUI.swift in Sources */,
 				B20000000000000000000002 /* KeyboardThemePalette.swift in Sources */,
 				B21000000000000000000002 /* ThemePhotoBackdrop.swift in Sources */,
+				B2F000000000000000000002 /* MyanmarTypography.swift in Sources */,
 				911DA214BCC4CDCB3E15B544 /* EmojiPicker.swift in Sources */,
                 EAA000000000000000000001 /* EmojiCatalog.swift in Sources */,
 			);

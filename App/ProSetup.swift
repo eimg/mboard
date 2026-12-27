@@ -250,7 +250,7 @@ private struct ProInvitation: View {
                     Text("ဤစက်တွင် Pro ဖွင့်ရန် Invitation Code ထည့်ပါ။ Code နှင့် စက်၏ Public Key ကို MBoard သို့ ပို့ပါမည်။")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                        .lineSpacing(5)
+                        .burmeseLineSpacing(relativeTo: .subheadline)
                 }
                 .multilineTextAlignment(.center)
                 .allowsHitTesting(false)
@@ -271,7 +271,7 @@ private struct ProInvitation: View {
                         .font(.footnote)
                         .foregroundStyle(.red)
                         .multilineTextAlignment(.center)
-                        .lineSpacing(4)
+                        .burmeseLineSpacing(relativeTo: .footnote)
                         .accessibilityIdentifier("proMessage")
                         .allowsHitTesting(false)
                 }

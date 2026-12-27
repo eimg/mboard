@@ -23,7 +23,7 @@ struct HandwritingSetup: View {
                         Text("ဒေါင်းလုဒ်မအောင်မြင်ပါ။ အင်တာနက်နှင့် နေရာလွတ်ကို စစ်ပါ။")
                     }
                     Text("လက်ရေးကို စက်ထဲတွင်သာ ဖတ်သည်။ Google ML Kit သို့ အသုံးပြုမှုနှင့် ချို့ယွင်းမှု အချက်အလက်များ ပို့သည်။")
-                        .font(.subheadline).foregroundStyle(.secondary)
+                        .font(.subheadline).foregroundStyle(.secondary).burmeseLineSpacing(relativeTo: .subheadline)
                     Button("ဒေါင်းလုဒ်လုပ်ရန် · ~12 MB") { pack.download() }
                         .accessibilityIdentifier("inkDownload")
                 case .downloading:
@@ -40,6 +40,7 @@ struct HandwritingSetup: View {
             }
             Section { ToolGuide.handwriting.button }
         }
+        .burmeseLineSpacing()
         .setupColumn()
         .navigationTitle(InkModel.title)
         .navigationBarTitleDisplayMode(.inline)

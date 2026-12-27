@@ -32,20 +32,6 @@ struct EnglishPass {
     }
 }
 
-enum TranslationTypography {
-    static func paragraph(_ font: UIFont, alignment: NSTextAlignment) -> NSParagraphStyle {
-        let style = NSMutableParagraphStyle()
-        style.alignment = alignment
-        style.minimumLineHeight = ceil(font.pointSize * 1.7)
-        style.lineSpacing = ceil(font.pointSize * 0.25)
-        return style
-    }
-
-    static func containsMyanmar(_ text: String) -> Bool {
-        text.unicodeScalars.contains { (0x1000...0x109F).contains($0.value) }
-    }
-}
-
 /// The system font falls back to Myanmar glyphs whose ink extends beyond
 /// its line box. Center the visible title and keep room for stacked marks.
 private final class MyanmarTranslationButton: UIButton {
@@ -148,7 +134,7 @@ struct TranslationButton: UIViewRepresentable {
             titleFont = .systemFont(ofSize: 14)
         }
         config.titleAlignment = .center
-        let myanmar = TranslationTypography.containsMyanmar(title)
+        let myanmar = MyanmarTypography.containsMyanmar(title)
         config.titleLineBreakMode = myanmar ? .byClipping : .byWordWrapping
         let button = myanmar ? MyanmarTranslationButton(type: .system) : UIButton(type: .system)
         button.configuration = config
@@ -458,18 +444,9 @@ final class TranslationResultScroll: UIScrollView {
         let padding: CGFloat = spinner == nil ? 10 : 14
         func measure(_ style: UIFont.TextStyle, alignment: NSTextAlignment, in label: UILabel) -> CGFloat {
             let text = label.text ?? ""
-            let myanmar = TranslationTypography.containsMyanmar(text)
-            let font = UIFont.preferredFont(forTextStyle: style, compatibleWith: traitCollection)
-            label.font = font
+            label.font = UIFont.preferredFont(forTextStyle: style, compatibleWith: traitCollection)
             label.textAlignment = alignment
-            if myanmar {
-                label.attributedText = NSAttributedString(string: text, attributes: [
-                    .font: font, .foregroundColor: label.textColor ?? UIColor.label,
-                    .paragraphStyle: TranslationTypography.paragraph(font, alignment: alignment)
-                ])
-            } else {
-                label.text = text
-            }
+            label.setMyanmarAwareText(text)
             return ceil(label.sizeThatFits(available).height)
         }
         func measurePassage(_ label: UILabel, style: UIFont.TextStyle) -> CGFloat {
@@ -526,7 +503,7 @@ struct TranslationMessage: UIViewRepresentable {
         let font = UIFont.preferredFont(forTextStyle: style, compatibleWith: label.traitCollection)
         label.attributedText = NSAttributedString(string: text, attributes: [
             .font: font, .foregroundColor: color,
-            .paragraphStyle: TranslationTypography.paragraph(font, alignment: .center)
+            .paragraphStyle: MyanmarTypography.paragraph(font, alignment: .center)
         ])
     }
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: UILabel, context: Context) -> CGSize? {
@@ -668,7 +645,8 @@ struct DirectTranslationView: View {
                         TranslationReview(source: source, result: result, canReplace: canReplace, requestExpansion: requestExpansion, apply: apply)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                         if !voice.active && !voice.status.isEmpty {
-                            Text(voice.status).font(.footnote).foregroundStyle(.secondary).padding(.horizontal)
+                            Text(voice.status).font(.footnote).foregroundStyle(.secondary)
+                                .burmeseLineSpacing(relativeTo: .footnote).padding(.horizontal)
                         }
                     }
                 }
@@ -685,7 +663,7 @@ struct DirectTranslationView: View {
                                     Text("To share a model from MSpeech, open MSpeech once.")
                                         .font(.subheadline)
                                 } else if let error = pass.failure ?? error {
-                                    if TranslationTypography.containsMyanmar(error) {
+                                    if MyanmarTypography.containsMyanmar(error) {
                                         TranslationMessage(text: error)
                                     } else { Text(verbatim: error) }
                                     if pass.text != nil, target != .english, canRequestSetup { setupButton }

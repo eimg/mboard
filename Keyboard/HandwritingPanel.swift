@@ -185,8 +185,8 @@ final class HandwritingPanel: KeyboardToolPanel {
         let path = "MBoard → Offline Tools → လက်ရေး"
         let manual = incompatible ? "\(path) တွင် မော်ဒယ်ကို ဖျက်ပြီး ပြန်ရယူပါ။" : "\(path) မှ မော်ဒယ် (~12 MB) ရယူပါ။"
         actions.arrangedSubviews.filter { $0.accessibilityIdentifier != "inkGlobe" }.forEach { $0.isHidden = true }
-        guard let requestSetup else { pad.hint.text = manual; return }
-        pad.hint.text = incompatible ? "မော်ဒယ် ဖွင့်မရပါ။ ဖျက်ပြီး ပြန်ရယူပါ။" : "မြန်မာလက်ရေးမော်ဒယ် (~12 MB) လိုပါသည်။"
+        guard let requestSetup else { pad.hint.setMyanmarAwareText(manual); return }
+        pad.hint.setMyanmarAwareText(incompatible ? "မော်ဒယ် ဖွင့်မရပါ။ ဖျက်ပြီး ပြန်ရယူပါ။" : "မြန်မာလက်ရေးမော်ဒယ် (~12 MB) လိုပါသည်။")
         if let button = actions.arrangedSubviews.first(where: { $0.accessibilityIdentifier == "requestInkSetup" }) {
             button.isHidden = false
             return
@@ -196,7 +196,7 @@ final class HandwritingPanel: KeyboardToolPanel {
         button.setTitle("Set Up in MBoard", for: .normal)
         button.addAction(UIAction { [weak self] _ in
             guard let self, live, current() else { return }
-            pad.hint.text = requestSetup() ? "လက်ရေးမော်ဒယ် ရယူရန် MBoard ကို ဖွင့်ပါ။" : manual
+            pad.hint.setMyanmarAwareText(requestSetup() ? "လက်ရေးမော်ဒယ် ရယူရန် MBoard ကို ဖွင့်ပါ။" : manual)
         }, for: .touchUpInside)
         actions.addArrangedSubview(button)
     }
@@ -358,7 +358,7 @@ final class HandwritingPad: UIView {
         hint.numberOfLines = 0
         hint.adjustsFontSizeToFitWidth = true
         hint.minimumScaleFactor = 0.75
-        hint.text = "ဒီမှာ ရေးပါ"
+        hint.setMyanmarAwareText("ဒီမှာ ရေးပါ")
         addSubview(hint)
     }
 

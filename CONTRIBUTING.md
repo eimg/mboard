@@ -108,6 +108,8 @@ On a disposable phone, run `TypingTests/testOfflineToolsAndGuides` for the downl
 
 ### Editing and layout
 
+- For iOS Burmese typography, run `ShortcutTests/BurmeseTypographyTests` for SwiftUI and TextKit spacing and `MBoardUITests/HandwritingTests/testMissingPackKeepsBackAndGlobeAvailable` for the compact keyboard hint. Check a narrow layout at default and accessibility text sizes. Try `မြန်မာစာ မင်္ဂလာပါ ကမ္ဘာကြီး` mixed with English on adjacent lines, both wrapped and after Return. Check that upper and lower marks stay visible, with a gap between lines. Check the first and last lines, placeholders and error states as well as the main text.
+
 - Run `TypingTests/testEmojiRowWithNumbersAndBurmeseComposition` on a portrait phone to check both optional rows at 120% height, stable picker height, repeated taps after a Burmese letter, language switching and emoji search.
 
 - For the emoji header, run `TypingTests/testEmojiCommonSearchAndPersistentRecents` and `TypingTests/testEmojiGridBackspaceDeletesOnceOnTapAndRepeatsOnHold`. The first checks search, variations, recents and a single tap in the padding above the Back arrow to return to typing.

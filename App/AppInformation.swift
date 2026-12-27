@@ -234,7 +234,7 @@ struct AppInformation: View {
 private struct GetMSpeechLink: View {
     var body: some View {
         Link(destination: URL(string: "https://apps.apple.com/app/id6842864203")!) {
-            Label("MSpeech ရယူရန်", systemImage: "arrow.up.right.square")
+            Label("MSpeech ရယူရန်", systemImage: "arrow.up.right.square").burmeseLineSpacing()
         }
         .accessibilityIdentifier("getMSpeech")
     }

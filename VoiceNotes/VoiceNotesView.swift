@@ -418,6 +418,7 @@ struct VoiceNotesView: View {
                         if continuousOnly {
                             Button { continuousOnly = false } label: {
                                 Label("ဆက်တိုက် မှတ်စုများ", systemImage: "xmark.circle.fill")
+                                    .burmeseLineSpacing(relativeTo: .subheadline)
                                     .font(.subheadline).frame(minHeight: 44)
                             }.accessibilityIdentifier("showAllNotes")
                         }
@@ -499,7 +500,7 @@ struct VoiceNotesView: View {
                     RecordingDot()
                 }
                 Text(session.paused ? "ခေတ္တရပ်ထားသည်" : "ဆက်တိုက် မှတ်သားနေသည်")
-                    .font(.subheadline.weight(.medium))
+                    .font(.subheadline.weight(.medium)).burmeseLineSpacing(relativeTo: .subheadline)
                 Spacer(minLength: 4)
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
                     Text(verbatim: SavedTranscript.elapsed(session.elapsed))
@@ -609,6 +610,7 @@ struct VoiceNotesView: View {
                     // Reserve the caption so the first checkpoint never moves the controls.
                     Text("ပြီးသမျှကို ဤ Device တွင် သိမ်းထားသည်")
                         .font(.caption).foregroundStyle(.secondary)
+                        .burmeseLineSpacing(relativeTo: .caption)
                         .multilineTextAlignment(.center)
                         .opacity(session.confirmed.isEmpty ? 0 : 1)
                         .accessibilityHidden(session.confirmed.isEmpty)
@@ -673,7 +675,7 @@ struct VoiceNotesView: View {
                     }
                     .font(.footnote).foregroundStyle(active ? blue : .secondary)
                     Text(verbatim: NoteText.excerpt(entry.displayedText, length: 240))
-                        .lineLimit(3).lineSpacing(4)
+                        .lineLimit(3).burmeseLineSpacing()
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(14)
@@ -774,6 +776,7 @@ struct VoiceNotesView: View {
                     if justSaved {
                         Label("မှတ်စု သိမ်းပြီးပါပြီ။", systemImage: "checkmark.circle.fill")
                             .font(.footnote.weight(.medium)).foregroundStyle(.green)
+                            .burmeseLineSpacing(relativeTo: .footnote)
                             .accessibilityIdentifier("noteSaved")
                     } else {
                         timestamp

@@ -14,7 +14,7 @@ final class ClipboardReaderTests: XCTestCase {
                                                     directory: model.directory, target: .burmese)
         let paragraphs = result.components(separatedBy: "\n\n")
         XCTAssertEqual(paragraphs.count, 2)
-        XCTAssertTrue(paragraphs.allSatisfy(TranslationTypography.containsMyanmar))
+        XCTAssertTrue(paragraphs.allSatisfy(MyanmarTypography.containsMyanmar))
         let english = try await translator.translate("ဒီနေ့ ရုံးမသွားဘူး။", directory: model.directory)
         XCTAssertEqual(english, "I won't go to work today.")
     }
@@ -187,7 +187,7 @@ extension TypingTests {
             app.buttons["workspaceTranslate"].tap()
             let translated = app.staticTexts["translationPreview"]
             XCTAssertTrue(translated.waitForExistence(timeout: 25), app.debugDescription)
-            XCTAssertTrue(TranslationTypography.containsMyanmar(translated.label))
+            XCTAssertTrue(MyanmarTypography.containsMyanmar(translated.label))
             XCTAssertTrue(translated.label.contains("\n\n"))
             XCTAssertTrue(app.buttons["workspaceListen"].isHittable)
             if hasDraft {

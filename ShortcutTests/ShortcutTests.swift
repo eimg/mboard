@@ -1,5 +1,6 @@
 import AVFoundation
 import Combine
+import SwiftUI
 import UIKit
 import WebKit
 import XCTest
@@ -535,6 +536,33 @@ final class SpeechPreviewTests: XCTestCase {
     }
 }
 #endif
+
+final class BurmeseTypographyTests: XCTestCase {
+    @MainActor func testMixedLinesGainClearanceWithDynamicType() throws {
+        let sample = "ကမ္ဘာကြီး MBoard\nမင်္ဂလာပါ"
+        func extraHeight(_ size: DynamicTypeSize) -> CGFloat {
+            let text = Text(verbatim: sample).font(.body)
+            let plain = UIHostingController(rootView: text.dynamicTypeSize(size))
+            let spaced = UIHostingController(rootView: text.burmeseLineSpacing().dynamicTypeSize(size))
+            let bounds = CGSize(width: 320, height: 2000)
+            return spaced.sizeThatFits(in: bounds).height - plain.sizeThatFits(in: bounds).height
+        }
+        let normal = extraHeight(.large)
+        XCTAssertGreaterThan(normal, 0)
+        XCTAssertGreaterThan(extraHeight(.accessibility3), normal)
+
+        func guideSpacing(_ size: UIContentSizeCategory) throws -> CGFloat {
+            let guide = makeGuideTextView(sample, style: .body, color: .label, spacing: .paragraph,
+                                          traits: UITraitCollection(preferredContentSizeCategory: size))
+            XCTAssertEqual(guide.text, sample)
+            let style = try XCTUnwrap(guide.attributedText.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)
+            return style.lineSpacing
+        }
+        let spacing = try guideSpacing(.large)
+        XCTAssertGreaterThan(spacing, 0)
+        XCTAssertGreaterThan(try guideSpacing(.accessibilityExtraLarge), spacing)
+    }
+}
 
 final class ShortcutTests: XCTestCase {
     func testOfflineSetupIsSingleUseAndRejectsStaleRequests() throws {

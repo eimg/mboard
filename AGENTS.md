@@ -6,6 +6,8 @@ On the maintainer’s Mac, follow `~/AGENTS.md` for developer network access and
 
 Use a simulator or disposable Android emulator for routine validation. Install on a physical device when the maintainer requests it.
 
+For every iOS and iPadOS UI change, allow extra line spacing wherever Burmese can wrap, including mixed-language text, user input, previews, hints and errors in the app and keyboard. Tall vowel signs and stacked consonants need clearance above and below each line. Reuse [MyanmarTypography](Shared/MyanmarTypography.swift) or [makeGuideTextView](App/GuideTextView.swift) and scale spacing with Dynamic Type. Let text wrap and grow or scroll. Check stacked marks on adjacent lines at narrow widths and larger text sizes. Keep the underlying text unchanged.
+
 On iOS, WebKit microphone capture is a required part of direct keyboard dictation. Preserve and test this path when changing dictation; keep the offline embedded model and in-keyboard experience working. MSpeech is an additional supported workflow.
 
 For either store, follow the [store copy guide](CONTRIBUTING.md#store-copy). Keep the existing description concise and limit private reviewer notes to current access, a short test and required disclosures.

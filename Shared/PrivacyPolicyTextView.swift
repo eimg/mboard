@@ -30,9 +30,14 @@ final class PrivacyPolicyTextView: UITextView {
                 (line.hasPrefix("- ") ? "• " + line.dropFirst(2) : line)
             let paragraph = (try? NSMutableAttributedString(markdown: text,
                 options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? NSMutableAttributedString(string: text)
+            let textStyle: UIFont.TextStyle = heading ? .headline : .body
             let style = NSMutableParagraphStyle()
+            if MyanmarTypography.containsMyanmar(text) {
+                style.lineSpacing = UIFontMetrics(forTextStyle: textStyle)
+                    .scaledValue(for: MyanmarTypography.proseSpacing, compatibleWith: traitCollection)
+            }
             style.paragraphSpacing = 10
-            paragraph.addAttributes([.font: UIFont.preferredFont(forTextStyle: heading ? .headline : .body),
+            paragraph.addAttributes([.font: UIFont.preferredFont(forTextStyle: textStyle, compatibleWith: traitCollection),
                                      .foregroundColor: UIColor.label, .paragraphStyle: style],
                                     range: NSRange(location: 0, length: paragraph.length))
             result.append(paragraph)

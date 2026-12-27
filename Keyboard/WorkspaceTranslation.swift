@@ -64,6 +64,7 @@ struct WorkspaceTranslationFooter: View {
             if prompt {
                 ScrollView {
                     Text(verbatim: message).fixedSize(horizontal: false, vertical: true)
+                        .burmeseLineSpacing(relativeTo: .footnote)
                         .frame(maxWidth: .infinity).padding(.vertical, 2)
                 }
                 HStack(spacing: 6) {

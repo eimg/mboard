@@ -577,6 +577,10 @@ final class WorkspacePanel: KeyboardToolPanel {
 
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
+        if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
+            status.font = .preferredFont(forTextStyle: .footnote, compatibleWith: traitCollection)
+            status.setMyanmarAwareText(status.text)
+        }
         if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory ||
             previousTraitCollection?.accessibilityContrast != traitCollection.accessibilityContrast ||
             previousTraitCollection?.userInterfaceStyle != traitCollection.userInterfaceStyle,
@@ -599,7 +603,7 @@ final class WorkspacePanel: KeyboardToolPanel {
     private func formatPreview(_ content: String) {
         previewViewport = scroll.bounds.size
         let hint = draft.isEmpty && !inspecting && local == nil && liveText.isEmpty
-        let myanmar = TranslationTypography.containsMyanmar(content)
+        let myanmar = MyanmarTypography.containsMyanmar(content)
         let text = NSMutableAttributedString(string: content, attributes: [
             .foregroundColor: hint ? UIColor.secondaryLabel : UIColor.label
         ])
@@ -619,7 +623,7 @@ final class WorkspacePanel: KeyboardToolPanel {
                 for: .systemFont(ofSize: size), maximumPointSize: 30, compatibleWith: traitCollection)
             text.addAttribute(.font, value: font, range: range)
             if myanmar {
-                text.addAttribute(.paragraphStyle, value: TranslationTypography.paragraph(font, alignment: .center),
+                text.addAttribute(.paragraphStyle, value: MyanmarTypography.paragraph(font, alignment: .center),
                                   range: range)
             }
             preview.font = font
@@ -706,7 +710,7 @@ final class WorkspacePanel: KeyboardToolPanel {
     }
 
     private func showStatus(_ message: String?) {
-        status.text = message
+        status.setMyanmarAwareText(message)
         status.accessibilityIdentifier = (message == ReadAloud.voiceSetup || message == ReadAloud.missingVoice) ? "voiceSetup" : "proStatus"
         status.numberOfLines = listening ? 3 : 2
         status.adjustsFontSizeToFitWidth = listening
@@ -941,10 +945,10 @@ final class WorkspacePanel: KeyboardToolPanel {
         }
         recognizer.onChange = { [weak self, weak recognizer] in
             if recognizer?.phase == .recording {
-                self?.status.text = "နားထောင်နေသည်…"
+                self?.status.setMyanmarAwareText("နားထောင်နေသည်…")
                 self?.mic.accessibilityLabel = "Stop recording"
             } else if recognizer?.phase == .transcribing {
-                self?.status.text = "စာပြောင်းနေသည်…"
+                self?.status.setMyanmarAwareText("စာပြောင်းနေသည်…")
                 self?.mic.isEnabled = false
             }
         }
@@ -993,7 +997,10 @@ final class WorkspacePanel: KeyboardToolPanel {
         meter.image = waveform.image(phrase: phrase, level: 0)
         render("ခဏစောင့်ပါ...")
         let recording = phrase
-        capture.onStarted = { [weak self] _ in guard self?.phrase == recording else { return }; self?.status.text = "နားထောင်နေပါသည်…" }
+        capture.onStarted = { [weak self] _ in
+            guard self?.phrase == recording else { return }
+            self?.status.setMyanmarAwareText("နားထောင်နေပါသည်…")
+        }
         capture.onInterrupted = { [weak self] _ in guard self?.phrase == recording else { return }; self?.finish("Recording interrupted.") }
         capture.onFailed = { [weak self] _ in guard self?.phrase == recording else { return }; self?.finish("Check microphone permission in Settings.") }
         capture.onAudio = { [weak self] buffer, rms in

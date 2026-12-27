@@ -369,7 +369,8 @@ private struct NotePlaybackControls: View {
                 .background(Color.accentColor.opacity(0.10), in: Capsule())
                 .accessibilityIdentifier("noteSpeechStatus")
         } else if !voice.status.isEmpty {
-            Text([voice.status, voice.sectionProgress].compactMap { $0 }.joined(separator: " · ")).font(.footnote).foregroundStyle(.secondary)
+            Text([voice.status, voice.sectionProgress].compactMap { $0 }.joined(separator: " · "))
+                .font(.footnote).foregroundStyle(.secondary).burmeseLineSpacing(relativeTo: .footnote)
                 .padding(.vertical, 6)
                 .frame(minHeight: 40)
                 .accessibilityIdentifier("noteSpeechStatus")
@@ -519,7 +520,7 @@ struct TextReader: View {
                             speech.stopReader(discardReplay: true)
                             draft = ReaderDraft(text: value)
                         }))
-                        .font(.body).lineSpacing(7)
+                        .font(.body)
                         .scrollContentBackground(.hidden)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -528,11 +529,12 @@ struct TextReader: View {
                         .overlay(alignment: .topLeading) {
                             if draft.text.isEmpty {
                                 Text("ဖတ်ပြစေလိုသော စာကို ရိုက်ထည့်ပါ သို့မဟုတ် ကူးထည့်ပါ။")
-                                    .font(.body).foregroundStyle(.secondary).lineSpacing(7)
+                                    .font(.body).foregroundStyle(.secondary)
                                     .padding(.horizontal, 5).padding(.top, 8).allowsHitTesting(false)
                             }
                         }
                     }
+                    .burmeseLineSpacing()
                 Divider()
                 HStack {
                     if let count {
@@ -557,11 +559,12 @@ struct TextReader: View {
             if let saveError = saveError ?? speech.playbackError {
                 Text(saveError).font(.footnote).foregroundStyle(.secondary)
             } else if voice.status == ReadAloud.reading {
-                Text(voice.status).font(.subheadline).foregroundStyle(.secondary)
+                Text(voice.status).font(.subheadline).foregroundStyle(.secondary).burmeseLineSpacing(relativeTo: .subheadline)
                     .padding(.vertical, 6)
             } else if !warning.isEmpty || (!voice.active && !voice.status.isEmpty) {
                 Text(warning.isEmpty ? voice.status : warning)
                     .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .burmeseLineSpacing(relativeTo: .footnote)
                     .accessibilityIdentifier("readerNotice")
             }
             if let original = speech.original, case .savedAudio = speech.source {
@@ -629,6 +632,7 @@ struct TextReader: View {
             }
         }
         .buttonBorderShape(.capsule).controlSize(.large).font(.headline)
+        .burmeseLineSpacing(relativeTo: .headline)
     }
 }
 
