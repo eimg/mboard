@@ -73,6 +73,14 @@ final class RecordingSession: ObservableObject {
     private var journal: RecordingJournal { RecordingJournal(store: store) }
     private var storageError = false
     private var needsRecovery = false
+    // Keep a stopped capture's timing and any in-memory tail across a failed disk read.
+    private struct LiveNote {
+        let capture: NoteCapture
+        let writer: Task<Bool, Never>?
+        var sections: [OriginalRecording.Section] = []
+        var stoppedAt: Date?
+    }
+    private var retryRead: (progress: RecordingJournal.Progress, pending: [RecordingJournal.Item], live: LiveNote)?
     @Published private(set) var invalidCheckpoint = false
     private var visible = true
     private var interrupted = false
@@ -122,6 +130,12 @@ final class RecordingSession: ObservableObject {
 
     func record(continuous: Bool = false) async {
         guard phase == .ready, unsaved == nil else { return }
+        if let retryRead {
+            self.retryRead = nil
+            notice = nil
+            replay(retryRead.progress, pending: retryRead.pending, live: retryRead.live)
+            return
+        }
         // Never overwrite a queued note if the app could not read it at launch.
         if needsRecovery { loadHistory() }
         guard !needsRecovery, phase == .ready else { return }
@@ -264,7 +278,7 @@ final class RecordingSession: ObservableObject {
             }
         }
         Task { [weak self] in
-            await self?.consume(items.stream, initial: initial, capture: capture, writer: writer)
+            await self?.consume(items.stream, initial: initial, live: LiveNote(capture: capture, writer: writer))
         }
         previewTask = Task { [weak self, transcriber] in
             while !Task.isCancelled {
@@ -416,20 +430,28 @@ final class RecordingSession: ObservableObject {
             try journal.clear()
             return
         }
+        replay(progress, pending: pending)
+    }
+
+    private func replay(_ progress: RecordingJournal.Progress, pending: [RecordingJournal.Item], live: LiveNote? = nil) {
         phase = .transcribing
         confirmed = progress.note.text.split(whereSeparator: \.isNewline).map(String.init)
         let stream = AsyncStream<RecordingJournal.Item> { continuation in
             for item in pending { continuation.yield(item) }
             continuation.finish()
         }
-        Task { await consume(stream, initial: progress, capture: nil) }
+        Task { await consume(stream, initial: progress, live: live) }
     }
 
     private func consume(_ stream: AsyncStream<RecordingJournal.Item>, initial: RecordingJournal.Progress,
-                         capture: NoteCapture?, writer: Task<Bool, Never>? = nil) async {
-        var sections: [OriginalRecording.Section] = []
+                         live: LiveNote?) async {
+        var live = live
+        let capture = live?.capture
+        let writer = live?.writer
         var progress = initial
+        var unread: [RecordingJournal.Item] = []
         for await item in stream {
+            if !unread.isEmpty { unread.append(item); continue }
             var paragraph = false
             let addition: String
             do {
@@ -446,15 +468,15 @@ final class RecordingSession: ObservableObject {
                 addition = try await transcriber.syllables(in: audio, keepLoaded: true).joined()
                 // An empty recognition window contributes no line to the transcript.
                 if writer != nil && !addition.isEmpty {
-                    sections.append(.init(part, paragraph: paragraph || progress.note.text.isEmpty))
+                    live?.sections.append(.init(part, paragraph: paragraph || progress.note.text.isEmpty))
                 }
-            } catch is RecordingJournal.UnavailableAudio where capture == nil {
-                // Replay can resume from the last commit. Never advance past an
-                // unreadable file or consume the later queued blocks out of order.
-                needsRecovery = true
-                notice = Notice(text: "Couldn’t read the unfinished recording. Tap the microphone to retry.", kind: .history)
-                resetCapture()
-                return
+            } catch is RecordingJournal.UnavailableAudio {
+                // Stop the microphone, then drain the detached writer before offering retry.
+                // Never commit across a gap or unlink the unreadable audio.
+                unread.append(item)
+                if capture == nil { break }
+                endInterruption()
+                continue
             } catch {
                 progress.incomplete = true
                 addition = progress.note.text.isEmpty ? "" : " […] "
@@ -480,12 +502,24 @@ final class RecordingSession: ObservableObject {
         // An empty quick recording returns synchronously so it may already
         // have been replaced by the time its producer wakes up.
         let recorded = await writer?.value == true
+        let stoppedAt = live?.stoppedAt ?? Date()
+        if !unread.isEmpty {
+            if var live {
+                live.stoppedAt = stoppedAt
+                retryRead = (progress, unread, live)
+            } else {
+                needsRecovery = true
+            }
+            notice = Notice(text: "Couldn’t read the unfinished recording. Tap the microphone to retry.", kind: .history)
+            resetCapture()
+            return
+        }
         if recorded && progress.note.text.isEmpty { try? store.removeRecording(initial.note.id) }
         if let capture, capture.completed == 0 { return }
         defer { resetCapture() }
         if let capture {
             progress.note.duration = capture.elapsed
-            progress.note.continuous = continuous
+            progress.note.continuous = capture.continuous
             storageError = storageError || capture.backedUp
         }
         guard !progress.note.text.isEmpty else {
@@ -493,8 +527,9 @@ final class RecordingSession: ObservableObject {
             clearFinishedJournal()
             return
         }
-        if recorded, let capture {
-            progress.note.recording = OriginalRecording(expires: capture.retention.expiration(from: Date()), sections: sections)
+        if recorded, let live {
+            progress.note.recording = OriginalRecording(expires: live.capture.retention.expiration(from: stoppedAt),
+                                                        sections: live.sections)
         }
         unsaved = progress.note
         saveResult()

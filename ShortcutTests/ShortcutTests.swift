@@ -1092,6 +1092,57 @@ final class LongNoteTests: XCTestCase {
         XCTAssertNil(try journal.restore())
     }
 
+    @MainActor func testLiveNoteRetriesUnreadableBlockWithoutSavingPartialHistory() async throws {
+        let files = FileManager.default
+        let directory = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? files.removeItem(at: directory) }
+        let store = TranscriptStore(directory: directory)
+        let journal = RecordingJournal(store: store)
+        let session = RecordingSession(store: store)
+        let sample = try exampleSpeech()
+        let capture = NoteCapture(rate: sample.sampleRate, continuous: true, retention: .week)
+        session.listen(to: capture)
+        for _ in 0..<3 {
+            XCTAssertFalse(capture.append(sample.mono, count: sample.mono.count))
+            session.togglePause()
+            session.togglePause()
+        }
+        defer { session.stop() }
+
+        // The detached writer publishes independently. Block access to its
+        // second file before yielding the main actor to the consumer.
+        let second = journal.directory.appendingPathComponent("2.audio")
+        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+        while !files.fileExists(atPath: second.path) && ContinuousClock.now < deadline { usleep(1_000) }
+        try files.setAttributes([.posixPermissions: 0o000], ofItemAtPath: second.path)
+        XCTAssertThrowsError(try Data(contentsOf: second))
+        for attempt in 1...2 {
+            if attempt == 2 { await session.record() }
+            let finish = ContinuousClock.now.advanced(by: .seconds(30))
+            while session.phase != .ready && ContinuousClock.now < finish {
+                try await Task.sleep(nanoseconds: 10_000_000)
+            }
+            XCTAssertEqual(session.phase, .ready)
+            XCTAssertEqual(session.notice?.kind, .history)
+            XCTAssertTrue(try store.load().isEmpty)
+            let (progress, remaining) = try XCTUnwrap(journal.restore())
+            XCTAssertEqual(progress.through, 1)
+            XCTAssertEqual(remaining.map(\.number), [2, 3])
+        }
+
+        try files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: second.path)
+        await session.record()
+        let recovered = try await waitForNote(session)
+        XCTAssertEqual(recovered.text.components(separatedBy: "စစ်ကောင်စီ").count, 4)
+        XCTAssertEqual(recovered.recording?.paragraphs.count, 3)
+        XCTAssertNotNil(recovered.recording?.expires)
+        XCTAssertTrue(files.fileExists(atPath: store.recordingURL(recovered.id).path))
+        XCTAssertTrue(recovered.continuous)
+        XCTAssertEqual(recovered.duration, capture.elapsed)
+        XCTAssertEqual(try store.load(), [recovered])
+        XCTAssertNil(try journal.restore())
+    }
+
     @MainActor func testFailedCleanupOfEmptyRecoveryReportsPendingAudio() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let store = TranscriptStore(directory: directory)
