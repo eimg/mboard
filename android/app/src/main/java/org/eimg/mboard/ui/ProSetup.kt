@@ -510,11 +510,23 @@ class ProSetup : MBoardActivity() {
         if (saved != null || credential.exists()) controls.item(action("Delete Key") {
             AlertDialog.Builder(this).setTitle("Delete Key?")
                 .setMessage("ဤစက်မှသာ Key ကို ဖျက်ပါမည်။ Provider တွင် Key မပျက်ပါ။")
-                .setNegativeButton("Cancel", null).setPositiveButton("Delete Key") { _, _ ->
-                    if (isCurrentSetup()) runCatching { credential.remove() }.onSuccess {
+                .setNegativeButton("Cancel", null).setPositiveButton("Delete Key") delete@{ _, _ ->
+                    if (!isCurrentSetup()) return@delete
+                    // The lookup can renew registration and send the key again during removal.
+                    client?.cancel()
+                    client = null
+                    val removed = runCatching { credential.remove() }.isSuccess
+                    // Either the encrypted file or its Keystore entry can be gone.
+                    // Never let an in-memory copy revive an unreadable profile.
+                    if (removed || runCatching { credential.read() }.isFailure) {
                         closeKeyDialog(sheet)
                         stopUsingKey(true)
-                    }.onFailure { notice.setText(R.string.pro_key_delete_failed) }
+                        if (!removed) update(getString(R.string.pro_key_delete_failed))
+                    } else {
+                        notice.setText(R.string.pro_key_delete_failed)
+                        if (showingSaved() && tested == null) retryModels.visibility = View.VISIBLE
+                        test.isEnabled = candidate().isNotEmpty()
+                    }
                 }.show()
         }.apply {
             setTextColor(if (android.graphics.Color.luminance(colors.base) < 0.5) 0xFFFF8982.toInt() else 0xFFBB2424.toInt())

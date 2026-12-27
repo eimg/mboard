@@ -375,6 +375,66 @@ class ProSetupTest {
         }
     }
 
+    @Test fun deletingKeyCancelsLookupBeforeStorageAndKeepsTheErrorOnLateSuccess() {
+        for (deletedFile in listOf(false, true)) {
+            var exists = true
+            var cancelled = false
+            var cancelledAtRemoval = false
+            val waiting = CountDownLatch(1)
+            val replyAllowed = CountDownLatch(1)
+            lateinit var lookup: Thread
+            Robolectric.buildActivity(ProSetup::class.java).use { controller ->
+                val screen = controller.get()
+                screen.credential = object : BYOKStore {
+                    override fun exists() = exists
+                    override fun read() = JSONObject().put("provider", "OpenRouter").put("key", "synthetic")
+                        .put("voice", "a").put("writing", "b").also { check(exists) }
+                    override fun save(profile: JSONObject) = error("Unexpected save")
+                    override fun remove() {
+                        cancelledAtRemoval = cancelled
+                        exists = !deletedFile
+                        error("Interrupted deletion")
+                    }
+                }
+                screen.makeClient = {
+                    object : ProClient() {
+                        override fun cancel() { cancelled = true }
+                        override fun testKey(provider: String, key: String, saved: Boolean): JSONObject {
+                            lookup = Thread.currentThread()
+                            waiting.countDown()
+                            check(replyAllowed.await(10, TimeUnit.SECONDS))
+                            return JSONObject("""{"catalog":{"provider":"OpenRouter","voices":["a"],"writings":["b"]}}""")
+                        }
+                    }
+                }
+                controller.setup()
+                val revision = prefs.personalRevision
+                screen.window.decorView.descendants().filterIsInstance<Button>()
+                    .single { it.text.startsWith("BYOK") }.performClick()
+                val sheet = getLatestAlertDialog()
+                val content = sheet.window!!.decorView
+                try {
+                    assertTrue(waiting.await(5, TimeUnit.SECONDS))
+                    content.descendants().filterIsInstance<Button>().single { it.text == "Delete Key" }.performClick()
+                    getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+                    main.idle()
+                } finally { replyAllowed.countDown() }
+                lookup.join(5000)
+                assertFalse(lookup.isAlive)
+                main.idle()
+                assertTrue(cancelledAtRemoval)
+                assertEquals(!deletedFile, sheet.isShowing)
+                assertEquals(deletedFile, prefs.personalRevision != revision)
+                val visible = if (deletedFile) screen.window.decorView else content
+                assertTrue(visible.descendants().filterIsInstance<android.widget.TextView>()
+                    .any { it.isShown && it.text == screen.getString(R.string.pro_key_delete_failed) })
+                if (!deletedFile) assertTrue(content.descendants().filterIsInstance<Button>()
+                    .single { it.text == "Retry" }.isShown)
+                assertFalse(prefs.personal || prefs.proEnabled)
+            }
+        }
+    }
+
     @Test fun staleSetupCannotRestoreAKeyDeletedInAnotherWindow() {
         shadowOf(app).grantPermissions(RECORD_AUDIO)
         var saved: JSONObject? = JSONObject().put("provider", "OpenRouter").put("key", "synthetic")
