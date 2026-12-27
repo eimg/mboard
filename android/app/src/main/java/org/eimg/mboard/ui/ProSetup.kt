@@ -398,7 +398,8 @@ class ProSetup : MBoardActivity() {
                             } else restoreModels()
                             renderModels()
                         }
-                        if (saved?.optBoolean("providerPolicy") == true) saveModels()
+                        // optBoolean also treats the string "true" as consent.
+                        if (saved?.opt("providerPolicy") == true) saveModels()
                         else AlertDialog.Builder(this).setTitle("Change BYOK Models?")
                             .setMessage("မော်ဒယ်ပြောင်းလျှင် Provider ၏ မူဝါဒအတိုင်း အသံနှင့် စာကို သိမ်းထားနိုင်ပါသည်။ Zero Data Retention ကို အာမမခံပါ။")
                             .setNegativeButton("Cancel") { _, _ -> restoreModels(); renderModels() }

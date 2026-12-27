@@ -333,6 +333,48 @@ class ProSetupTest {
         }
     }
 
+    @Test fun editingSavedModelsRequiresExplicitPolicyConsent() {
+        for (policy in listOf(null, false, "true")) {
+            var stored = JSONObject().put("provider", "OpenRouter").put("key", "synthetic")
+                .put("voice", "a").put("writing", "c").put("providerPolicy", policy)
+            Robolectric.buildActivity(ProSetup::class.java).use { controller ->
+                val screen = controller.get()
+                screen.credential = object : BYOKStore {
+                    override fun exists() = true
+                    override fun read() = stored
+                    override fun save(profile: JSONObject) { stored = profile }
+                    override fun remove() = error("Unexpected delete")
+                }
+                screen.makeClient = {
+                    object : ProClient() {
+                        override fun testKey(provider: String, key: String, saved: Boolean) =
+                            JSONObject("""{"catalog":{"provider":"OpenRouter","voices":["a","b"],"writings":["c"]},"quota":{}}""")
+                    }
+                }
+                controller.setup()
+                screen.window.decorView.descendants().filterIsInstance<Button>()
+                    .single { it.text.startsWith("BYOK") }.performClick()
+                val sheet = getLatestAlertDialog()
+                fun voice() = sheet.window!!.decorView.descendants().filterIsInstance<Button>()
+                    .single { it.text.startsWith("Voice Model") }
+                settle { voice().isEnabled }
+                for (decision in listOf(AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_POSITIVE)) {
+                    voice().performClick()
+                    getLatestAlertDialog().window!!.decorView.descendants()
+                        .filterIsInstance<android.widget.ListView>().single().performItemClick(null, 1, 1)
+                    main.idle()
+                    assertEquals("a", stored.getString("voice"))
+                    assertEquals(policy, stored.opt("providerPolicy"))
+                    getLatestAlertDialog().getButton(decision).performClick()
+                    main.idle()
+                }
+                assertEquals("b", stored.getString("voice"))
+                assertEquals(true, stored.opt("providerPolicy"))
+                assertFalse(prefs.personal || prefs.proEnabled)
+            }
+        }
+    }
+
     @Test fun staleSetupCannotRestoreAKeyDeletedInAnotherWindow() {
         shadowOf(app).grantPermissions(RECORD_AUDIO)
         var saved: JSONObject? = JSONObject().put("provider", "OpenRouter").put("key", "synthetic")
