@@ -99,20 +99,20 @@ internal class NoteRecording(context: Context, val continuous: Boolean, val reco
         }
     }
 
+    private fun decoder(db: Notebook) = NoteDecoder(app, db) { update(VoiceUpdate.Draft(it)) }
+
     private fun process(db: Notebook): VoiceUpdate {
-        if (!recovering) db.pendingStamp()?.let {
-            return VoiceUpdate.Problem("Recover the unfinished note first.", it)
-        }
-        // Retrying a failed final save needs no decoder. Replaying each
-        // completed block would post every growing prefix to the main thread.
-        if (recovering && !db.needsDecoding()) {
+        if (recovering) {
             update(VoiceUpdate.Reading)
+            if (db.needsDecoding()) decoder(db).use { it.recover() }
             return recordingResult(db.commitRecording(), interrupted = true)
         }
-        val pending = if (recovering) db.pendingBlocks() else emptyList()
+        db.pendingStamp()?.let {
+            return VoiceUpdate.Problem("Recover the unfinished note first.", it)
+        }
         var original: OriginalAudio? = null
         try {
-            return captureNote(db, pending) { rate ->
+            return captureNote(db) { rate ->
                 if (retention != RecordingRetention.OFF) {
                     original = try { OriginalAudio(app, rate, retention) } catch (_: Exception) { null }
                 }
@@ -121,14 +121,13 @@ internal class NoteRecording(context: Context, val continuous: Boolean, val reco
         } finally { original?.close() }
     }
 
-    private fun captureNote(db: Notebook, pending: List<Long>, startAudio: (Int) -> OriginalAudio?): VoiceUpdate {
+    private fun captureNote(db: Notebook, startAudio: (Int) -> OriginalAudio?): VoiceUpdate {
         var original: OriginalAudio? = null
         var seconds = 0
-        var interrupted = recovering
+        var interrupted = false
         var single: NoteBlock? = null
-        NoteDecoder(app, db) { update(VoiceUpdate.Draft(it)) }.use { decoder ->
-            pending.forEach { decoder.submit(it, 0) }
-            if (!recovering && !finishing) {
+        decoder(db).use { decoder ->
+            if (!finishing) {
                 var journal = continuous
                 var ending = false
                 Silero.open(app).use { vad ->
@@ -173,7 +172,7 @@ internal class NoteRecording(context: Context, val continuous: Boolean, val reco
                 }
             }
             if (note != null && audio != null) original?.committed()
-            return recordingResult(note, interrupted, !recovering && retention != RecordingRetention.OFF && audio == null)
+            return recordingResult(note, interrupted, retention != RecordingRetention.OFF && audio == null)
         }
     }
 
@@ -257,6 +256,19 @@ private class NoteDecoder(app: Context, private val db: Notebook, val show: (Str
     private val queued = java.util.concurrent.atomic.AtomicInteger()
 
     val paragraphs = mutableListOf<Int>()
+
+    // Recovery already runs on a background thread without a live microphone.
+    // Show the whole checkpoint before each new decode, not every saved prefix.
+    fun recover() {
+        for (seq in db.pendingBlocks()) {
+            val addition = db.decodeBlock(seq) { block ->
+                if (text.isNotBlank()) show(text.toString().trim())
+                decode(block)
+            }
+            text.append(addition)
+        }
+        if (text.isNotBlank()) show(text.toString().trim())
+    }
 
     fun submit(seq: Long, startMs: Int) {
         queued.incrementAndGet()

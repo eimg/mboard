@@ -59,9 +59,7 @@ class LongNoteTest {
         }
     }
 
-    @Test fun fullyDecodedRecoveryCommitsOnceWithoutPostingEveryHistoricalDraft() {
-        val text = "က္က".repeat(200)
-        val count = 300
+    private fun checkpoint(text: String, count: Int) {
         Notebook(app).use { db ->
             db.writableDatabase.beginTransaction()
             try {
@@ -72,19 +70,59 @@ class LongNoteTest {
                 db.writableDatabase.setTransactionSuccessful()
             } finally { db.writableDatabase.endTransaction() }
         }
-        var draftUnits = 0L
-        var result: VoiceUpdate.Result? = null
+    }
+
+    private fun recover(observer: (VoiceUpdate) -> Unit) {
         val session = NoteRecording(app, continuous = false, recovering = true)
-        session.observer = {
-            if (it is VoiceUpdate.Draft) draftUnits += it.text.length
-            if (it is VoiceUpdate.Result) result = it
-        }
+        session.observer = observer
         session.start()
         val main = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
         val until = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(15)
         while (NoteRecording.current === session && System.nanoTime() < until) {
             main.idle()
             Thread.sleep(5)
+        }
+        assertNull(NoteRecording.current)
+    }
+
+    @Test fun partialRecoveryShowsTheCheckpointOnceBeforeRetryingTheUnfinishedBlock() {
+        val text = "က္က".repeat(200)
+        val count = 300
+        checkpoint(text, count)
+        val last = Notebook(app).use { db ->
+            // Incomplete PCM fails before model loading. The entire queue remains retryable.
+            db.enqueue(NoteBlock(byteArrayOf(1), count + 1, true, 0, 0), 1234L, true)
+        }
+        var draftUnits = 0L
+        var draft: String? = null
+        var problem: VoiceUpdate.Problem? = null
+        recover {
+            if (it is VoiceUpdate.Draft) {
+                draftUnits += it.text.length
+                draft = it.text
+            }
+            if (it is VoiceUpdate.Problem) problem = it
+        }
+        val expected = List(count) { text }.joinToString("\n\n")
+        assertEquals(1234L, problem?.pendingStamp)
+        assertTrue(draft == expected)
+        assertEquals(expected.length.toLong(), draftUnits)
+        Notebook(app).use { db ->
+            assertEquals(count + 1, db.pendingBlocks().size)
+            db.decodeBlock(last) { "End" }
+            assertTrue(db.commitRecording()!!.body == expected + "\n\nEnd")
+        }
+    }
+
+    @Test fun fullyDecodedRecoveryCommitsOnceWithoutPostingEveryHistoricalDraft() {
+        val text = "က္က".repeat(200)
+        val count = 300
+        checkpoint(text, count)
+        var draftUnits = 0L
+        var result: VoiceUpdate.Result? = null
+        recover {
+            if (it is VoiceUpdate.Draft) draftUnits += it.text.length
+            if (it is VoiceUpdate.Result) result = it
         }
         val recovered = checkNotNull(result)
         assertTrue(recovered.interrupted)
