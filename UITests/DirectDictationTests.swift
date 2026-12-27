@@ -1,4 +1,5 @@
 import UIKit
+import WebKit
 import XCTest
 import os
 import Translation
@@ -178,17 +179,35 @@ final class DirectDictationTests: XCTestCase {
     @MainActor func testWebKitMessagesRejectOldRecordingTokensAndMalformedAudio() {
         let capture = WebAudioCapture()
         defer { capture.detach() }
-        var audioCount = 0, interruptions = 0
+        var audioCount = 0, interruptions = 0, starts = 0
         capture.onAudio = { data, _ in XCTAssertEqual(data, Data([1, 0])); audioCount += 1 }
         capture.onInterrupted = { _ in interruptions += 1 }
-        capture.start(in: UIView())
-        capture.handleMessage(["type": "audio", "token": 1, "data": "invalid!"])
-        capture.handleMessage(["type": "audio", "token": 1, "data": Data([1, 0]).base64EncodedString()])
+        capture.onStarted = { _ in starts += 1 }
+        let host = UIView()
+        capture.start(in: host)
+        guard let first = host.subviews.first as? WKWebView else { return XCTFail("Missing capture view") }
+        let audio = Data([1, 0]).base64EncodedString()
+        capture.handleMessage(["type": "started", "token": 1, "sampleRate": Double.greatestFiniteMagnitude], from: first)
+        capture.handleMessage(["type": "started", "token": 1, "sampleRate": 48_000], from: first)
+        XCTAssertEqual(starts, 1)
+        for invalid in ["invalid!", "", Data([1]).base64EncodedString(), Data([1, 0, 1]).base64EncodedString()] {
+            capture.handleMessage(["type": "audio", "token": 1, "data": invalid], from: first)
+        }
+        for token in [NSNumber(value: true), NSNumber(value: 1.5)] {
+            capture.handleMessage(["type": "audio", "token": token, "data": audio], from: first)
+        }
+        capture.handleMessage(["type": "audio", "token": 1, "data": audio, "rms": Double.infinity], from: first)
+        capture.handleMessage(["type": "audio", "token": 1, "data": audio], from: first)
         capture.stop()
-        capture.start(in: UIView())
-        capture.handleMessage(["type": "interrupted", "token": 1])
-        capture.handleMessage(["type": "audio", "token": 1, "data": Data([1, 0]).base64EncodedString()])
-        capture.handleMessage(["type": "interrupted", "token": 2])
+        capture.detach()
+        capture.start(in: host)
+        guard let second = host.subviews.first as? WKWebView else { return XCTFail("Missing replacement view") }
+        capture.handleMessage(["type": "interrupted", "token": 2], from: first)
+        capture.webViewWebContentProcessDidTerminate(first)
+        XCTAssertEqual(interruptions, 0)
+        capture.handleMessage(["type": "interrupted", "token": 1], from: second)
+        capture.handleMessage(["type": "audio", "token": 1, "data": audio], from: second)
+        capture.handleMessage(["type": "interrupted", "token": 2], from: second)
         XCTAssertEqual(audioCount, 1)
         XCTAssertEqual(interruptions, 1)
     }

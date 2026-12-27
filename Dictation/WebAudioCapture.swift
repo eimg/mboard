@@ -1,3 +1,4 @@
+import CoreFoundation
 import UIKit
 import WebKit
 
@@ -156,8 +157,9 @@ final class WebAudioCapture: NSObject, DictationAudioCapture {
         startTimeout = nil
     }
 
-    func handleMessage(_ body: Any) {
-        guard let message = body as? [String: Any],
+    func handleMessage(_ body: Any, from source: WKWebView?) {
+        // A queued ready message must not start a replacement page before it has loaded.
+        guard let webView, source === webView, let message = body as? [String: Any],
               let type = message["type"] as? String else { return }
         if type == "ready" {
             isReady = true
@@ -167,18 +169,21 @@ final class WebAudioCapture: NSObject, DictationAudioCapture {
             }
             return
         }
-        guard let token = (message["token"] as? NSNumber)?.intValue,
-              isActive, token == activeToken else { return }
+        guard isActive, let token = message["token"] as? NSNumber,
+              CFGetTypeID(token) == CFNumberGetTypeID(), token == NSNumber(value: activeToken) else { return }
         switch type {
         case "started":
+            let hardwareRate = (message["sampleRate"] as? NSNumber)?.doubleValue ?? Self.sampleRate
+            guard hardwareRate > 0, hardwareRate < Double(Int.max) else { return }
             startTimeout?.invalidate()
             startTimeout = nil
-            let hardwareRate = (message["sampleRate"] as? NSNumber)?.doubleValue ?? Self.sampleRate
             onStarted?(hardwareRate)
         case "audio":
             guard let base64 = message["data"] as? String,
-                  let data = Data(base64Encoded: base64) else { return }
+                  let data = Data(base64Encoded: base64), !data.isEmpty,
+                  data.count.isMultiple(of: MemoryLayout<Int16>.size) else { return }
             let rms = (message["rms"] as? NSNumber)?.floatValue ?? 0
+            guard rms.isFinite, rms >= 0 else { return }
             onAudio?(data, rms)
         case "interrupted":
             let reason = message["reason"] as? String ?? "interrupted"
@@ -419,13 +424,14 @@ extension WebAudioCapture: WKUIDelegate, WKNavigationDelegate {
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        guard webView === self.webView else { return }
         let wasActive = isActive
         stop()
         isReady = false
         if wasActive {
             onInterrupted?("web-content-process-terminated")
         }
-        loadInlinePage(in: webView)
+        if webView === self.webView, !isActive { loadInlinePage(in: webView) }
     }
 }
 
@@ -435,6 +441,6 @@ private final class WeakScriptMessageHandler: NSObject, WKScriptMessageHandler {
     init(_ target: WebAudioCapture) { self.target = target }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        MainActor.assumeIsolated { target?.handleMessage(message.body) }
+        MainActor.assumeIsolated { target?.handleMessage(message.body, from: message.webView) }
     }
 }
