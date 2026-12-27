@@ -162,7 +162,7 @@ class ProSetup : MBoardActivity() {
         val personal = prefs.personal
         val enabled = prefs.proEnabled
         toggle.text = if (personal) "MBoard Pro  ·  BYOK" else "MBoard Pro"
-        byok.text = settingText("BYOK", if (personal) prefs.data.getString("personalProvider", ProClient.providers.first())
+        byok.text = settingText("BYOK", if (personal) prefs.text("personalProvider", ProClient.providers.first())
             else "Bring Your Own Key")
         byok.isEnabled = !busy || (enabled && !awaitingPermission)
         budget.visibility = if (enabled && snapshot.isNotEmpty() && fraction != null) View.VISIBLE else View.GONE
@@ -171,10 +171,10 @@ class ProSetup : MBoardActivity() {
         refreshButton.isEnabled = !busy
         quota.visibility = if (enabled && snapshot.isNotEmpty()) View.VISIBLE else View.GONE
         quota.text = if (stale) getString(R.string.pro_quota_stale, snapshot) else snapshot
-        voiceModel.text = if (personal) modelName(prefs.data.getString("personalVoice", "—").orEmpty())
-            else prefs.data.getString("proVoice", "Scribe v3")
-        textModel.text = if (personal) modelName(prefs.data.getString("personalText", "—").orEmpty())
-            else prefs.data.getString("proText", "DeepSeek V4.1 Flash")
+        voiceModel.text = if (personal) modelName(prefs.text("personalVoice", "—").orEmpty())
+            else prefs.text("proVoice", "Scribe v3")
+        textModel.text = if (personal) modelName(prefs.text("personalText", "—").orEmpty())
+            else prefs.text("proText", "DeepSeek V4.1 Flash")
     }
 
     private fun updateQuota(response: JSONObject, personal: Boolean) {

@@ -12,16 +12,25 @@ internal class Prefs(context: Context) {
         private const val RESUME_INVITATION = "proResumeInvitation"
         private const val PRO_SESSION = "proSession"
         private const val PERSONAL_REVISION = "personalRevision"
+        private const val INVALID_REVISION = Long.MIN_VALUE
     }
     private val app = context.applicationContext
     val data = app.getSharedPreferences("keyboard", Context.MODE_PRIVATE)
-    // Use the ordinary default only when the key is absent. Never treat a
-    // malformed privacy or billing switch as consent or crash the IME.
-    fun flag(key: String, fallback: Boolean = false) = try {
-        data.getBoolean(key, fallback)
-    } catch (_: ClassCastException) { false }
+
+    // A single wrong type must not block the keyboard or reset unrelated preferences.
+    private inline fun <T> read(invalid: T, value: () -> T): T =
+        try { value() } catch (_: ClassCastException) { invalid }
+
+    // Missing switches keep their default. Malformed ones never grant consent.
+    fun flag(key: String, fallback: Boolean = false) = read(false) { data.getBoolean(key, fallback) }
+    fun number(key: String, fallback: Int) = read(fallback) { data.getInt(key, fallback) }
+    fun text(key: String, fallback: String?) = read(fallback) { data.getString(key, fallback) }
+    fun fraction(key: String, fallback: Float) =
+        read(fallback) { data.getFloat(key, fallback) }.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: fallback
+    private fun revision(key: String) = read(INVALID_REVISION) { data.getLong(key, 0L) }
+
     fun choice(key: String, fallback: Int, count: Int) =
-        data.getInt(key, fallback).coerceIn(0, count - 1)
+        number(key, fallback).coerceIn(0, count - 1)
     fun set(key: String, value: Boolean) = data.edit().putBoolean(key, value).apply()
     fun set(key: String, value: Int) = data.edit().putInt(key, value).apply()
 
@@ -36,9 +45,9 @@ internal class Prefs(context: Context) {
         set(value) = set("floating", value)
     fun position(landscape: Boolean): DockPosition {
         val key = if (landscape) "landscape" else "portrait"
-        return DockPosition(data.getInt(key + "Lift", 0).coerceIn(0, 80),
-            data.getInt(key + "Width", 100).coerceIn(50, 100),
-            data.getInt(key + "Alignment", 50).coerceIn(0, 100))
+        return DockPosition(number(key + "Lift", 0).coerceIn(0, 80),
+            number(key + "Width", 100).coerceIn(50, 100),
+            number(key + "Alignment", 50).coerceIn(0, 100))
     }
 
     fun saveSize(landscape: Boolean, height: Int, position: DockPosition) {
@@ -67,7 +76,7 @@ internal class Prefs(context: Context) {
     }
 
     fun savedLayout(enabled: List<TypingLanguage>): TypingLanguage {
-        val code = data.getString("regionalKeyboard", null)
+        val code = text("regionalKeyboard", null)
         val my = myanmar
         return enabled.firstOrNull { it.my == my && it.regional?.code == code }
             ?: enabled.first().also { saveLayout(it) }
@@ -85,7 +94,7 @@ internal class Prefs(context: Context) {
     val numbers get() = flag("numbers")
     val emojiRow get() = flag("emojiRow")
     val recentEmoji get() = if (flag("rememberEmoji", true))
-        data.getString("recents", "").orEmpty().split(' ').filter(String::isNotEmpty) else emptyList()
+        text("recents", "").orEmpty().split(' ').filter(String::isNotEmpty) else emptyList()
 
     fun recordEmoji(glyph: String) {
         if (!flag("rememberEmoji", true)) return
@@ -95,12 +104,12 @@ internal class Prefs(context: Context) {
 
     val hints get() = flag("hints")
     var heightPercent: Int
-        get() = data.getInt("heightPercent", if (flag("taller")) 120 else 100).coerceIn(75, 150)
+        get() = number("heightPercent", if (flag("taller")) 120 else 100).coerceIn(75, 150)
         set(value) = set("heightPercent", value.coerceIn(75, 150))
     // The old Smaller preset changed 21 to 18 on phones. The nearest step is 85%.
     // Once set, even an explicit reset to 100% wins over the legacy flag.
     fun labelPercent(my: Boolean): Int =
-        data.getInt(if (my) "burmeseLabelPercent" else "englishLabelPercent",
+        number(if (my) "burmeseLabelPercent" else "englishLabelPercent",
             if (my && flag("small")) 85 else 100).coerceIn(75, 150)
 
     fun setLabelPercent(my: Boolean, value: Int) =
@@ -110,7 +119,7 @@ internal class Prefs(context: Context) {
     val hapticMode get() = choice("haptic", 2, 3)
     // The obsolete hapticStrength key selected system effects, not amplitudes.
     var hapticPercent: Int?
-        get() = data.getInt("hapticPercent", 0).takeIf { it in 10..100 && it % 5 == 0 }
+        get() = number("hapticPercent", 0).takeIf { it in 10..100 && it % 5 == 0 }
         set(value) {
             if (value == null) data.edit().remove("hapticPercent").apply()
             else set("hapticPercent", value)
@@ -133,18 +142,23 @@ internal class Prefs(context: Context) {
                 }
             }.apply()
         }
-    val proSession get() = data.getLong(PRO_SESSION, 0)
+    val proSession get() = revision(PRO_SESSION)
     // Deleting or replacing an inactive profile also invalidates any open
     // key picker, without interrupting an unrelated invitation session.
-    val personalRevision get() = data.getLong(PERSONAL_REVISION, 0)
+    val personalRevision get() = revision(PERSONAL_REVISION)
     fun profileChanged(provider: String?, voice: String?, writing: String?) {
         data.edit().putString("personalProvider", provider).putString("personalVoice", voice)
             .putString("personalText", writing).putLong(PERSONAL_REVISION, personalRevision + 1).apply {
-                if (personal) putLong(PRO_SESSION, proSession + 1)
+                if (personal) {
+                    val session = proSession
+                    // Repairing a broken session must not re-enable the saved key.
+                    if (session == INVALID_REVISION) putBoolean(PERSONAL, false)
+                    putLong(PRO_SESSION, session + 1)
+                }
             }.apply()
     }
     var proEnabled: Boolean
-        get() = flag(if (personal) PERSONAL else PRO_ENABLED)
+        get() = flag(if (personal) PERSONAL else PRO_ENABLED) && proSession != INVALID_REVISION
         set(value) {
             // Even an opt-out while Pro is still off cancels a pending activation.
             data.edit().putBoolean(if (personal) PERSONAL else PRO_ENABLED, value)

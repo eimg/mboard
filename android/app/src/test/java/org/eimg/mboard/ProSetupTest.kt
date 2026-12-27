@@ -47,6 +47,34 @@ class ProSetupTest {
         fail("No Pro callback")
     }
 
+    @Test fun damagedSessionMetadataCannotAuthorizeUploadsOrBlockSettings() {
+        prefs.proEnabled = true
+        prefs.data.edit().putString("proSession", "bad").putString("personalRevision", "bad")
+            .putInt("proVoice", 3).putBoolean("proText", false).apply()
+        val oldSession = prefs.proSession
+        val oldProfile = prefs.personalRevision
+        assertFalse(prefs.proEnabled)
+        Robolectric.buildActivity(ProSetup::class.java).setup().use {
+            assertFalse(it.get().toggle.isChecked)
+        }
+        prefs.profileChanged(null, null, null)
+        prefs.proEnabled = true
+        assertTrue(prefs.proEnabled)
+        assertNotEquals(oldSession, prefs.proSession)
+        assertNotEquals(oldProfile, prefs.personalRevision)
+
+        prefs.personal = true
+        prefs.proEnabled = true
+        prefs.data.edit().putBoolean("proSession", true).apply()
+        assertFalse(prefs.proEnabled)
+        val damaged = prefs.proSession
+        prefs.profileChanged("OpenRouter", "new voice", "new text")
+        assertNotEquals(damaged, prefs.proSession)
+        assertFalse(prefs.proEnabled)
+        prefs.proEnabled = true
+        assertTrue(prefs.proEnabled)
+    }
+
     @Test fun malformedConsentFlagsKeepTheKeyboardOfflineAndHistoryOff() {
         assertTrue(prefs.keyboardDictation)
         assertTrue(prefs.clipboardHistory)

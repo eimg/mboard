@@ -626,6 +626,36 @@ class KeyboardTest {
         }
     }
 
+    @Test fun damagedLayoutSettingsKeepTypingAndValidPreferencesAvailable() {
+        prefs.heightPercent = 115
+        prefs.data.edit().putInt("regionalKeyboard", 7).putString("theme", "broken")
+            .putBoolean("recents", true).putString("portraitLift", "bad")
+            .putFloat("burmeseLabelPercent", 100f).putString("hapticPercent", "bad").apply()
+        val field = start()
+        layoutKeyboard()
+        tap("က")
+        assertEquals("က", field.text.toString())
+        assertEquals(115, prefs.heightPercent)
+        assertEquals(0, prefs.theme)
+        assertTrue(prefs.recentEmoji.isEmpty())
+        assertEquals(100, prefs.labelPercent(true))
+        assertNull(prefs.hapticPercent)
+    }
+
+    @Test fun damagedFloatingCoordinatesStayOnScreenAfterRotation() {
+        prefs.floating = true
+        prefs.data.edit().putFloat("floatX", Float.NaN).putFloat("floatY", Float.POSITIVE_INFINITY).apply()
+        val field = start()
+        layoutKeyboard()
+        val card = (view as Keys).floating!!.card
+        assertTrue(card.left >= 0 && card.top >= 0 && card.right <= view.width && card.bottom <= view.height)
+        prefs.data.edit().putString("floatX", "0.5").putString("floatWidth", "bad").apply()
+        layoutKeyboard(760, 360)
+        assertTrue(card.left >= 0 && card.top >= 0 && card.right <= view.width && card.bottom <= view.height)
+        tap("က")
+        assertEquals("က", field.text.toString())
+    }
+
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test fun floatingDragResizeRotationAndDockPreserveTheTwoSizes() {
         prefs.heightPercent = 120

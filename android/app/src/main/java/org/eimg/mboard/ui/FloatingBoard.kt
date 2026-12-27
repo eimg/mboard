@@ -142,14 +142,13 @@ internal class FloatingBoard(context: Context, private val prefs: Prefs, private
     // Store dimensions in dp and position as a fraction of the available travel.
     // Recompute against the measured IME area after rotation or a navigation bar change.
     private fun restore(w: Int, h: Int) {
-        val data = prefs.data
         val initial = minOf(context.dp(360), (w * .9f).roundToInt())
-        val width = (if (data.contains("floatWidth")) context.dp(data.getInt("floatWidth", 360)) else initial)
+        val width = (if (prefs.data.contains("floatWidth")) context.dp(prefs.number("floatWidth", 360)) else initial)
             .coerceIn(minWidth(w), maxWidth(w))
-        val height = context.dp(data.getInt("floatHeight", 238)) + footer
+        val height = context.dp(prefs.number("floatHeight", 238)) + footer
         val clamped = height.coerceIn(minHeight(h), maxHeight(h))
-        val x = ((w - width) * data.getFloat("floatX", .82f)).roundToInt()
-        val y = ((h - clamped) * data.getFloat("floatY", .88f)).roundToInt()
+        val x = ((w - width) * prefs.fraction("floatX", .82f)).roundToInt()
+        val y = ((h - clamped) * prefs.fraction("floatY", .88f)).roundToInt()
         bounds.set(x, y, x + width, y + clamped)
         bounds.offsetTo(x.coerceIn(0, w - width), y.coerceIn(0, h - clamped))
     }

@@ -36,11 +36,7 @@ internal enum class ToolbarAction(val title: String, val icon: Int) {
         private fun key(wide: Boolean) = if (wide) "wideToolbar" else "toolbar"
 
         fun load(prefs: Prefs, wide: Boolean): List<ToolbarAction> {
-            val value = try {
-                prefs.data.getString(key(wide), null)
-            } catch (_: ClassCastException) {
-                null
-            } ?: return defaults(wide)
+            val value = prefs.text(key(wide), null) ?: return defaults(wide)
             if (value.isEmpty()) return emptyList()
             val name = key(wide)
             val oldDefault = defaults(wide).filterNot { it == REFINE }.joinToString(",") { it.name }
