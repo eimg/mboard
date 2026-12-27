@@ -305,7 +305,9 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
     private let table = UITableView(frame: .zero, style: .plain)
     private let notice = UILabel()
     private var pasteButton: UIPasteControl?
-    private var reviewing = false
+    // A menu or button can outlive the preview that created it.
+    private var previewID: UUID?
+    private var reviewing: Bool { previewID != nil }
     private let pasteRequest = PreviewPaste()
     private let undoButton = UIButton(type: .system)
     var undoInsertion: ((UUID) -> Void)?
@@ -389,7 +391,7 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
 
     private func setPage(review: Bool) {
         pasteRequest.cancel()
-        reviewing = review
+        previewID = review ? UUID() : nil
         updateHeader()
         pasteButton?.isHidden = review
         heading.text = review ? "Preview" : "Saved Text"
@@ -499,15 +501,19 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
         return cell
     }
 
-    private func insertSavedItem(_ item: SavedText) {
-        guard current(), !reviewing else { return }
+    private func canUse(_ item: SavedText) -> Bool {
+        guard current(), !reviewing else { return false }
         pasteRequest.cancel()
         do {
-            if let newer = try store.changes(since: snapshot), !newer.items.contains(item) {
-                return message("Reopen Saved Text to refresh.")
-            }
-        } catch { return message("Reopen Saved Text to refresh.") }
-        insert(item.text)
+            let latest = try store.changes(since: snapshot)?.items ?? items
+            if latest.contains(item) { return true }
+        } catch {}
+        message("Reopen Saved Text to refresh.")
+        return false
+    }
+
+    private func insertSavedItem(_ item: SavedText) {
+        if canUse(item) { insert(item.text) }
     }
 
     private final class Row: UITableViewCell {
@@ -617,7 +623,7 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
         }
 
         private func preview() -> Bool {
-            guard let item, let panel, !panel.reviewing, panel.current() else { return false }
+            guard let item, let panel, panel.canUse(item) else { return false }
             panel.review(item, adding: false)
             return true
         }
@@ -644,7 +650,7 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
         preview.result = item.text
         preview.label.accessibilityIdentifier = "savedTextPreview"
         content.addArrangedSubview(preview)
-        guard writable else { return }
+        guard writable, let previewID else { return }
         let actions = UIStackView()
         actions.spacing = 12
         actions.distribution = .fillEqually
@@ -658,26 +664,26 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
         if adding {
             _ = action("Save") { [weak self] in
                 guard let self else { return }
-                save(items + [item])
+                save(items + [item], from: previewID)
             }
         } else {
             let delete = action("Delete", destructive: true) {}
             delete.showsMenuAsPrimaryAction = true
             delete.menu = UIMenu(children: [UIAction(title: "Delete saved text", attributes: .destructive) { [weak self] _ in
                 guard let self else { return }
-                save(items.filter { $0.id != item.id })
+                save(items.filter { $0.id != item.id }, from: previewID)
             }])
             _ = action(item.pinned ? "Unpin" : "Pin") { [weak self] in
                 guard let self else { return }
                 var changed = item
                 changed.pinned.toggle()
-                save(items.map { $0.id == item.id ? changed : $0 })
+                save(items.map { $0.id == item.id ? changed : $0 }, from: previewID)
             }
         }
     }
 
-    private func save(_ next: [SavedText]) {
-        guard writable, current() else { return }
+    private func save(_ next: [SavedText], from previewID: UUID) {
+        guard self.previewID == previewID, writable, current() else { return }
         do {
             try store.save(next, replacing: items)
             showLibrary()

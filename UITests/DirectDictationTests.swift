@@ -483,6 +483,7 @@ final class DirectTranslationTests: XCTestCase {
         let panel = SavedTextPanel(store: store, writable: true, current: { true },
                                    insert: { _ in XCTFail("Pasting to review must not type into the host") }, close: {})
         let text = "  မြန်မာနိုင်ငံ\nသင်္ကြန်ပွဲတော်  "
+        var dismissedSave: UIButton?
         for save in [false, true] {
             panel.paste(itemProviders: [NSItemProvider(object: text as NSString)])
             for _ in 0..<100 where panel.heading.text != "Preview" {
@@ -492,10 +493,14 @@ final class DirectTranslationTests: XCTestCase {
             let preview = try XCTUnwrap(views.first { $0.accessibilityIdentifier == "savedTextPreview" } as? UILabel)
             XCTAssertEqual(preview.text, text)
             XCTAssertTrue(try store.load().isEmpty)
+            let button = try XCTUnwrap(views.first { $0.accessibilityIdentifier == "Save" } as? UIButton)
             if save {
-                let button = try XCTUnwrap(views.first { $0.accessibilityIdentifier == "Save" } as? UIButton)
+                try XCTUnwrap(dismissedSave).sendActions(for: .touchUpInside)
+                XCTAssertTrue(try store.load().isEmpty)
+                XCTAssertEqual(panel.heading.text, "Preview")
                 button.sendActions(for: .touchUpInside)
             } else {
+                dismissedSave = button
                 panel.leading.sendActions(for: .touchUpInside)
             }
             XCTAssertEqual(panel.heading.text, "Saved Text")

@@ -1392,8 +1392,9 @@ final class KeyboardViewController: UIInputViewController {
 
     private func openSavedText() {
         guard let document = availableToolDocument, textDocumentProxy.permitsDictationInput else { return }
+        weak var owner: SavedTextPanel?
         let current = { [weak self] in
-            guard let self else { return false }
+            guard let self, let owner, self.toolPanel === owner else { return false }
             return self.toolDocument == document && self.hostIsActive && self.hasActiveTextDocument
                 && self.textDocumentProxy.permitsDictationInput && HostContext.identifier(self.textDocumentProxy) == document
         }
@@ -1413,6 +1414,7 @@ final class KeyboardViewController: UIInputViewController {
             panel.undoID = savedTextUndo.available(at: after, eligible: true)
             didType()
         }, close: { [weak self] in self?.closeTool() })
+        owner = panel
         panel.undoInsertion = { [weak self] id in
             guard let self, current() else { return }
             if savedTextUndo.undo(id, in: editHost, eligible: true) { playKeyFeedback() }
