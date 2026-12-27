@@ -646,12 +646,18 @@ final class RecordingSession: ObservableObject {
         }
     }
 
+    private func removeSavedCheckpoint(where deleting: (UUID) -> Bool) throws {
+        // A temporary read failure can leave an unrelated note awaiting recovery.
+        // Only remove a checkpoint that would restore a note being deleted.
+        guard needsRecovery, !invalidCheckpoint, unsaved == nil,
+              let progress = try journal.restore()?.0, deleting(progress.note.id) else { return }
+        try journal.clear()
+        needsRecovery = false
+    }
+
     func clearHistory() throws {
         guard phase == .ready else { throw TranscriptChanged() }
-        if unsaved == nil && !invalidCheckpoint {
-            try journal.clear()
-            needsRecovery = false
-        }
+        try removeSavedCheckpoint { id in entries.contains { $0.id == id } }
         try removeRecordings(entries.filter { $0.recording != nil })
         try store.save([])
         entries = []
@@ -659,7 +665,7 @@ final class RecordingSession: ObservableObject {
 
     func delete(_ entry: SavedTranscript) {
         do {
-            if needsRecovery, !invalidCheckpoint, try journal.restore()?.0.note.id == entry.id { try journal.clear() }
+            try removeSavedCheckpoint { $0 == entry.id }
             if entry.recording != nil { try removeRecordings([entry]) }
             let updated = try store.load().filter { $0.id != entry.id }
             try store.save(updated)

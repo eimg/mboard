@@ -1001,6 +1001,43 @@ final class LongNoteTests: XCTestCase {
         }
     }
 
+    @MainActor func testClearHistoryAfterCheckpointReadFailureOnlyClearsSavedNotes() async throws {
+        let files = FileManager.default
+        let directory = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? files.removeItem(at: directory) }
+        let store = TranscriptStore(directory: directory)
+        let journal = RecordingJournal(store: store)
+        let saved = SavedTranscript(id: UUID(), created: Date(), text: "Saved")
+        let pending = SavedTranscript(id: UUID(), created: Date(), text: "မပြီးသေးပါ")
+        for note in [saved, pending] {
+            try store.save([saved])
+            try journal.start(.init(note: note, through: 1))
+            // Make the checkpoint temporarily unreadable without corrupting its contents.
+            let checkpoint = journal.directory.appendingPathComponent("progress.json")
+            let backup = directory.appendingPathComponent("held.json")
+            try files.moveItem(at: checkpoint, to: backup)
+            try files.createDirectory(at: checkpoint, withIntermediateDirectories: false)
+            let session = RecordingSession(store: store)
+            XCTAssertEqual(session.notice?.kind, .history)
+            XCTAssertFalse(session.invalidCheckpoint)
+            XCTAssertThrowsError(try session.clearHistory())
+            XCTAssertEqual(try store.load(), [saved])
+            try files.removeItem(at: checkpoint)
+            try files.moveItem(at: backup, to: checkpoint)
+            try session.clearHistory()
+            XCTAssertTrue(try store.load().isEmpty)
+            if note.id == saved.id {
+                XCTAssertNil(try journal.restore())
+            } else {
+                XCTAssertEqual(try XCTUnwrap(journal.restore()).0.note, pending)
+                await session.record(continuous: true)
+                let recovered = try await waitForNote(session)
+                XCTAssertEqual(recovered, pending)
+                XCTAssertNil(try journal.restore())
+            }
+        }
+    }
+
     @MainActor func testFailedCleanupOfEmptyRecoveryReportsPendingAudio() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let store = TranscriptStore(directory: directory)
