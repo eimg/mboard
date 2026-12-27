@@ -26,15 +26,23 @@ import refine
 import speech
 from enrollment import PAUSED, RECOVERY_SEATS, Access, Activation, Grant, digest
 from settings import CONFIG
-from voice_schema import MODEL, SPEECH_MODEL, SYSTEM, TASKS, TRANSLATIONS, Payload
+from voice_schema import MODEL, SPEECH_MODEL, SYSTEM, TASKS, TRANSLATIONS, REQUEST, Payload, PersonalRequest
 
 ROOT = "https://openrouter.ai/api/v1/"
 HOST = CONFIG.host
 STYLES = refine.STYLES.keys() | TRANSLATIONS.keys()
-ROUTES = {SPEECH_MODEL: ("elevenlabs",), MODEL: ("digitalocean", "fireworks")}
+VOICE = {
+    SPEECH_MODEL: ("elevenlabs",),
+    "openai/whisper-large-v3": ("openai", "fireworks"),
+    "openai/whisper-1": ("openai",),
+    "openai/gpt-4o-transcribe": ("openai",),
+}
+WRITING = {MODEL: ("digitalocean", "fireworks"), "openai/gpt-4.1-mini": ("openai",)}
+ROUTES = VOICE | WRITING
 # USD, in millionths. Keep the reservation on ambiguous provider failures.
 DAY, MONTH = CONFIG.daily_micros, CONFIG.monthly_micros
 RECOVERY_DAY, RECOVERY_CLIENT = 500_000, 100_000
+VOICE_HOLD, WRITING_HOLD = 2_000, 12_000
 CLIENT_MINUTE, CLIENT_DAY, CLIENT_USD_MICROS = (
     CONFIG.client_per_minute,
     CONFIG.client_per_day,
@@ -76,7 +84,9 @@ class Ledger:
             db.execute("DELETE FROM unlocked_budget WHERE day < ?", (day[:7] + "-01",))
             db.execute("DELETE FROM recovery_budget WHERE day < ?", (day[:7] + "-01",))
 
-    def admit(self, kid, stamp, nonce, now, paid):
+    def admit(self, kid, stamp, nonce, now, paid, personal=False):
+        # Share burst and rolling limits across modes. Only daily counts are isolated.
+        bucket = "personal:" + kid if personal else kid
         day = datetime.fromtimestamp(now, UTC).date().isoformat()
         minute = now // 60
         with self.db as db:
@@ -87,7 +97,12 @@ class Ledger:
                 "SELECT minute,burst,n,day FROM counts WHERE key=?", (kid,)
             ).fetchone()
             burst = entry[1] if entry and entry[0] == minute else 0
-            count = entry[2] if entry and entry[3] == day else 0
+            managed_count = entry[2] if entry and entry[3] == day else 0
+            count = managed_count
+            if personal and paid:
+                count = db.execute(
+                    "SELECT COALESCE(SUM(n),0) FROM counts WHERE key=? AND day=?", (bucket, day)
+                ).fetchone()[0]
             if burst >= CONFIG.signed_per_minute:
                 return 429
             if paid:
@@ -102,9 +117,36 @@ class Ledger:
             db.execute("INSERT INTO used VALUES (?,?)", (nonce, stamp + 90))
             db.execute(
                 "INSERT OR REPLACE INTO counts VALUES (?,?,?,?,?)",
-                (kid, minute, burst + 1, day, count + int(paid)),
+                (kid, minute, burst + 1, day, managed_count + int(paid and not personal)),
             )
+            if personal and paid:
+                db.execute("INSERT OR REPLACE INTO counts VALUES (?,?,?,?,?)",
+                           (bucket, minute, 0, day, count + 1))
         return 200
+
+    def quota(self, kid, grant):
+        now = int(time.time())
+        day = datetime.fromtimestamp(now, UTC).date().isoformat()
+
+        def total(query, *args):
+            return self.db.execute(query, args).fetchone()[0] or 0
+
+        used = total("SELECT SUM(amount) FROM client_budget WHERE kid=? AND day=?", kid, day)
+        requests = total("SELECT SUM(n) FROM counts WHERE key=? AND day=?", kid, day)
+        cap = CLIENT_USD_MICROS
+        # No Managed operation can start if even the smaller hold will not fit.
+        minimum = min(VOICE_HOLD, WRITING_HOLD)
+        shared = (
+            total("SELECT SUM(amount) FROM budget WHERE day=?", day) + minimum > DAY
+            or total("SELECT SUM(amount) FROM budget WHERE day LIKE ?", day[:7] + "%") + minimum > MONTH
+        )
+        if grant == Grant.RECOVERY:
+            cap = min(cap, RECOVERY_CLIENT)
+            shared |= total("SELECT SUM(amount) FROM recovery_budget WHERE day=?", day) + minimum > RECOVERY_DAY
+        if grant == Grant.UNLOCKED:
+            shared |= total("SELECT SUM(amount) FROM unlocked_budget WHERE day=?", day) + minimum > CONFIG.unlocked_daily_micros
+        remaining = min(100 * (cap - used) // cap, 100 * (CLIENT_DAY - requests) // CLIENT_DAY)
+        return dict(percent=max(0, remaining), shared=shared, resetAt=(now // 86400 + 1) * 86400)
 
     def reserve(self, amount, kid):
         day = datetime.now(UTC).date().isoformat()
@@ -261,7 +303,7 @@ async def life(app):
     state.refresh_lock = asyncio.Lock()
     state.fresh = 0
     async with httpx.AsyncClient(
-        timeout=18, trust_env=False, limits=httpx.Limits(keepalive_expiry=45)
+        timeout=18, trust_env=False, follow_redirects=False, limits=httpx.Limits(keepalive_expiry=45)
     ) as client:
         state.client = client
 
@@ -292,7 +334,7 @@ async def eligible(state, model):
         return await select_route(state, model)
 
 
-async def select_route(state, model):
+async def refresh_routes(state):
     if time.monotonic() >= state.fresh:
         state.routes = set()
         state.fresh = time.monotonic() + 5
@@ -303,32 +345,105 @@ async def select_route(state, model):
             for x in cat.json()["data"]
             if x.get("safety_retention") is False
             and x.get("status") == 0
+            and x.get("model_id") in ROUTES
             and (x["model_id"] != SPEECH_MODEL or float(x["pricing"]["prompt"]) <= 0.00006)
         }
         state.fresh = time.monotonic() + 300
+
+
+async def select_route(state, model):
+    await refresh_routes(state)
     allowed = [p for p in ROUTES[model] if (model, p) in state.routes]
     if not allowed:
         raise ValueError("No eligible route")
     return allowed
 
 
-async def invoke(state, body, authorized):
+async def catalog(state):
+    async with state.refresh_lock:
+        await refresh_routes(state)
+
+    def choices(models):
+        return [m for m, tags in models.items() if any((m, tag) in state.routes for tag in tags)]
+
+    return dict(provider="OpenRouter", voices=choices(VOICE), writings=choices(WRITING))
+
+
+async def key_quota(state, personal):
+    result = await state.client.get(
+        ROOT + "key", headers={"Authorization": "Bearer " + personal.key}, timeout=8
+    )
+    if result.status_code in (401, 403):
+        raise InvalidKey()
+    result.raise_for_status()
+    data = result.json()["data"]
+    fields = ("limit", "limit_remaining", "usage", "effective_budget")
+    if (
+        not isinstance(data, dict)
+        or data.get("is_management_key")
+        or data.get("is_provisioning_key")
+        or not any(field in data for field in fields)
+    ):
+        raise InvalidKey()
+    # Whitelist numbers and known reset intervals. Never forward labels or error text.
+    quota = {}
+    for field in fields:
+        value = data.get(field)
+        if type(value) in (int, float) and math.isfinite(value):
+            quota[field] = max(0, value)
+    if data.get("limit_reset") in ("daily", "weekly", "monthly"):
+        quota["limit_reset"] = data["limit_reset"]
+    effective = data.get("effective_budget")
+    if isinstance(effective, dict):
+        remaining = effective.get("remaining_usd")
+        if type(remaining) in (int, float) and math.isfinite(remaining):
+            quota["effective_budget"] = max(0, remaining)
+        reset = effective.get("resets_at")
+        if isinstance(reset, str):
+            try:
+                instant = datetime.fromisoformat(reset)
+                if instant.tzinfo is not None:
+                    quota["effectiveResetAt"] = int(instant.timestamp())
+            except (ValueError, OverflowError):
+                pass
+    return quota
+
+
+class InvalidKey(Exception):
+    pass
+
+
+async def invoke(state, body, authorized, personal=None):
     audio = body["model"] == SPEECH_MODEL
+    if personal:
+        body["model"] = personal.voice if audio else personal.writing
     routes = await eligible(state, body["model"])
     pref = {"only": routes, "zdr": True, "data_collection": "deny"}
-    if not audio:
+    if personal:
+        pref.update(only=routes[:1], order=routes[:1], allow_fallbacks=False)
+        if body["model"] != MODEL:
+            body.pop("reasoning", None)
+    elif not audio:
         pref["max_price"] = {"prompt": 0.16, "completion": 0.65, "request": 0}
-    reserve = 2000 if audio else 12_000
+    reserve = VOICE_HOLD if audio else WRITING_HOLD
     kid = authorized()
-    reservation = state.ledger.reserve(reserve, kid)
+    if not personal:
+        reservation = state.ledger.reserve(reserve, kid)
     res = await state.client.post(
         ROOT + ("audio/transcriptions" if audio else "chat/completions"),
         json={**body, "provider": pref},
-        headers={"Authorization": "Bearer " + state.key},
+        headers={"Authorization": "Bearer " + (personal.key if personal else state.key)},
     )
+    if personal and res.status_code in (402, 403):
+        raise Limit()
+    if personal and res.status_code == 401:
+        raise InvalidKey()
     res.raise_for_status()
     resp = res.json()
-    state.ledger.settle(reservation, reserve, (resp.get("usage") or {}).get("cost"), kid)
+    if personal and resp.get("model", body["model"]) != body["model"]:
+        raise ValueError()
+    if not personal:
+        state.ledger.settle(reservation, reserve, (resp.get("usage") or {}).get("cost"), kid)
     if audio:
         text = resp["text"]
     else:
@@ -343,10 +458,12 @@ async def invoke(state, body, authorized):
         or not intent.compact(text)
     ):
         raise ValueError()
+    if personal and personal.key in text:
+        raise ValueError()
     return text.strip()
 
 
-async def write(state, data, raw, authorized):
+async def write(state, data, raw, authorized, personal=None):
     for attempt in range(2 if data.op == "intent" else 1):
         if data.op == "intent":
             messages = intent.messages(raw, data.draft, retry=bool(attempt))
@@ -369,14 +486,14 @@ async def write(state, data, raw, authorized):
                 "max_tokens": 1500,
                 "reasoning": {"enabled": False},
             },
-            authorized,
+            authorized, personal,
         )
         if data.op != "intent" or not intent.echoes(raw, text, data.draft):
             return text
     raise ValueError("Repeated instruction")
 
 
-def validate(data):
+def validate(data: Payload):
     if data.op in ("dictate", "intent"):
         if not data.cloud or data.style or (data.op == "dictate" and data.draft):
             raise ValueError()
@@ -515,7 +632,7 @@ async def handle(request: Request):
     if not re.fullmatch("[a-f0-9]{64}", kid):
         return reject(401)
     if not registering:
-        key = state.access.lookup(kid)
+        key = state.access.lookup(kid) or state.access.personal_key(kid)
         if not key:
             return reject(401)
     elif not state.access.throttle(h.get("x-mboard-peer", "local")):
@@ -560,6 +677,19 @@ async def handle(request: Request):
         return reject(401)
     out = {"configured": True, "asr": SPEECH_MODEL, "model": MODEL}
     if registering:
+        if activation.op in ("catalog", "personalChallenge", "personalActivate"):
+            result = state.ledger.admit(kid, stamp, nonce, int(time.time()), False)
+            if result != 200:
+                return reject(result)
+            try:
+                if state.access.suspended(kid):
+                    return reject(423)
+                if activation.op == "catalog":
+                    return {**out, "catalog": await catalog(state)}
+                code, detail = await state.access.personal_register(kid, activation)
+                return {**out, **detail} if code == 200 else reject(code)
+            except Exception:
+                return reject(503)
         checking = activation.op in ("check", "resume")
         try:
             # Only disclose registration state after verifying the installation signature.
@@ -581,11 +711,27 @@ async def handle(request: Request):
                 code, detail = await state.access.check(kid, activation, registration)
             else:
                 code, detail = await state.access.register(kid, activation)
+            if code == 200 and "challenge" not in detail:
+                status, current = state.access.registration(kid)
+                if status != 200:
+                    return reject(status)
+                out["quota"] = state.ledger.quota(kid, current[1])
             return {**out, **detail} if code == 200 else reject(code)
         except Exception:  # noqa: BLE001 - Fail closed without logging request or provider data.
             return reject(503 if checking else 403)
     try:
-        data = Payload.model_validate_json(body, strict=True)
+        personal = None
+        envelope = REQUEST.validate_json(body, strict=True)
+        if isinstance(envelope, PersonalRequest):
+            personal, data = envelope.personal, envelope.request
+            if personal.voice not in VOICE or personal.writing not in WRITING:
+                return reject(400)
+            out.update(asr=personal.voice, model=personal.writing, provider=personal.provider)
+        else:
+            data = envelope
+        lookup = state.access.personal_key if personal else state.access.lookup
+        if not lookup(kid):
+            return reject(401)
         pcm = validate(data)
         data.audio = ""
         del body
@@ -593,12 +739,13 @@ async def handle(request: Request):
         return reject(400)
 
     def recovery_event(event):
-        if state.ledger.db.execute(
+        if not personal and state.ledger.db.execute(
             "SELECT 1 FROM devices WHERE kid=? AND paired=?", (kid, Grant.RECOVERY)
         ).fetchone():
             state.access.recovery_events[event] += 1
 
-    result = state.ledger.admit(kid, stamp, nonce, int(time.time()), data.op != "status")
+    result = state.ledger.admit(kid, stamp, nonce, int(time.time()), data.op != "status",
+                                personal=personal is not None)
     if result != 200:
         recovery_event({429: "throttle", 402: "limit", 409: "replay"}[result])
         if result in (402, 429):
@@ -608,12 +755,15 @@ async def handle(request: Request):
     def authorized():
         if PAUSED.exists():
             raise InterruptedError()
-        if not state.access.lookup(kid):
+        if not lookup(kid):
             raise PermissionError()
         return kid
 
-    if data.op == "status":
-        return out if state.access.lookup(kid) else reject(401)
+    if data.op == "status" and not personal:
+        status, current = state.access.registration(kid)
+        if status != 200:
+            return reject(401)
+        return dict(out, quota=state.ledger.quota(kid, current[1]))
     if not await state.inflight.acquire(kid):
         recovery_event("throttle")
         return reject(429)
@@ -622,6 +772,10 @@ async def handle(request: Request):
         if await request.is_disconnected():
             return reject(408)
         async with asyncio.timeout(50):
+            if data.op == "status":
+                quota = await key_quota(state, personal)
+                authorized()
+                return dict(out, quota=quota)
             raw = ""
             if pcm:
                 if not speech.has_signal(pcm):
@@ -630,7 +784,7 @@ async def handle(request: Request):
                 raw = await invoke(
                     state,
                     {"model": SPEECH_MODEL, "language": "my", "input_audio": speech.wav_data(pcm)},
-                    authorized,
+                    authorized, personal,
                 )
                 authorized()
                 out.update(raw=raw, speechMS=round((time.monotonic() - t) * 1000))
@@ -639,9 +793,11 @@ async def handle(request: Request):
             if await request.is_disconnected():
                 return reject(408)
             t = time.monotonic()
-            text = await write(state, data, raw, authorized)
+            text = await write(state, data, raw, authorized, personal)
             authorized()
             return dict(out, text=text, writingMS=round((time.monotonic() - t) * 1000))
+    except InvalidKey:
+        return reject(424)
     except Limit:
         recovery_event("limit")
         return reject(402)

@@ -1,6 +1,6 @@
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 SPEECH_MODEL = "elevenlabs/scribe-v3"
 MODEL = "deepseek/deepseek-v4.1-flash-1214"
@@ -43,3 +43,22 @@ class Payload(BaseModel):
     draft: str = Field(default="", max_length=5000)
     style: str = ""
     cloud: bool = Field(default=False, strict=True)
+
+
+class Personal(BaseModel):
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+    provider: Literal["OpenRouter"]
+    key: str = Field(pattern=r"^sk-or-v1-[A-Za-z0-9_-]{16,160}$", repr=False)
+    voice: str = Field(max_length=128)
+    writing: str = Field(max_length=128)
+
+
+class PersonalRequest(BaseModel):
+    # Older workers reject the outer operation even if they ignore unknown fields.
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+    op: Literal["personal"]
+    personal: Personal
+    request: Payload
+
+
+REQUEST = TypeAdapter(Annotated[PersonalRequest | Payload, Field(discriminator="op")])

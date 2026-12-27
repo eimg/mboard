@@ -26,6 +26,16 @@ For an optional one-minute load check, run `.venv/bin/python -B load_check.py`. 
 - [voice_schema.py](voice_schema.py) defines request types, translation targets and models. [speech.py](speech.py) prepares audio in memory. [intent.py](intent.py) composes messages from spoken instructions and checks for repeated instructions.
 - [codes.py](codes.py) manages invitations. [clients.py](clients.py) lists installation usage and suspends or resumes one registration. Both are local commands. No HTTP administration API is needed.
 
+## Personal access and quota
+
+Use the existing signed routes. On `/v1/activate`, `catalog` accepts the installation public key and returns the provider and ordered voice and writing lists. Maintain the allowlists in `pilot.py` after verifying Burmese support and API compatibility. The first eligible entry in each list is the initial choice. The worker intersects them with active zero-retention endpoints that explicitly exclude safety retention. An unavailable selected route fails. No client update is needed for model list changes.
+
+Use `personalChallenge` and `personalActivate` with the existing proof fields and no code. Only Apple App Attest or verified Android hardware proof can create a Personal registration. An existing Personal registration can answer a fresh signed challenge without repeating proof. The worker adds the separate `personal` public-key table on startup. Suspension, replay, burst, rolling and in-flight limits span both modes. Daily processing counters are separate. Only Managed requests reserve and settle service funds. The operator list includes both modes and reports Managed usage.
+
+For Personal, wrap the existing `/v1/voice` payload in an object with `op` set to `personal`, the original payload in `request`, and `provider`, `voice`, `writing` and `key` in `personal`. Sign the entire body. Old servers reject this operation. Never retry as Managed. Keep proxy body capture, redirect following, debug logs, traces and request dumps off. The key only authenticates the fixed OpenRouter request. Never ask for a management key.
+
+Signed Managed status returns `quota.percent` based on both request count and spending including holds, `resetAt` in Unix seconds and a separate `shared` flag covering daily, monthly and applicable cohort limits. Actual operations must still fit their reservation. Personal status uses GET `/api/v1/key` with the supplied inference key. Only numeric key limits, usage, normalized effective remaining USD and reset information are returned. No account balance is inferred. A 424 indicates an unusable key. Run `python -B -m unittest test_pilot.PersonalPilot` for offline proof, isolation, replay, quota and redaction checks.
+
 ## Android authorization
 
 Four-certificate chains with an expired intermediate require a positive verdict from [Google's Android Key Attestation verifier v0.4](https://github.com/android/keyattestation/releases/tag/v0.4) and its factory provisioning classification. The helper uses the current time, pinned server root, revocation list, challenge and strict app identity. The backend checks the leaf lifetime, certificate signatures, attested key and proof before invoking Java. Ordinary chains continue through the existing verifier. Missing or busy helpers and timeouts deny enrollment with a temporary service error.

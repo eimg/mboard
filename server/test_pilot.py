@@ -663,3 +663,161 @@ class PrivatePilot(unittest.TestCase):
             self.assertEqual(ledger.db.execute("SELECT amount FROM budget").fetchone()[0], 50103)
             ledger.expire(int(time.time()) + 86400)
             self.assertFalse(ledger.db.execute("SELECT * FROM client_budget").fetchall())
+
+
+class PersonalPilot(unittest.TestCase):
+    setUp = PrivatePilot.setUp
+    sign = PrivatePilot.sign
+    post = PrivatePilot.post
+    check_registration = PrivatePilot.check_registration
+    secret = "sk-or-v1-0123456789abcdef"
+
+    def body(self, op="status", **kwargs):
+        profile = dict(provider="OpenRouter", key=self.secret, voice=pilot.SPEECH_MODEL,
+                       writing=pilot.MODEL)
+        return json.dumps(dict(op="personal", personal=profile, request=dict(op=op, **kwargs))).encode()
+
+    def enroll(self):
+        token = self.check_registration("personalChallenge").json()["challenge"]
+        with patch.object(enrollment, "attest", new_callable=AsyncMock) as proof:
+            args = dict(challenge=token, keyID="test", proof="synthetic")
+            self.assertEqual(self.check_registration("personalActivate", **args).status_code, 200)
+            proof.assert_awaited_once()
+            self.assertEqual(proof.await_args.args[1], bytes.fromhex(token) + self.point)
+            self.assertEqual(self.check_registration("personalActivate", **args).status_code, 422)
+
+    def test_proof_and_grants_are_independent(self):
+        self.assertEqual(self.post(self.body()).status_code, 401)
+        self.db.execute("DELETE FROM devices")
+        self.db.commit()
+        token = self.check_registration("personalChallenge").json()["challenge"]
+        self.assertEqual(self.check_registration("personalActivate", challenge=token).status_code, 422)
+        self.enroll()
+        self.assertEqual(self.post(b'{"op":"status"}').status_code, 401)
+        self.assertEqual(self.check_registration("resume").status_code, 410)
+        clients.change(self.db, "suspend", self.kid)
+        self.assertEqual(self.post(self.body()).status_code, 401)
+        self.assertEqual(self.check_registration("personalChallenge").status_code, 423)
+        self.state.client.get.assert_not_awaited()
+
+    def test_key_metadata_filtered_replay_and_bad_credentials(self):
+        import httpx
+
+        self.enroll()
+        data = dict(usage=2.5, limit=None, label=self.secret, limit_reset="weekly",
+                    limit_remaining=0, effective_budget=1, extra=self.secret)
+        client = self.state.client
+        client.get.return_value = httpx.Response(200, json=dict(data=data),
+                                                 request=httpx.Request("GET", pilot.ROOT + "key"))
+        body = self.body()
+        headers = self.sign(body)
+        response = self.post(body, headers)
+        self.assertEqual(response.json()["quota"], dict(usage=2.5, limit_remaining=0,
+                                                         limit_reset="weekly", effective_budget=1))
+        self.assertEqual(self.post(body, headers).status_code, 409)
+        client.get.assert_awaited_once_with(pilot.ROOT + "key", timeout=8,
+                                           headers={"Authorization": "Bearer " + self.secret})
+        for invalid in [b"bad", b"sk-or-v1-01234567890abcdef\\r\\nX"]:
+            self.assertEqual(self.post(body.replace(self.secret.encode(), invalid)).status_code, 400)
+        for value in (b"OpenRouter", pilot.MODEL.encode(), pilot.SPEECH_MODEL.encode()):
+            self.assertEqual(self.post(body.replace(value, b"unsupported")).status_code, 400)
+        data.update(effective_budget=dict(remaining_usd=-1, resets_at="2026-01-01T00:00:00Z",
+                                          guardrail_id=self.secret))
+        client.get.return_value = httpx.Response(200, json=dict(data=data),
+                                                 request=httpx.Request("GET", pilot.ROOT + "key"))
+        filtered = self.post(body)
+        self.assertEqual(filtered.json()["quota"]["effective_budget"], 0)
+        self.assertEqual(filtered.json()["quota"]["effectiveResetAt"], 1767225600)
+        self.assertNotIn(self.secret, filtered.text)
+        client.get.return_value = httpx.Response(401, text=self.secret)
+        failure = self.post(body)
+        self.assertEqual(failure.status_code, 424)
+        self.assertNotIn(self.secret, response.text + failure.text + str(list(self.db.iterdump())))
+
+    def test_no_managed_spend_or_fallback(self):
+        self.enroll()
+        self.state.routes = {(pilot.MODEL, "digitalocean"), (pilot.SPEECH_MODEL, "elevenlabs")}
+        self.state.fresh = time.monotonic() + 300
+        catalog = self.check_registration("catalog").json()["catalog"]
+        self.assertEqual(catalog["voices"], [pilot.SPEECH_MODEL])
+        client = self.state.client
+        client.post.return_value = SimpleNamespace(status_code=200, raise_for_status=lambda: None,
+            json=lambda: {"choices": [{"finish_reason": "stop", "message": {"content": "Done"}}]})
+        body = self.body("style", style="Natural", draft="sample")
+        self.assertEqual(self.post(body).json()["text"], "Done")
+        sent = client.post.await_args.kwargs
+        self.assertEqual(sent["headers"]["Authorization"], "Bearer " + self.secret)
+        self.assertFalse(sent["json"]["provider"]["allow_fallbacks"])
+        self.assertNotIn(self.secret, str(sent["json"]))
+        self.state.routes.clear()
+        self.assertEqual(self.post(body).status_code, 503)
+        client.post.assert_awaited_once()
+        for table in ("client_budget", "budget", "unlocked_budget", "recovery_budget"):
+            self.assertIsNone(self.db.execute(f"SELECT * FROM {table}").fetchone())
+        self.assertEqual(self.post(b'{"op":"status"}').json()["quota"]["percent"], 100)
+        clients.change(self.db, "suspend", self.kid)
+        self.db.execute("DELETE FROM devices")
+        self.db.commit()
+        self.assertEqual(self.post(body).status_code, 401)
+
+    def test_managed_quota(self):
+        def quota():
+            return self.post(b'{"op":"status"}').json()["quota"]
+        self.assertEqual(quota()["resetAt"] % 86400, 0)
+        self.state.ledger.reserve(pilot.CLIENT_USD_MICROS // 4, self.kid)
+        self.assertEqual(quota()["percent"], 75)
+        self.db.execute("UPDATE counts SET n=?", (pilot.CLIENT_DAY // 2,))
+        self.db.commit()
+        with patch.object(pilot, "MONTH", 1):
+            self.assertTrue(quota()["shared"])
+            self.assertEqual(quota()["percent"], 50)
+        self.assertFalse(quota()["shared"])
+
+    def test_personal_instruction_rechecks_access_and_honors_both_models(self):
+        import httpx
+
+        self.enroll()
+        voice, writing = "openai/whisper-large-v3", "openai/gpt-4.1-mini"
+        self.state.routes = {(voice, "fireworks"), (writing, "openai")}
+        self.state.fresh = time.monotonic() + 300
+        request = json.loads(self.body("intent", cloud=True, draft="sample",
+                                       audio=base64.b64encode(bytes(6400)).decode()))
+        request["personal"].update(voice=voice, writing=writing)
+        body = json.dumps(request).encode()
+        calls = []
+
+        async def upstream(req):
+            calls.append(json.loads(req.content))
+            self.assertEqual(req.headers["Authorization"], "Bearer " + self.secret)
+            if len(calls) == 3:
+                clients.change(self.db, "suspend", self.kid)
+            if req.url.path.endswith("transcriptions"):
+                return httpx.Response(200, json={"text": "tell them ten"})
+            return httpx.Response(200, json={"choices": [
+                {"finish_reason": "stop", "message": {"content": "See you at ten."}}
+            ]})
+
+        self.state.client = httpx.AsyncClient(transport=httpx.MockTransport(upstream))
+        self.addCleanup(lambda: asyncio.run(self.state.client.aclose()))
+        with patch.object(pilot.speech, "has_signal", return_value=True):
+            self.assertEqual(self.post(body).status_code, 200)
+            self.assertEqual(self.post(body).status_code, 401)
+        self.assertEqual([call["model"] for call in calls], [voice, writing, voice])
+        self.assertNotIn("sample", str(calls[0]))
+        for call in calls:
+            self.assertTrue(call["provider"]["zdr"])
+            self.assertEqual(call["provider"]["data_collection"], "deny")
+            self.assertFalse(call["provider"]["allow_fallbacks"])
+        self.assertNotIn(self.secret, str(calls))
+
+    def test_personal_daily_limits_and_shared_burst(self):
+        self.enroll()
+        self.state.routes = set()
+        self.state.fresh = time.monotonic() + 300
+        body = self.body("style", style="Natural", draft="sample")
+        with patch.object(pilot, "CLIENT_DAY", 1):
+            self.assertEqual(self.post(body).status_code, 503)
+            self.assertEqual(self.post(body).status_code, 402)
+            self.assertEqual(self.post(b'{"op":"status"}').json()["quota"]["percent"], 100)
+        with patch.object(pilot, "CLIENT_MINUTE", 1):
+            self.assertEqual(self.post(b'{"op":"style","style":"Natural","draft":"test"}').status_code, 429)
