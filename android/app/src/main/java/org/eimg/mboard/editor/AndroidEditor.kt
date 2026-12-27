@@ -187,9 +187,12 @@ internal class AndroidEditor(private val connection: () -> InputConnection?, pri
         }
     }
 
-    // A host can report a selection too large to copy. Keep its presence
-    // distinct from an editor that hides the selection entirely.
+    // Even when the host omits absolute offsets or clips its text, a
+    // reported selection still rules out a repeat or follow-on keystroke.
     class Snapshot(val hasSelection: Boolean, val window: Window?)
+    private fun selectionOnly(a: Int, b: Int) =
+        if (a >= 0 && b >= 0 && a != b) Snapshot(hasSelection = true, window = null) else null
+
     fun snapshot(radius: Int) = if (readable) inspect(radius) else null
     override fun read(radius: Int) = snapshot(radius)?.window
 
@@ -204,8 +207,16 @@ internal class AndroidEditor(private val connection: () -> InputConnection?, pri
                 val data = ic.getSurroundingText(radius, radius, 0)
                 // A host can reuse this connection for a private field during the first read.
                 if (epoch != generation || current !== ic) return@host null
-                if (data != null && data.offset >= 0) {
-                    return@host frame(data.text, data.selectionStart, data.selectionEnd, data.offset, radius, false)
+                if (data != null) {
+                    if (data.offset >= 0) {
+                        return@host frame(data.text, data.selectionStart, data.selectionEnd, data.offset, radius, false)
+                    }
+                    // The default InputConnection can return a relative range with offset -1.
+                    val selected = selectionOnly(data.selectionStart, data.selectionEnd)
+                    if (selected != null) {
+                        val fallback = host<Snapshot?>(null) { extract(ic, radius, false) }
+                        return@host fallback?.takeIf { it.hasSelection } ?: selected
+                    }
                 }
             }
             extract(ic, radius, false)
@@ -256,8 +267,9 @@ internal class AndroidEditor(private val connection: () -> InputConnection?, pri
         val data = ic.getExtractedText(ExtractedTextRequest().apply {
             hintMaxChars = if (requireWhole) radius + 1 else 2 * radius + 1
         }, 0) ?: return null
-        val text = data.text ?: return null
-        if (data.startOffset < 0 || data.partialStartOffset >= 0) return null
+        val text = data.text
+        if (text == null || data.startOffset < 0 || data.partialStartOffset >= 0)
+            return selectionOnly(data.selectionStart, data.selectionEnd)
         val complete = data.startOffset == 0 && text.length <= radius
         if (requireWhole && !complete) return null
         return frame(text, data.selectionStart, data.selectionEnd, data.startOffset, radius, complete)
@@ -266,8 +278,8 @@ internal class AndroidEditor(private val connection: () -> InputConnection?, pri
     private fun frame(value: CharSequence, a: Int, b: Int, offset: Int, n: Int, whole: Boolean): Snapshot? {
         val start = minOf(a, b)
         val end = maxOf(a, b)
-        if (start < 0 || end > value.length || offset > Int.MAX_VALUE - end) return null
-        if (end - start > VerifiedEdits.MAX) return Snapshot(hasSelection = true, window = null)
+        if (start < 0 || end > value.length || offset > Int.MAX_VALUE - end || end - start > VerifiedEdits.MAX)
+            return selectionOnly(start, end)
         val window = Window(epoch, offset + start, value.substring(maxOf(0, start - n), start),
             value.substring(end, minOf(value.length, end + n)), value.substring(start, end), whole)
         return Snapshot(!window.collapsed, window)

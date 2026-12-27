@@ -85,8 +85,15 @@ internal class Session(private val editor: Editor) {
     }
 
     /** A confirmed live selection wins over any delayed callback. */
-    fun align(at: Window?): Boolean {
-        at ?: return true
+    fun align(at: Window?, selectionReported: Boolean = false): Boolean {
+        if (at == null) {
+            if (!selectionReported) return true
+            // We cannot locate the new range or verify it after releasing a mark.
+            start = -1
+            if (!composing) return true
+            release()
+            return false
+        }
         val epoch = editor.epoch
         if (composing && (!at.collapsed || !at.left.endsWith(markedText) ||
                 start >= 0 && at.position != start + markedText.length)) {

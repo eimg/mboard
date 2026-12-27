@@ -1252,9 +1252,9 @@ internal class Keyboard : InputMethodService(), TouchTarget {
                 val snapshot = editor.snapshot(96)
                 if (editor.epoch != epoch) return
                 val at = snapshot?.window
-                if (!session.align(at)) return
-                if (repeating && (hasSelection || snapshot?.hasSelection == true)) {
-                    surface?.cancelTouch()
+                val selected = snapshot?.hasSelection == true
+                if (!session.align(at, selected) || repeating && (hasSelection || selected)) {
+                    if (repeating && editor.epoch == epoch) surface?.cancelTouch()
                     return
                 }
                 // KEYCODE_DEL can remove just the accent. Treat the two-unit Rawang
@@ -1298,12 +1298,13 @@ internal class Keyboard : InputMethodService(), TouchTarget {
     private fun input(value: String, key: Key, last: Tap?, now: Long, tap: Boolean) {
         edits.forget()
         val epoch = editor.epoch
-        val at = editor.read(160)
+        val snapshot = editor.snapshot(160)
+        val at = snapshot?.window
         // A null read can also mean that another field replaced the caller.
         if (editor.epoch != epoch) return
         val preserveCase = lowerIAt != null && lowerIAt == at?.position
         lowerIAt = null
-        if (!session.align(at)) return
+        if (!session.align(at, snapshot?.hasSelection == true)) return
         if (layer == Layer.NUMPAD && key.command == Command.TYPE) {
             writing?.clear()
             session.commitLiteral(value)

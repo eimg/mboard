@@ -3296,6 +3296,7 @@ class KeyboardTest {
     private class SwitchingHost(base: InputConnection) : InputConnectionWrapper(base, false) {
         var afterRead: (() -> Unit)? = null
         var afterFinish: (() -> Unit)? = null
+        var relativeOnly = false
         val keys = mutableListOf<Int>()
         override fun sendKeyEvent(event: KeyEvent): Boolean {
             if (event.action == KeyEvent.ACTION_DOWN) keys.add(event.keyCode)
@@ -3309,9 +3310,11 @@ class KeyboardTest {
         override fun getSurroundingText(beforeLength: Int, afterLength: Int, flags: Int): SurroundingText? {
             val result = super.getSurroundingText(beforeLength, afterLength, flags)
             afterRead?.also { afterRead = null }?.invoke()
-            return result
+            return if (relativeOnly && result != null)
+                SurroundingText(result.text, result.selectionStart, result.selectionEnd, -1) else result
         }
         override fun getExtractedText(request: ExtractedTextRequest?, flags: Int): android.view.inputmethod.ExtractedText? {
+            if (relativeOnly) return null
             val result = super.getExtractedText(request, flags)
             afterRead?.also { afterRead = null }?.invoke()
             return result
@@ -3443,6 +3446,45 @@ class KeyboardTest {
         assertEquals(length + 2, field.length())
         assertEquals(0, field.selectionStart)
         assertEquals(length, field.selectionEnd)
+    }
+
+    @Test fun finishingCompositionProtectsASelectionWithoutAbsoluteOffsets() {
+        lateinit var host: SwitchingHost
+        val field = start(text = "keep ") { SwitchingHost(it).also { ic -> host = ic } }
+        tap("က")
+        host.afterFinish = { host.relativeOnly = true; host.setSelection(0, 4) }
+        tap("Space")
+        assertEquals("keep က", field.text.toString())
+        assertEquals(0, field.selectionStart)
+        assertEquals(4, field.selectionEnd)
+    }
+
+    @Test fun selectionWithoutAbsoluteOffsetsStopsChangesToAnOldMark() {
+        for (key in listOf("ိ", "Delete")) {
+            lateinit var host: SwitchingHost
+            val field = start(text = "keep ") { SwitchingHost(it).also { ic -> host = ic } }
+            tap("က")
+            host.relativeOnly = true
+            field.setSelection(0, 4)
+            tap(key)
+            assertEquals("keep က", field.text.toString())
+            assertEquals(0, field.selectionStart)
+            assertEquals(4, field.selectionEnd)
+            tap("ဂ")
+            assertEquals("ဂ က", field.text.toString())
+        }
+    }
+
+    @Test fun heldDeleteStopsAtASelectionWithoutAbsoluteOffsets() {
+        lateinit var host: SwitchingHost
+        val field = start(text = "keep") { SwitchingHost(it).also { ic -> host = ic } }
+        host.relativeOnly = true
+        field.setSelection(0, 4)
+        service.accept(Key("Delete", command = Command.DELETE), null, repeating = true)
+        assertTrue(host.keys.isEmpty())
+        field.setSelection(4)
+        tap("က", "Space")
+        assertEquals("keepက ", field.text.toString())
     }
 
     @Test fun finishingCompositionCannotOpenPanelsOrMoveANewSelection() {

@@ -161,6 +161,7 @@ class BoundaryTest {
         assertEquals(text + "added", field.text.toString())
     }
 
+    @org.robolectric.annotation.Config(sdk = [26, 35])
     @Test fun refuseTruncatedDraftAndInconsistentOffsets() {
         val field = EditText(activity)
         val base = field.onCreateInputConnection(EditorInfo())!!
@@ -173,6 +174,7 @@ class BoundaryTest {
             partialEndOffset = -1
         }
         val host = object : InputConnectionWrapper(base, false) {
+            override fun getSurroundingText(beforeLength: Int, afterLength: Int, flags: Int): SurroundingText? = null
             override fun getExtractedText(request: ExtractedTextRequest?, flags: Int) = extract
         }
         val port = AndroidEditor({ host }) {}
@@ -183,9 +185,15 @@ class BoundaryTest {
         extract.startOffset = 0
         extract.partialStartOffset = 1
         assertNull(port.draft())
-        extract.partialStartOffset = -1
         extract.selectionStart = 1
+        assertFalse(port.stillAtCaret(3))
+        assertNull(port.read(1))
+        extract.partialStartOffset = -1
         assertNull(port.draft())
+        assertEquals("bc", port.read(1)?.selected)
+        extract.selectionEnd = 10
+        assertFalse(port.stillAtCaret(3))
+        assertNull(port.read(1))
         extract.selectionStart = 10
         extract.selectionEnd = 10
         assertNull(port.draft())
