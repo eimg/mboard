@@ -64,6 +64,32 @@ class SavedAudioTest {
         assertEquals(listOf(next), SavedReading.load(app))
     }
 
+    @Test fun damagedReadingCannotBecomeDifferentSpeechOrHideOtherReadings() {
+        val intact = SavedReading("ကေ 😀 e\u0301", ReadingVoice.SHOON, 1.2f)
+        val damaged = SavedReading("Original", ReadingVoice.HTET_MYAT, 1f, created = 2)
+        intact.save(app)
+        damaged.save(app)
+        val file = damaged.metadata(app)
+        val source = file.readText()
+        fun withField(name: String, value: Any) =
+            org.json.JSONObject(source).put(name, value).toString().toByteArray()
+        val invalid = listOf(
+            withField("text", org.json.JSONObject.NULL),
+            withField("text", 42),
+            withField("text", org.json.JSONObject()),
+            withField("speed", "1"),
+            withField("created", 2.5),
+            source.toByteArray().also { it[source.indexOf("Original")] = 0xff.toByte() }
+        )
+        for ((index, bytes) in invalid.withIndex()) {
+            file.writeBytes(bytes)
+            assertEquals("corrupt metadata $index", listOf(intact), SavedReading.load(app))
+            assertArrayEquals(bytes, file.readBytes())
+        }
+        file.writeText(source)
+        assertEquals(listOf(intact, damaged), SavedReading.load(app))
+    }
+
     @Test fun invalidReaderInputDoesNotCrashTheSaveAction() {
         val errors = mutableListOf<String>()
         val control = org.eimg.mboard.ui.SaveAudioButton(app) { errors.add(it) }

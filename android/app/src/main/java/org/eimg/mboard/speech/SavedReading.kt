@@ -88,11 +88,18 @@ internal data class SavedReading(
                 try {
                     val id = UUID.fromString(file.nameWithoutExtension)
                     require(file.name == "$id.json")
-                    val json = JSONObject(file.readText())
-                    val voice = ReadingVoice.entries.first { it.id == json.getString("voice") }
-                    SavedReading(json.getString("text"), voice, json.getDouble("speed").toFloat(),
-                        id, json.getLong("created"))
+                    // Allow six bytes per escaped character plus the fixed metadata.
+                    require(file.length() <= 6L * ReadingLimit.READER.bytes + 1024)
+                    val json = JSONObject(file.readBytes().decodeToString(throwOnInvalidSequence = true))
+                    // Coercing a damaged field could synthesize text the user never saved.
+                    val text = json.get("text") as? String ?: return@mapNotNull null
+                    val voice = ReadingVoice.entries.first { it.id == json.get("voice") }
+                    val speed = json.get("speed") as? Number ?: return@mapNotNull null
+                    val created = json.get("created")
+                    require(created is Int || created is Long)
+                    SavedReading(text, voice, speed.toFloat(), id, (created as Number).toLong())
                 } catch (_: java.io.FileNotFoundException) { null }
+                catch (_: java.nio.charset.CharacterCodingException) { null }
                 catch (_: org.json.JSONException) { null }
                 catch (_: IllegalArgumentException) { null }
                 catch (_: NoSuchElementException) { null }
