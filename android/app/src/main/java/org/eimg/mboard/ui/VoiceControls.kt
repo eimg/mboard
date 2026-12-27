@@ -8,6 +8,7 @@ import android.text.InputFilter
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
+import android.view.ViewTreeObserver
 import android.view.inputmethod.EditorInfo
 import android.widget.*
 import android.view.View.GONE
@@ -65,6 +66,33 @@ internal fun Context.privateLabel(value: String, size: Float) = object : TextVie
     textSize = size
     setTextColor(colors.ink)
     setLineSpacing(dp(3).toFloat(), 1f)
+}
+
+// Retain plain text and the directional selection across configuration changes.
+// Never retain the old View, its spans, or a saved-state Bundle.
+internal class FieldDraft(field: EditText) {
+    private val text = field.text.toString()
+    private val start = field.selectionStart
+    private val end = field.selectionEnd
+    private val focused = field.hasFocus()
+
+    fun restore(field: EditText) {
+        field.setText(text)
+        if (focused) field.requestFocus()
+        if (start !in 0..field.length() || end !in 0..field.length()) return
+        field.setSelection(start, end)
+        // Android can sort a backward selection when creating drag handles on
+        // first window focus. Preserve the active end only for that same range.
+        if (start <= end || field.hasWindowFocus()) return
+        field.viewTreeObserver.addOnWindowFocusChangeListener(object : ViewTreeObserver.OnWindowFocusChangeListener {
+            override fun onWindowFocusChanged(hasFocus: Boolean) {
+                if (!hasFocus) return
+                field.viewTreeObserver.removeOnWindowFocusChangeListener(this)
+                if (field.selectionStart == end && field.selectionEnd == start && field.text.toString() == text)
+                    field.setSelection(start, end)
+            }
+        })
+    }
 }
 
 internal fun Context.privateInput(limit: Int, allowPaste: ((String) -> Boolean)? = null,

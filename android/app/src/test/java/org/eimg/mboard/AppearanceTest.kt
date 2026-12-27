@@ -102,12 +102,18 @@ class AppearanceTest {
 
     @Test fun practiceTextSurvivesAppearanceRecreationWithoutSavedState() {
         Robolectric.buildActivity(Practice::class.java).setup().use {
-            it.get().field.setText("မင်္ဂလာပါ MBoard")
+            it.get().field.apply {
+                setText("မင်္ဂလာပါ MBoard")
+                setSelection(length(), length() - 6)
+                assertEquals(length(), selectionStart)
+            }
             Prefs(it.get()).set("appearance", 2)
             it.recreate()
             assertTrue(it.get().night)
             assertEquals("မင်္ဂလာပါ MBoard", it.get().field.text.toString())
             assertFalse(it.get().field.isSaveEnabled)
+            assertEquals(it.get().field.length(), it.get().field.selectionStart)
+            assertEquals(it.get().field.length() - 6, it.get().field.selectionEnd)
         }
     }
 }

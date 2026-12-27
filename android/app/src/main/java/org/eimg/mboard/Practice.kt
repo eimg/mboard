@@ -78,8 +78,6 @@ class Practice : MBoardActivity() {
                     setStroke(dp(if (focus) 2 else 1), if (focus) this@Practice.colors.accent else this@Practice.colors.line)
                 }
                 background = border(false)
-                @Suppress("DEPRECATION")
-                (lastCustomNonConfigurationInstance as? String)?.let { setText(it) }
                 setOnFocusChangeListener { _, focus -> background = border(focus) }
             }
             item(row().apply {
@@ -134,6 +132,8 @@ class Practice : MBoardActivity() {
                 }, 0)
             }
         }
+        @Suppress("DEPRECATION")
+        (lastCustomNonConfigurationInstance as? FieldDraft)?.restore(field)
         if (intent.action == MICROPHONE) showMicrophone()
         if (state == null && intent.action == Intent.ACTION_MAIN && prefs.flag(SPEECH_TAB)) {
             openSpeechTab()
@@ -141,7 +141,7 @@ class Practice : MBoardActivity() {
     }
 
     @Deprecated("Keep practice text in memory only")
-    override fun onRetainCustomNonConfigurationInstance() = field.text.toString()
+    override fun onRetainCustomNonConfigurationInstance(): Any = FieldDraft(field)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)

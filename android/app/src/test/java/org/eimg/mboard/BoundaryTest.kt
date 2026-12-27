@@ -227,6 +227,71 @@ class BoundaryTest {
         }
     }
 
+    @org.robolectric.annotation.Config(sdk = [26, 35])
+    @Test fun savedTextDraftSurvivesRecreationOnlyInMemory() {
+        Robolectric.buildActivity(SavedTextActivity::class.java).setup().use { controller ->
+            val store = SavedText(controller.get())
+            val message = "ကျောင်း\nHello 👋"
+            controller.get().window.decorView.descendants().filterIsInstance<Button>()
+                .single { it.text == "Add text" }.performClick()
+            val original = ShadowAlertDialog.getLatestAlertDialog()
+            val views = original.window!!.decorView.descendants()
+            val fields = views.filterIsInstance<EditText>().toList()
+            fields[0].setText("Title")
+            fields[1].apply {
+                setText(message)
+                requestFocus()
+                setSelection(message.length, message.indexOf("Hello"))
+            }
+            views.filterIsInstance<Switch>().single().performClick()
+            controller.recreate()
+            val restored = ShadowAlertDialog.getLatestAlertDialog()
+            assertNotSame(original, restored)
+            assertFalse(original.isShowing)
+            assertTrue(restored.isShowing)
+            assertTrue(restored.window!!.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
+            val inputs = restored.window!!.decorView.descendants().filterIsInstance<EditText>().toList()
+            assertTrue(inputs.none { it.isSaveEnabled })
+            assertEquals("Title", inputs[0].text.toString())
+            assertEquals(message, inputs[1].text.toString())
+            assertEquals(message.length, inputs[1].selectionStart)
+            assertEquals(message.indexOf("Hello"), inputs[1].selectionEnd)
+            assertTrue(store.load()!!.isEmpty())
+            restored.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick()
+            val entry = store.load()!!.single()
+            assertEquals(Snippet(message, "Title", true, entry.id), entry)
+            controller.recreate()
+            assertFalse(ShadowAlertDialog.getLatestAlertDialog().isShowing)
+        }
+    }
+
+    @Test fun savedTextRecreationCannotOverrideANewerKeyboardEdit() {
+        Robolectric.buildActivity(SavedTextActivity::class.java).setup().use { controller ->
+            val store = SavedText(controller.get())
+            val item = Snippet("First", "Title")
+            assertTrue(store.save(emptyList(), listOf(item)))
+            controller.pause().resume()
+            controller.get().window.decorView.descendants().filterIsInstance<Button>()
+                .single { it.text.startsWith("Title") }.performClick()
+            val original = ShadowAlertDialog.getLatestAlertDialog()
+            original.window!!.decorView.descendants().filterIsInstance<EditText>().last().setText("Draft")
+            val changed = listOf(item.copy(text = "Newer"))
+            assertTrue(store.save(listOf(item), changed))
+            controller.recreate()
+            val restored = ShadowAlertDialog.getLatestAlertDialog()
+            assertNotSame(original, restored)
+            restored.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick()
+            assertTrue(restored.isShowing)
+            val text = restored.window!!.decorView.descendants().filterIsInstance<EditText>().last()
+            assertEquals("Draft", text.text.toString())
+            assertNotNull(text.error)
+            assertEquals(changed, store.load())
+            restored.cancel()
+            controller.recreate()
+            assertFalse(ShadowAlertDialog.getLatestAlertDialog().isShowing)
+        }
+    }
+
     @Test fun systemClicksMigrateAndOnlyMBoardOffersVolume() {
         val prefs = Prefs(activity)
         assertEquals(TapSound.OFF, prefs.tapSound)

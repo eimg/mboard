@@ -276,6 +276,19 @@ class SavedTextActivity : MBoardActivity() {
     private val store by lazy { SavedText(this) }
     private lateinit var entries: LinearLayout
     private var items = emptyList<Snippet>()
+    private class Draft(val original: Snippet?, val before: List<Snippet>, val title: FieldDraft,
+                        val text: FieldDraft, val pinned: Boolean, val position: Int)
+    private var editor: AlertDialog? = null
+    private var snapshot: (() -> Draft)? = null
+
+    @Deprecated("Keep unsaved text in memory only")
+    override fun onRetainCustomNonConfigurationInstance(): Any? =
+        if (editor?.isShowing == true) snapshot?.invoke() else null
+
+    override fun onDestroy() {
+        editor?.dismiss()
+        super.onDestroy()
+    }
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -287,6 +300,8 @@ class SavedTextActivity : MBoardActivity() {
             entries = column()
             item(entries)
         }
+        @Suppress("DEPRECATION")
+        (lastCustomNonConfigurationInstance as? Draft)?.let { edit(it.original, it) }
     }
 
     override fun onResume() {
@@ -310,8 +325,11 @@ class SavedTextActivity : MBoardActivity() {
         }
     }
 
-    private fun edit(original: Snippet?) {
-        val before = items
+    private fun edit(original: Snippet?, draft: Draft? = null) {
+        if (editor?.isShowing == true) return
+        // Compare against the library the user began editing. The keyboard
+        // may have changed or removed that entry during rotation.
+        val before = draft?.before ?: items
         val fields = column().apply { setPadding(dp(16), 0, dp(16), dp(12)) }
         fun field(prompt: String, limit: Int) = reviewField(prompt, limit).apply {
             imeOptions = imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
@@ -335,18 +353,19 @@ class SavedTextActivity : MBoardActivity() {
         }
         fields.item(title)
         fields.item(text)
-        var pinned = original?.pinned == true
+        var pinned = draft?.pinned ?: (original?.pinned == true)
         fields.item(settingSwitch("Pin to top", pinned) { pinned = it })
         val dialog = AlertDialog.Builder(this).setTitle(if (original == null) "Add text" else "Edit text")
             .setView(ScrollView(this).apply { addView(fields) })
             .setNegativeButton("Cancel", null).setPositiveButton("Save", null).create()
         fun save(next: List<Snippet>) {
+            if (!dialog.isShowing || isFinishing || isDestroyed) return
             if (store.save(before, next)) {
                 dialog.dismiss()
                 refresh()
             } else text.error = "Couldn’t save. Reopen Saved Text and try again."
         }
-        var position = before.indexOf(original)
+        var position = draft?.position ?: before.indexOf(original)
         if (original != null) {
             if (before.size > 1) {
                 fields.item(settingRow("Position", (position + 1).toString(), kind = RowKind.CHOICE) { row ->
@@ -364,8 +383,18 @@ class SavedTextActivity : MBoardActivity() {
                     .setPositiveButton("Delete") { _, _ -> save(before - original) }.show()
             })
         }
+        editor = dialog
+        snapshot = { Draft(original, before, FieldDraft(title), FieldDraft(text), pinned, position) }
+        dialog.setOnDismissListener {
+            if (editor === dialog) {
+                editor = null
+                snapshot = null
+            }
+        }
         dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         dialog.show()
+        draft?.title?.restore(title)
+        draft?.text?.restore(text)
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val updated = (original ?: Snippet("")).copy(text = text.text.toString(),
                 title = title.text.toString(), pinned = pinned)
