@@ -95,14 +95,14 @@ final class LocalDictation {
 
         capture.onInterrupted = { [weak self] reason in
             guard let self, self.phase == .starting || self.phase == .recording else { return }
-            self.logMemory("capture_interrupted reason=\(reason)")
+            self.logMemory("capture_interrupted")
             self.fail("အသံသွင်းခြင်း ပြတ်တောက်သွားပါသည်။ ပြန်နှိပ်ပါ။",
                       detail: "WebAudioCapture · \(reason)")
         }
 
         capture.onFailed = { [weak self] reason in
             guard let self, self.phase == .starting || self.phase == .recording else { return }
-            self.logMemory("capture_failed reason=\(reason)")
+            self.logMemory("capture_failed")
             self.fail("မိုက်ခရိုဖုန်း ဖွင့်၍ မရပါ။ ပြန်စမ်းပါ။",
                       detail: "WebAudioCapture · \(reason)")
         }
@@ -236,7 +236,7 @@ final class LocalDictation {
             } catch {
                 await unload()
                 guard !Task.isCancelled else { return }
-                self?.logMemory("inference_failed error=\(error.localizedDescription)")
+                self?.logMemory("inference_failed")
                 let message = (error as? SpeechProblem)?.message ?? (online != nil
                     ? ProConnection.message(error) : "အသံကို စာအဖြစ် ပြောင်း၍ မရပါ။ ပြန်နှိပ်ပါ။")
                 self?.fail(message)
@@ -349,6 +349,7 @@ final class LocalDictation {
         capture.stop()
     }
 
+    // Public diagnostics contain only fixed event names and numeric measurements.
     private func logMemory(_ event: String) {
         let (currentMB, peakMB) = Self.memoryFootprintMB()
         Self.logger.notice("[\(event, privacy: .public)] phys_footprint=\(currentMB, format: .fixed(precision: 1))MB peak=\(peakMB, format: .fixed(precision: 1))MB")
