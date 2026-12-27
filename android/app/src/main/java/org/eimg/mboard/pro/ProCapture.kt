@@ -43,6 +43,9 @@ internal open class ProCapture(
                 }
             } catch (_: Exception) {
                 "အသံဖမ်း၍ မရပါ။ ပြန်စမ်းပါ။"
+            } catch (_: LinkageError) {
+                // The detector and preview both depend on native libraries.
+                "အသံဖမ်း၍ မရပါ။ ပြန်စမ်းပါ။"
             } finally {
                 occupied.set(false)
             }

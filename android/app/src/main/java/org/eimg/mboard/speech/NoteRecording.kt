@@ -269,6 +269,8 @@ private class NoteDecoder(app: Context, private val db: Notebook, val show: (Str
                 if (draft.isNotBlank()) show((text.toString() + block.format(draft)).trim())
             } catch (_: Exception) {
                 // A final recognition pass will retry with the complete block.
+            } catch (_: LinkageError) {
+                // Keep the worker alive so final blocks can be journaled for retry.
             } finally {
                 block.pcm.fill(0)
                 previewing.set(false)
@@ -295,8 +297,8 @@ private class NoteDecoder(app: Context, private val db: Notebook, val show: (Str
     override fun close() {
         worker.shutdown()
         worker.awaitTermination(Long.MAX_VALUE, java.util.concurrent.TimeUnit.SECONDS)
-        if (model.isInitialized()) model.value.close()
         buffer.clear()
         while (buffer.hasRemaining()) buffer.put(0f)
+        if (model.isInitialized()) model.value.close()
     }
 }

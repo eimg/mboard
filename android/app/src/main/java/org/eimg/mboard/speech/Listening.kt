@@ -199,6 +199,8 @@ internal class SpeechPasses(
                 if (!ending && !stop.cancelled && text.isNotBlank()) show(text)
             } catch (_: Exception) {
                 // The final pass reports recognition errors to the user.
+            } catch (_: LinkageError) {
+                // A missing preview library must not fail the final pass or close().
             }
         }
     }

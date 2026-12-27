@@ -8,8 +8,13 @@ import android.widget.Spinner
 import android.widget.EditText
 import android.widget.Switch
 import org.eimg.mboard.pro.BYOKStore
+import org.eimg.mboard.pro.ProCapture
 import org.eimg.mboard.pro.ProClient
 import org.eimg.mboard.pro.ProError
+import org.eimg.mboard.pro.ProService
+import org.eimg.mboard.speech.SpeechPasses
+import org.eimg.mboard.speech.SpeechStop
+import org.eimg.mboard.speech.occupied
 import org.eimg.mboard.ui.Prefs
 import org.eimg.mboard.ui.ProSetup
 import org.eimg.mboard.ui.quotaText
@@ -39,7 +44,56 @@ class ProSetupTest {
             if (done()) return
             Thread.sleep(5)
         }
-        fail("No registration reply")
+        fail("No Pro callback")
+    }
+
+    @Test fun missingLocalDecoderDoesNotLeakQueuedAudioOrLoseOtherClips() {
+        val service = ProService(decode = { _, pcm, _ ->
+            when (pcm.first().toInt()) {
+                1 -> "First"
+                2 -> throw UnsatisfiedLinkError("Unavailable test decoder")
+                else -> "Last"
+            }
+        })
+        val clips = listOf(byteArrayOf(1), byteArrayOf(2), byteArrayOf(3))
+        var result: Pair<String, Boolean>? = null
+        service.recover(app, clips, SpeechStop()) { words, incomplete -> result = words to incomplete }
+        val drained = CountDownLatch(1)
+        SpeechPasses.offlineWork { drained.countDown() }
+        assertTrue(drained.await(5, TimeUnit.SECONDS))
+        main.idle()
+        assertTrue(clips.all { it.contentEquals(byteArrayOf(0)) })
+        assertEquals("First Last" to true, result)
+    }
+
+    private val unavailable = object : android.content.ContextWrapper(app) {
+        override fun getAssets(): android.content.res.AssetManager = throw UnsatisfiedLinkError("Unavailable decoder")
+        override fun checkSelfPermission(permission: String) = android.content.pm.PackageManager.PERMISSION_DENIED
+    }
+
+    @Test fun missingPreviewRuntimeDoesNotBreakCaptureCleanup() {
+        val drained = CountDownLatch(1)
+        org.eimg.mboard.engine.Phrase(16000).use { phrase ->
+            phrase.push(ShortArray(16000) { 3000 }, 16000)
+            SpeechPasses(unavailable, SpeechStop()).use { passes ->
+                passes.preview(phrase) { fail("Unexpected preview") }
+                SpeechPasses.offlineWork { drained.countDown() }
+                assertTrue(drained.await(5, TimeUnit.SECONDS))
+            }
+        }
+    }
+
+    @Test fun missingNativeSpeechRuntimeReleasesTheMicrophoneAndReportsFailure() {
+        var finished = false
+        var error: String? = null
+        assertFalse(occupied.get())
+        ProCapture(unavailable, false, { fail("Unexpected audio") }, { fail("Unexpected segment") }) {
+            error = it
+            finished = true
+        }.start()
+        settle { finished }
+        assertFalse(occupied.get())
+        assertFalse(error.isNullOrBlank())
     }
 
     @Test fun interruptedProfileWriteDoesNotSwitchBillingSource() {

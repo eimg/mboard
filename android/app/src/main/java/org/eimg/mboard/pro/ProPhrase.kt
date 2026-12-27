@@ -29,6 +29,8 @@ internal class ProService(
                     if (!stop.cancelled) decode(app, audio, stop).trim().takeIf { it.isNotEmpty() }?.let(words::add)
                 } catch (_: Exception) {
                     // Preserve any other clips that decoded successfully.
+                } catch (_: LinkageError) {
+                    // A missing native runtime must not strand the rest of the queue.
                 } finally { audio.fill(0) }
             }
             main.post { if (!stop.cancelled) done(words.joinToString(" "), words.size < clips.size) }
