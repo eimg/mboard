@@ -421,7 +421,12 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
             return
         }
         main.removeCallbacksAndMessages(job)
-        if (paused) player?.pause() else player?.play()
+        try {
+            if (paused) player?.pause() else player?.play()
+        } catch (_: IllegalStateException) {
+            stop("Couldn’t play speech. Try again.")
+            return
+        }
         report(if (paused) "Paused" else if (player == null) PREPARING else READING, true)
         if (!paused) pump(job)
     }
@@ -443,10 +448,16 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
         pending = null
         request = null
         paused = false
-        player?.pause()
-        player?.flush()
-        player?.release()
+        val track = player ?: return
         player = null
+        try {
+            track.pause()
+            track.flush()
+        } catch (_: IllegalStateException) {
+            // An invalid track can also reject pause during cleanup.
+        } finally {
+            track.release()
+        }
     }
 
     fun cachedAudio(item: SavedReading): List<Sentence>? =

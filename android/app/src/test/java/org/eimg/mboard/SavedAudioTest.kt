@@ -1,5 +1,6 @@
 package org.eimg.mboard
 
+import android.media.AudioTrack
 import android.os.Looper
 import androidx.core.content.FileProvider
 import org.eimg.mboard.speech.*
@@ -9,10 +10,44 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowAudioTrack
 
 @RunWith(RobolectricTestRunner::class)
 class SavedAudioTest {
     private val app get() = RuntimeEnvironment.getApplication()
+
+    @org.robolectric.annotation.Config(sdk = [26, 35])
+    @Test fun failedPauseOrResumeReleasesTheTrackAndAllowsRetry() {
+        grantLocalReceiverPermission()
+        stageVoice(app, ReadingVoice.HTET_MYAT)
+        val reports = mutableListOf<Pair<String, Boolean>>()
+        val voice = BurmeseVoice(app, fast = false) { status, active -> reports.add(status to active) }
+        try {
+            for (resume in listOf(true, false)) {
+                voice.play("Read again.")
+                assertTrue(voice.playing)
+                // Supply the stream at the playback boundary without a model or real audio.
+                val track = AudioTrack.Builder().setBufferSizeInBytes(12000).build()
+                org.robolectric.util.ReflectionHelpers.setField(voice, "player", track)
+                if (resume) {
+                    voice.toggle()
+                    assertTrue(voice.paused)
+                    ShadowAudioTrack.enableIllegalStateOnPlay(true)
+                } else {
+                    track.release() // Lost device, including during cleanup.
+                }
+                voice.toggle()
+                assertFalse(voice.playing || voice.paused)
+                assertFalse(reports.last().second)
+                assertTrue(reports.last().first.isNotEmpty())
+                assertEquals(AudioTrack.STATE_UNINITIALIZED, track.state)
+                ShadowAudioTrack.enableIllegalStateOnPlay(false)
+            }
+        } finally {
+            ShadowAudioTrack.enableIllegalStateOnPlay(false)
+            voice.cancel()
+        }
+    }
 
     @Test fun rateIsContinuousAcrossModelWindows() {
         // A 200 Hz tone should change duration without shifting to 160 or 240 Hz.
