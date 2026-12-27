@@ -1217,6 +1217,34 @@ extension LongNoteTests {
         XCTAssertEqual(RecordingSession(store: store).entries, [note])
     }
 
+    @MainActor func testEditingRemovesOnlyTranslationsForDiscardedTranscriptBytes() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = TranscriptStore(directory: directory)
+        for shared in [false, true] {
+            let original = SavedTranscript(id: UUID(), created: Date(), text: "Café",
+                                           alternatives: [.init(model: .raj, text: shared ? "Café" : "အခြားစာ")])
+            let request = NoteTranslationRequest(original, target: .japanese)
+            var transient = NoteTranslationState()
+            transient.unsaved[request.englishKey] = "Retry save"
+            transient.failures[request.cacheKey] = .unavailable
+            try store.save([original])
+            let session = RecordingSession(store: store)
+            try session.saveTranslation("Cached", for: request)
+            try session.saveEdit("Cafe\u{301}", for: original)
+            let updated = try XCTUnwrap(session.entries.first)
+            let version = NoteTranslationState.Version(entry: updated)
+            XCTAssertNotEqual(NoteTranslationState.Version(entry: original), version)
+            transient.removeObsoleteResults(for: original, after: version)
+            XCTAssertEqual(transient.unsaved[request.englishKey] != nil, shared)
+            XCTAssertEqual(transient.failures[request.cacheKey] != nil, shared)
+            XCTAssertEqual(updated.translations[request.cacheKey] != nil, shared)
+            try session.saveTranslation("Stale", for: request)
+            XCTAssertEqual(try store.load().first?.translations, updated.translations)
+            XCTAssertThrowsError(try session.saveEdit("Stale edit", for: original))
+        }
+    }
+
     @MainActor func testDamagedSectionTimingDoesNotHideHistoryOrDiscardAudio() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

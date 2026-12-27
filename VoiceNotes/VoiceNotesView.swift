@@ -1192,11 +1192,8 @@ private struct TranscriptBody: View {
             speech.stopNote(entry.id)
             pendingPreference = nil
         }
-        .onChange(of: entry) { [entry] updated in
-            guard !updated.containsVersion(entry.displayedText) else { return }
-            let previous = NoteTranslationRequest(entry)
-            transient.unsaved = transient.unsaved.filter { previous.cachedLanguage(for: $0.key) == nil }
-            transient.failures = transient.failures.filter { previous.cachedLanguage(for: $0.key) == nil }
+        .onChange(of: NoteTranslationState.Version(entry: entry)) { [entry] updated in
+            transient.removeObsoleteResults(for: entry, after: updated)
             pendingPreference = nil
         }
         .onPreferenceChange(PreviewOverflow.self) { truncated = $0 }

@@ -31,6 +31,9 @@ struct LongNoteReader: View {
         NavigationStack {
             if let entry = session.entries.first(where: { $0.id == id }) {
                 document(entry)
+                    .onChange(of: NoteTranslationState.Version(entry: entry)) { [entry] updated in
+                        transient.removeObsoleteResults(for: entry, after: updated)
+                    }
                     .onChange(of: entry.selectedModel) { _ in
                         endSearch()
                         selection = nil

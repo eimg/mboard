@@ -106,6 +106,24 @@ private struct TranslationFailureRow: View {
 
 // Keep failures and unsaved output across transitions between the card and reader.
 struct NoteTranslationState {
+    // Swift String equality can hide a change of normalization. Observe the
+    // same exact bytes that identify a saved translation, without hashing on redraw.
+    struct Version: Equatable {
+        let entry: SavedTranscript
+
+        static func == (lhs: Self, rhs: Self) -> Bool {
+            lhs.entry.id == rhs.entry.id && lhs.entry.displayedText.utf8.elementsEqual(rhs.entry.displayedText.utf8)
+        }
+    }
+
+    mutating func removeObsoleteResults(for previous: SavedTranscript, after update: Version) {
+        guard !unsaved.isEmpty || !failures.isEmpty,
+              !update.entry.containsVersion(previous.displayedText) else { return }
+        let request = NoteTranslationRequest(previous)
+        unsaved = unsaved.filter { request.cachedLanguage(for: $0.key) == nil }
+        failures = failures.filter { request.cachedLanguage(for: $0.key) == nil }
+    }
+
     var failures: [String: TranslationFailure] = [:]
     var unsaved: [String: String] = [:]
     #if DEBUG && targetEnvironment(simulator)
