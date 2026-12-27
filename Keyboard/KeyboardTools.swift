@@ -302,6 +302,7 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
     private var items: [SavedText] { snapshot?.items ?? [] }
     private let content = UIStackView()
     private var columns = 1
+    private var measuredCategory: UIContentSizeCategory?
     private let table = UITableView(frame: .zero, style: .plain)
     private let notice = UILabel()
     private var pasteButton: UIPasteControl?
@@ -371,6 +372,7 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
         notice.textAlignment = .center
         notice.textColor = .secondaryLabel
         notice.font = .preferredFont(forTextStyle: .footnote)
+        notice.adjustsFontForContentSizeCategory = true
         notice.setContentCompressionResistancePriority(.required, for: .vertical)
         table.dataSource = self
         table.backgroundColor = .clear
@@ -441,12 +443,21 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
         }
     }
 
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
+            setNeedsLayout()
+        }
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         guard !reviewing, bounds.width > 0 else { return }
+        let category = traitCollection.preferredContentSizeCategory
         let next = UIDevice.current.userInterfaceIdiom == .pad && bounds.width >= KeyboardPanelLayout.wideWidth
-            && !traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? 2 : 1
-        guard columns != next else { return }
+            && !category.isAccessibilityCategory ? 2 : 1
+        guard columns != next || measuredCategory != category else { return }
+        measuredCategory = category
         let first = table.indexPathsForVisibleRows?.min().map { $0.row * columns }
         columns = next
         table.reloadData()
@@ -464,7 +475,8 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         if indexPath.row == rowCount {
-            return tableView.dequeueReusableCell(withIdentifier: "hint") ?? hintCell()
+            let identifier = "hint." + traitCollection.preferredContentSizeCategory.rawValue
+            return tableView.dequeueReusableCell(withIdentifier: identifier) ?? hintCell(identifier)
         }
         let start = indexPath.row * columns
         let count = min(columns, items.count - start)
@@ -477,15 +489,15 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
         return row
     }
 
-    private func hintCell() -> UITableViewCell {
-        let cell = UITableViewCell(style: .default, reuseIdentifier: "hint")
+    private func hintCell(_ identifier: String) -> UITableViewCell {
+        let cell = UITableViewCell(style: .default, reuseIdentifier: identifier)
         cell.backgroundColor = .clear
         cell.selectionStyle = .none
         let hint = UILabel()
         hint.accessibilityIdentifier = "savedTextHint"
         hint.numberOfLines = 0
         hint.textColor = .secondaryLabel
-        let font = UIFont.preferredFont(forTextStyle: .footnote)
+        let font = UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: traitCollection)
         hint.attributedText = NSAttributedString(
             string: "ထည့်ရန် တို့ပါ။ ကြည့်ရန် ဖိထားပါ။\nပြင်ရန် MBoard App Settings ကို ကြည့်ပါ။",
             attributes: [.font: font, .paragraphStyle: MyanmarTypography.paragraph(font, alignment: .center)]
@@ -590,7 +602,7 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
 
         private func setText(_ text: String, on label: UILabel, lines: Int, weight: UIFont.Weight = .regular) {
             let font = UIFontMetrics(forTextStyle: .callout).scaledFont(
-                for: .systemFont(ofSize: 16, weight: weight), maximumPointSize: 23
+                for: .systemFont(ofSize: 16, weight: weight), maximumPointSize: 23, compatibleWith: panel?.traitCollection
             )
             label.attributedText = NSAttributedString(string: text, attributes: [
                 .font: font, .paragraphStyle: MyanmarTypography.paragraph(font, alignment: .natural)

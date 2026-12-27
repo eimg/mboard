@@ -532,6 +532,38 @@ final class DirectTranslationTests: XCTestCase {
         XCTAssertEqual(try store.load().map(\.text), ["Reply"])
     }
 
+    @MainActor func testSavedTextReflowsAtNewTextSizeInOneColumn() throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("Trait overrides require iOS 17") }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = SavedTextStore(root: root)
+        let mixed = "မြန်မာ Mixed\nသင်္ကြန်ပွဲတော်"
+        try store.save([SavedText(text: mixed)], replacing: [])
+        let panel = SavedTextPanel(store: store, writable: true, current: { true }, insert: { _ in }, close: {})
+        panel.frame = CGRect(x: 0, y: 0, width: 375, height: 345)
+        var previousCard: CGFloat = 0
+        var previousHint: CGFloat = 0
+        for category in [UIContentSizeCategory.extraSmall, .extraExtraLarge] {
+            panel.traitOverrides.preferredContentSizeCategory = category
+            panel.setNeedsLayout()
+            panel.layoutIfNeeded()
+            let table = try XCTUnwrap(descendants(panel).compactMap { $0 as? UITableView }.first)
+            table.layoutIfNeeded()
+            let labels = table.visibleCells.flatMap { descendants($0) }.compactMap { $0 as? UILabel }
+            func check(_ label: UILabel?, previous: inout CGFloat) throws {
+                let text = try XCTUnwrap(label?.attributedText)
+                let font = try XCTUnwrap(text.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)
+                let style = try XCTUnwrap(text.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)
+                XCTAssertGreaterThan(font.pointSize, previous)
+                XCTAssertGreaterThanOrEqual(style.minimumLineHeight, ceil(font.pointSize * 1.7))
+                XCTAssertGreaterThanOrEqual(style.lineSpacing, ceil(font.pointSize * 0.25))
+                previous = font.pointSize
+            }
+            try check(labels.first { $0.text == mixed }, previous: &previousCard)
+            try check(labels.first { $0.accessibilityIdentifier == "savedTextHint" }, previous: &previousHint)
+        }
+    }
+
     @MainActor func testTabletSavedTextReflowsOnWindowResize() throws {
         guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad only") }
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
