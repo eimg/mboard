@@ -377,6 +377,7 @@ final class EmojiPicker: UIView, UICollectionViewDataSource, UICollectionViewDel
     }
 
     private func jump(to section: Int) {
+        guard browsing, section == 0 || category(in: section) != nil else { return }
         grid.layoutIfNeeded()
         guard let header = grid.layoutAttributesForSupplementaryElement(ofKind: UICollectionView.elementKindSectionHeader,
                         at: IndexPath(item: 0, section: section)) else { return }
@@ -568,15 +569,20 @@ final class EmojiPicker: UIView, UICollectionViewDataSource, UICollectionViewDel
     }
 
     func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
-        guard browsing else { return shown.count }
-        if section == 0 { return EmojiRecents.capacity }
-        return catalog?.categories[section - 1].items.count ?? 0
+        if section == 0 { return browsing ? EmojiRecents.capacity : shown.count }
+        return category(in: section)?.items.count ?? 0
+    }
+
+    private func category(in section: Int) -> EmojiCatalog.Category? {
+        guard browsing, section > 0, let categories = catalog?.categories,
+              categories.indices.contains(section - 1) else { return nil }
+        return categories[section - 1]
     }
 
     private func item(at path: IndexPath) -> EmojiItem? {
-        guard browsing else { return shown[path.item] }
-        if path.section == 0 { return path.item < displayedRecents.count ? displayedRecents[path.item] : nil }
-        return catalog?.categories[path.section - 1].items[path.item]
+        // A delayed tap or hold can refer to a section or result removed by refresh().
+        let items = path.section == 0 ? (browsing ? displayedRecents : shown) : category(in: path.section)?.items ?? []
+        return items.indices.contains(path.item) ? items[path.item] : nil
     }
 
     func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout,
@@ -588,7 +594,7 @@ final class EmojiPicker: UIView, UICollectionViewDataSource, UICollectionViewDel
                         at indexPath: IndexPath) -> UICollectionReusableView {
         let header = collectionView.dequeueReusableSupplementaryView(ofKind: kind, withReuseIdentifier: "section",
                                                                      for: indexPath) as! EmojiSectionHeader
-        header.title.text = indexPath.section == 0 ? "Recently Used" : catalog?.categories[indexPath.section - 1].name
+        header.title.text = indexPath.section == 0 ? "Recently Used" : category(in: indexPath.section)?.name
         return header
     }
 
