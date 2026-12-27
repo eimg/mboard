@@ -9,6 +9,7 @@ import org.eimg.mboard.engine.Shortcut
 import org.eimg.mboard.ui.PersonalWords
 import org.eimg.mboard.speech.Notebook
 import org.eimg.mboard.speech.NoteBlock
+import org.eimg.mboard.speech.NoteRecording
 import org.eimg.mboard.speech.NoteAudio
 import org.eimg.mboard.speech.RecordingRetention
 import org.eimg.mboard.speech.ReadingVoice
@@ -339,6 +340,61 @@ class PrivateDataTest {
             saveEditor()
             await("Saved on retry") { root.descendants().any { it.contentDescription == "Note options" } }
             Notebook(app).use { assertEquals("မင်္ဂလာပါ", it.list().single().body) }
+        }
+    }
+
+    private fun withRecording(test: (NoteRecording, Intent) -> Unit) {
+        val session = NoteRecording(app, continuous = true)
+        session.start() // The shadow service does not open a microphone.
+        try {
+            test(session, Intent().putExtra(SPEECH_TAB, true))
+        } finally {
+            if (NoteRecording.current === session) session.serviceFailed()
+            NoteRecording.takeResult()
+        }
+    }
+
+    @Test fun olderWindowStoppingCannotDisconnectTheResumedRecorder() = withRecording { session, intent ->
+        Robolectric.buildActivity(VoiceNotes::class.java, intent).setup().use { first ->
+            val initial = checkNotNull(session.observer)
+            first.pause()
+            Robolectric.buildActivity(VoiceNotes::class.java, intent).setup().use { next ->
+                val transferred = checkNotNull(session.observer)
+                assertNotSame(initial, transferred)
+                first.stop()
+                assertSame(transferred, session.observer)
+                session.serviceFailed()
+                assertNull(NoteRecording.current)
+                assertNull(NoteRecording.takeResult())
+                val root = next.get().window.decorView
+                assertTrue(root.descendants().filterIsInstance<TextView>().any {
+                    it.text == "Could not start background recording."
+                })
+            }
+        }
+    }
+
+    @Test fun pausedWindowReattachesWhenTheNewerRecordingWindowCloses() = withRecording { session, intent ->
+        Robolectric.buildActivity(VoiceNotes::class.java, intent).setup().use { first ->
+            first.pause()
+            Robolectric.buildActivity(VoiceNotes::class.java, intent).setup().use {
+                assertNotNull(session.observer)
+            }
+            assertNull(session.observer)
+            first.resume()
+            assertNotNull(session.observer)
+            session.serviceFailed()
+            assertNull(NoteRecording.takeResult())
+        }
+    }
+
+    @Test fun pausedWindowReturnsToIdleIfAnotherWindowFinishedTheRecording() = withRecording { session, intent ->
+        Robolectric.buildActivity(VoiceNotes::class.java, intent).setup().use { first ->
+            first.pause()
+            Robolectric.buildActivity(VoiceNotes::class.java, intent).setup().use { session.serviceFailed() }
+            first.resume()
+            val root = first.get().window.decorView
+            assertTrue(root.descendants().any { it.contentDescription == "Record Burmese" })
         }
     }
 

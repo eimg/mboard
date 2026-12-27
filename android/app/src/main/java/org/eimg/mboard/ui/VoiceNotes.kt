@@ -75,9 +75,22 @@ class VoiceNotes : MBoardActivity() {
     private val clearNotice = Runnable { message("") }
     private lateinit var options: LinearLayout
     internal var createRecording: (android.content.Context, (VoiceUpdate) -> Unit) -> Recording = { context, report ->
-        NoteRecording(context, requestedContinuous).apply { observer = report }
+        NoteRecording(context, requestedContinuous).also { observe(it, report) }
     }
     private var recorder by mutableStateOf<Recording?>(null)
+    private var recordingObserver: ((VoiceUpdate) -> Unit)? = null
+
+    private fun observe(session: NoteRecording, report: (VoiceUpdate) -> Unit = { receive(session, it) }) {
+        recordingObserver = report
+        session.observer = report
+    }
+
+    // Another activity can resume before this window receives onStop.
+    private fun detach(session: NoteRecording) {
+        if (session.observer === recordingObserver) session.observer = null
+        recordingObserver = null
+    }
+
     private var processing = false
     private var startOnResume = false
     private val waveform by lazy { Levels(this, colors.onAccent) }
@@ -294,7 +307,7 @@ class VoiceNotes : MBoardActivity() {
         longReader?.dismiss()
         notice.removeCallbacks(clearNotice)
         val session = recorder
-        if (session is NoteRecording) session.observer = null else session?.cancel()
+        if (session is NoteRecording) detach(session) else session?.cancel()
         super.onDestroy()
     }
 
@@ -345,13 +358,14 @@ class VoiceNotes : MBoardActivity() {
         reader?.refreshVoice()
         maintainAudio()
         updateOptions()
-        listNotes()
         val session = NoteRecording.current
-        if (session != null && canModify) {
+        if (recorder is NoteRecording && recorder !== session) idle()
+        listNotes()
+        if (session != null && (canModify || recorder === session)) {
+            processing = session.processing || (recorder === session && processing)
             recorder = session
-            processing = session.processing
             live.text = session.draft.ifBlank { getString(R.string.mic_recording) }
-            session.observer = { receive(session, it) }
+            observe(session)
             renderRecorder()
         } else if (session == null && canModify && reader == null) {
             val result = NoteRecording.takeResult()
@@ -390,7 +404,7 @@ class VoiceNotes : MBoardActivity() {
     override fun onStop() {
         val session = recorder
         if (session is NoteRecording) {
-            session.observer = null
+            detach(session)
             recorder = null
             processing = false
         }
@@ -441,6 +455,7 @@ class VoiceNotes : MBoardActivity() {
         playback.stop()
         val previous = recorder
         recorder = null
+        if (previous is NoteRecording) detach(previous)
         previous?.cancel()
         processing = false
         live.text = ""
@@ -642,7 +657,7 @@ class VoiceNotes : MBoardActivity() {
         if (editor != null) return discard(::home)
         val session = recorder
         if (session is NoteRecording) {
-            session.observer = null
+            detach(session)
             if (!session.continuous) session.stop()
         } else session?.cancel()
         recorder = null
@@ -697,7 +712,7 @@ class VoiceNotes : MBoardActivity() {
         if (!canModify || reader != null || NoteRecording.current != null || isDestroyed || isFinishing) return
         val session = NoteRecording(this, continuous = false, recovering = true)
         recorder = session
-        session.observer = { receive(session, it) }
+        observe(session)
         live.setText(R.string.note_recovering)
         processing = true
         renderRecorder()
@@ -717,6 +732,7 @@ class VoiceNotes : MBoardActivity() {
             }
             VoiceUpdate.Reading -> showProcessing()
             else -> {
+                if (session is NoteRecording) detach(session)
                 recorder = null
                 processing = false
                 completed(event)
