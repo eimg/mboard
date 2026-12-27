@@ -192,8 +192,11 @@ class Smoke : Instrumentation() {
             "am start -S -W -n org.eimg.mboard.probe/.Editors"
         )).use { input -> check(input.bufferedReader().readText().contains("Status: ok")) { "Probe start" } }
         // The selected IME can write a synthetic clip on the disposable emulator.
-        val clipboard = targetContext.getSystemService(ClipboardManager::class.java)
-        clipboard.setPrimaryClip(ClipData("Post", arrayOf("text/plain", "text/uri-list"),
+        // Android 8 creates the clipboard service's Handler on the caller's Looper.
+        fun copy(clip: ClipData) = runOnMainSync {
+            targetContext.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+        }
+        copy(ClipData("Post", arrayOf("text/plain", "text/uri-list"),
             ClipData.Item("မင်္ဂလာပါ 👋", null, android.net.Uri.parse("https://example.org/post"))))
         field("prose", "က")
         checkBottomRow()
@@ -252,7 +255,7 @@ class Smoke : Instrumentation() {
         awaitResult("Hide keyboard before copying") {
             uiAutomation.windows.none { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
         }
-        clipboard.setPrimaryClip(ClipData.newHtmlText("Test", "Recent ကခ", "<b>Recent</b> ကခ"))
+        copy(ClipData.newHtmlText("Test", "Recent ကခ", "<b>Recent</b> ကခ"))
         field("prose", "Quick Paste")
         tap("Saved Text")
         tap("Recent ကခ")
@@ -473,23 +476,30 @@ class Smoke : Instrumentation() {
                 runOnMainSync { check(visible(value)?.performClick() == true) { "Missing $value" } }
                 waitForIdleSync()
             }
-            fun waitFor(value: String) {
+            fun waitFor(value: String, press: Boolean = false) {
                 awaitResult("Reader missing $value") {
                     var shown = false
-                    runOnMainSync { shown = visible(value) != null }
+                    runOnMainSync {
+                        val view = visible(value) ?: return@runOnMainSync
+                        if (press) check(view.performClick()) { "Cannot click $value" }
+                        shown = true
+                    }
                     shown
                 }
             }
             if (recorded) {
                 waitFor("Play original recording")
                 runOnMainSync { check(visible("Read note aloud") == null) }
-                click("Play original recording")
-                waitFor("Pause")
-                click("Pause")
+                // The two-second clip can end while waiting for layout to go idle.
+                // Press the control in the same main-loop turn that finds it.
+                waitFor("Play original recording", press = true)
+                waitFor("Pause", press = true)
                 waitFor("Resume")
                 click("1.2×")
-                click("Resume")
-                click("Stop")
+                waitFor("Resume", press = true)
+                waitFor("Pause")
+                waitFor("Stop", press = true)
+                runOnMainSync { check(visible("Stop") == null) }
                 return
             }
             click("အသံထွက်ဖတ်ရန်")
@@ -646,7 +656,8 @@ class Smoke : Instrumentation() {
             waitFor(sample)
             runOnMainSync { check(visible("Stop") == null) }
             click("Back")
-            uiAutomation.grantRuntimePermission(targetContext.packageName, android.Manifest.permission.RECORD_AUDIO)
+            check(targetContext.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED) { "Grant microphone access on the test emulator" }
             click("Continuous recording")
             waitFor("Pause")
             awaitResult("Microphone did not start") {

@@ -24,6 +24,10 @@ fi
 adb install -r -t app/build/outputs/apk/debug/app-debug.apk
 adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell pm clear org.eimg.mboard
+if [[ $suite == reader ]]; then
+    # UiAutomation.grantRuntimePermission only exists on Android 9 and later.
+    adb shell pm grant org.eimg.mboard android.permission.RECORD_AUDIO
+fi
 if (( ${#voices[@]} )); then
     adb shell run-as org.eimg.mboard mkdir -p cache
     for voice in "${voices[@]}"; do
