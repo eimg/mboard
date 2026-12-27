@@ -614,7 +614,8 @@ final class TypingTests: XCTestCase {
             let phraseField = settings.textFields["Phrase"]
             XCTAssertTrue(phraseField.waitForExistence(timeout: 3), settings.debugDescription)
             phraseField.tap()
-            if settings.buttons["MBoard Menu"].exists {
+            // The extension can finish loading after Settings has focused the field.
+            if settings.buttons["MBoard Menu"].waitForExistence(timeout: 3) {
                 settings.buttons["Next keyboard"].firstMatch.press(forDuration: 0.8)
                 let systemEnglish = settings.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'English (US)' ")).firstMatch
                 XCTAssertTrue(systemEnglish.waitForExistence(timeout: 3), settings.debugDescription)
@@ -642,11 +643,12 @@ final class TypingTests: XCTestCase {
         let item = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND identifier != 'hideKeyboard' AND NOT (identifier BEGINSWITH 'toolbar')", title)).firstMatch
         // Native menus may scroll on compact keyboard heights.
         for _ in 0..<4 {
-            if item.exists && item.isHittable { return item }
+            // Let UIKit finish replacing the parent menu before reading collection frames.
+            if item.waitForExistence(timeout: 0.5) && item.isHittable { return item }
             // On small phones the host's single-row edit menu can also
             // expose buttons. Scroll the keyboard's multi-row menu only.
-            guard let menu = app.collectionViews.allElementsBoundByIndex.first(where: {
-                $0.frame.height > 64 && $0.buttons.firstMatch.exists
+            guard let menu = app.collectionViews.allElementsBoundByAccessibilityElement.first(where: {
+                $0.exists && $0.frame.height > 64 && $0.buttons.firstMatch.exists
             }) else { break }
             // Native menu AX bounds include content clipped by the keyboard.
             // Start inside the visible area and stop before lifting. A flick
@@ -862,7 +864,8 @@ final class TypingTests: XCTestCase {
         let kept = try XCTUnwrap(field.value as? String)
         app.buttons["Space"].tap()
         XCTAssertEqual(field.value as? String, kept + " ")
-        type("hel", in: app)
+        // Complete a prefix without moving the caret. "hel" can rank "hey" and "help" first.
+        type("hell", in: app)
         let hello = app.buttons.matching(NSPredicate(format: "identifier =[c] 'completion.hello'")).firstMatch
         XCTAssertTrue(hello.waitForExistence(timeout: 4))
         hello.tap()
@@ -4585,10 +4588,40 @@ final class TypingTests: XCTestCase {
 }
 
 extension TypingTests {
+    func testSavedBYOKModels() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-lastMBoardTab", "keyboard", "-TestBYOKSetup", "-TestBYOKSaved"]
+        app.launch()
+        XCTAssertTrue(app.buttons["openPro"].waitForExistence(timeout: 10))
+        app.buttons["openPro"].tap()
+        app.buttons["openBYOK"].tap()
+        let current = app.buttons["chooseText Model"]
+        XCTAssertTrue(current.waitForExistence(timeout: 4))
+        XCTAssertTrue(current.label.contains("Text 29"))
+        XCTAssertFalse(app.buttons["testConnection"].exists)
+        XCTAssertTrue(app.switches["useBYOK"].exists)
+        XCTAssertTrue(app.buttons["deleteBYOK"].exists)
+        current.tap()
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 3))
+        search.tap()
+        search.typeText("Text 21")
+        let choice = app.buttons["model.Text-21"]
+        XCTAssertTrue(choice.waitForExistence(timeout: 3))
+        choice.tap()
+        XCTAssertTrue(current.waitForExistence(timeout: 4))
+        app.buttons["closeBYOK"].tap()
+        XCTAssertTrue(current.waitForNonExistence(timeout: 4))
+        app.buttons["openBYOK"].tap()
+        XCTAssertTrue(current.waitForExistence(timeout: 4))
+        XCTAssertTrue(current.label.contains("Text 21"))
+        XCTAssertEqual(app.switches["useBYOK"].value as? String, "0")
+    }
+
     func testProSetup() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-lastMBoardTab", "keyboard", "-pro.enrolled", "NO"]
+        app.launchArguments = ["-lastMBoardTab", "keyboard", "-pro.enrolled", "NO", "-TestBYOKSetup"]
         app.launch()
         let pro = app.buttons["openPro"].firstMatch
         XCTAssertTrue(pro.waitForExistence(timeout: 10))
@@ -4600,19 +4633,46 @@ extension TypingTests {
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
         XCTAssertEqual(toggle.value as? String, "0")
         XCTAssertFalse(code.exists)
-        app.segmentedControls.buttons["Personal"].tap()
+        app.buttons["openBYOK"].tap()
         let personalKey = app.secureTextFields["personalKey"]
         XCTAssertTrue(personalKey.waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["testConnection"].isEnabled)
+        XCTAssertFalse(app.switches["useBYOK"].exists)
+        XCTAssertFalse(app.buttons["deleteBYOK"].exists)
+        personalKey.tap()
+        personalKey.typeText("sample")
+        app.buttons["testConnection"].tap()
+        XCTAssertTrue(app.switches["useBYOK"].waitForExistence(timeout: 4))
+        let textModel = app.buttons["chooseText Model"]
+        textModel.tap()
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 3))
+        search.tap()
+        search.typeText("29")
+        app.buttons["model.Text-29"].firstMatch.tap()
+        XCTAssertTrue(textModel.waitForExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["deleteBYOK"].exists)
+        personalKey.tap()
+        personalKey.typeText("x")
+        XCTAssertTrue(app.switches["useBYOK"].waitForNonExistence(timeout: 3))
+        app.buttons["testConnection"].tap()
+        XCTAssertTrue(app.staticTexts["byokMessage"].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.switches["useBYOK"].exists)
+        app.buttons["byokProvider"].tap()
+        app.buttons["Google Gemini"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["byokMessage"].waitForNonExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["testConnection"].isEnabled)
+        app.buttons["closeBYOK"].tap()
+        XCTAssertTrue(personalKey.waitForNonExistence(timeout: 4))
         XCTAssertEqual(toggle.value as? String, "0")
-        XCTAssertFalse(code.exists)
-        app.segmentedControls.buttons["Managed"].tap()
-        XCTAssertFalse(personalKey.exists)
-        XCTAssertEqual(toggle.value as? String, "0")
+        if !app.buttons["openProGuide"].isHittable { app.swipeUp() }
+        app.buttons["openProGuide"].tap()
         let modes = app.buttons["openModesGuide"]
         if !modes.isHittable { app.swipeUp() }
         modes.tap()
         XCTAssertTrue(app.navigationBars["Offline & Pro"].waitForExistence(timeout: 4))
         app.buttons["closeModesGuide"].tap()
+        app.buttons["closeProGuide"].tap()
         if !toggle.isHittable { app.swipeDown() }
         XCTAssertEqual(toggle.value as? String, "0")
         toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()

@@ -14,7 +14,7 @@ internal fun quotaText(quota: JSONObject?, personal: Boolean): String {
         return warning + "ယနေ့ ဤစက်တွင် ${quota.optInt("percent")}% ကျန်သည်။ · $reset ပြန်စမည်။"
     }
     fun amount(field: String): String? = quota?.optDouble(field)?.takeIf { it.isFinite() && it >= 0 }?.let {
-        if (it > 0 && it < 0.0001) "< $0.0001" else String.format(Locale.US, "$%.4f", it)
+        if (it > 0 && it < 0.01) "< $0.01" else String.format(Locale.US, "$%.2f", it)
     }
     return listOfNotNull(
         amount("limit_remaining")?.let { "Key လက်ကျန် $it" } ?: "Key လက်ကျန် မသိရသေးပါ။",

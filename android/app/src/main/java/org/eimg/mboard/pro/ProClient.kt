@@ -19,10 +19,12 @@ import javax.net.ssl.HttpsURLConnection
 
 internal class ProError(val status: Int) : Exception() {
     val explanation get() = when (status) {
-        401 -> "MBoard Pro ကို ပြန်ချိတ်ပါ။ ဖုန်းအချိန်ကို စစ်ဆေးပါ။"
+        401 -> "Pro ကို အတည်မပြုနိုင်ပါ။ ခဏနေမှ ပြန်စမ်းပါ။"
         403 -> "Invitation Code ကို စစ်ဆေးပြီး ပြန်စမ်းပါ။"
         410 -> "Pro ကို ပြန်ဖွင့်ရန် Invitation Code ထပ်ထည့်ပါ။"
-        400, 424 -> "Personal API Key နှင့် Model ရွေးချယ်မှုကို စစ်ဆေးပါ။"
+        406 -> "ဤ Key ဖြင့် ရွေးထားသော Model ကို သုံး၍ မရပါ။ BYOK တွင် ပြန်စစ်ပါ။"
+        424 -> "Provider က API Key ကို လက်မခံပါ။ Key ကို ပြန်စစ်ပါ။"
+        400 -> "API Key နှင့် Model ရွေးချယ်မှုကို စစ်ဆေးပါ။"
         423 -> "ဤစက်တွင် Pro အသုံးပြုခွင့်ကို ရပ်ဆိုင်းထားပါသည်။"
         422 -> "ဤစက်တွင် MBoard ကို အတည်မပြုနိုင်ပါ။ တရားဝင်ဗားရှင်း ဖြစ်ကြောင်း စစ်ဆေးပါ။"
         402 -> "အသုံးပြုမှု ကန့်သတ်ချက် ပြည့်သွားပါပြီ။ နောက်မှ ပြန်စမ်းပါ။"
@@ -37,6 +39,7 @@ internal open class ProClient(private val context: Context?) {
     private val personal = context?.let { Prefs(it).personal } == true
 
     companion object {
+        val providers = listOf("OpenRouter", "Hugging Face", "OpenAI", "Google Gemini")
         private const val HOST = "mboard-pro.eimaung.com"
         private const val ALIAS = "mboard.pro.sign"
         private val enrollmentLock = Any()
@@ -139,15 +142,31 @@ internal open class ProClient(private val context: Context?) {
         }
     }
 
-    open fun catalog(): JSONObject = post("/v1/activate",
-        JSONObject().put("op", "catalog").put("publicKey", encode(point))).getJSONObject("catalog")
+    private fun registerKeyDevice() {
+        val request = JSONObject().put("op", "personalChallenge").put("publicKey", encode(point))
+        prove(request, post("/v1/activate", request))
+        post("/v1/activate", request.put("op", "personalActivate"))
+    }
+
+    open fun testKey(provider: String, key: String, saved: Boolean): JSONObject {
+        if (saved) {
+            try { return catalog(provider, key) }
+            catch (failure: ProError) { if (failure.status != 401) throw failure }
+        }
+        registerKeyDevice()
+        return catalog(provider, key)
+    }
+
+    private fun catalog(provider: String, key: String): JSONObject {
+        return post("/v1/voice", JSONObject().put("op", "testKey")
+            .put("provider", provider).put("key", key).put("providerPolicy", true)).also {
+            it.getJSONObject("quota")
+            check(it.getJSONObject("catalog").getString("provider") == provider)
+        }
+    }
 
     open fun personalStatus(profile: JSONObject, activate: Boolean): JSONObject {
-        if (activate) {
-            val request = JSONObject().put("op", "personalChallenge").put("publicKey", encode(point))
-            prove(request, post("/v1/activate", request))
-            post("/v1/activate", request.put("op", "personalActivate"))
-        }
+        if (activate) registerKeyDevice()
         return personalPost(JSONObject().put("op", "status"), profile).also { it.getJSONObject("quota") }
     }
 
@@ -208,7 +227,7 @@ internal open class ProClient(private val context: Context?) {
             check(!cancelled)
             http.outputStream.use {
                 check(!cancelled)
-                if (path == "/v1/voice" && context != null) {
+                if (path == "/v1/voice" && context != null && request.getString("op") != "testKey") {
                     val prefs = Prefs(context)
                     check(prefs.personal == (request.getString("op") == "personal"))
                     val operation = request.optJSONObject("request") ?: request

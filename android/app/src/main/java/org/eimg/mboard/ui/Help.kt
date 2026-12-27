@@ -31,6 +31,16 @@ class Help : MBoardActivity() {
                     "MSpeech မြန်မာအသံစာပြောင်းစနစ်မှ အခြေခံလုပ်ဆောင်ချက်များကို MBoard တွင် ပူးတွဲထည့်သွင်းပေးထားခြင်း ဖြစ်ပါသည်။ " +
                         "အင်တာနက်မလိုဘဲ မြန်မာစကားကို စာအဖြစ် ပြောင်းနိုင်ပါသည်။ အသံတစ်မျိုးကို ဒေါင်းလုဒ်လုပ်ပြီးလျှင် မြန်မာစာနှင့် အင်္ဂလိပ်စာကို အင်တာနက်မလိုဘဲ အသံထွက်ဖတ်ခိုင်းနိုင်ပါသည်။")
             }
+            PRO -> page(PRO) {
+                group {
+                    guideRow(MODES, R.drawable.ic_language)
+                    guideRow(TRANSLATION, R.drawable.ic_translate)
+                }
+                step("MBoard Pro", "အင်တာနက်ဖြင့် အသံမှ စာပြောင်းခြင်း၊ ဘာသာပြန်ခြင်းနှင့် စာပြင်ခြင်းတို့ကို သုံးနိုင်ပါသည်။ Pro ဖွင့်ပြီး ပထမအကြိမ်တွင် Invitation Code ထည့်ပါ။ မိုက်ခရိုဖုန်းခွင့် လိုပါသည်။")
+                step("BYOK · Bring Your Own Key", "ကိုယ်ပိုင် API Key သုံးရန် BYOK ကို တို့ပါ။ Provider ရွေး၍ Key ထည့်ပြီး Test Connection ကို နှိပ်ပါ။ ချိတ်ဆက်ပြီးလျှင် Voice Model နှင့် Text Model ရွေးပြီး Use BYOK ကို ဖွင့်ပါ။ နောက်တစ်ကြိမ်တွင် Model ပြောင်းလျှင် အလိုအလျောက် သိမ်းပါမည်။ Invitation Code မလိုပါ။ ကုန်ကျငွေကို သင့် Provider က ကောက်ခံပါမည်။")
+                step("လက်ကျန်", "နေ့စဉ် လက်ကျန်ရာခိုင်နှုန်းနှင့် ပြန်စမည့်အချိန်ကို Pro အောက်တွင် ကြည့်ပါ။ BYOK သုံးလျှင် Provider က ပေးသော Key အတွက် လက်ကျန်ကို ပြပါမည်။ အကောင့်တစ်ခုလုံး၏ လက်ကျန်နှင့် ကွာနိုင်ပါသည်။")
+                step("ကိုယ်ရေးအချက်အလက်", "အသံကို Voice Model သို့ ပို့ပါသည်။ ဘာသာပြန်ရန်၊ စာပြင်ရန် သို့မဟုတ် အသံဖြင့် ညွှန်ကြားရန် ရွေးမှသာ မူကြမ်းကို Text Model သို့ ပို့ပါသည်။ Invitation Code ဖြင့် သုံးလျှင် Zero Data Retention လမ်းကြောင်းကိုသာ သုံးပါသည်။ BYOK ဖြင့် သုံးလျှင် ရွေးထားသော Provider ၏ မူဝါဒအရ အချက်အလက်များကို သိမ်းထားနိုင်ပါသည်။ MBoard ဆာဗာတွင် Key၊ အသံနှင့် စာကို မသိမ်းပါ။")
+            }
             MODES -> page(MODES) { modesTips() }
             DICTATION -> page(DICTATION) { dictationTips() }
             HANDWRITING -> page(HANDWRITING) { handwritingTips() }
@@ -176,7 +186,7 @@ class Help : MBoardActivity() {
         step("Offline Mode",
             "မြန်မာစကားကို စာပြောင်းရန် မော်ဒယ်ပါပြီးသား ဖြစ်ပါသည်။ ဘာသာပြန်ရန်၊ မြန်မာစာ ဖတ်ပြရန်နှင့် လက်ရေးသုံးရန် လိုအပ်သည့်ဖိုင်များကို Offline Tools မှ ရယူပါ။")
         step("Pro Mode",
-            "MBoard → Pro တွင် ဖွင့်ပါ။ Managed အတွက် Invitation Code၊ Personal အတွက် ကိုယ်ပိုင် OpenRouter API Key လိုပါသည်။ အစက်ပါသော မိုက်ကို တို့လျှင် ချက်ချင်း အသံဖမ်းပြီး အင်တာနက်မှတစ်ဆင့် အသံကို ပို့ပါမည်။ ဘာသာပြန်ရန် မော်ဒယ် ဒေါင်းလုဒ်လုပ်စရာ မလိုပါ။")
+            "MBoard → Pro တွင် ဖွင့်ပါ။ Invitation Code သို့မဟုတ် BYOK ဖြင့် ကိုယ်ပိုင် API Key သုံးနိုင်ပါသည်။ အစက်ပါသော မိုက်ကို တို့လျှင် ချက်ချင်း အသံဖမ်းပြီး အင်တာနက်မှတစ်ဆင့် အသံကို ပို့ပါမည်။ ဘာသာပြန်ရန် မော်ဒယ် ဒေါင်းလုဒ်လုပ်စရာ မလိုပါ။")
         step("တစ်ကြိမ်သာ Offline သုံးရန်",
             "အစက်ပါသော မိုက်ကို Offline ပေါ်သည်အထိ ဖိထားပြီး လွှတ်မှ ပြောပါ။ မပြောလိုတော့လျှင် ခလုတ်မှ လက်ကို ဘေးသို့ ဆွဲထုတ်ပြီး လွှတ်ပါ။")
         step("Language Tools တွင် ပြောင်းရန်",
@@ -265,17 +275,17 @@ class Help : MBoardActivity() {
                 "It reads nearby text to compose words and suggest completions. Ordinary fields that disable suggestions or provide autocomplete can still show bundled dictionary suggestions without learned words or personal shortcuts. " +
                 "It skips composition and suggestion reads in password and private fields. If you start dictation in a private text field, MBoard checks context for insertion and Undo.")
         step("Optional MBoard Pro",
-            "Pro starts off. It uses the internet and third-party AI. For Managed, enter your invitation code to register. MBoard sends the code and your device’s public key over HTTPS to MBoard in Singapore. Registration can complete before the microphone prompt. Enabling Pro requires microphone permission and turns on keyboard dictation. " +
+            "Pro starts off. It uses the internet and third-party AI. For invitation access, enter your code to register. MBoard sends the code and your device’s public key over HTTPS to MBoard in Singapore. Registration can complete before the microphone prompt. Enabling Pro requires microphone permission and turns on keyboard dictation. " +
                 "To verify this installation, Android Keystore supplies a one-time hardware proof and certificate chain. MBoard checks the app signature and boot state, then discards the proof. The private key stays in Android Keystore. MBoard remembers registration without saving your code. Turning Pro back on or opening Pro settings while enabled checks access and model names without audio or drafts. Unlocked devices repeat hardware verification when turning Pro back on.")
-        step("Personal Pro",
-            "Personal uses device proof without an invitation. Your OpenRouter inference key is encrypted with Android Keystore outside backups. MBoard receives it over signed HTTPS for validation, quota checks and each online operation. MBoard forwards it to OpenRouter in memory. Your key pays for usage. Opening enabled Pro settings checks key usage and available limits. Turn Pro off to replace or remove the key. Removal does not revoke it at OpenRouter.")
+        step("BYOK",
+            "BYOK uses device proof without an invitation. When you turn on Use BYOK, your inference key is encrypted with Android Keystore outside backups. MBoard receives it over signed HTTPS for validation, quota checks and each online operation. MBoard forwards it in memory to the provider you choose (OpenRouter, Hugging Face, OpenAI or Google Gemini). Your key pays for usage. Opening enabled Pro settings checks usage and available limits. Opening BYOK refreshes the model list with your saved key even if BYOK is off. Replace or remove the key in BYOK. Removal does not revoke it at the provider.")
         step("What Pro sends",
-            "Opening Language Tools does not record or send text. The microphone and ∞ send audio through MBoard and OpenRouter to your selected voice model (Managed uses ElevenLabs Scribe). Continuous mode sends clips as you speak. " +
+            "Opening Language Tools does not record or send text. The microphone and ∞ send audio through MBoard to your selected voice model (Invitation access uses ElevenLabs Scribe). Continuous mode sends clips as you speak. " +
                 "Voice Instruction also sends the transcript and active draft for writing. Refine sends the draft and your choice, including for translation. " +
-                "These writing requests go through OpenRouter to the selected text model. Managed uses DeepSeek V4.1 Flash on DigitalOcean or Fireworks AI. Personal choices may also include OpenAI. Providers may process requests outside Singapore. " +
+                "These writing requests go through MBoard to the selected text model. Invitation access uses DeepSeek V4.1 Flash on DigitalOcean or Fireworks AI. Providers may process requests outside Singapore. " +
                 "Paste and Restore original draft run on your device. Check the preview before requesting an online edit.")
         step("Pro privacy and controls",
-            "MBoard processes audio, transcripts, drafts and replies in memory without saving or logging them on our server. We require zero data retention routes and disallow provider training. " +
+            "MBoard processes audio, transcripts, drafts and replies in memory without saving or logging them on our server. Invitation access uses OpenRouter zero data retention routes and disallows provider training. Older zero-retention profiles keep that routing until you confirm a model change or turn Use BYOK back on. New BYOK selections follow your provider’s data policies. It and its processors may retain content or use it for training, including on free tiers. " +
                 "Providers may cache prompts in memory. OpenRouter keeps usage metadata, may categorize prompts anonymously and may retain material flagged for suspected child sexual abuse for review and legal reporting. " +
                 "Closing the panel discards session history and cancels queued work. Sent requests may finish. Hold the Pro microphone for offline dictation or disable Pro in MBoard → Pro.")
         step("Pro access records",
@@ -383,6 +393,7 @@ class Help : MBoardActivity() {
         internal const val GUIDE = "guide"
         internal const val ABOUT_MSPEECH = "About MSpeech"
         internal const val TRANSLATION = "Language Tools"
+        internal const val PRO = "Pro Guide"
         internal const val MODES = "Offline & Pro"
         internal const val DICTATION = "အသံဖြင့် စာရေးနည်း"
         internal const val HANDWRITING = "လက်ရေးဖြင့် စာရေးနည်း"

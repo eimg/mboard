@@ -3,8 +3,11 @@ package org.eimg.mboard
 import android.Manifest.permission.RECORD_AUDIO
 import android.app.AlertDialog
 import android.os.Looper
+import android.widget.Button
+import android.widget.Spinner
 import android.widget.EditText
 import android.widget.Switch
+import org.eimg.mboard.pro.BYOKStore
 import org.eimg.mboard.pro.ProClient
 import org.eimg.mboard.pro.ProError
 import org.eimg.mboard.ui.Prefs
@@ -48,47 +51,166 @@ class ProSetupTest {
         assertEquals(424, assertThrows(ProError::class.java) {
             ProClient(app).refine("synthetic", "Natural")
         }.status)
-        prefs.proEnabled = false
+        prefs.personal = false
         Robolectric.buildActivity(ProSetup::class.java).setup().use {
             val screen = it.get()
             var attempts = 0
+            val sample = "synthetic-key"
             screen.makeClient = {
                 object : ProClient() {
-                    override fun catalog() = JSONObject("""{"provider":"OpenRouter","voices":["v"],"writings":["w"]}""")
-                    override fun personalStatus(profile: JSONObject, activate: Boolean): JSONObject {
-                        check(activate && profile.getString("voice") == "v" && profile.getString("writing") == "w")
+                    override fun testKey(provider: String, key: String, saved: Boolean): JSONObject {
+                        check(key == sample)
                         attempts++
-                        throw ProError(424)
+                        if (attempts == 1) throw ProError(424)
+                        return JSONObject("""{"catalog":{"provider":"$provider","voices":["v"],"writings":["w"]},"quota":{}}""")
                     }
                 }
             }
-            screen.toggle.performClick()
-            settle { getLatestAlertDialog()?.isShowing == true }
+            prefs.proEnabled = true
+            screen.window.decorView.descendants().filterIsInstance<Button>()
+                .single { it.text.startsWith("BYOK") }.performClick()
             val sheet = getLatestAlertDialog()
-            val key = sheet.window!!.decorView.descendants().filterIsInstance<EditText>().single()
+            fun views() = sheet.window!!.decorView.descendants()
+            fun buttons() = views().filterIsInstance<Button>()
+            val key = views().filterIsInstance<EditText>().single()
+            val test = buttons().single { it.text == "Test Connection" }
             assertFalse(key.isSaveEnabled)
             assertTrue(key.transformationMethod is android.text.method.PasswordTransformationMethod)
-            val sample = "sk-or-v1-0123456789abcdef"
+            assertFalse(test.isEnabled)
+            assertFalse(buttons().any { it.text == "Delete Key" })
             key.setText(sample)
             key.onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_DONE)
             assertEquals(0, attempts)
-            sheet.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
-            settle { screen.toggle.isEnabled }
+            test.performClick()
+            settle { test.isEnabled }
             assertEquals(1, attempts)
+            assertEquals(1, views().filterIsInstance<Spinner>().count())
+            assertTrue(prefs.proEnabled)
+            test.performClick()
+            settle { views().filterIsInstance<Switch>().any { it.text == "Use BYOK" } }
+            assertEquals(2, buttons().count { it.text.contains(" Model") })
+            assertNull(shadowOf(screen).lastRequestedPermission)
+            key.setText("replacement")
+            assertFalse(views().filterIsInstance<Switch>().any { it.text == "Use BYOK" })
+            val provider = views().filterIsInstance<Spinner>().single()
+            assertEquals(4, provider.count)
+            provider.setSelection(2)
+            main.idle()
+            assertTrue(key.text.isEmpty())
+            assertFalse(test.isEnabled)
+            sheet.cancel()
+            main.idle()
             assertTrue(key.text.isEmpty())
             assertFalse(prefs.data.all.toString().contains(sample))
-            assertFalse(prefs.proEnabled)
+            assertTrue(prefs.proEnabled)
+            assertFalse(prefs.personal)
+            assertTrue(prefs.flag("proEnrolled"))
+        }
+    }
+
+    @Test fun byokSwitchesOnlyAfterConfirmationAndDeletionDoesNotEnableOtherBilling() {
+        shadowOf(app).grantPermissions(RECORD_AUDIO)
+        prefs.set("proEnrolled", true)
+        var saved: JSONObject? = null
+        var offline = false
+        Robolectric.buildActivity(ProSetup::class.java).use { controller ->
+            val screen = controller.get()
+            screen.credential = object : BYOKStore {
+                override fun exists() = saved != null
+                override fun read() = checkNotNull(saved)
+                override fun save(profile: JSONObject) { saved = profile }
+                override fun remove() { saved = null }
+            }
+            screen.makeClient = {
+                object : ProClient() {
+                    override fun checkRegistration(resume: Boolean) = reply
+                    override fun testKey(provider: String, key: String, saved: Boolean): JSONObject {
+                        if (offline) throw ProError(503)
+                        return JSONObject("""{"catalog":{"provider":"$provider","voices":["a","b","c","d","e","f","g"],"writings":["c"]},"quota":{}}""")
+                    }
+                }
+            }
+            controller.setup()
+            screen.toggle.performClick()
+            settle { prefs.proEnabled }
+            fun open() {
+                screen.window.decorView.descendants().filterIsInstance<Button>()
+                    .single { it.text.startsWith("BYOK") }.performClick()
+                main.idle()
+            }
+            fun views() = getLatestAlertDialog().window!!.decorView.descendants()
+            fun button(title: String) = views().filterIsInstance<Button>().singleOrNull { it.text == title }
+            open()
+            views().filterIsInstance<EditText>().single().setText("synthetic")
+            button("Test Connection")!!.performClick()
+            fun switch() = views().filterIsInstance<Switch>().singleOrNull { it.text == "Use BYOK" }
+            settle { switch()?.isEnabled == true }
+            assertFalse(prefs.personal)
+            assertNull(saved)
+            val sheet = getLatestAlertDialog()
+            views().filterIsInstance<Button>().single { it.text.startsWith("Voice Model") }.performClick()
+            views().filterIsInstance<EditText>().single().setText("B")
+            val list = views().filterIsInstance<android.widget.ListView>().single()
+            assertEquals(1, list.count)
+            list.performItemClick(null, 0, 0)
+            main.idle()
+            sheet.window!!.decorView.descendants().filterIsInstance<Switch>().single { it.text == "Use BYOK" }.performClick()
+            main.idle()
+            assertTrue(prefs.personal && prefs.proEnabled)
+            assertFalse(prefs.flag(Prefs.PRO_ENABLED))
+            assertEquals("b", saved!!.getString("voice"))
+            assertTrue(saved!!.getBoolean("providerPolicy"))
+            assertFalse(prefs.data.all.containsValue("synthetic"))
+            open()
+            val returning = getLatestAlertDialog()
+            assertTrue(switch()!!.isChecked)
+            assertEquals(android.view.View.GONE, button("Test Connection")!!.visibility)
+            fun voiceRow() = returning.window!!.decorView.descendants().filterIsInstance<Button>()
+                .single { it.text.startsWith("Voice Model") }
+            assertTrue(voiceRow().text.endsWith("B"))
+            settle { voiceRow().isEnabled }
+            voiceRow().performClick()
+            views().filterIsInstance<android.widget.ListView>().single().performItemClick(null, 2, 2)
+            main.idle()
+            assertEquals("c", saved!!.getString("voice"))
+            assertTrue(prefs.personal && prefs.proEnabled)
+            returning.window!!.decorView.descendants().filterIsInstance<Switch>().single().performClick()
+            settle { !prefs.personal && prefs.proEnabled }
+            assertNotNull(saved)
+            offline = true
+            open()
+            settle { button("Retry")?.visibility == android.view.View.VISIBLE }
+            assertFalse(switch()!!.isChecked)
+            assertFalse(switch()!!.isEnabled)
+            assertTrue(views().filterIsInstance<Button>().any { it.text.startsWith("Voice Model") && it.text.endsWith("C") })
+            assertFalse(prefs.personal)
+            offline = false
+            button("Retry")!!.performClick()
+            settle { switch()?.isEnabled == true }
+            switch()!!.performClick()
+            main.idle()
+            open()
+            button("Delete Key")!!.performClick()
+            getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            main.idle()
+            assertNull(saved)
+            assertFalse(prefs.personal || prefs.proEnabled)
             assertTrue(prefs.flag("proEnrolled"))
         }
     }
 
     @Test fun quotaKeepsKeyLimitsSeparateFromUsageAndSharedExhaustion() {
         val missing = quotaText(JSONObject().put("usage", 2), true)
-        assertTrue(missing.contains("$2.0000"))
-        assertFalse(missing.contains("$0.0000"))
-        val key = JSONObject().put("limit_remaining", 5).put("effective_budget", 0)
-        assertTrue(quotaText(key, true).contains("$5.0000"))
-        assertTrue(quotaText(key, true).contains("$0.0000"))
+        assertTrue(missing.endsWith("$2.00"))
+        assertFalse(missing.contains("$0.00"))
+        val key = JSONObject().put("limit_remaining", 5.237).put("effective_budget", 0)
+        assertTrue(quotaText(key, true).contains("$5.24"))
+        assertTrue(quotaText(key, true).contains("$0.00"))
+        val small = quotaText(JSONObject().put("limit_remaining", 0.009), true)
+        assertTrue(small.endsWith("< $0.01"))
+        val cent = quotaText(JSONObject().put("limit_remaining", 0.01), true)
+        assertTrue(cent.endsWith("$0.01"))
+        assertFalse(cent.contains("<"))
         val managed = JSONObject().put("percent", 75).put("resetAt", 86400)
         val normal = quotaText(managed, false)
         assertTrue(normal.contains("75%"))

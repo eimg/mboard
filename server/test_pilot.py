@@ -42,6 +42,8 @@ class PrivatePilot(unittest.TestCase):
         self.state.key = "fixture"
         self.state.refresh_lock = asyncio.Lock()
         self.state.fresh = 0
+        if hasattr(self.state, "byok_catalogs"):
+            self.state.byok_catalogs.clear()
 
     def sign(self, body, delta=0, path="/v1/voice"):
         key, raw = self.key, self.point
@@ -734,6 +736,31 @@ class PersonalPilot(unittest.TestCase):
         self.assertEqual(failure.status_code, 424)
         self.assertNotIn(self.secret, response.text + failure.text + str(list(self.db.iterdump())))
 
+    def test_connection_before_model_selection(self):
+        import httpx
+
+        body = json.dumps(dict(op="testKey", provider="OpenRouter", key=self.secret)).encode()
+        self.assertEqual(self.post(body).status_code, 401)
+        self.enroll()
+        client = self.state.client
+        client.get.return_value = httpx.Response(401, text=self.secret)
+        failure = self.post(body)
+        self.assertEqual(failure.status_code, 424)
+        self.assertNotIn(self.secret, failure.text)
+        self.state.routes = {(pilot.MODEL, "digitalocean"), (pilot.SPEECH_MODEL, "elevenlabs")}
+        self.state.fresh = time.monotonic() + 300
+        client.get.return_value = httpx.Response(200, json={"data": {"usage": 2, "label": self.secret}},
+                                                request=httpx.Request("GET", pilot.ROOT + "key"))
+        response = self.post(body)
+        self.assertEqual(response.json(), dict(configured=True, quota={"usage": 2},
+            catalog=dict(provider="OpenRouter", voices=[pilot.SPEECH_MODEL], writings=[pilot.MODEL])))
+        for extra in ({"draft": "example"}, {"request": {"op": "style"}}, {"provider": "unknown"}):
+            self.assertEqual(self.post(json.dumps({**json.loads(body), **extra}).encode()).status_code, 400)
+        self.assertEqual(client.get.await_count, 2)
+        client.post.assert_not_awaited()
+        self.assertNotIn(self.secret, str(list(self.db.iterdump())))
+        self.assertEqual(self.post(b'{"op":"status"}').json()["quota"]["percent"], 100)
+
     def test_no_managed_spend_or_fallback(self):
         self.enroll()
         self.state.routes = {(pilot.MODEL, "digitalocean"), (pilot.SPEECH_MODEL, "elevenlabs")}
@@ -809,6 +836,135 @@ class PersonalPilot(unittest.TestCase):
             self.assertEqual(call["provider"]["data_collection"], "deny")
             self.assertFalse(call["provider"]["allow_fallbacks"])
         self.assertNotIn(self.secret, str(calls))
+
+    def test_provider_policy_across_connection_status_voice_and_text(self):
+        import httpx
+
+        self.enroll()
+        provider_cases = [
+            ("OpenRouter", self.secret, "other/speech", "other/chat", "openrouter.ai"),
+            ("Hugging Face", "hf_" + "a" * 24, "openai/whisper-large-v3", "example/chat",
+             "router.huggingface.co"),
+            ("OpenAI", "sk-proj-" + "a" * 32, "gpt-transcribe", "gpt-4.1-mini", "api.openai.com"),
+            ("Google Gemini", "AQ." + "b" * 38, "gemini-2.5-flash", "gemini-2.5-pro",
+             "generativelanguage.googleapis.com"),
+        ]
+        for provider, key, voice, writing, host in provider_cases:
+            with self.subTest(provider=provider):
+                calls = []
+                private = dict(provider=provider, key=key, providerPolicy=True)
+                profile = dict(private, voice=voice, writing=writing)
+                test = dict(private, op="testKey")
+                status = dict(op="personal", personal=profile, request=dict(op="status"))
+                def send(obj):
+                    return self.post(json.dumps(obj).encode())
+
+                async def upstream(req):
+                    calls.append(req)
+                    path = req.url.path
+                    auth = req.headers.get("authorization")
+                    google = req.headers.get("x-goog-api-key")
+                    self.assertNotIn(key, str(req.url) + str(req.content))
+                    if provider == "Google Gemini":
+                        self.assertEqual(google, key)
+                        self.assertIsNone(auth)
+                    elif req.method == "POST" or provider == "OpenAI" or path.endswith(("/key", "whoami-v2")):
+                        self.assertEqual(auth, "Bearer " + key)
+                    else:
+                        self.assertIsNone(auth)
+                    if req.method == "GET":
+                        if path.endswith("/key"):
+                            return httpx.Response(200, json={"data": {"usage": 1, "label": key}})
+                        if path.endswith("whoami-v2"):
+                            return httpx.Response(200, json={"type": "user", "name": key})
+                        if path.endswith("transcriptions/models"):
+                            return httpx.Response(200, json={"data": [{"id": voice, "endpoints": [{}]}]})
+                        if path == "/api/models":
+                            return httpx.Response(200, json=[dict(id=voice, inferenceProviderMapping=[
+                                dict(status="live", provider="deepinfra", task="automatic-speech-recognition")])])
+                        if provider == "OpenAI":
+                            return httpx.Response(200, json={"data": [
+                                {"id": v} for v in (voice, writing, "gpt-image-1", "text-embedding-3-small")
+                            ]})
+                        if provider == "Google Gemini":
+                            return httpx.Response(200, json={"models": [
+                                dict(name="models/" + v, supportedGenerationMethods=["generateContent"])
+                                for v in (voice, writing, "gemini-2.5-flash-image")
+                            ]})
+                        return httpx.Response(200, json={"data": [dict(id=writing, providers=[dict(status="live")],
+                            architecture=dict(input_modalities=["text"], output_modalities=["text"]))]})
+                    self.assertEqual(req.url.host, host)
+                    if provider == "Google Gemini":
+                        data = json.loads(req.content)
+                        audio = "inlineData" in data["contents"][0]["parts"][0]
+                        self.assertTrue(path.endswith("/" + (voice if audio else writing) + ":generateContent"))
+                        self.assertEqual(b"keep-private" in req.content, not audio)
+                        return httpx.Response(200, json={"candidates": [dict(finishReason="STOP", content=dict(parts=[
+                            {"text": "hidden", "thought": True}, {"text": "speak" if audio else "edited"}
+                        ]))]})
+                    if path.endswith("transcriptions"):
+                        self.assertIn(voice.encode(), req.content)
+                        self.assertNotIn(b"keep-private", req.content)
+                        if provider != "OpenRouter":
+                            self.assertIn(b"RIFF", req.content)
+                        return httpx.Response(200, json={"text": "speak"})
+                    self.assertIn(b"keep-private", req.content)
+                    self.assertEqual(json.loads(req.content)["model"], writing)
+                    self.assertNotIn(b'"zdr"', req.content)
+                    return httpx.Response(200, json={"choices": [
+                        {"finish_reason": "stop", "message": {"content": "edited"}}]})
+
+                self.state.client = httpx.AsyncClient(transport=httpx.MockTransport(upstream))
+                try:
+                    wrong = "OpenAI" if provider != "OpenAI" else "OpenRouter"
+                    self.assertEqual(send(dict(test, provider=wrong)).status_code, 400)
+                    if provider != "OpenRouter":
+                        self.assertEqual(send(dict(test, providerPolicy=False)).status_code, 400)
+                    self.assertFalse(calls)
+                    response = send(test)
+                    self.assertEqual(response.status_code, 200)
+                    self.assertNotIn(key, response.text)
+                    options = response.json()["catalog"]
+                    self.assertIn(voice, options["voices"])
+                    self.assertIn(writing, options["writings"])
+                    self.assertNotIn("gpt-image-1", options["writings"])
+                    self.assertEqual(send(status).status_code, 200)
+                    if provider != "OpenRouter":
+                        self.assertEqual(response.json()["quota"], {})
+                    self.assertNotIn(key, str(getattr(self.state, "byok_catalogs", {})))
+                    self.assertEqual(send(dict(status, personal=dict(profile, voice="../bad"))).status_code, 406)
+                    self.assertTrue(all(req.method == "GET" for req in calls))
+                    with patch.object(pilot.speech, "has_signal", return_value=True):
+                        result = send(dict(status, request=dict(op="intent", cloud=True, draft="keep-private",
+                                           audio=base64.b64encode(bytes(6400)).decode())))
+                    self.assertEqual(result.json()["text"], "edited")
+                    self.assertEqual(sum(req.method == "POST" for req in calls), 2)
+                    self.assertNotIn(key, result.text + str(list(self.db.iterdump())))
+                    self.assertIsNone(self.db.execute("SELECT * FROM budget").fetchone())
+                finally:
+                    asyncio.run(self.state.client.aclose())
+                # Each provider case has its own synthetic burst.
+                self.db.execute("DELETE FROM counts")
+                self.db.commit()
+
+    def test_provider_failures_do_not_forward_credentials_or_retry(self):
+        import httpx
+
+        self.enroll()
+        key = "sk-proj-" + "b" * 32
+        profile = dict(provider="OpenAI", providerPolicy=True, key=key,
+                       voice="whisper-1", writing="gpt-4.1-mini")
+        body = json.dumps(dict(op="personal", personal=profile,
+                               request=dict(op="style", style="Natural", draft="hello"))).encode()
+        for upstream, expected in [(401, 424), (402, 402), (404, 406), (307, 503), (429, 503)]:
+            self.state.client.post.return_value = httpx.Response(
+                upstream, request=httpx.Request("POST", "https://api.openai.com"), text=key)
+            result = self.post(body)
+            self.assertEqual(result.status_code, expected)
+            self.assertNotIn(key, result.text)
+        self.assertEqual(self.state.client.post.await_count, 5)
+        self.assertIsNone(self.db.execute("SELECT * FROM budget").fetchone())
+
 
     def test_personal_daily_limits_and_shared_burst(self):
         self.enroll()

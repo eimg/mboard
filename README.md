@@ -118,12 +118,11 @@ With Full Access, tap the keyboard setup action and open MBoard within five minu
 
 ## MBoard Pro on iOS
 
-Open **MBoard → Pro** and read the Burmese notices. Choose a mode while Pro is off.
+Open **MBoard → Pro**. The bottom row opens **Pro Guide**. For invitation access, turn on **MBoard Pro** and enter your invitation code on first use.
 
-- **Managed** uses an invitation. Turn on **MBoard Pro**, enter the code on first use and tap **Enable MBoard Pro**.
-- **Personal** requires device verification without an invitation. Load the OpenRouter model list, choose voice and text models, enter your inference key and turn on Pro. MBoard passes your key and the content needed for your request through its server to OpenRouter. Usage can cost money. Turn Pro off to replace or remove the key.
+To use your own key, open **BYOK**, choose OpenRouter, Hugging Face, OpenAI or Google Gemini, enter a matching inference key and tap **Test Connection**. MBoard verifies this installation and passes your key securely through its server to the provider. Testing leaves your current setup unchanged. Choose a voice and text model for that key. Search by name or model ID. Read the provider notice before turning on **Use BYOK**. This applies your provider’s data policies, including when replacing a previously saved zero-retention setup. Your phone stores the key securely. MBoard’s server never stores it. Your provider may charge for online use and may retain requests. Model availability and Burmese accuracy vary. For Hugging Face, use a fine-grained token with permission to call Inference Providers.
 
-Under the enabled switch, check your Managed daily percentage or your Personal key limits and usage. Reopen Pro or tap refresh for a new snapshot.
+You can change the setup while Pro is on. Reopen **BYOK** to see your saved models immediately. MBoard refreshes the choices in the background using the saved key. Model changes save automatically without switching billing. Older zero-retention setups ask for confirmation before changing policies. Turning **Use BYOK** off keeps the key. **Delete Key** removes it from this device. Check your daily percentage or available BYOK key budget below the Pro switch. Only OpenRouter reports key usage here. An unknown balance does not mean zero. Tap refresh or reopen Pro for an updated reading.
 
 Allow microphone access and enable Full Access in iOS keyboard settings. Once enrolled, use the switch on this same screen to turn Pro on or off. Turning it back on checks your device registration.
 

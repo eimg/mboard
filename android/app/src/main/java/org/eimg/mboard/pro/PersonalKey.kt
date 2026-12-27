@@ -12,8 +12,15 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
+internal interface BYOKStore {
+    fun exists(): Boolean
+    fun read(): JSONObject
+    fun save(profile: JSONObject)
+    fun remove()
+}
+
 /** One authenticated record binds the selected models and provider to the credential. */
-internal class PersonalKey(context: Context) {
+internal class PersonalKey(context: Context) : BYOKStore {
     private val file = AtomicFile(File(context.noBackupFilesDir, "pro.personal"))
     private val alias = "mboard.pro.personal.v1"
     private val store get() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -30,7 +37,9 @@ internal class PersonalKey(context: Context) {
         }
     }
 
-    fun read(): JSONObject = try {
+    override fun exists() = file.baseFile.exists()
+
+    override fun read(): JSONObject = try {
         val bytes = file.readFully()
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key(false), GCMParameterSpec(128, bytes, 0, 12))
@@ -38,7 +47,7 @@ internal class PersonalKey(context: Context) {
         try { JSONObject(plain.toString(Charsets.UTF_8)) } finally { plain.fill(0) }
     } catch (_: Exception) { throw ProError(424) }
 
-    fun save(profile: JSONObject) {
+    override fun save(profile: JSONObject) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key(true))
         check(cipher.iv.size == 12)
@@ -55,7 +64,7 @@ internal class PersonalKey(context: Context) {
         check(file.readFully().contentEquals(bytes))
     }
 
-    fun remove() {
+    override fun remove() {
         file.delete()
         store.deleteEntry(alias)
     }

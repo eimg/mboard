@@ -7,6 +7,12 @@ struct ProQuota: Decodable {
     let limit, limit_remaining, usage, effective_budget: Double?
     let limit_reset: String?
 
+    func fraction(personal: Bool) -> Double? {
+        if !personal { return percent.map { Double(min(100, max(0, $0))) / 100 } }
+        guard let limit, limit > 0, let limit_remaining else { return nil }
+        return min(1, max(0, limit_remaining / limit))
+    }
+
     func summary(personal: Bool) -> String {
         if !personal {
             guard let percent, let resetAt else { return "လက်ကျန် မသိရသေးပါ။" }
@@ -16,7 +22,7 @@ struct ProQuota: Decodable {
             return warning + "ယနေ့ ဤစက်တွင် \(percent)% ကျန်သည်။ · \(reset) ပြန်စမည်။"
         }
         func usd(_ amount: Double) -> String {
-            amount > 0 && amount < 0.0001 ? "< $0.0001" : String(format: "$%.4f", amount)
+            amount > 0 && amount < 0.01 ? "< $0.01" : String(format: "$%.2f", amount)
         }
         var parts = [limit_remaining.map { "Key လက်ကျန် " + usd($0) } ?? "Key လက်ကျန် မသိရသေးပါ။"]
         if let limit { parts.append("ကန့်သတ်ငွေ " + usd(limit)) }
@@ -34,8 +40,17 @@ struct ProQuota: Decodable {
     }
 }
 
+struct BYOKTest: Encodable {
+    static let providers = ["OpenRouter", "Hugging Face", "OpenAI", "Google Gemini"]
+    let op = "testKey"
+    let providerPolicy = true
+    let provider, key: String
+}
+
 struct ProProfile: Codable {
     let provider, key, voice, writing: String
+    // Absent on previously saved zero-retention OpenRouter profiles.
+    var providerPolicy: Bool? = nil
 }
 
 struct PersonalEnvelope<Request: Encodable>: Encodable {
@@ -80,7 +95,7 @@ private final class VoiceTransport: NSObject, URLSessionTaskDelegate, @unchecked
 
 enum ProConnection {
     static let defaultHost = "mboard-pro.eimaung.com"
-    enum Failure: Error { case credential, enrollment, suspended, verification, invalidCode, busy, limited, unavailable, unsupported }
+    enum Failure: Error { case credential, modelUnavailable, rejectedKey, byokRegistration, enrollment, suspended, verification, invalidCode, busy, limited, unavailable, unsupported }
 
     static func permitsSpeechRecovery(_ error: Error) -> Bool {
         if let network = error as? URLError { return network.code != .cancelled }
@@ -92,11 +107,14 @@ enum ProConnection {
 
     static func message(_ error: Error) -> String {
         switch error {
-        case Failure.credential: return "Personal API Key နှင့် Model ရွေးချယ်မှုကို စစ်ဆေးပါ။"
+        case Failure.credential: return "API Key နှင့် Model ရွေးချယ်မှုကို စစ်ဆေးပါ။"
+        case Failure.modelUnavailable: return "ဤ Key ဖြင့် ရွေးထားသော Model ကို သုံး၍ မရပါ။ BYOK တွင် ပြန်စစ်ပါ။"
+        case Failure.rejectedKey: return "Provider က API Key ကို လက်မခံပါ။ Key ကို ပြန်စစ်ပါ။"
+        case Failure.byokRegistration: return "BYOK အတွက် ဤစက်ကို အတည်မပြုနိုင်ပါ။ API Key ကို မစစ်ရသေးပါ။"
         case Failure.invalidCode: return "Invitation Code ကို ပြန်စစ်ပါ။"
         case Failure.enrollment: return "MBoard တွင် Pro ကို ပြန်ဖွင့်ပါ။"
         case Failure.suspended: return "ဤစက်တွင် Pro အသုံးပြုခွင့်ကို ရပ်ဆိုင်းထားပါသည်။"
-        case Failure.verification: return "Pro ကို အတည်မပြုနိုင်ပါ။ စက်၏အချိန်ကို စစ်ဆေးပြီး ပြန်စမ်းပါ။"
+        case Failure.verification: return "Pro ကို အတည်မပြုနိုင်ပါ။ ခဏနေမှ ပြန်စမ်းပါ။"
         case Failure.unsupported:
             #if DEBUG
             return "ဤစက်အတွက် စမ်းသပ်အသုံးပြုခွင့် လိုအပ်ပါသည်။"
@@ -125,6 +143,10 @@ enum ProConnection {
          kSecAttrAccessGroup as String: "group.com.eimg.mboard",
          kSecAttrService as String: "com.eimg.mboard.pro.personal.v1",
          kSecAttrAccount as String: "profile"]
+    }
+
+    static var hasSavedKey: Bool {
+        SecItemCopyMatching(credentialQuery as CFDictionary, nil) != errSecItemNotFound
     }
 
     static func profile() throws -> ProProfile {
@@ -235,6 +257,16 @@ enum ProConnection {
         return try await send(request, path: "/v1/voice")
     }
 
+    // Only the content-free connection test may run across a different active billing source.
+    static func testKey(_ test: BYOKTest) async throws -> ProReply {
+        let reply = try await send(test, path: "/v1/voice", checkingEnrollment: true)
+        guard let options = reply.catalog, options.provider == test.provider,
+              !options.voices.isEmpty, !options.writings.isEmpty, reply.quota != nil else {
+            throw Failure.unavailable
+        }
+        return reply
+    }
+
     static func personalCall(_ request: ProRequest, profile: ProProfile) async throws -> ProReply {
         let envelope = PersonalEnvelope(personal: profile, request: request)
         let reply = try await send(envelope, path: "/v1/voice", checkingEnrollment: request.op == "status",
@@ -292,30 +324,37 @@ enum ProConnection {
         post.setValue(signature.base64EncodedString(), forHTTPHeaderField: "X-MBoard-Signature")
         post.httpBody = body
         try Task.checkCancellation()
-        if path == "/v1/voice" {
+        let boundToSource = path == "/v1/voice" && !(request is BYOKTest)
+        if boundToSource {
             guard personalRequest == personal, enabled || checkingEnrollment else { throw Failure.enrollment }
         }
         let (data, response) = try await session.data(for: post)
         try Task.checkCancellation()
-        if path == "/v1/voice", personalRequest != personal { throw Failure.enrollment }
+        if boundToSource, personalRequest != personal { throw Failure.enrollment }
         let status = (response as? HTTPURLResponse)?.statusCode
         if status == 401, path == "/v1/voice", !checkingEnrollment {
             enabled = false
             throw Failure.enrollment
         }
-        return try decodeReply(status, data)
+        return try decodeReply(status, data, registration: request as? Registration)
         #endif
     }
 
-    static func decodeReply(_ status: Int?, _ data: Data) throws -> ProReply {
+    static func decodeReply(_ status: Int?, _ data: Data, registration: Registration? = nil) throws -> ProReply {
         switch status {
         case 200:
             let reply = try JSONDecoder().decode(ProReply.self, from: data)
             guard reply.configured == true else { throw Failure.unavailable }
             return reply
-        case 401: throw Failure.verification
+        case 401, 422:
+            if registration?.op == "personalChallenge" || registration?.op == "personalActivate" {
+                throw Failure.byokRegistration
+            }
+            throw Failure.verification
         case 410: throw Failure.enrollment
-        case 400, 424: throw Failure.credential
+        case 400: throw Failure.credential
+        case 406: throw Failure.modelUnavailable
+        case 424: throw Failure.rejectedKey
         case 423: throw Failure.suspended
         case 403: throw Failure.invalidCode
         case 402: throw Failure.limited

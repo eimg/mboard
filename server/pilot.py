@@ -21,14 +21,15 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from starlette.requests import ClientDisconnect
 
+import byok
 import intent
 import refine
 import speech
 from enrollment import PAUSED, RECOVERY_SEATS, Access, Activation, Grant, digest
 from settings import CONFIG
-from voice_schema import MODEL, SPEECH_MODEL, SYSTEM, TASKS, TRANSLATIONS, REQUEST, Payload, PersonalRequest
+from voice_schema import MODEL, SPEECH_MODEL, SYSTEM, TASKS, TRANSLATIONS, REQUEST, KeyTest, Payload, PersonalRequest
 
-ROOT = "https://openrouter.ai/api/v1/"
+ROOT = byok.ROUTER
 HOST = CONFIG.host
 STYLES = refine.STYLES.keys() | TRANSLATIONS.keys()
 VOICE = {
@@ -374,7 +375,7 @@ async def key_quota(state, personal):
         ROOT + "key", headers={"Authorization": "Bearer " + personal.key}, timeout=8
     )
     if result.status_code in (401, 403):
-        raise InvalidKey()
+        raise byok.InvalidKey()
     result.raise_for_status()
     data = result.json()["data"]
     fields = ("limit", "limit_remaining", "usage", "effective_budget")
@@ -384,7 +385,7 @@ async def key_quota(state, personal):
         or data.get("is_provisioning_key")
         or not any(field in data for field in fields)
     ):
-        raise InvalidKey()
+        raise byok.InvalidKey()
     # Whitelist numbers and known reset intervals. Never forward labels or error text.
     quota = {}
     for field in fields:
@@ -409,12 +410,11 @@ async def key_quota(state, personal):
     return quota
 
 
-class InvalidKey(Exception):
-    pass
-
-
 async def invoke(state, body, authorized, personal=None):
     audio = body["model"] == SPEECH_MODEL
+    if personal and personal.providerPolicy:
+        text = await byok.invoke(state, body, authorized, personal, audio)
+        return validated_text(text, personal)
     if personal:
         body["model"] = personal.voice if audio else personal.writing
     routes = await eligible(state, body["model"])
@@ -437,7 +437,7 @@ async def invoke(state, body, authorized, personal=None):
     if personal and res.status_code in (402, 403):
         raise Limit()
     if personal and res.status_code == 401:
-        raise InvalidKey()
+        raise byok.InvalidKey()
     res.raise_for_status()
     resp = res.json()
     if personal and resp.get("model", body["model"]) != body["model"]:
@@ -451,6 +451,10 @@ async def invoke(state, body, authorized, personal=None):
         if choice["finish_reason"] != "stop":
             raise ValueError()
         text = choice["message"]["content"]
+    return validated_text(text, personal)
+
+
+def validated_text(text, personal):
     if (
         not isinstance(text, str)
         or len(text) > 5000
@@ -722,9 +726,13 @@ async def handle(request: Request):
     try:
         personal = None
         envelope = REQUEST.validate_json(body, strict=True)
-        if isinstance(envelope, PersonalRequest):
+        testing = isinstance(envelope, KeyTest)
+        if testing:
+            # No models, content or paid operation can accompany a connection test.
+            personal, data = envelope, Payload(op="status")
+        elif isinstance(envelope, PersonalRequest):
             personal, data = envelope.personal, envelope.request
-            if personal.voice not in VOICE or personal.writing not in WRITING:
+            if not personal.providerPolicy and (personal.voice not in VOICE or personal.writing not in WRITING):
                 return reject(400)
             out.update(asr=personal.voice, model=personal.writing, provider=personal.provider)
         else:
@@ -773,8 +781,18 @@ async def handle(request: Request):
             return reject(408)
         async with asyncio.timeout(50):
             if data.op == "status":
-                quota = await key_quota(state, personal)
+                quota = await key_quota(state, personal) if personal.provider == "OpenRouter" else {}
                 authorized()
+                if personal.providerPolicy:
+                    options = await byok.discover(state, personal)
+                    authorized()
+                    if not testing:
+                        byok.require_selection(personal, options)
+                elif testing:
+                    options = await catalog(state)
+                    authorized()
+                if testing:
+                    return dict(configured=True, catalog=options, quota=quota)
                 return dict(out, quota=quota)
             raw = ""
             if pcm:
@@ -796,9 +814,11 @@ async def handle(request: Request):
             text = await write(state, data, raw, authorized, personal)
             authorized()
             return dict(out, text=text, writingMS=round((time.monotonic() - t) * 1000))
-    except InvalidKey:
+    except byok.InvalidModel:
+        return reject(406)
+    except byok.InvalidKey:
         return reject(424)
-    except Limit:
+    except (Limit, byok.Exhausted):
         recovery_event("limit")
         return reject(402)
     except PermissionError:

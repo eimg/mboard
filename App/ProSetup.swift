@@ -4,6 +4,34 @@ import DeviceCheck
 import SwiftUI
 
 enum ProEnrollment {
+    @MainActor static func prepareDictation() async throws -> Bool {
+        let allowed = await withCheckedContinuation { continuation in
+            AVAudioSession.sharedInstance().requestRecordPermission { continuation.resume(returning: $0) }
+        }
+        try Task.checkCancellation()
+        guard allowed else { return false }
+        let file = KeyboardPreferences.sharedFile
+        var preferences = KeyboardPreferences.load(from: file)
+        preferences.onDemandDictation = true
+        try preferences.save(to: file)
+        return true
+    }
+
+    static func testConnection(_ candidate: BYOKTest, saved: Bool = false) async throws -> ProReply {
+        #if DEBUG && targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-TestBYOKSetup") {
+            guard candidate.key == "sample" else { throw ProConnection.Failure.rejectedKey }
+            return ProReply(catalog: .init(provider: candidate.provider, voices: ["elevenlabs/scribe-v3"], writings: (1...30).map { "Text-\($0)" }))
+        }
+        #endif
+        if saved {
+            do { return try await ProConnection.testKey(candidate) }
+            catch ProConnection.Failure.verification { /* Renew an expired installation grant below. */ }
+        }
+        _ = try await activate(nil)
+        return try await ProConnection.testKey(candidate)
+    }
+
     static func activate(_ code: String?) async throws -> ProReply {
         let point = try ProConnection.publicKey()
         var request = ProConnection.Registration(op: code == nil ? "personalChallenge" : "challenge", publicKey: point, code: code)
@@ -48,11 +76,80 @@ enum ProEnrollment {
     #endif
 }
 
+private struct ProNoticeLayout: ViewModifier {
+    @ScaledMetric(relativeTo: .footnote) private var spacing: CGFloat = 10
+
+    func body(content: Content) -> some View {
+        content.lineSpacing(spacing)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, spacing / 3)
+    }
+}
+
+// Keep the full, case-sensitive ID for requests and for disambiguating variants in search.
+private func modelName(_ id: String) -> String {
+    let slug = id.split(separator: "/").last.map(String.init) ?? id
+    let names = ["gpt": "GPT", "deepseek": "DeepSeek", "openai": "OpenAI", "asr": "ASR",
+                 "stt": "STT", "llama": "Llama", "glm": "GLM", "qwen": "Qwen"]
+    return slug.split(whereSeparator: { "-_: ".contains($0) }).map { part in
+        let word = String(part)
+        if let name = names[word.lowercased()] { return name }
+        if word == word.lowercased() && !(word.hasPrefix("o") && word.dropFirst().first?.isNumber == true) {
+            return word.prefix(1).uppercased() + word.dropFirst()
+        }
+        return word
+    }.joined(separator: " ")
+}
+
+private struct BYOKModelList: View, Identifiable {
+    let id: String
+    let options: [String]
+    let selected: String
+    let select: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var search = ""
+
+    var body: some View {
+        NavigationStack {
+            let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+            let matches = options.filter {
+                query.isEmpty || $0.localizedCaseInsensitiveContains(query) ||
+                    modelName($0).localizedCaseInsensitiveContains(query)
+            }
+            List {
+                if matches.isEmpty { Text("No matching models").foregroundStyle(.secondary) }
+                ForEach(matches, id: \.self) { model in
+                    Button {
+                        select(model)
+                        dismiss()
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(verbatim: modelName(model)).foregroundStyle(.primary)
+                                Text(verbatim: model).font(.footnote).foregroundStyle(.secondary)
+                            }.fixedSize(horizontal: false, vertical: true)
+                            Spacer()
+                            if selected == model { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
+                        }.contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("model." + model)
+                    .accessibilityAddTraits(selected == model ? .isSelected : [])
+                }
+            }
+            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search models")
+            .navigationTitle(id).navigationBarTitleDisplayMode(.inline)
+            .toolbar { SheetCloseItem(identifier: "closeModelList") { dismiss() } }
+        }
+    }
+}
+
 struct ProSetup: View {
     @State private var enabled = ProConnection.enabled
     @State private var personal = ProConnection.personal
-    @State private var catalog: ProReply.Catalog?
-    @State private var apiKey = ""
+    @State private var showBYOK = false
+    @State private var provider = ""
+    @State private var remaining: Double?
     @State private var chosenVoice = ""
     @State private var chosenWriting = ""
     @State private var quota = ""
@@ -69,59 +166,31 @@ struct ProSetup: View {
     @State private var text = UserDefaults.standard.string(forKey: "pro.text") ?? "DeepSeek V4.1 Flash"
 
     @Environment(\.dynamicTypeSize) private var typeSize
-    @ScaledMetric(relativeTo: .body) private var noticeSpacing: CGFloat = 10
-
-    private func notice(_ symbol: String, _ title: String) -> some View {
-        Label {
-            Text(title).lineSpacing(noticeSpacing).fixedSize(horizontal: false, vertical: true)
-        } icon: {
-            Image(systemName: symbol).foregroundStyle(.secondary)
-        }.padding(.vertical, 6)
-    }
 
     var body: some View {
         Form {
             activation
             Section {
-                Picker("Pro", selection: Binding(get: { personal }, set: switchMode)) {
-                    Text("Managed").tag(false)
-                    Text("Personal").tag(true)
-                }.pickerStyle(.segmented).disabled(busy || enabled)
-                if personal {
-                    personalSettings
-                }
-            } footer: {
-                if enabled { Text("ပြောင်းရန် Pro ကို အရင်ပိတ်ပါ။") }
+                LabeledContent("Voice Model", value: personal ? modelName(chosenVoice) : voice)
+                LabeledContent("Text Model", value: personal ? modelName(chosenWriting) : text)
             }
             Section {
-                if !personal { notice("globe", "Pro ကို ပထမဆုံးဖွင့်လျှင် Invitation Code နှင့် စက်၏ Public Key ကို အင်တာနက်မှတစ်ဆင့် MBoard သို့ ပို့ပါမည်။") }
-                notice("arrow.up.circle", "Pro မိုက်ကို နှိပ်လျှင် ချက်ချင်း အသံဖမ်းပါမည်။ စာပြောင်းရန် အသံကို OpenRouter မှတစ်ဆင့် ရွေးထားသော Voice Model သို့ ပို့ပါမည်။")
-                notice("text.bubble", "Language Tools တွင် ဘာသာပြန်ရန်၊ စာရေးရန်၊ ပြင်ရန် နှိပ်မှသာ ညွှန်ကြားချက်နှင့် မူကြမ်းကို OpenRouter မှတစ်ဆင့် အောက်ပါ Text Model သို့ ပို့ပါမည်။")
-                notice("checkmark.shield", "စာဖတ်ပြရန် အင်တာနက် မသုံးပါ။ MBoard ဆာဗာတွင် အသံနှင့် စာသားကို မသိမ်းပါ။ Zero Data Retention လမ်းကြောင်းကိုသာ သုံးပါသည်။")
+                GuideButton(title: "Pro Guide", identifier: "ProGuide") { ProGuide() }
             }
-            Section {
-                ToolGuide.modes.button
-                GuideButton(title: ToolbarTranslationGuide.title, identifier: "ProLanguageTools") {
-                    ToolbarTranslationGuide()
-                }
-            }
-            if !personal {
-                Section {
-                    LabeledContent("Voice Model", value: voice)
-                    LabeledContent("Text Model", value: text)
-                }
-            }
+        }
+        .sheet(isPresented: $showBYOK, onDismiss: { if personal { loadSelection() } }) {
+            byokSettings
         }
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showInvitation) {
             ProInvitation(busy: busy, error: $invitationError) { code in
                 beginActivation(code: code)
             }
-            .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.height(354)])
+            .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.height(422)])
             .presentationDragIndicator(.visible)
             .interactiveDismissDisabled(busy)
         }
-        .onDisappear { task?.cancel(); apiKey = "" }
+        .onDisappear { task?.cancel() }
         .onAppear {
             if personal { loadSelection() }
             guard enabled, !busy else { return }
@@ -131,80 +200,70 @@ struct ProSetup: View {
         }
     }
 
-    private func loadSelection() {
-        let saved = try? ProConnection.profile()
-        chosenVoice = saved?.voice ?? ""
-        chosenWriting = saved?.writing ?? ""
+    #if DEBUG && targetEnvironment(simulator)
+    @State private var sampleProfile: ProProfile? = ProcessInfo.processInfo.arguments.contains("-TestBYOKSaved")
+        ? ProProfile(provider: "OpenRouter", key: "sample", voice: "elevenlabs/scribe-v3",
+                     writing: "Text-29", providerPolicy: true) : nil
+    #endif
+
+    private var byokSettings: BYOKSetup {
+        #if DEBUG && targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-TestBYOKSetup") {
+            return BYOKSetup(active: false, apply: useKey, stop: stopUsingKey,
+                             read: { (sampleProfile, sampleProfile != nil) }, save: { sampleProfile = $0 })
+        }
+        #endif
+        return BYOKSetup(active: personal, apply: useKey, stop: stopUsingKey,
+                         read: { (try? ProConnection.profile(), ProConnection.hasSavedKey) }, save: ProConnection.save)
     }
 
-    private func switchMode(_ value: Bool) {
-        guard !busy, !enabled else { return }
+    private func loadSelection() {
+        guard let saved = try? ProConnection.profile() else {
+            // Fail closed if the credential is temporarily inaccessible.
+            ProConnection.enabled = false
+            enabled = false
+            if !ProConnection.hasSavedKey {
+                ProConnection.personal = false
+                personal = false
+            }
+            return
+        }
+        provider = saved.provider
+        chosenVoice = saved.voice
+        chosenWriting = saved.writing
+    }
+
+    @MainActor private func useKey(_ profile: ProProfile, reply: ProReply) {
         task?.cancel()
-        ProConnection.personal = value
-        personal = value
-        apiKey = ""
-        catalog = nil
+        ProConnection.personal = true
+        personal = true
+        provider = profile.provider
+        chosenVoice = profile.voice
+        chosenWriting = profile.writing
+        needsSettings = false
+        showQuota(reply)
+        ProConnection.enabled = true
+        enabled = true
+        showBYOK = false
+    }
+
+    private func stopUsingKey(deleting: Bool) {
+        showBYOK = false
+        guard personal else { return }
+        let resume = !deleting && enabled && enrolled
+        task?.cancel()
+        ProConnection.personal = false
+        personal = false
+        enabled = false
+        updated = nil
         message = ""
         needsSettings = false
-        updated = nil
-        if personal { loadSelection() }
-    }
-
-    @ViewBuilder private var personalSettings: some View {
-        notice("key", "Personal ဖွင့်လျှင် စက်အတည်ပြုချက်ကို MBoard သို့ ပို့ပါမည်။ API Key ကို ဤစက်တွင်သာ သိမ်းပါမည်။ စစ်ဆေးရန်၊ လက်ကျန်ကြည့်ရန်နှင့် Pro သုံးရန် Key နှင့် သက်ဆိုင်ရာ အသံ၊ စာကို MBoard ဆာဗာမှတစ်ဆင့် OpenRouter သို့ ပို့ပါမည်။ သင့် Key မှ ကုန်ကျပါမည်။")
-        if !enabled {
-            Button("OpenRouter · Model စာရင်းယူရန်") {
-                busy = true
-                message = ""
-                task = Task {
-                    defer { busy = false }
-                    do {
-                        let point = try ProConnection.publicKey()
-                        let reply = try await ProConnection.register(.init(op: "catalog", publicKey: point, code: nil))
-                        try Task.checkCancellation()
-                        guard let options = reply.catalog, let first = options.voices.first,
-                              let second = options.writings.first else { throw ProConnection.Failure.unavailable }
-                        if chosenVoice.isEmpty { chosenVoice = first }
-                        if chosenWriting.isEmpty { chosenWriting = second }
-                        if !options.voices.contains(chosenVoice) { chosenVoice = "" }
-                        if !options.writings.contains(chosenWriting) { chosenWriting = "" }
-                        catalog = options
-                    } catch { if !Task.isCancelled { message = ProConnection.message(error) } }
-                }
-            }.disabled(busy)
-            if let catalog {
-                Picker("Voice Model", selection: $chosenVoice) {
-                    if chosenVoice.isEmpty { Text("ရွေးပါ").tag("") }
-                    ForEach(catalog.voices, id: \.self) { Text($0) }
-                }.disabled(busy)
-                Picker("Text Model", selection: $chosenWriting) {
-                    if chosenWriting.isEmpty { Text("ရွေးပါ").tag("") }
-                    ForEach(catalog.writings, id: \.self) { Text($0) }
-                }.disabled(busy)
-            }
-            SecureField("OpenRouter API Key", text: $apiKey)
-                .accessibilityIdentifier("personalKey")
-                .textInputAutocapitalization(.never).autocorrectionDisabled().privacySensitive().disabled(busy)
-            Text("Model ရွေးပြီး ပုံမှန် API Key ထည့်ကာ Pro ဖွင့်ပါ။ Management Key မသုံးပါနှင့်။ သိမ်းထားသော Key ကို ဆက်သုံးရန် အလွတ်ထားပါ။")
-                .font(.footnote).lineSpacing(noticeSpacing)
-            Button("API Key ဖျက်ရန်", role: .destructive) {
-                do {
-                    try ProConnection.save(nil)
-                    apiKey = ""
-                    catalog = nil
-                    loadSelection()
-                    message = "Key ဖျက်ပြီးပါပြီ။"
-                } catch { message = ProConnection.message(error) }
-            }.disabled(busy)
-        }
-        if catalog == nil || enabled {
-            LabeledContent("Voice Model", value: chosenVoice)
-            LabeledContent("Text Model", value: chosenWriting)
-        }
+        if resume { beginActivation(code: nil) }
     }
 
     private func showQuota(_ reply: ProReply) {
         quota = reply.quota?.summary(personal: personal) ?? "လက်ကျန် မသိရသေးပါ။"
+        remaining = reply.quota?.fraction(personal: personal)
         updated = Date()
         stale = false
         message = ""
@@ -244,6 +303,11 @@ struct ProSetup: View {
             Toggle(isOn: Binding(get: { enabled }, set: setEnabled)) {
                 HStack {
                     Text("MBoard Pro")
+                    if personal {
+                        Text("BYOK").font(.caption.bold()).foregroundStyle(Color.accentColor)
+                            .padding(.horizontal, 7).padding(.vertical, 3)
+                            .background(Color.accentColor.opacity(0.12), in: Capsule())
+                    }
                     if busy && !showInvitation {
                         ProgressView().controlSize(.small).accessibilityLabel("Checking registration")
                     }
@@ -252,19 +316,39 @@ struct ProSetup: View {
             .accessibilityIdentifier("togglePro")
             .disabled(busy)
             if enabled {
-                if let updated {
-                    Text(quota).font(.footnote).lineSpacing(noticeSpacing).privacySensitive()
-                    Text((stale ? "အချက်အလက်ဟောင်း · " : "") + updated.formatted(date: .numeric, time: .shortened))
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                Button("လက်ကျန် ပြန်စစ်ရန်") {
-                    task?.cancel()
-                    task = Task { await refreshStatus() }
+                HStack {
+                    VStack(alignment: .leading, spacing: 6) {
+                        if let updated {
+                            Text(quota).font(.footnote).modifier(ProNoticeLayout()).privacySensitive()
+                            if let remaining { ProgressView(value: remaining).accessibilityHidden(true) }
+                            Text((stale ? "အချက်အလက်ဟောင်း · " : "") + updated.formatted(date: .numeric, time: .shortened))
+                                .font(.caption).foregroundStyle(.secondary).modifier(ProNoticeLayout())
+                        } else {
+                            Text("လက်ကျန်").foregroundStyle(.secondary)
+                        }
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                    Button {
+                        task?.cancel()
+                        task = Task { await refreshStatus() }
+                    } label: {
+                        Image(systemName: "arrow.clockwise").frame(width: 44, height: 44)
+                    }.buttonStyle(.borderless).accessibilityLabel("လက်ကျန် ပြန်စစ်ရန်")
                 }
             }
+            Button {
+                task?.cancel()
+                showBYOK = true
+            } label: {
+                HStack {
+                    Label("BYOK", systemImage: "key").foregroundStyle(.primary)
+                    Spacer()
+                    Text(personal ? provider : "Bring Your Own Key").font(.subheadline).foregroundStyle(.secondary)
+                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
+                }
+            }.accessibilityIdentifier("openBYOK").disabled(busy)
             if needsSettings { Button("Open Settings") { openMBoardSystemSettings() } }
         } footer: {
-            if !message.isEmpty { Text(message).lineSpacing(noticeSpacing).accessibilityIdentifier("proMessage") }
+            if !message.isEmpty { Text(message).modifier(ProNoticeLayout()).accessibilityIdentifier("proMessage") }
         }
     }
 
@@ -277,7 +361,7 @@ struct ProSetup: View {
             ProConnection.enabled = false
             enabled = false
         } else if personal && (chosenVoice.isEmpty || chosenWriting.isEmpty) {
-            message = "Model စာရင်းယူပြီး Voice နှင့် Text Model ရွေးပါ။"
+            showBYOK = true
         } else if personal || enrolled {
             beginActivation(code: nil)
         } else {
@@ -312,18 +396,9 @@ struct ProSetup: View {
         do {
             let reply: ProReply
             if personal {
-                let saved = try? ProConnection.profile()
-                let input = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard let provider = catalog?.provider ?? saved?.provider,
-                      let key = input.isEmpty ? saved?.key : input,
-                      key.range(of: #"^sk-or-v1-[A-Za-z0-9_-]{16,160}$"#, options: .regularExpression) != nil,
-                      !chosenVoice.isEmpty, !chosenWriting.isEmpty else { throw ProConnection.Failure.credential }
-                let profile = ProProfile(provider: provider, key: key, voice: chosenVoice, writing: chosenWriting)
+                let profile = try ProConnection.profile()
                 _ = try await ProEnrollment.activate(nil)
                 reply = try await ProConnection.personalCall(.init(op: "status"), profile: profile)
-                try Task.checkCancellation()
-                try ProConnection.save(profile)
-                apiKey = ""
             } else if let code {
                 reply = try await ProEnrollment.activate(code)
             } else {
@@ -334,19 +409,11 @@ struct ProSetup: View {
             try Task.checkCancellation()
             // Registration survives a denied microphone prompt or a failed preferences write.
             showInvitation = false
-            let allowed = await withCheckedContinuation { continuation in
-                AVAudioSession.sharedInstance().requestRecordPermission { continuation.resume(returning: $0) }
-            }
-            try Task.checkCancellation()
-            guard allowed else {
+            guard try await ProEnrollment.prepareDictation() else {
                 needsSettings = true
                 message = "မိုက်ခရိုဖုန်း အသုံးပြုခွင့် လိုအပ်ပါသည်။"
                 return
             }
-            let file = KeyboardPreferences.sharedFile
-            var preferences = KeyboardPreferences.load(from: file)
-            preferences.onDemandDictation = true
-            try preferences.save(to: file)
             updateModels(reply)
             ProConnection.enabled = true
             enabled = true
@@ -381,10 +448,10 @@ private struct ProInvitation: View {
                         .font(.title2.bold())
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier("proInvitationTitle")
-                    Text("ဤစက်တွင် Pro ဖွင့်ရန် Invitation Code ထည့်ပါ။ Code နှင့် စက်၏ Public Key ကို MBoard သို့ ပို့ပါမည်။")
+                    Text("ဤစက်တွင် Pro ဖွင့်ရန် Invitation Code ထည့်ပါ။ Code နှင့် စက်၏ Public Key ကို MBoard သို့ ပို့ပါမည်။ Pro သုံးချိန်တွင် အသံနှင့် ရွေးချယ်ပို့သော စာကို MBoard မှတစ်ဆင့် ပြင်ပ AI ဝန်ဆောင်မှုများသို့ ပို့ပါမည်။")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                        .lineSpacing(5)
+                        .modifier(ProNoticeLayout())
                 }
                 .multilineTextAlignment(.center)
                 .allowsHitTesting(false)
@@ -405,7 +472,7 @@ private struct ProInvitation: View {
                         .font(.footnote)
                         .foregroundStyle(.red)
                         .multilineTextAlignment(.center)
-                        .lineSpacing(4)
+                        .modifier(ProNoticeLayout())
                         .accessibilityIdentifier("proMessage")
                         .allowsHitTesting(false)
                 }
@@ -437,5 +504,293 @@ private struct ProInvitation: View {
         }
         .scrollDismissesKeyboard(.immediately)
         .onAppear { focused = true }
+    }
+}
+
+private struct ProGuide: View {
+    var body: some View {
+        List {
+            Section {
+                ToolGuide.modes.button
+                GuideButton(title: ToolbarTranslationGuide.title, identifier: "ProLanguageTools") {
+                    ToolbarTranslationGuide()
+                }
+            }
+            BurmeseGuideStep(heading: "MBoard Pro", detail: Text("အင်တာနက်ဖြင့် အသံမှ စာပြောင်းခြင်း၊ ဘာသာပြန်ခြင်းနှင့် စာပြင်ခြင်းတို့ကို သုံးနိုင်ပါသည်။ Pro ဖွင့်ပြီး ပထမအကြိမ်တွင် Invitation Code ထည့်ပါ။ ကီးဘုတ်အတွက် Allow Full Access နှင့် မိုက်ခရိုဖုန်းခွင့် လိုပါသည်။"))
+            BurmeseGuideStep(heading: "BYOK · Bring Your Own Key", detail: Text("ကိုယ်ပိုင် API Key သုံးရန် BYOK ကို တို့ပါ။ Provider ရွေး၍ Key ထည့်ပြီး Test Connection ကို နှိပ်ပါ။ ချိတ်ဆက်ပြီးလျှင် Voice Model နှင့် Text Model ရွေးပြီး Use BYOK ကို ဖွင့်ပါ။ နောက်တစ်ကြိမ်တွင် Model ပြောင်းလျှင် အလိုအလျောက် သိမ်းပါမည်။ Invitation Code မလိုပါ။ ကုန်ကျငွေကို သင့် Provider က ကောက်ခံပါမည်။"))
+            BurmeseGuideStep(heading: "လက်ကျန်", detail: Text("နေ့စဉ် လက်ကျန်ရာခိုင်နှုန်းနှင့် ပြန်စမည့်အချိန်ကို Pro အောက်တွင် ကြည့်ပါ။ BYOK သုံးလျှင် Provider က ပေးသော Key အတွက် လက်ကျန်ကို ပြပါမည်။ အကောင့်တစ်ခုလုံး၏ လက်ကျန်နှင့် ကွာနိုင်ပါသည်။"))
+            BurmeseGuideStep(heading: "ကိုယ်ရေးအချက်အလက်", detail: Text("အသံကို Voice Model သို့ ပို့ပါသည်။ ဘာသာပြန်ရန်၊ စာပြင်ရန် သို့မဟုတ် အသံဖြင့် ညွှန်ကြားရန် ရွေးမှသာ မူကြမ်းကို Text Model သို့ ပို့ပါသည်။ Invitation Code ဖြင့် သုံးလျှင် Zero Data Retention လမ်းကြောင်းကိုသာ သုံးပါသည်။ BYOK ဖြင့် သုံးလျှင် ရွေးထားသော Provider ၏ မူဝါဒအရ အချက်အလက်များကို သိမ်းထားနိုင်ပါသည်။ MBoard ဆာဗာတွင် Key၊ အသံနှင့် စာကို မသိမ်းပါ။"))
+        }.navigationTitle("Pro Guide").navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct BYOKSetup: View {
+    let active: Bool
+    let apply: (ProProfile, ProReply) -> Void
+    let stop: (Bool) -> Void
+    let read: () -> (ProProfile?, Bool)
+    let save: (ProProfile?) throws -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var saved: ProProfile?
+    @State private var hasSavedKey = false
+    @State private var provider = BYOKTest.providers[0]
+    @State private var input = ""
+    @State private var loaded = false
+    @State private var refresh: Task<Void, Never>?
+    @State private var refreshing = false
+    @State private var confirmPolicy = false
+    @State private var tested: ProReply?
+    @State private var voice = ""
+    @State private var writing = ""
+    @State private var message = ""
+    @State private var needsSettings = false
+    @State private var confirming = false
+    @State private var picker: BYOKModelList?
+    @State private var task: Task<Void, Never>?
+    @FocusState private var focused: Bool
+
+    private var policy: String {
+        switch provider {
+        case "Google Gemini": return "Google က အသံနှင့် စာကို သိမ်းထားနိုင်ပြီး အခမဲ့သုံးလျှင် AI လေ့ကျင့်ရန်ပါ သုံးနိုင်ပါသည်။"
+        case "Hugging Face": return "Inference Providers ခွင့်ပါသော Token ကို သုံးပါ။ Hugging Face မှတစ်ဆင့် အသုံးပြုသော Provider များက အသံနှင့် စာကို သိမ်းထားနိုင်ပါသည်။"
+        default: return "\(provider) ၏ မူဝါဒအရ အသံနှင့် စာကို သိမ်းထားနိုင်ပါသည်။"
+        }
+    }
+
+    private var existing: ProProfile? { saved?.provider == provider ? saved : nil }
+    private var key: String {
+        input.isEmpty ? existing?.key ?? "" : input.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var showingSaved: Bool { existing != nil && input.isEmpty }
+    private var selected: Bool { active && showingSaved }
+    private var validModels: Bool {
+        guard let options = tested?.catalog else { return false }
+        return options.voices.contains(voice) && options.writings.contains(writing)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                credentials
+                if showingSaved || tested != nil {
+                    Section {
+                        modelRow("Voice Model", tested?.catalog?.voices ?? [], $voice)
+                        modelRow("Text Model", tested?.catalog?.writings ?? [], $writing)
+                    } footer: {
+                        if refreshing {
+                            ProgressView().controlSize(.small).accessibilityLabel("Refreshing models")
+                        } else if tested != nil && !validModels {
+                            Text("ရွေးထားသော Model မရနိုင်တော့ပါ။ အသစ်ပြန်ရွေးပါ။").modifier(ProNoticeLayout())
+                        }
+                    }
+                    Section {
+                        Toggle("Use BYOK", isOn: Binding(get: { selected }, set: { on in
+                            if on { task = Task { await commit() } }
+                            else { stop(false) }
+                        }))
+                        .disabled(!selected && !validModels)
+                        .accessibilityIdentifier("useBYOK")
+                    } footer: {
+                        if !selected {
+                            Text("Use BYOK ဖွင့်လျှင် အသံနှင့် ရွေးချယ်ပို့သော စာကို \(provider) သို့ ပို့ရန် သဘောတူပါသည်။ သင့် Key မှ ကုန်ကျနိုင်ပြီး Zero Data Retention ကို အာမမခံပါ။")
+                                .modifier(ProNoticeLayout())
+                        }
+                    }
+                }
+                if !message.isEmpty {
+                    Section {
+                        Text(message).font(.footnote).modifier(ProNoticeLayout()).foregroundStyle(.red)
+                            .accessibilityIdentifier("byokMessage")
+                        if showingSaved && tested == nil && !refreshing {
+                            Button("Retry") { refreshSaved() }
+                        }
+                        if needsSettings { Button("Open Settings") { openMBoardSystemSettings() } }
+                    }
+                }
+                if showingSaved || (saved == nil && hasSavedKey) {
+                    Section {
+                        Button("Delete Key", role: .destructive) { confirming = true }
+                            .accessibilityIdentifier("deleteBYOK")
+                            .confirmationDialog("Delete Key?", isPresented: $confirming, titleVisibility: .visible) {
+                                Button("Delete Key", role: .destructive) { remove() }
+                            } message: {
+                                Text("ဤစက်မှသာ Key ကို ဖျက်ပါမည်။ Provider တွင် Key မပျက်ပါ။")
+                            }
+                    }
+                }
+            }
+            .disabled(task != nil)
+            .sheet(item: $picker, onDismiss: {
+                if showingSaved, validModels, let saved, saved.providerPolicy != true,
+                   saved.voice != voice || saved.writing != writing { confirmPolicy = true }
+            }) { $0 }
+            .alert("Change BYOK Models?", isPresented: $confirmPolicy) {
+                Button("Cancel", role: .cancel) { restoreModels() }
+                Button("Save Changes") { saveModels() }
+            } message: {
+                Text("မော်ဒယ်ပြောင်းလျှင် \(provider) ၏ မူဝါဒအတိုင်း အသံနှင့် စာကို သိမ်းထားနိုင်ပါသည်။ Zero Data Retention ကို အာမမခံပါ။")
+            }
+            .navigationTitle("BYOK").navigationBarTitleDisplayMode(.inline)
+            .toolbar { SheetCloseItem(identifier: "closeBYOK") { task?.cancel(); dismiss() } }
+            .onAppear {
+                guard !loaded else { return }
+                loaded = true
+                (saved, hasSavedKey) = read()
+                if let saved, BYOKTest.providers.contains(saved.provider) {
+                    provider = saved.provider
+                    refreshSaved()
+                }
+            }
+            .onDisappear {
+                task?.cancel()
+                refresh?.cancel()
+                input = ""
+                saved = nil
+            }
+        }
+    }
+
+    private var credentials: some View {
+        Section {
+            Picker("Provider", selection: Binding(get: { provider }, set: { name in
+                guard provider != name else { return }
+                provider = name
+                input = ""
+                invalidate()
+            })) {
+                ForEach(BYOKTest.providers, id: \.self) { Text($0) }
+            }.accessibilityIdentifier("byokProvider")
+            SecureField(existing.map { "API Key   ••••\($0.key.suffix(4))" } ?? "API Key",
+                        text: Binding(get: { input }, set: { input = $0; invalidate() }))
+                .accessibilityIdentifier("personalKey")
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                .privacySensitive().focused($focused).submitLabel(.done)
+                .onSubmit { focused = false }
+            if !showingSaved {
+                if tested != nil {
+                    Label("Connected", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                } else {
+                    Button {
+                        focused = false
+                        task = Task { await test() }
+                    } label: {
+                        HStack {
+                            Text("Test Connection")
+                            if task != nil { ProgressView() }
+                        }
+                    }.disabled(key.isEmpty).accessibilityIdentifier("testConnection")
+                }
+            }
+        } footer: {
+            Text("API Key ကို ဤဖုန်းတွင်သာ သိမ်းပါသည်။ MBoard ဆာဗာမှတစ်ဆင့် \(provider) သို့ လုံခြုံစွာ ပို့ပြီး ဆာဗာတွင် မသိမ်းပါ။ \(policy)")
+                .font(.footnote).modifier(ProNoticeLayout())
+        }
+    }
+
+    private func modelRow(_ title: String, _ options: [String], _ selection: Binding<String>) -> some View {
+        Button {
+            focused = false
+            picker = BYOKModelList(id: title, options: options, selected: selection.wrappedValue) { id in
+                guard selection.wrappedValue != id else { return }
+                selection.wrappedValue = id
+                if showingSaved && validModels && saved?.providerPolicy == true { saveModels() }
+            }
+        } label: {
+            HStack {
+                Text(title).foregroundStyle(.primary)
+                Spacer()
+                Text(verbatim: modelName(selection.wrappedValue))
+                    .foregroundStyle(.secondary).multilineTextAlignment(.trailing)
+                if !options.isEmpty { Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary) }
+            }.contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(options.isEmpty)
+        .accessibilityIdentifier("choose" + title)
+    }
+
+    private func restoreModels() {
+        voice = existing?.voice ?? ""
+        writing = existing?.writing ?? ""
+    }
+
+    private func saveModels() {
+        guard showingSaved, let existing, validModels else { return }
+        let profile = ProProfile(provider: provider, key: existing.key, voice: voice, writing: writing, providerPolicy: true)
+        do {
+            try save(profile)
+            saved = profile
+            message = ""
+        } catch {
+            restoreModels()
+            message = ProConnection.message(error)
+        }
+    }
+
+    private func invalidate() {
+        refresh?.cancel()
+        refreshing = false
+        tested = nil
+        message = ""
+        needsSettings = false
+        if showingSaved { refreshSaved() }
+    }
+
+    private func refreshSaved() {
+        restoreModels()
+        refreshing = true
+        message = ""
+        refresh = Task { await test() }
+    }
+
+    @MainActor private func test() async {
+        let returning = showingSaved
+        defer {
+            if !Task.isCancelled {
+                if returning { refreshing = false } else { task = nil }
+            }
+        }
+        let candidate = BYOKTest(provider: provider, key: key)
+        do {
+            let reply = try await ProEnrollment.testConnection(candidate, saved: returning)
+            try Task.checkCancellation()
+            guard let options = reply.catalog, provider == candidate.provider, key == candidate.key else { return }
+            if !returning {
+                voice = existing?.voice ?? options.voices.first ?? ""
+                writing = existing?.writing ?? options.writings.first ?? ""
+            }
+            tested = reply
+            message = ""
+        } catch {
+            if !Task.isCancelled { message = ProConnection.message(error) }
+        }
+    }
+
+    @MainActor private func commit() async {
+        defer { task = nil }
+        guard let reply = tested, reply.quota != nil, reply.catalog?.provider == provider, validModels else { return }
+        do {
+            guard try await ProEnrollment.prepareDictation() else {
+                needsSettings = true
+                message = "မိုက်ခရိုဖုန်း အသုံးပြုခွင့် လိုအပ်ပါသည်။"
+                return
+            }
+            try Task.checkCancellation()
+            let profile = ProProfile(provider: provider, key: key, voice: voice, writing: writing, providerPolicy: true)
+            try save(profile)
+            apply(profile, reply)
+        } catch {
+            if !Task.isCancelled { message = ProConnection.message(error) }
+        }
+    }
+
+
+    private func remove() {
+        do {
+            try save(nil)
+            stop(true)
+        } catch { message = ProConnection.message(error) }
     }
 }
