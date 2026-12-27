@@ -56,9 +56,12 @@ internal open class ProCapture(
     private fun record(vad: Silero?): String? {
         val previews = lazy { SpeechPasses(app, previewStop, Phrase.PRO_SECONDS) }
         val mic = app.microphone()
-        val rate = mic.sampleRate
-        val data = ShortArray(rate / 40)
+        var scratch: ShortArray? = null
         try {
+            val rate = mic.sampleRate
+            val data = ShortArray(rate / 40).also { scratch = it }
+            // A stop or field change may arrive while AudioRecord opens.
+            if (cancelled || stopping) return null
             mic.startRecording()
             check(mic.recordingState == AudioRecord.RECORDSTATE_RECORDING)
             var lastMeter = 0L
@@ -106,11 +109,12 @@ internal open class ProCapture(
             }
             return null
         } finally {
-            data.fill(0)
+            scratch?.fill(0)
             runCatching { mic.stop() }
-            mic.release()
-            previewStop.cancel()
-            if (previews.isInitialized()) previews.value.close()
+            try { mic.release() } finally {
+                previewStop.cancel()
+                if (previews.isInitialized()) previews.value.close()
+            }
         }
     }
 }

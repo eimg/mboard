@@ -99,6 +99,7 @@ internal class Listening(context: Context, private val limit: Int, private val r
         try {
             val phrase = Silero.open(app).use { vad ->
                 stop.checkActive()
+                if (finish) return VoiceUpdate.Problem(VoiceUpdate.Problem.INSUFFICIENT_SPEECH)
                 val mic = app.microphone()
                 var scratch: ShortArray? = null
                 val phrase: Phrase
@@ -107,6 +108,7 @@ internal class Listening(context: Context, private val limit: Int, private val r
                     val data = ShortArray(rate / 40).also { scratch = it }
                     phrase = Phrase(rate, limit, vad).also { owned = it }
                     stop.checkActive()
+                    if (finish) return VoiceUpdate.Problem(VoiceUpdate.Problem.INSUFFICIENT_SPEECH)
                     mic.startRecording()
                     check(mic.recordingState == AudioRecord.RECORDSTATE_RECORDING)
                     val start = SystemClock.elapsedRealtime()

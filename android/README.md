@@ -249,6 +249,8 @@ Look for `smoke=PASS` and instrumentation code `-1` for each suite. The first co
 
 ## Verify speech
 
+Run `./gradlew :app:testDebugUnitTest --tests '*CaptureLifecycleTest'` to check Stop, cancellation and failed setup while opening a recorder. This uses a simulated microphone for offline and Pro dictation.
+
 `VisualTest.workspaceFitsEveryStateOnNarrowKeyboards` checks each Language Tools row at phone and minimum floating widths, including Stop and section progress during translation. It checks that a multiline Burmese paste shrinks and scrolls, then returns to larger text on resize or Undo. It also checks that the Japanese voice setup action opens the voice installer without sending any text. `ReviewTest.lateTranslationCannotReturnAfterStopOrClose` checks cancellation and late results in Offline and Pro modes.
 
 `VisualTest.recordingAndReviewFitTheNarrowToolbar` checks that the Burmese notices for quiet, short and unrecognized speech fit on one line at floating width. `ReviewTest` checks that silence stays local and shows a different notice from an empty Pro transcript.
