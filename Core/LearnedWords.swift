@@ -78,9 +78,12 @@ struct LearnedWords: Codable {
            let weakest = choices.indices.min(by: { choices[$0].score(at: time) < choices[$1].score(at: time) }) {
             choices.remove(at: weakest)
         }
+        // Bound persisted counts before adding. A damaged Int.max would
+        // otherwise overflow before the saturation check can run.
+        let previousCount = min(255, max(0, old?.typedCount ?? 0))
         let hasPick = !typed || (old.map { $0.picked ?? true } ?? false)
         choices.append(Choice(word: word, language: (regional?.rawValue ?? language.rawValue), weight: priorScore + increment, lastPicked: time,
-                              typedCount: min(255, (old?.typedCount ?? 0) + (typed ? 1 : 0)), picked: hasPick,
+                              typedCount: min(255, previousCount + (typed ? 1 : 0)), picked: hasPick,
                               personalCase: intentionalCase ? word : old?.personalCase,
                               predecessors: contexts.isEmpty ? nil : contexts))
     }

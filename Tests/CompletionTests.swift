@@ -322,6 +322,20 @@ final class CompletionTests: XCTestCase {
         XCTAssertNil(mixed?.previous)
     }
 
+    func testDamagedTypedCountCannotOverflowWhenTheWordIsUsedAgain() throws {
+        let date = Date()
+        let item: [String: Any] = ["word": "sample", "language": Language.english.rawValue,
+                                   "weight": 1, "lastPicked": date.timeIntervalSinceReferenceDate,
+                                   "typedCount": Int.max, "picked": true]
+        let data = try JSONSerialization.data(withJSONObject: ["choices": [item]])
+        var words = try JSONDecoder().decode(LearnedWords.self, from: data)
+        words.record("sample", language: .english, typed: true, at: date)
+        let saved = try JSONEncoder().encode(words)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: saved) as? [String: [[String: Any]]])
+        XCTAssertEqual(object["choices"]?.first?["typedCount"] as? Int, 255)
+        XCTAssertEqual(words.ranked(for: .english, at: date), ["sample"])
+    }
+
     func testReadsLegacyHistoryAndPersistsTypedPairCounts() async throws {
         let suite = "com.eimg.mboard.tests." + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
