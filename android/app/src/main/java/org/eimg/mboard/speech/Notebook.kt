@@ -20,7 +20,8 @@ internal data class Note(val id: Long, val created: Long, val body: String, val 
 }
 
 /** MSpeech notes only. Use the original id and text for conflict detection. */
-internal class Notebook(app: Context) : SQLiteOpenHelper(app, "voice-notes.db", null, 4) {
+// SQLiteOpenHelper only implements AutoCloseable from API 29. Keep use {} safe on 26–28.
+internal class Notebook(app: Context) : SQLiteOpenHelper(app, "voice-notes.db", null, 4), java.io.Closeable {
     private val directory = NoteAudio.directory(app)
     private fun createAudioColumns(db: SQLiteDatabase) {
         db.execSQL("ALTER TABLE notes ADD COLUMN audio TEXT")
