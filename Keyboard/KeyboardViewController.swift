@@ -451,7 +451,10 @@ final class KeyboardViewController: UIInputViewController {
         let layout = EnglishFieldLayout(textDocumentProxy.keyboardType)
         let fieldChanged = document != nil && document != fieldDocument
         let layoutChanged = layout != fieldLayout
-        if fieldChanged { languageMenu?.removeFromSuperview() }
+        if fieldChanged {
+            languageMenu?.removeFromSuperview()
+            if repeatingDelete != nil { cancelGestures() }
+        }
         if let document { fieldDocument = document }
         fieldLayout = layout
         if language == .english || symbolPage == .numpad, !isSearchingEmoji, fieldChanged || layoutChanged {
@@ -941,6 +944,7 @@ final class KeyboardViewController: UIInputViewController {
     @objc private func hostBecameInactive(_ notification: Notification) {
         guard isCurrentHost(notification) else { return }
         hostIsActive = false
+        if repeatingDelete != nil { cancelGestures() }
         cancelOfflineHold()
         stopPasteMonitor()
         languageMenu?.removeFromSuperview()
@@ -1820,9 +1824,24 @@ final class KeyboardViewController: UIInputViewController {
         switch gesture.state {
         case .began:
             cancelGestures()
+            guard hostIsActive, viewIfLoaded?.window != nil,
+                  let document = HostContext.identifier(textDocumentProxy) else { return }
             playKeyFeedback()
-            repeatingDelete = Timer.scheduledTimer(withTimeInterval: 0.085, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated { self?.backspace() }
+            let searching = isSearchingEmoji
+            repeatingDelete = Timer.scheduledTimer(withTimeInterval: 0.085, repeats: true) { [weak self] timer in
+                MainActor.assumeIsolated {
+                    guard let self, self.repeatingDelete === timer else { timer.invalidate(); return }
+                    // The host can transfer focus without dismissing a Burmese layout.
+                    // Only the initial press may delete an existing host selection.
+                    guard self.hostIsActive, self.viewIfLoaded?.window != nil,
+                          HostContext.identifier(self.textDocumentProxy) == document,
+                          self.isSearchingEmoji == searching,
+                          searching || self.textDocumentProxy.selectedText?.isEmpty != false else {
+                        self.cancelGestures()
+                        return
+                    }
+                    self.backspace()
+                }
             }
             backspace()
         case .ended, .cancelled, .failed:
