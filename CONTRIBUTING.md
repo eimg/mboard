@@ -140,7 +140,7 @@ On a disposable phone, run `TypingTests/testOfflineToolsAndGuides` for the downl
 - For paste and Saved Text, run `testQuickPasteToolbarAndUndo`, `testSaveInAppAndInsertTwiceFromKeyboard` and the provider and review cases in `DirectTranslationTests`. Try permission denial and a host change during paste.
 - Run `TypingTests/testDockedKeyboardPosition` on a portrait phone simulator with default position to check Cancel, saving a lift, stable key height and typing. Check both orientations with `KeyboardSizingTests` and `KeyboardToolsTests`.
 - Check compact and tablet sizing with `KeyboardSizingTests`, `testKeyboardHeightAcrossLayersSearchRotationAndRelaunch` and `testTabletTypingSizeSurvivesLayersSearchAndRotation`. Run `KeyAppearanceTests` for taps in the wider English gaps, label limits, the saved label size before first layout and resizing rebuilt keys at the same height. Use `testTabletToolbarAndSpace` for tablet actions and language switching by hold and tap. When both globes share the row, check that only the one beside Space has the MBoard mark. Check the plain language globe on a Face ID iPhone. Check Burmese marks and alternate choices at narrow widths and with accessibility settings enabled.
-- For themes, run `testThemesSyncBetweenAppAndKeyboard` for selection across app, extension and relaunch. Inspect changed artwork or wording during development. Keep only functional assertions.
+- For themes, run `swift test --filter CoreTests.testPhoto` for photo replacement, interrupted saves and cleanup with an unreadable catalog. Run `testThemesSyncBetweenAppAndKeyboard` for selection across app, extension and relaunch. Inspect changed artwork or wording during development. Keep only functional assertions.
 
 ### MSpeech Lite
 

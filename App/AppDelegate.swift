@@ -10,6 +10,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         ProEnrollment.prepareDevelopmentPhone()
         #endif
         _ = VoiceDownloads.shared // Migrate installed voices even if the manager is never opened.
+        DispatchQueue.global(qos: .utility).async { CustomColorTheme.recoverPhotos() }
         return true
     }
 

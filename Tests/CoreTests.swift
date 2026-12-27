@@ -439,6 +439,40 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(try CustomColorTheme.load(from: catalog), [other])
     }
 
+    func testPhotoThemeRecoveryOnlyRemovesUnreferencedCopiesAfterAnInterruption() throws {
+        let files = FileManager.default
+        let directory = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try files.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? files.removeItem(at: directory) }
+        let catalog = directory.appendingPathComponent("color-themes.json")
+        let current = ThemePhoto(averageRGB: 0)
+        let saved = CustomColorTheme(photo: current)
+        try saved.write(photoData: Data([1]), to: catalog)
+        let validCatalog = try Data(contentsOf: catalog)
+        // A replacement can be interrupted on either side of publishing the catalog.
+        let leftover = ThemePhoto(averageRGB: 0).file(in: directory)
+        let unrelated = directory.appendingPathComponent("theme-photo-other.jpg")
+        let folder = ThemePhoto(averageRGB: 0).file(in: directory)
+        try files.createDirectory(at: folder, withIntermediateDirectories: false)
+        try Data([2]).write(to: leftover)
+        try Data([3]).write(to: unrelated)
+
+        try Data("broken".utf8).write(to: catalog)
+        CustomColorTheme.recoverPhotos(from: catalog)
+        XCTAssertEqual(try Data(contentsOf: leftover), Data([2]))
+        try files.removeItem(at: catalog)
+        CustomColorTheme.recoverPhotos(from: catalog)
+        XCTAssertEqual(try Data(contentsOf: leftover), Data([2]))
+
+        try validCatalog.write(to: catalog)
+        CustomColorTheme.recoverPhotos(from: catalog)
+        XCTAssertFalse(files.fileExists(atPath: leftover.path))
+        XCTAssertEqual(try Data(contentsOf: current.file(in: directory)), Data([1]))
+        XCTAssertEqual(try Data(contentsOf: unrelated), Data([3]))
+        XCTAssertTrue(files.fileExists(atPath: folder.path))
+        XCTAssertEqual(try CustomColorTheme.load(from: catalog), [saved])
+    }
+
     func testPhotoCropFillsViewportAndRespectsPosition() {
         var photo = ThemePhoto(averageRGB: 0x102030)
         let portrait = CGSize(width: 100, height: 200)

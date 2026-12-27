@@ -16,8 +16,18 @@ struct ThemePhoto: Codable, Equatable {
         KeyboardPreferences.sharedFile.map { file(in: $0.deletingLastPathComponent()) }
     }
 
+    private static let prefix = "theme-photo-"
+
     func file(in directory: URL) -> URL {
-        directory.appendingPathComponent("theme-photo-" + id.uuidString + ".jpg")
+        directory.appendingPathComponent(Self.prefix + id.uuidString + ".jpg")
+    }
+
+    static func copyID(_ file: URL) -> UUID? {
+        guard file.pathExtension == "jpg" else { return nil }
+        let stem = file.deletingPathExtension().lastPathComponent
+        guard stem.hasPrefix(prefix), let id = UUID(uuidString: String(stem.dropFirst(prefix.count))),
+              stem == prefix + id.uuidString else { return nil }
+        return id
     }
 
     /// Visible portion of the source, in unit coordinates. The saved position
@@ -63,10 +73,33 @@ struct CustomColorTheme: Codable, Equatable, Identifiable {
     }
 
     // Only the containing app edits this library. The keyboard reads it without Full Access.
+    private static let photoLock = NSLock()
+
+    private static func readCatalog(_ file: URL) throws -> [Self] {
+        try JSONDecoder().decode([Self].self, from: Data(contentsOf: file))
+    }
+
+    // A stop between the two atomic writes, or before removing the old photo,
+    // can leave an unreferenced JPEG. Never infer an empty catalog on read failure.
+    static func recoverPhotos(from file: URL? = Self.file) {
+        photoLock.lock()
+        defer { photoLock.unlock() }
+        guard let file, let themes = try? readCatalog(file) else { return }
+        let retained = Set(themes.compactMap { $0.photo?.id })
+        let files = FileManager.default
+        guard let copies = try? files.contentsOfDirectory(at: file.deletingLastPathComponent(),
+                                                          includingPropertiesForKeys: nil) else { return }
+        for copy in copies {
+            guard let id = ThemePhoto.copyID(copy), !retained.contains(id),
+                  (try? copy.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { continue }
+            try? files.removeItem(at: copy)
+        }
+    }
+
     static func load(from file: URL? = Self.file) throws -> [Self] {
         guard let file else { throw CocoaError(.fileNoSuchFile) }
         do {
-            return try JSONDecoder().decode([Self].self, from: Data(contentsOf: file))
+            return try readCatalog(file)
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
             return []
         }
@@ -74,6 +107,8 @@ struct CustomColorTheme: Codable, Equatable, Identifiable {
 
     func write(deleting: Bool = false, photoData: Data? = nil, to file: URL? = Self.file) throws {
         guard let file else { throw CocoaError(.fileNoSuchFile) }
+        Self.photoLock.lock()
+        defer { Self.photoLock.unlock() }
         let directory = file.deletingLastPathComponent()
         var themes = try Self.load(from: file)
         let previous = themes.first(where: { $0.id == id })?.photo
@@ -87,6 +122,10 @@ struct CustomColorTheme: Codable, Equatable, Identifiable {
         let photoFile = photo?.file(in: directory)
         if let photoData {
             guard !deleting, let photoFile else { throw CocoaError(.fileWriteInvalidFileName) }
+            // Recovery needs a valid catalog even if the very first save stops here.
+            if !FileManager.default.fileExists(atPath: file.path) {
+                try Data("[]".utf8).write(to: file, options: .atomic)
+            }
             try photoData.write(to: photoFile, options: .atomic)
         } else if !deleting, let photoFile, !FileManager.default.fileExists(atPath: photoFile.path) {
             throw CocoaError(.fileReadNoSuchFile)
