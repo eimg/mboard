@@ -198,7 +198,7 @@ internal open class ProClient(private val context: Context?) {
         JSONObject().put("op", "style").put("draft", draft).put("style", style))
 
     private fun post(path: String, request: JSONObject): JSONObject {
-        check(!cancelled)
+        check(!cancelled && prefs?.proSession == session)
         val body = request.toString().replace("\\/", "/").toByteArray()
         val time = System.currentTimeMillis() / 1000
         val nonce = UUID.randomUUID().toString().replace("-", "")
@@ -227,12 +227,12 @@ internal open class ProClient(private val context: Context?) {
             }
             check(!cancelled)
             http.outputStream.use {
-                check(!cancelled)
                 if (path == "/v1/voice" && prefs != null && request.getString("op") != "testKey") {
                     check(prefs.personal == (request.getString("op") == "personal"))
                     val operation = request.optJSONObject("request") ?: request
-                    check(operation.getString("op") == "status" || (prefs.proEnabled && prefs.proSession == session))
+                    check(operation.getString("op") == "status" || prefs.proEnabled)
                 }
+                check(!cancelled && prefs?.proSession == session)
                 it.write(body)
             }
             if (http.responseCode != 200) throw ProError(http.responseCode)

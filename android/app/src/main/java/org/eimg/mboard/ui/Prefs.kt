@@ -118,6 +118,7 @@ internal class Prefs(context: Context) {
         get() = data.contains(PERSONAL)
         set(value) {
             data.edit().putBoolean(PRO_ENABLED, false).apply {
+                putLong(PRO_SESSION, proSession + 1)
                 if (value) {
                     if (!personal) putBoolean(RESUME_INVITATION, proEnabled)
                     putBoolean(PERSONAL, false)
@@ -132,9 +133,9 @@ internal class Prefs(context: Context) {
     var proEnabled: Boolean
         get() = flag(if (personal) PERSONAL else PRO_ENABLED)
         set(value) {
-            data.edit().putBoolean(if (personal) PERSONAL else PRO_ENABLED, value).apply {
-                if (value) putLong(PRO_SESSION, proSession + 1)
-            }.apply()
+            // Even an opt-out while Pro is still off cancels a pending activation.
+            data.edit().putBoolean(if (personal) PERSONAL else PRO_ENABLED, value)
+                .putLong(PRO_SESSION, proSession + 1).apply()
         }
     var keyboardDictation: Boolean
         get() = flag("voice", true)

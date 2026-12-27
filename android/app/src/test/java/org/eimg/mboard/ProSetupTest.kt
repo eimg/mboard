@@ -311,6 +311,69 @@ class ProSetupTest {
         }
     }
 
+    @Test fun statusRejectionCannotDisableANewerActivationOfTheSameSource() {
+        prefs.proEnabled = true
+        Robolectric.buildActivity(ProSetup::class.java).use {
+            val started = CountDownLatch(1)
+            val respond = CountDownLatch(1)
+            lateinit var worker: Thread
+            it.get().makeClient = {
+                object : ProClient() {
+                    override fun checkRegistration(resume: Boolean): JSONObject {
+                        worker = Thread.currentThread()
+                        started.countDown()
+                        check(respond.await(5, TimeUnit.SECONDS))
+                        throw ProError(410)
+                    }
+                }
+            }
+            it.setup()
+            assertTrue(started.await(2, TimeUnit.SECONDS))
+            prefs.proEnabled = false
+            prefs.proEnabled = true
+            respond.countDown()
+            worker.join(2000)
+            assertFalse(worker.isAlive)
+            main.idle()
+            assertTrue(prefs.proEnabled)
+            assertTrue(prefs.flag("proEnrolled"))
+            assertTrue(getLatestAlertDialog()?.isShowing != true)
+        }
+    }
+
+    @Test fun permissionResultCannotOverrideANewerOptOut() {
+        checkLateGrant {
+            // Another settings instance enabled Pro, then switched it off.
+            prefs.proEnabled = true
+            prefs.proEnabled = false
+        }
+    }
+
+    @Test fun permissionResultRespectsTurningOffKeyboardDictation() {
+        checkLateGrant { prefs.keyboardDictation = false }
+        assertFalse(prefs.keyboardDictation)
+    }
+
+    private fun checkLateGrant(change: () -> Unit) {
+        shadowOf(app).denyPermissions(RECORD_AUDIO)
+        prefs.set("proEnrolled", true)
+        Robolectric.buildActivity(ProSetup::class.java).setup().use {
+            val screen = it.get()
+            screen.makeClient = {
+                object : ProClient() {
+                    override fun checkRegistration(resume: Boolean) = reply
+                }
+            }
+            screen.toggle.performClick()
+            settle { shadowOf(screen).lastRequestedPermission != null }
+            change()
+            shadowOf(app).grantPermissions(RECORD_AUDIO)
+            screen.onRequestPermissionsResult(1, arrayOf(RECORD_AUDIO), intArrayOf(0))
+            assertFalse(prefs.proEnabled)
+            assertFalse(screen.toggle.isChecked)
+        }
+    }
+
     @Test fun disablingDuringStatusRefreshIgnoresLateRejection() {
         prefs.proEnabled = true
         Robolectric.buildActivity(ProSetup::class.java).use {

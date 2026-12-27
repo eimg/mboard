@@ -42,7 +42,13 @@ class ProSetup : MBoardActivity() {
     private var snapshot = ""
     private var stale = false
     internal lateinit var credential: BYOKStore
-    private var awaitingPermission = false
+    private val awaitingPermission get() = commitAfterPermission != null
+
+    private fun discardStaleSetup() {
+        snapshot = ""
+        dialog?.dismiss()
+        update()
+    }
 
     // Earlier versions only saved these model labels after a successful registration.
     // This hint chooses the next screen. Only a signed server response enables Pro.
@@ -358,11 +364,7 @@ class ProSetup : MBoardActivity() {
                 closeKeyDialog(sheet)
                 enable()
             }
-            if (canRecord()) commit() else {
-                commitAfterPermission = ::commit
-                awaitingPermission = true
-                requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 1)
-            }
+            withMicrophone(::commit)
         }
 
         fun renderModels() {
@@ -521,7 +523,6 @@ class ProSetup : MBoardActivity() {
         client?.cancel()
         client = null
         commitAfterPermission = null
-        awaitingPermission = false
         sheet.dismiss()
     }
 
@@ -609,6 +610,7 @@ class ProSetup : MBoardActivity() {
         val call = makeClient()
         client = call
         update()
+        val started = prefs.proSession
         val personal = prefs.personal
         call.request(Handler(mainLooper), {
             if (personal) {
@@ -617,7 +619,7 @@ class ProSetup : MBoardActivity() {
         }) done@{ result ->
             if (isFinishing || isDestroyed || client !== call) return@done
             client = null
-            if (personal != prefs.personal || (refresh && !prefs.proEnabled)) return@done update()
+            if (prefs.proSession != started || (refresh && !prefs.proEnabled)) return@done discardStaleSetup()
             val response = result.getOrElse {
                 val error = it as? ProError ?: ProError(0)
                 if (failed != null) {
@@ -645,12 +647,19 @@ class ProSetup : MBoardActivity() {
                 .apply()
             if (refresh) return@done update()
             dialog?.dismiss()
-            if (canRecord()) enable() else {
-                awaitingPermission = true
-                update()
-                requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 1)
-            }
+            withMicrophone(::enable)
         }
+    }
+
+    private fun withMicrophone(commit: () -> Unit) {
+        if (canRecord()) return commit()
+        // A grant authorizes only the settings action that requested it.
+        val started = prefs.proSession
+        commitAfterPermission = {
+            if (prefs.proSession == started) commit() else discardStaleSetup()
+        }
+        update()
+        requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 1)
     }
 
     private fun enable() {
@@ -661,16 +670,12 @@ class ProSetup : MBoardActivity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, results: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, results)
-        if (requestCode == 1 && awaitingPermission) {
-            awaitingPermission = false
-            val commit = commitAfterPermission
-            commitAfterPermission = null
-            if (canRecord()) {
-                if (commit != null) commit() else enable()
-            } else {
-                dialog?.dismiss()
-                update("Settings တွင် MBoard → Permissions → Microphone ကို ဖွင့်ပါ။")
-            }
+        if (requestCode != 1) return
+        val commit = commitAfterPermission ?: return
+        commitAfterPermission = null
+        if (canRecord()) commit() else {
+            dialog?.dismiss()
+            update("Settings တွင် MBoard → Permissions → Microphone ကို ဖွင့်ပါ။")
         }
     }
 
