@@ -2482,8 +2482,11 @@ final class KeyboardViewController: UIInputViewController {
         if allowsAutomaticWordSpacing, language.needsWordSpace(before: value, at: suggestionContext) {
             // Commit the separator outside the Burmese marked syllable.
             guard finishComposition() else { return }
-            _ = capitalizePronoun(before: " ", at: editHost.context)
+            guard let edit = capitalizePronoun(before: " ", at: editHost.context) else { return }
             editHost.insert(" ")
+            let spaced = editHost.context
+            guard spaced == edit.context || spaced.matchesCaret(in: edit.context,
+                before: (edit.context.before ?? "") + " ", after: edit.context.after ?? "") else { return }
         }
         editor.type(value, correctingAA: usesBurmeseComposition && correctsAA, mayReviseWa: mayReviseWa,
                     regional: regional, in: editHost)
@@ -2634,14 +2637,15 @@ final class KeyboardViewController: UIInputViewController {
                 return
             }
             cancelAutomaticUndo()
-            let edit = capitalizePronoun(before: " ", at: HostContext(proxy))
+            // A failed shortcut expansion can still have edited the host.
+            guard HostContext(proxy) == context, let edit = capitalizePronoun(before: " ", at: context) else { return }
             if (language == .burmese || fieldLayout.usesSentenceShortcuts),
                let separator = doubleSpace.separator(for: language, at: edit.context) {
                 caseChoice = nil
                 typingHistory.observe(edit.context)
                 finishTypingHistory()
-                proxy.deleteBackward()
-                proxy.insertText(separator)
+                let match = TextReplacementMatch(input: " ", replacement: separator)
+                _ = match.replace(at: edit.context, in: editHost)
             } else {
                 insertAndObserve(" ", at: edit.context, originalSpelling: edit.original)
             }
@@ -2701,13 +2705,15 @@ final class KeyboardViewController: UIInputViewController {
         allowsEnglishWordEdits && textDocumentProxy.permitsPersonalSuggestions
     }
 
-    private func capitalizePronoun(before input: String, at context: HostContext) -> (context: HostContext, original: String?) {
+    private func capitalizePronoun(before input: String, at context: HostContext) -> (context: HostContext, original: String?)? {
         guard capitalizationStyle != .off, context.before?.last == "i", allowsAutomaticWordSpacing,
               caseChoice?.action(at: context) != .keepSpelling,
               textDocumentProxy.autocapitalizationType != .some(.none),
               let pronoun = EnglishToken.standalonePronoun(at: context, before: input) else { return (context, nil) }
         let changed = pronoun.replace(with: "I", at: context, in: editHost)
-        return (editHost.context, changed ? pronoun.word : nil)
+        let current = editHost.context
+        guard changed || current == context else { return nil }
+        return (current, changed ? pronoun.word : nil)
     }
 
     private func insertHostText(_ value: String, applyingWordSpacing: Bool = false) {
@@ -2720,7 +2726,7 @@ final class KeyboardViewController: UIInputViewController {
              (language == .english && deferredSpace.consume(before: value, at: context)))
         deferredSpace = DeferredEnglishSpace()
         let insertion = addSpace ? " " + value : value
-        let edit = capitalizePronoun(before: insertion, at: context)
+        guard let edit = capitalizePronoun(before: insertion, at: context) else { return }
         insertAndObserve(insertion, at: edit.context, originalSpelling: edit.original)
         didType()
     }

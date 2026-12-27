@@ -170,6 +170,7 @@ final class CoreTests: XCTestCase {
         XCTAssertNil(pair(context("hello"), context("hello ", id: other)))
         XCTAssertNil(pair(context("hello"), context("hello ", selection: "selected")))
         XCTAssertNil(pair(context("hello", "there"), context("hello ", "elsewhere")))
+        XCTAssertNil(pair(context("hello", "café"), context("hello ", "cafe\u{301}")))
         XCTAssertNil(pair(context("hello"), context("other ")))
         XCTAssertNil(pair(context(nil), context(" ")))
         var shortcut = DoubleSpaceShortcut()

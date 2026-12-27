@@ -198,6 +198,7 @@ struct EnglishToken: Equatable {
             if !removed.isEmpty { host.moveCaret(byUTF16: -inserted.utf16.count) }
         }
 
+        let advance = untouched.utf16.count + (removed.isEmpty ? 0 : inserted.utf16.count)
         var oldFragment = removed[...]
         while !oldFragment.isEmpty {
             let current = host.context
@@ -205,8 +206,16 @@ struct EnglishToken: Equatable {
                   current.before?.hasSuffix(oldFragment) == true else { return false }
             host.deleteBackward()
             oldFragment.removeLast()
+            if oldFragment.isEmpty, advance != 0 {
+                // A bounded window can reveal more text on the left. Check
+                // the known suffix and the staged text before crossing it.
+                let deleted = host.context
+                let known = (current.before ?? "").dropLast().utf8
+                guard deleted.document == original.document, deleted.selection?.isEmpty != false,
+                      HostContext.sameText(deleted.after, current.after),
+                      (deleted.before ?? "").utf8.suffix(known.count).elementsEqual(known) else { return false }
+            }
         }
-        let advance = untouched.utf16.count + (removed.isEmpty ? 0 : inserted.utf16.count)
         if advance != 0 { host.moveCaret(byUTF16: advance) }
         return host.context.matchesCaret(in: original, before: prefix + inserted + untouched,
                                          after: String((original.after ?? "").dropFirst(right.count)))

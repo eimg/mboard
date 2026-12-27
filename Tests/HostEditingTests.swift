@@ -15,6 +15,7 @@ private final class EditingHost: BurmeseEditHost {
     var delaysInsertContext = false
     var afterUnmark: ((EditingHost) -> Void)?
     var afterInsert: ((EditingHost, String) -> Void)?
+    var afterDelete: ((EditingHost) -> Void)?
     var cachedContext: HostContext?
     var movesByGrapheme = false
     var ignoresCaretMoves = false
@@ -109,6 +110,7 @@ private final class EditingHost: BurmeseEditHost {
             else { left.removeLast() }
         }
         hidesLeft = hidesLeftAfterDeletion
+        afterDelete?(self)
     }
 }
 
@@ -1125,7 +1127,7 @@ final class HostEditingTests: XCTestCase {
         }
     }
 
-    @MainActor func testAutomaticReplacementCooperatesWithDoubleSpace() {
+    @MainActor func testAutomaticReplacementCooperatesWithDoubleSpace() throws {
         for language in [Language.english, .burmese] {
             let host = EditingHost("omw")
             host.nilAtEmptyEdges = true
@@ -1135,13 +1137,21 @@ final class HostEditingTests: XCTestCase {
             var doubleSpace = DoubleSpaceShortcut()
             let now = Date()
             XCTAssertNil(doubleSpace.separator(for: language, at: expansion.beforeSpace, now: now))
-            let separator = doubleSpace.separator(for: language, at: host.context, now: now.addingTimeInterval(0.2))
+            let separator = try XCTUnwrap(doubleSpace.separator(for: language, at: host.context, now: now.addingTimeInterval(0.2)))
             XCTAssertEqual(separator, language == .english ? ". " : "။ ")
-            host.deleteBackward()
-            host.insert(separator!)
+            let replacement = TextReplacementMatch(input: " ", replacement: separator)
+            XCTAssertTrue(replacement.replace(at: host.context, in: host))
             automatic.observe(host.context)
             guard case .unavailable = automatic.undoExpansion(in: host) else { return XCTFail("Double-Space ends the undo transaction") }
-            XCTAssertEqual(host.text, "See you" + separator!)
+            XCTAssertEqual(host.text, "See you" + separator)
+            for mode in 0...2 {
+                let filtered = EditingHost("See you ")
+                if mode == 0 { filtered.rejectedInput = separator }
+                if mode == 1 { filtered.maximumLength = filtered.left.utf16.count }
+                if mode == 2 { filtered.rejectDeletesAfter = 0 }
+                XCTAssertFalse(replacement.replace(at: filtered.context, in: filtered))
+                XCTAssertEqual(filtered.text, "See you ")
+            }
         }
     }
 
@@ -1340,6 +1350,23 @@ final class HostEditingTests: XCTestCase {
         }
     }
 
+    @MainActor func testEnglishCorrectionStopsBeforeMovingANewCaret() throws {
+        for switchField in [true, false] {
+            let host = EditingHost("i")
+            let token = try XCTUnwrap(EnglishToken(before: host.left, after: host.right))
+            host.afterDelete = { field in
+                if switchField { field.document = UUID() }
+                else { field.selected = "selected" }
+                field.left = "Keep"
+                field.right = " here"
+            }
+            XCTAssertFalse(token.replace(with: "I", at: host.context, in: host))
+            XCTAssertEqual(host.left, "Keep")
+            XCTAssertEqual(host.right, " here")
+            XCTAssertEqual(host.caretMoves, 1)
+        }
+    }
+
     @MainActor func testEnglishCorrectionRestoresTextWhenHostRejectsInsertion() async throws {
         for (left, right, target, rejected) in [("go ba", "d!", "bed", "e"),
                                                 ("go aab", "!", "aaa", "a")] {
@@ -1385,7 +1412,7 @@ final class HostEditingTests: XCTestCase {
     }
 
     @MainActor func testDeferredSpaceAfterCorrectionsInBoundedHost() throws {
-        for (input, title) in [("thankyo", "thank you"), ("im", "I'm")] {
+        for (input, title) in [("thankyo", "thank you"), ("im", "I'm"), ("i", "I")] {
             let host = EditingHost("say " + input)
             host.limit = input.count
             let original = host.context

@@ -109,7 +109,7 @@ struct DoubleSpaceShortcut {
 
     private func followsFirstSpace(_ context: HostContext) -> Bool {
         guard let first, let prefix = first.context.before, let left = context.before,
-              context.document == first.context.document, context.after == first.context.after,
+              context.document == first.context.document, HostContext.sameText(context.after, first.context.after),
               context.selection?.isEmpty != false, left.last == " " else { return false }
         // iOS may slide its surrounding-text window after inserting a space.
         let expected = (prefix + " ").unicodeScalars.suffix(64)
