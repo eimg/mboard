@@ -1,6 +1,51 @@
+import Foundation
+
+struct ProQuota: Decodable {
+    let percent: Int?
+    let shared: Bool?
+    let resetAt, effectiveResetAt: TimeInterval?
+    let limit, limit_remaining, usage, effective_budget: Double?
+    let limit_reset: String?
+
+    func summary(personal: Bool) -> String {
+        if !personal {
+            guard let percent, let resetAt else { return "လက်ကျန် မသိရသေးပါ။" }
+            let reset = DateFormatter.localizedString(from: Date(timeIntervalSince1970: resetAt),
+                                                       dateStyle: .short, timeStyle: .short)
+            let warning = shared == true ? "ဝန်ဆောင်မှု ကန့်သတ်ချက် ပြည့်ပါပြီ။\n" : ""
+            return warning + "ယနေ့ ဤစက်တွင် \(percent)% ကျန်သည်။ · \(reset) ပြန်စမည်။"
+        }
+        func usd(_ amount: Double) -> String {
+            amount > 0 && amount < 0.0001 ? "< $0.0001" : String(format: "$%.4f", amount)
+        }
+        var parts = [limit_remaining.map { "Key လက်ကျန် " + usd($0) } ?? "Key လက်ကျန် မသိရသေးပါ။"]
+        if let limit { parts.append("ကန့်သတ်ငွေ " + usd(limit)) }
+        if let usage { parts.append("သုံးပြီး " + usd(usage)) }
+        if let limit_reset { parts.append("Key reset " + limit_reset) }
+        if let effective_budget {
+            var line = "သုံးနိုင်ငွေ လက်ကျန် " + usd(effective_budget)
+            if let effectiveResetAt {
+                line += " · " + DateFormatter.localizedString(from: Date(timeIntervalSince1970: effectiveResetAt),
+                                                               dateStyle: .short, timeStyle: .short) + " ပြန်စမည်။"
+            }
+            parts.append(line)
+        }
+        return parts.joined(separator: " · ")
+    }
+}
+
+struct ProProfile: Codable {
+    let provider, key, voice, writing: String
+}
+
+struct PersonalEnvelope<Request: Encodable>: Encodable {
+    let op = "personal"
+    let personal: ProProfile
+    let request: Request
+}
+
 #if os(iOS)
 import CryptoKit
-import Foundation
 import Security
 
 struct ProRequest: Encodable {
@@ -12,6 +57,13 @@ struct ProRequest: Encodable {
 }
 
 struct ProReply: Decodable {
+    struct Catalog: Decodable {
+        let provider: String
+        let voices, writings: [String]
+    }
+    var provider: String?
+    var catalog: Catalog?
+    var quota: ProQuota?
     var text, raw, message, asr, model: String?
     var configured: Bool?
     var challenge: String?
@@ -28,7 +80,7 @@ private final class VoiceTransport: NSObject, URLSessionTaskDelegate, @unchecked
 
 enum ProConnection {
     static let defaultHost = "mboard-pro.eimaung.com"
-    enum Failure: Error { case enrollment, suspended, verification, invalidCode, busy, limited, unavailable, unsupported }
+    enum Failure: Error { case credential, enrollment, suspended, verification, invalidCode, busy, limited, unavailable, unsupported }
 
     static func permitsSpeechRecovery(_ error: Error) -> Bool {
         if let network = error as? URLError { return network.code != .cancelled }
@@ -40,6 +92,7 @@ enum ProConnection {
 
     static func message(_ error: Error) -> String {
         switch error {
+        case Failure.credential: return "Personal API Key နှင့် Model ရွေးချယ်မှုကို စစ်ဆေးပါ။"
         case Failure.invalidCode: return "Invitation Code ကို ပြန်စစ်ပါ။"
         case Failure.enrollment: return "MBoard တွင် Pro ကို ပြန်ဖွင့်ပါ။"
         case Failure.suspended: return "ဤစက်တွင် Pro အသုံးပြုခွင့်ကို ရပ်ဆိုင်းထားပါသည်။"
@@ -58,6 +111,49 @@ enum ProConnection {
     }
 
     private static let suite = UserDefaults(suiteName: "group.com.eimg.mboard")
+    // Keep the legacy switch off in Personal mode, including across a downgrade.
+    static var personal: Bool {
+        get { suite?.string(forKey: "pro.personal") != nil }
+        set {
+            enabled = false
+            suite?.set(newValue ? "off" : nil, forKey: "pro.personal")
+        }
+    }
+
+    private static var credentialQuery: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrAccessGroup as String: "group.com.eimg.mboard",
+         kSecAttrService as String: "com.eimg.mboard.pro.personal.v1",
+         kSecAttrAccount as String: "profile"]
+    }
+
+    static func profile() throws -> ProProfile {
+        var query = credentialQuery
+        query[kSecReturnData as String] = true
+        var item: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
+              let data = item as? Data else { throw Failure.credential }
+        return try JSONDecoder().decode(ProProfile.self, from: data)
+    }
+
+    static func save(_ profile: ProProfile?) throws {
+        let query = credentialQuery as CFDictionary
+        guard let profile else {
+            let status = SecItemDelete(query)
+            guard status == errSecSuccess || status == errSecItemNotFound else { throw Failure.unavailable }
+            return
+        }
+        let fields: [String: Any] = [
+            kSecValueData as String: try encoded(profile),
+            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        ]
+        let result = SecItemUpdate(query, fields as CFDictionary)
+        if result == errSecItemNotFound {
+            let entry = credentialQuery.merging(fields) { _, new in new }
+            guard SecItemAdd(entry as CFDictionary, nil) == errSecSuccess else { throw Failure.unavailable }
+        } else if result != errSecSuccess { throw Failure.unavailable }
+    }
+
     static var enabled: Bool {
         get {
             #if DEBUG && targetEnvironment(simulator) && MBOARD_DICTATION_SAMPLE
@@ -65,9 +161,13 @@ enum ProConnection {
             if let folder = KeyboardPreferences.sharedContainer,
                FileManager.default.fileExists(atPath: folder.appendingPathComponent("pro-toolbar-test").path) { return true }
             #endif
+            if personal { return suite?.string(forKey: "pro.personal") == "on" }
             return suite?.bool(forKey: "pro.enabled.v1") == true
         }
-        set { suite?.set(newValue, forKey: "pro.enabled.v1") }
+        set {
+            if personal { suite?.set(newValue ? "on" : "off", forKey: "pro.personal") }
+            else { suite?.set(newValue, forKey: "pro.enabled.v1") }
+        }
     }
 
     #if targetEnvironment(simulator)
@@ -129,7 +229,19 @@ enum ProConnection {
 
     static func call(_ request: ProRequest) async throws -> ProReply {
         guard enabled else { throw Failure.enrollment }
+        if personal {
+            return try await personalCall(request, profile: profile())
+        }
         return try await send(request, path: "/v1/voice")
+    }
+
+    static func personalCall(_ request: ProRequest, profile: ProProfile) async throws -> ProReply {
+        let envelope = PersonalEnvelope(personal: profile, request: request)
+        let reply = try await send(envelope, path: "/v1/voice", checkingEnrollment: request.op == "status",
+                                   personalRequest: true)
+        guard reply.provider == profile.provider, reply.asr == profile.voice, reply.model == profile.writing,
+              request.op != "status" || reply.quota != nil else { throw Failure.credential }
+        return reply
     }
 
     // Verify a returning device before enabling voice or draft requests.
@@ -156,7 +268,8 @@ enum ProConnection {
         return try encoder.encode(request)
     }
 
-    private static func send<T: Encodable>(_ request: T, path: String, checkingEnrollment: Bool = false) async throws -> ProReply {
+    private static func send<T: Encodable>(_ request: T, path: String, checkingEnrollment: Bool = false,
+                                            personalRequest: Bool = false) async throws -> ProReply {
         #if DEBUG && targetEnvironment(simulator) && MBOARD_DICTATION_SAMPLE
         throw Failure.unavailable
         #else
@@ -179,9 +292,12 @@ enum ProConnection {
         post.setValue(signature.base64EncodedString(), forHTTPHeaderField: "X-MBoard-Signature")
         post.httpBody = body
         try Task.checkCancellation()
-        if path == "/v1/voice", !enabled && !checkingEnrollment { throw Failure.enrollment }
+        if path == "/v1/voice" {
+            guard personalRequest == personal, enabled || checkingEnrollment else { throw Failure.enrollment }
+        }
         let (data, response) = try await session.data(for: post)
         try Task.checkCancellation()
+        if path == "/v1/voice", personalRequest != personal { throw Failure.enrollment }
         let status = (response as? HTTPURLResponse)?.statusCode
         if status == 401, path == "/v1/voice", !checkingEnrollment {
             enabled = false
@@ -199,6 +315,7 @@ enum ProConnection {
             return reply
         case 401: throw Failure.verification
         case 410: throw Failure.enrollment
+        case 400, 424: throw Failure.credential
         case 423: throw Failure.suspended
         case 403: throw Failure.invalidCode
         case 402: throw Failure.limited

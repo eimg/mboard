@@ -4600,6 +4600,14 @@ extension TypingTests {
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
         XCTAssertEqual(toggle.value as? String, "0")
         XCTAssertFalse(code.exists)
+        app.segmentedControls.buttons["Personal"].tap()
+        let personalKey = app.secureTextFields["personalKey"]
+        XCTAssertTrue(personalKey.waitForExistence(timeout: 3))
+        XCTAssertEqual(toggle.value as? String, "0")
+        XCTAssertFalse(code.exists)
+        app.segmentedControls.buttons["Managed"].tap()
+        XCTAssertFalse(personalKey.exists)
+        XCTAssertEqual(toggle.value as? String, "0")
         let modes = app.buttons["openModesGuide"]
         if !modes.isHittable { app.swipeUp() }
         modes.tap()
