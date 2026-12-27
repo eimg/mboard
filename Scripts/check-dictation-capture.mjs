@@ -58,11 +58,11 @@ test('an active request can retry and a late stream is released after stop', asy
   assert.equal(messages.length, 0)
 })
 
-test('live capture sends 16 kHz PCM and releases the microphone on heartbeat loss', async () => {
+async function startAudio(rate) {
   const { window, requests, messages, expire } = page()
   const processor = { connect() {}, disconnect() {} }
   window.AudioContext = class {
-    sampleRate = 48000
+    sampleRate = rate
     async resume() {}
     async close() {}
     createScriptProcessor() { return processor }
@@ -75,12 +75,42 @@ test('live capture sends 16 kHz PCM and releases the microphone on heartbeat los
   requests[0].resolve({ getAudioTracks: () => tracks, getTracks: () => tracks })
   await start
   assert.equal(messages.shift().type, 'started')
+  return { window, messages, processor, expire, stops: () => stopped }
+}
+
+test('live capture sends 16 kHz PCM and releases the microphone on heartbeat loss', async () => {
+  const { messages, processor, expire, stops } = await startAudio(48000)
   processor.onaudioprocess({ inputBuffer: { getChannelData: () => new Float32Array(480).fill(0.25) } })
   const audio = messages.shift()
   assert.equal(audio.type, 'audio')
   assert.equal(Buffer.from(audio.data, 'base64').length, 160 * 2)
   expire()
   assert.equal(messages.shift().type, 'interrupted')
-  assert.equal(stopped, 1)
+  assert.equal(stops(), 1)
   assert.equal(processor.onaudioprocess, null)
+})
+
+for (const rate of [8000, 11025, 12000, 16000, 44100, 48000]) {
+  test('one second at ' + rate + ' Hz stays one second across capture buffers', async () => {
+    const { window, messages, processor } = await startAudio(rate)
+    for (let i = 0; i < rate; i += 2048) {
+      const chunk = new Float32Array(Math.min(2048, rate - i)).fill(0.25)
+      processor.onaudioprocess({ inputBuffer: { getChannelData: () => chunk } })
+    }
+    window.stopCapture()
+    const pcm = Buffer.concat(messages.map(m => Buffer.from(m.data, 'base64')))
+    assert.ok(Math.abs(pcm.length / 2 - 16000) <= 1, 'received ' + pcm.length / 2 + ' samples')
+    for (let i = 0; i < pcm.length; i += 2) assert.equal(pcm.readInt16LE(i), 8191)
+  })
+}
+
+test('narrowband interpolation connects adjacent audio buffers', async () => {
+  const { window, messages, processor } = await startAudio(8000)
+  for (const sample of [-0.5, 0.5]) {
+    processor.onaudioprocess({ inputBuffer: { getChannelData: () => Float32Array.of(sample) } })
+  }
+  window.stopCapture()
+  const second = Buffer.from(messages[1].data, 'base64')
+  assert.equal(second.readInt16LE(0), 0)
+  assert.ok(second.readInt16LE(2) > 0)
 })

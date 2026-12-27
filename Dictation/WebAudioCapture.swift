@@ -334,6 +334,8 @@ final class WebAudioCapture: NSObject, DictationAudioCapture {
           }
 
           const step = context.sampleRate / targetRate;
+          if (!Number.isFinite(step) || step <= 0) throw new Error('Invalid microphone rate');
+          let previous;
           let position = 0;
           let sum = 0;
           let count = 0;
@@ -351,9 +353,16 @@ final class WebAudioCapture: NSObject, DictationAudioCapture {
               count += 1;
               position += 1;
               if (position >= step) {
-                position -= step;
                 const avg = sum / count;
-                output[written++] = Math.max(-1, Math.min(1, avg)) * 32767;
+                // A narrowband input can span multiple 16 kHz samples. Interpolate
+                // across callback boundaries without changing the downsampling path.
+                do {
+                  position -= step;
+                  const value = step < 1 && previous !== undefined
+                    ? avg + (previous - avg) * position : avg;
+                  output[written++] = Math.max(-1, Math.min(1, value)) * 32767;
+                } while (position >= step);
+                previous = avg;
                 sum = 0;
                 count = 0;
               }
