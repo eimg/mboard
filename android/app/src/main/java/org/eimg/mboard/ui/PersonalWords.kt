@@ -9,15 +9,29 @@ import org.eimg.mboard.engine.Shortcut
 class PersonalWords : MBoardActivity() {
     companion object { internal const val LEARNED = "learned" }
     private val prefs by lazy { Prefs(this) }
-    private val saved by lazy { WordStore.shortcuts(prefs).toMutableList() }
+    private var saved = emptyList<Shortcut>()
+    private class Draft(val before: List<Shortcut>, val pair: Shortcut?, val key: FieldDraft, val value: FieldDraft)
+    private var editor: AlertDialog? = null
+    private var snapshot: (() -> Draft)? = null
     private lateinit var entries: LinearLayout
     private lateinit var history: LinearLayout
+
+    @Deprecated("Keep unsaved shortcuts in memory only")
+    override fun onRetainCustomNonConfigurationInstance(): Any? =
+        if (editor?.isShowing == true) snapshot?.invoke() else null
+
+    override fun onDestroy() {
+        editor?.dismiss()
+        super.onDestroy()
+    }
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         if (!intent.getBooleanExtra(LEARNED, false)) {
             shortcuts()
+            @Suppress("DEPRECATION")
+            (lastCustomNonConfigurationInstance as? Draft)?.let { edit(it.pair, it) }
             return
         }
         page("မှတ်သားထားသော စာလုံးများ") {
@@ -47,12 +61,16 @@ class PersonalWords : MBoardActivity() {
 
     private fun display() {
         entries.removeAllViews()
+        saved = WordStore.shortcuts(prefs)
         saved.forEach { pair ->
-            entries.item(action(pair.key + "   →   " + pair.value.take(90)) { edit(pair) })
+            entries.item(action(pair.key + "   →   " + pair.value.previewPrefix(90)) { edit(pair) })
         }
     }
 
-    private fun edit(pair: Shortcut?) {
+    private fun edit(pair: Shortcut?, draft: Draft? = null) {
+        if (editor?.isShowing == true) return
+        val before = draft?.before ?: saved
+        if (pair != null && pair !in before) return
         val fields = column().apply { setPadding(dp(22), dp(8), dp(22), 0) }
         fun input(hintText: String, value: String?, single: Boolean) = privateInput(if (single) 256 else 4096).apply {
             hint = hintText
@@ -71,29 +89,40 @@ class PersonalWords : MBoardActivity() {
         val value = input("အစားထိုးမည့်စာ", pair?.value, false)
         val builder = AlertDialog.Builder(this).setTitle("Text replacement").setView(fields)
             .setNegativeButton("Cancel", null).setPositiveButton("Save", null)
-        if (pair != null) builder.setNeutralButton("Delete") { _, _ ->
-            saved.remove(pair)
-            WordStore.saveShortcuts(prefs, saved)
-            display()
-        }
+        if (pair != null) builder.setNeutralButton("Delete", null)
         val dialog = builder.create().apply {
             window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
             show()
         }
+        editor = dialog
+        snapshot = { Draft(before, pair, FieldDraft(key), FieldDraft(value)) }
+        dialog.setOnDismissListener {
+            if (editor === dialog) {
+                editor = null
+                snapshot = null
+            }
+        }
+        draft?.key?.restore(key)
+        draft?.value?.restore(value)
+        fun save(item: Shortcut?) {
+            if (!dialog.isShowing || isFinishing || isDestroyed) return
+            val next = before.filterNot { it === pair } + listOfNotNull(item)
+            if (!WordStore.saveShortcuts(prefs, next, before)) {
+                value.error = "Couldn’t save. Reopen the personal dictionary and try again."
+                return
+            }
+            display()
+            dialog.dismiss()
+        }
+        if (pair != null) dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { save(null) }
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val item = Shortcut(key.text.toString(), value.text.toString())
             when {
                 !item.valid() -> value.error = "Space မပါသော အတိုကောက် ၁ လုံးမှ ၆၄ လုံးအထိ ရေးပါ။ အစားထိုးစာသည် မူရင်းနှင့် မတူရပါ။ စာလုံးရေ ၄၀၉၆ အထိ ရေးနိုင်ပါသည်။"
-                pair == null && saved.size >= 128 -> key.error = "Remove a shortcut first (128 limit)."
-                saved.any { it !== pair && it.key == item.key && it.value == item.value } ->
+                pair == null && before.size >= 128 -> key.error = "Remove a shortcut first (128 limit)."
+                before.any { it !== pair && it.key == item.key && it.value == item.value } ->
                     key.error = "Already saved"
-                else -> {
-                    saved.remove(pair)
-                    saved.add(item)
-                    WordStore.saveShortcuts(prefs, saved)
-                    display()
-                    dialog.dismiss()
-                }
+                else -> save(item)
             }
         }
     }

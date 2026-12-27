@@ -48,18 +48,35 @@ internal object WordStore {
         return !verify || runCatching { output.readFully().contentEquals(data.toByteArray()) }.getOrDefault(false)
     }
 
-    fun shortcuts(prefs: Prefs): List<Shortcut> = runCatching {
+    // The keyboard can still use intact pairs in a damaged list. An editor
+    // must account for the entire stored list before replacing it.
+    private fun readShortcuts(prefs: Prefs, requireAll: Boolean): List<Shortcut>? = runCatching {
         val list = JSONArray(prefs.data.getString("shortcuts", "[]"))
-        List(list.length().coerceAtMost(128)) {
-            val entry = list.getJSONArray(it)
-            Shortcut(entry.getString(0), entry.getString(1))
-        }.filter { it.valid() }
-    }.getOrDefault(emptyList())
+        if (requireAll) require(list.length() <= 128)
+        (0 until list.length().coerceAtMost(128)).mapNotNull { i ->
+            val entry = list.optJSONArray(i)
+            val key = entry?.opt(0) as? String
+            val value = entry?.opt(1) as? String
+            val pair = if (key != null && value != null && entry.length() == 2)
+                Shortcut(key, value).takeIf { it.valid() } else null
+            if (requireAll) requireNotNull(pair)
+            pair
+        }
+    }.getOrNull()
 
-    fun saveShortcuts(prefs: Prefs, entries: List<Shortcut>) {
+    fun shortcuts(prefs: Prefs) = readShortcuts(prefs, requireAll = false).orEmpty()
+
+    @Synchronized
+    fun saveShortcuts(prefs: Prefs, entries: List<Shortcut>, before: List<Shortcut>? = null): Boolean {
+        if (entries.size > 128 || entries.any { !it.valid() }) return false
+        val stored = readShortcuts(prefs, requireAll = true) ?: return false
+        if (before != null && (before.size != stored.size || stored.indices.any {
+                before[it].key != stored[it].key || before[it].value != stored[it].value
+            })) return false
         val data = JSONArray()
-        entries.filter { it.valid() }.take(128).forEach { data.put(JSONArray().put(it.key).put(it.value)) }
+        entries.forEach { data.put(JSONArray().put(it.key).put(it.value)) }
         prefs.data.edit().putString("shortcuts", data.toString()).apply()
+        return true
     }
 
     fun edit(context: Context, forget: String? = null, clear: Boolean = false,

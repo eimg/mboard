@@ -5,6 +5,8 @@ import android.os.Looper
 import android.widget.EditText
 import android.widget.TextView
 import org.eimg.mboard.editor.WordStore
+import org.eimg.mboard.engine.Shortcut
+import org.eimg.mboard.ui.PersonalWords
 import org.eimg.mboard.speech.Notebook
 import org.eimg.mboard.speech.NoteAudio
 import org.eimg.mboard.speech.RecordingRetention
@@ -851,6 +853,89 @@ class PrivateDataTest {
                 root.descendants().filterIsInstance<TextView>().any { it !is EditText && it.text.toString() == "Saved version" }
             }
             Notebook(app).use { assertEquals("Saved version", it.list().single().body) }
+        }
+    }
+
+    @Test fun staleShortcutEditsCannotRestoreDeletedReplacementsOrEraseNewOnes() {
+        val prefs = Prefs(app)
+        for (button in listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEUTRAL)) {
+            WordStore.saveShortcuts(prefs, listOf(Shortcut("old", "Original")))
+            Robolectric.buildActivity(PersonalWords::class.java).setup().use { controller ->
+                controller.get().window.decorView.descendants().filterIsInstance<TextView>()
+                    .single { it.text.toString().startsWith("old   →") }.performClick()
+                val dialog = ShadowAlertDialog.getLatestAlertDialog()
+                dialog.window!!.decorView.descendants().filterIsInstance<EditText>().last().setText("My draft")
+                WordStore.saveShortcuts(prefs, listOf(Shortcut("new", "Newer")))
+                dialog.getButton(button).performClick()
+                assertEquals(listOf("Newer"), WordStore.shortcuts(prefs).map { it.value })
+                assertTrue(dialog.isShowing)
+                dialog.dismiss()
+            }
+        }
+    }
+
+    @Test fun shortcutDraftAndSelectionSurviveRecreationUntilExplicitSave() {
+        val prefs = Prefs(app)
+        WordStore.saveShortcuts(prefs, listOf(Shortcut("old", "Original")))
+        Robolectric.buildActivity(PersonalWords::class.java).setup().use { controller ->
+            controller.get().window.decorView.descendants().filterIsInstance<TextView>()
+                .single { it.text.toString().startsWith("old   →") }.performClick()
+            val dialog = ShadowAlertDialog.getLatestAlertDialog()
+            val message = "Hello 👋\nကျောင်း"
+            dialog.window!!.decorView.descendants().filterIsInstance<EditText>().last().apply {
+                setText(message)
+                setSelection(2, 5)
+            }
+            controller.recreate()
+            val next = ShadowAlertDialog.getLatestAlertDialog()
+            assertNotSame(dialog, next)
+            assertFalse(dialog.isShowing)
+            val body = next.window!!.decorView.descendants().filterIsInstance<EditText>().last()
+            assertEquals(message, body.text.toString())
+            assertEquals(2, body.selectionStart)
+            assertEquals(5, body.selectionEnd)
+            assertFalse(body.isSaveEnabled)
+            assertEquals("Original", WordStore.shortcuts(prefs).single().value)
+            next.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            assertEquals(message, WordStore.shortcuts(prefs).single().value)
+        }
+    }
+
+    @Test fun shortcutEditorCannotSilentlyOverwriteDamagedPairs() {
+        val prefs = Prefs(app)
+        for (bad in listOf("[[\"ok\",\"Valid\"],[null,\"Wrong\"]]", "[[\"bad\",3]]", "[[")) {
+            prefs.data.edit().putString("shortcuts", bad).apply()
+            val intact = if ("Valid" in bad) listOf("Valid") else emptyList()
+            assertEquals(intact, WordStore.shortcuts(prefs).map { it.value })
+            Robolectric.buildActivity(PersonalWords::class.java).setup().use { controller ->
+                controller.get().window.decorView.descendants().filterIsInstance<TextView>()
+                    .single { it.text.toString() == "Add shortcut" }.performClick()
+                val dialog = ShadowAlertDialog.getLatestAlertDialog()
+                val fields = dialog.window!!.decorView.descendants().filterIsInstance<EditText>().toList()
+                fields.first().setText("new")
+                fields.last().setText("Updated")
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+                assertEquals(bad, prefs.data.getString("shortcuts", null))
+                assertTrue(dialog.isShowing)
+                dialog.dismiss()
+            }
+        }
+    }
+
+    @Test fun shortcutPreviewPreservesEmojiAndRetiredRowCannotReopenTheEditor() {
+        val prefs = Prefs(app)
+        val prefix = "a".repeat(89)
+        WordStore.saveShortcuts(prefs, listOf(Shortcut("k", prefix + "👋")))
+        Robolectric.buildActivity(PersonalWords::class.java).setup().use { controller ->
+            val row = controller.get().window.decorView.descendants().filterIsInstance<TextView>()
+                .single { it.text.toString().startsWith("k   →") }
+            assertEquals("k   →   $prefix", row.text.toString())
+            row.performClick()
+            val dialog = ShadowAlertDialog.getLatestAlertDialog()
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).performClick()
+            assertTrue(WordStore.shortcuts(prefs).isEmpty())
+            row.performClick()
+            assertFalse(ShadowAlertDialog.getLatestAlertDialog().isShowing)
         }
     }
 
