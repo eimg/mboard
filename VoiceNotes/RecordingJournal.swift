@@ -4,6 +4,7 @@ import Foundation
 /// before unlinking its input. Sequence numbers make crash replay idempotent.
 struct RecordingJournal {
     struct InvalidCheckpoint: Error {}
+    struct UnavailableAudio: Error {}
 
     struct Progress: Codable {
         var note: SavedTranscript
@@ -19,7 +20,8 @@ struct RecordingJournal {
         func read() async throws -> NoteCapture.Section {
             if let memory { return memory }
             guard let file else { throw CocoaError(.fileNoSuchFile) }
-            let chunk = try PropertyListDecoder().decode(Chunk.self, from: Data(contentsOf: file))
+            guard let data = try? Data(contentsOf: file) else { throw UnavailableAudio() }
+            let chunk = try PropertyListDecoder().decode(Chunk.self, from: data)
             let frames = chunk.samples.count / MemoryLayout<Float>.size
             guard chunk.rate.isFinite, (8000...384000).contains(chunk.rate),
                   chunk.elapsed >= 0, chunk.elapsed < Double(Int.max),

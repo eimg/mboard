@@ -448,6 +448,13 @@ final class RecordingSession: ObservableObject {
                 if writer != nil && !addition.isEmpty {
                     sections.append(.init(part, paragraph: paragraph || progress.note.text.isEmpty))
                 }
+            } catch is RecordingJournal.UnavailableAudio where capture == nil {
+                // Replay can resume from the last commit. Never advance past an
+                // unreadable file or consume the later queued blocks out of order.
+                needsRecovery = true
+                notice = Notice(text: "Couldn’t read the unfinished recording. Tap the microphone to retry.", kind: .history)
+                resetCapture()
+                return
             } catch {
                 progress.incomplete = true
                 addition = progress.note.text.isEmpty ? "" : " […] "

@@ -1038,6 +1038,39 @@ final class LongNoteTests: XCTestCase {
         }
     }
 
+    @MainActor func testRecoveryRetriesUnreadableAudioBeforeAdvancingTheCheckpoint() async throws {
+        let files = FileManager.default
+        let directory = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? files.removeItem(at: directory) }
+        let store = TranscriptStore(directory: directory)
+        let journal = RecordingJournal(store: store)
+        let note = SavedTranscript(id: UUID(), created: Date(), text: "First", continuous: true)
+        try journal.start(.init(note: note, through: 1))
+        let part = NoteCapture.Section(audio: try exampleSpeech(), elapsed: 30, paragraph: true, continuous: true)
+        let second = try XCTUnwrap(journal.enqueue(part, number: 2).file)
+        _ = try journal.enqueue(part, number: 3)
+        try files.setAttributes([.posixPermissions: 0o000], ofItemAtPath: second.path)
+        XCTAssertThrowsError(try Data(contentsOf: second))
+        let session = RecordingSession(store: store)
+        let deadline = ContinuousClock.now.advanced(by: .seconds(30))
+        while session.phase != .ready && ContinuousClock.now < deadline {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertEqual(session.phase, .ready)
+        XCTAssertEqual(session.notice?.kind, .history)
+        XCTAssertTrue(try store.load().isEmpty)
+        let (progress, remaining) = try XCTUnwrap(journal.restore())
+        XCTAssertEqual(progress.through, 1)
+        XCTAssertEqual(remaining.map(\.number), [2, 3])
+
+        try files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: second.path)
+        await session.record(continuous: true)
+        let recovered = try await waitForNote(session)
+        XCTAssertEqual(recovered.text.components(separatedBy: "စစ်ကောင်စီ").count, 3)
+        XCTAssertTrue(recovered.text.hasPrefix("First\n\nစစ်ကောင်စီ"))
+        XCTAssertNil(try journal.restore())
+    }
+
     @MainActor func testFailedCleanupOfEmptyRecoveryReportsPendingAudio() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let store = TranscriptStore(directory: directory)
