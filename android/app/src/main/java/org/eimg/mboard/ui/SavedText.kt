@@ -17,6 +17,7 @@ import android.widget.Toast
 import org.eimg.mboard.R
 import org.eimg.mboard.engine.VerifiedEdits
 import org.eimg.mboard.engine.isWellFormedUtf16
+import org.eimg.mboard.readStoredJson
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -66,7 +67,7 @@ internal class SavedText(context: Context) {
                 if (file.baseFile.exists() || File(file.baseFile.path + ".bak").exists()) throw missing
                 return emptyList()
             }
-            val data = JSONArray(bytes.decodeToString(throwOnInvalidSequence = true))
+            val data = readStoredJson<JSONArray>(bytes.decodeToString(throwOnInvalidSequence = true))
             require(data.length() <= LIMIT)
             List(data.length()) { index ->
                 val item = data.getJSONObject(index)

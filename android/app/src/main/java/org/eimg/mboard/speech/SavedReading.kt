@@ -7,6 +7,7 @@ import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.SonicAudioProcessor
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import org.eimg.mboard.readStoredJson
 import org.json.JSONObject
 import java.io.File
 import java.nio.ByteBuffer
@@ -90,7 +91,7 @@ internal data class SavedReading(
                     require(file.name == "$id.json")
                     // Allow six bytes per escaped character plus the fixed metadata.
                     require(file.length() <= 6L * ReadingLimit.READER.bytes + 1024)
-                    val json = JSONObject(file.readBytes().decodeToString(throwOnInvalidSequence = true))
+                    val json = readStoredJson<JSONObject>(file.readBytes().decodeToString(throwOnInvalidSequence = true))
                     // Coercing a damaged field could synthesize text the user never saved.
                     val text = json.get("text") as? String ?: return@mapNotNull null
                     val voice = ReadingVoice.entries.first { it.id == json.get("voice") }

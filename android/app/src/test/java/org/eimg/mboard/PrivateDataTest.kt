@@ -74,6 +74,19 @@ class PrivateDataTest {
         assertTrue(file.readBytes().contentEquals(damaged))
     }
 
+    @Test fun savedTextCannotOverwriteADamagedFileWithTwoDocuments() {
+        val store = SavedText(app)
+        val file = app.noBackupFilesDir.resolve("saved-text.json")
+        assertTrue(store.save(emptyList(), listOf(Snippet("Do not lose"))))
+        val contents = file.readText()
+        file.writeText("[]\n" + contents)
+        assertNull(store.load())
+        assertFalse(store.save(emptyList(), listOf(Snippet("Replacement"))))
+        assertEquals("[]\n" + contents, file.readText())
+        file.writeText(contents + "\r\n ")
+        assertEquals("Do not lose", store.load()?.single()?.text)
+    }
+
     @Test fun savedTextRefusesLossyUnicodeRoundTrips() {
         val store = SavedText(app)
         val saved = listOf(Snippet("keep"))
@@ -1065,7 +1078,7 @@ class PrivateDataTest {
 
     @Test fun shortcutEditorCannotSilentlyOverwriteDamagedPairs() {
         val prefs = Prefs(app)
-        for (bad in listOf("[[\"ok\",\"Valid\"],[null,\"Wrong\"]]", "[[\"bad\",3]]", "[[")) {
+        for (bad in listOf("[[\"ok\",\"Valid\"],[null,\"Wrong\"]]", "[[\"bad\",3]]", "[[", "[]\n[[\"ok\",\"Other\"]]")) {
             prefs.data.edit().putString("shortcuts", bad).apply()
             val intact = if ("Valid" in bad) listOf("Valid") else emptyList()
             assertEquals(intact, WordStore.shortcuts(prefs).map { it.value })

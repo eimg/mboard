@@ -79,6 +79,7 @@ class SavedAudioTest {
             withField("text", org.json.JSONObject()),
             withField("speed", "1"),
             withField("created", 2.5),
+            (source + "\n{}").toByteArray(),
             source.toByteArray().also { it[source.indexOf("Original")] = 0xff.toByte() }
         )
         for ((index, bytes) in invalid.withIndex()) {

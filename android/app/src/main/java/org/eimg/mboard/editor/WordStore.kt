@@ -10,6 +10,7 @@ import java.io.DataOutputStream
 import java.util.concurrent.Executors
 import org.eimg.mboard.engine.*
 import org.eimg.mboard.ui.Prefs
+import org.eimg.mboard.readStoredJson
 import org.json.JSONArray
 
 /** One process, one ordered worker. Dictionary construction and storage stay off the IME thread. */
@@ -51,7 +52,8 @@ internal object WordStore {
     // The keyboard can still use intact pairs in a damaged list. An editor
     // must account for the entire stored list before replacing it.
     private fun readShortcuts(prefs: Prefs, requireAll: Boolean): List<Shortcut>? = runCatching {
-        val list = JSONArray(prefs.data.getString("shortcuts", "[]"))
+        val text = requireNotNull(prefs.data.getString("shortcuts", "[]"))
+        val list = if (requireAll) readStoredJson<JSONArray>(text) else JSONArray(text)
         if (requireAll) require(list.length() <= 128)
         (0 until list.length().coerceAtMost(128)).mapNotNull { i ->
             val entry = list.optJSONArray(i)
