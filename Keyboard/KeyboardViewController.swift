@@ -506,7 +506,8 @@ final class KeyboardViewController: UIInputViewController {
         }
         directSession.onResult = { [weak self] phrase in
             guard let self else { return }
-            if let accepted = self.directResult.take(phrase, at: HostContext(self.textDocumentProxy),
+            if !self.editor.isMarked,
+               let accepted = self.directResult.take(phrase, at: HostContext(self.textDocumentProxy),
                     eligible: self.canInsertDictation && self.observesCurrentCaret, automatically: true) {
                 self.insertRecognizedText(accepted)
             }
@@ -1276,7 +1277,7 @@ final class KeyboardViewController: UIInputViewController {
         let session = ProConnection.sessionID
         dismissQuickPaste()
         clearTranslation()
-        finishComposition()
+        guard finishComposition() else { return }
         let anchor = editHost.context
         let empty = fieldIsEmpty
         if empty && (opening == .refine || opening == .translate || opening == .readAloud) {
@@ -2213,7 +2214,7 @@ final class KeyboardViewController: UIInputViewController {
         finishTypingHistory()
         deferredSpace = DeferredEnglishSpace()
         doubleSpace = DoubleSpaceShortcut()
-        finishComposition()
+        guard finishComposition() else { return }
         cancelGestures()
         guard emojiPicker == nil else { return }
         clearTranslation()
@@ -2347,7 +2348,8 @@ final class KeyboardViewController: UIInputViewController {
         return true
     }
 
-    private func finishComposition() {
+    @discardableResult
+    private func finishComposition() -> Bool {
         editor.finish(in: editHost)
     }
 
@@ -2479,7 +2481,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         if allowsAutomaticWordSpacing, language.needsWordSpace(before: value, at: suggestionContext) {
             // Commit the separator outside the Burmese marked syllable.
-            finishComposition()
+            guard finishComposition() else { return }
             _ = capitalizePronoun(before: " ", at: editHost.context)
             editHost.insert(" ")
         }
@@ -2614,7 +2616,7 @@ final class KeyboardViewController: UIInputViewController {
         if isSearchingEmoji {
             emojiPicker?.appendToQuery(" ")
         } else {
-            finishComposition()
+            guard finishComposition() else { return }
             let proxy = textDocumentProxy
             let context = HostContext(proxy)
             if autoTextReplacement, allowsAutomaticWordSpacing,
@@ -2672,7 +2674,7 @@ final class KeyboardViewController: UIInputViewController {
         if !isSearchingEmoji, editor.isMarked, let document = HostContext.identifier(textDocumentProxy) {
             // WebKit treats Return in an active IME transaction as confirmation
             // of the syllable. Send the host action after that edit is committed.
-            finishComposition()
+            guard finishComposition() else { return }
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.viewIfLoaded?.window != nil,
                       HostContext.identifier(self.textDocumentProxy) == document else { return }
@@ -2711,7 +2713,7 @@ final class KeyboardViewController: UIInputViewController {
     private func insertHostText(_ value: String, applyingWordSpacing: Bool = false) {
         cancelAutomaticUndo()
         doubleSpace = DoubleSpaceShortcut()
-        finishComposition()
+        guard finishComposition() else { return }
         let context = HostContext(textDocumentProxy)
         let addSpace = applyingWordSpacing && allowsAutomaticWordSpacing &&
             (language.needsWordSpace(before: value, at: context) ||
@@ -2775,7 +2777,7 @@ final class KeyboardViewController: UIInputViewController {
     private func didType() {
         dismissQuickPaste()
         let raw = HostContext(textDocumentProxy)
-        trackSpeechContext(raw)
+        trackSpeechContext(raw, typed: true)
         let context = editor.contextForSuggestions(raw)
         automaticReplacement.observe(context)
         updateReturnAvailability()
@@ -2851,7 +2853,7 @@ final class KeyboardViewController: UIInputViewController {
         let slot = button.convert(button.bounds, to: board)
         deferredSpace = DeferredEnglishSpace()
         doubleSpace = DoubleSpaceShortcut()
-        finishComposition()
+        guard finishComposition() else { return }
         if candidate.isArithmetic {
             guard allowsEnglishWordEdits, editHost.context == context else { return }
         }
@@ -3073,7 +3075,7 @@ final class KeyboardViewController: UIInputViewController {
                 }
                 return
             }
-            finishComposition()
+            guard finishComposition() else { return }
             finishTypingHistory()
             clearRecentTap()
             cancelAutomaticUndo()
@@ -3571,9 +3573,9 @@ private extension KeyboardViewController {
                 answerTranslation(request, via: bridge, at: anchor, reply: .noSelection)
                 return
             }
-            finishComposition()
+            let committed = finishComposition()
             anchor = editHost.context
-            guard anchor.document == context.document, anchor.selection?.isEmpty != false else {
+            guard committed, anchor.document == context.document, anchor.selection?.isEmpty != false else {
                 bridge?.finish(request)
                 return
             }
@@ -3881,7 +3883,7 @@ private extension KeyboardViewController {
         trackSpeechContext(context)
     }
 
-    func trackSpeechContext(_ context: HostContext) {
+    func trackSpeechContext(_ context: HostContext, typed: Bool = false) {
         let workspace = toolPanel as? WorkspacePanel
         let scanning = workspace?.loadingDraft == true && translationCaretTask != nil
         if !scanning { workspace?.observe(context) }
@@ -3905,11 +3907,14 @@ private extension KeyboardViewController {
             speechButton.isEnabled = canInsertDictation
             if inlineNotice == nil, translationStatus == nil, directResult.pending() != nil { speechPreview.isEnabled = canInsertDictation }
         }
-        if localVoice.isOnline && !onlinePhraseCurrent {
+        // Repeated letters in a bounded window and hidden marks can leave
+        // both sides of the reported caret unchanged after a keystroke.
+        if localVoice.isOnline && (typed || !onlinePhraseCurrent) {
             cancelDirectVoice()
             refreshDictation()
         }
-        directResult.observe(context, eligible: canInsertDictation)
+        if typed { speechAnchor = nil }
+        directResult.observe(context, eligible: !typed && canInsertDictation)
         guard observingSpeech, hostIsActive, speechAccess, speechFieldAllowed,
               emojiPicker == nil, context.document != nil else {
             visibleSpeechContext = nil
@@ -4353,14 +4358,22 @@ private extension KeyboardViewController {
             && textDocumentProxy.selectedText?.isEmpty != false
     }
 
+    // Committing a marked range can change the host or reveal a selection.
+    // Recheck before starting capture or consuming a single-use phrase.
+    private func prepareDictationTarget() -> Bool {
+        guard canInsertDictation, finishComposition() else { return false }
+        return canInsertDictation
+    }
+
     @discardableResult
     func insertDictation(_ id: UUID, from bridge: DictationBridge, automatically: Bool = false) -> Bool {
         guard canInsertDictation, let state = bridge.state(), state.phase == .finished, state.phrase == id else { return false }
         if automatically {
-            guard state.microphoneReleased != true || (state.shortcutCompleted == true && state.externalStart != nil),
+            guard !editor.isMarked,
+                  state.microphoneReleased != true || (state.shortcutCompleted == true && state.externalStart != nil),
                   speechRequest?.session == state.session, speechRequest?.phrase == id,
                   let anchor = speechAnchor, anchor == HostContext(textDocumentProxy) else { return false }
-        }
+        } else if !prepareDictationTarget() { return false }
         guard let text = bridge.take(id), !text.isEmpty else { return false }
         speechAnchor = nil
         speechRequest = nil
@@ -4374,7 +4387,6 @@ private extension KeyboardViewController {
 
     func insertRecognizedText(_ text: String, shortcutSession: UUID? = nil) {
         editUndo.clear()
-        finishComposition()
         finishTypingHistory()
         clearRecentTap()
         cancelAutomaticUndo()
@@ -4407,6 +4419,10 @@ private extension KeyboardViewController {
     func acceptPendingDictation() {
         guard let id = displayedPendingPhrase else { return }
         if usesDirectVoice(speechBridge?.state()) {
+            guard prepareDictationTarget() else {
+                refreshDictation()
+                return
+            }
             if onlinePhraseCurrent, let text = localVoice.takeOfflineOffer(id) {
                 directResult.cancel()
                 onlineAnchor = nil
@@ -4442,9 +4458,8 @@ private extension KeyboardViewController {
             case .localStart:
                 editUndo.clear()
                 inlineNotice = nil
-                guard canInsertDictation else { return }
                 guard bridge?.shortcutReservation() == nil else { refreshDictation(); return }
-                finishComposition()
+                guard prepareDictationTarget() else { return }
                 let context = HostContext(textDocumentProxy)
                 trackSpeechContext(context)
                 guard observesCurrentCaret else { return }
@@ -4492,9 +4507,8 @@ private extension KeyboardViewController {
         case let .stop(session, phrase):
             command = .init(session: session, id: phrase, previousPhrase: phrase, action: .stop, issued: Date())
         case let .start(session, previous):
-            guard canInsertDictation else { return }
+            guard prepareDictationTarget() else { return }
             editUndo.clear()
-            finishComposition()
             let anchor = HostContext(textDocumentProxy)
             let id = UUID()
             speechRequest = (session, id)
