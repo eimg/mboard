@@ -805,7 +805,10 @@ async def handle(request: Request):
                 await authorized()
                 # A legacy profile must still have an eligible zero-retention
                 # route for each saved model, even if its IDs remain allowlisted.
-                options = await byok.discover(state, personal) if personal.providerPolicy else await catalog(state)
+                if personal.providerPolicy:
+                    options = await byok.discover(state, personal, authorized)
+                else:
+                    options = await catalog(state)
                 await authorized()
                 if testing:
                     return dict(configured=True, catalog=options, quota=quota)

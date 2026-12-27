@@ -121,7 +121,7 @@ def gemini_model(model):
     )
 
 
-async def discover(state, profile):
+async def discover(state, profile, authorized):
     client = state.client
     provider = profile.provider
     auth = headers(profile)
@@ -147,7 +147,10 @@ async def discover(state, profile):
                        ordered(filter(openai_text, ids), "gpt-4.1-mini", "gpt-5-mini", "gpt-4o-mini"))
     params = {"pageSize": 1000}
     ids = []
-    for _ in range(4):
+    for page in range(4):
+        if page:
+            # Each follow-up request sends the caller's key again.
+            await authorized()
         response = await client.get(GEMINI, params=params, headers=auth, timeout=8)
         if response.status_code == 400:
             raise InvalidKey()

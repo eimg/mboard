@@ -1063,6 +1063,30 @@ class PersonalPilot(unittest.TestCase):
         self.assertEqual(self.post(json.dumps(test).encode()).status_code, 200)
         self.assertEqual(self.state.client.get.await_count, 2)
         self.assertEqual(self.state.client.get.await_args.kwargs["params"]["pageToken"], "next")
+
+        # Each page sends the key again, including during a saved profile refresh.
+        get = self.state.client.get
+        get.reset_mock()
+        get.side_effect = [page("next"), page()]
+        with self.subTest("disconnect during connection test"):
+            with patch.object(pilot.Request, "is_disconnected", side_effect=lambda: get.await_count > 0):
+                self.assertEqual(self.post(json.dumps(test).encode()).status_code, 408)
+            self.assertEqual(get.await_count, 1)
+            self.assertFalse(self.state.inflight.active)
+
+        def suspend(*args, **kwargs):
+            clients.change(self.db, "suspend", self.kid)
+            return page("next")
+
+        get.reset_mock()
+        get.side_effect = suspend
+        profile = dict(provider=test["provider"], providerPolicy=True, key=key,
+                       voice="gemini-2.5-flash", writing="gemini-2.5-flash")
+        status = dict(op="personal", personal=profile, request=dict(op="status"))
+        with self.subTest("suspension during status refresh"):
+            self.assertEqual(self.post(json.dumps(status).encode()).status_code, 401)
+            self.assertEqual(get.await_count, 1)
+            self.assertFalse(self.state.inflight.active)
         self.state.client.post.assert_not_awaited()
 
     def test_personal_selection_never_reuses_the_credential_as_metadata(self):
