@@ -12,11 +12,15 @@ import android.widget.*
 import androidx.core.widget.doAfterTextChanged
 import org.eimg.mboard.R
 import org.eimg.mboard.speech.Note
+import org.eimg.mboard.translation.Passage
+import java.util.BitSet
 import java.util.Locale
 
 internal fun durationLabel(seconds: Int): String = if (seconds >= 3600)
     String.format(Locale.US, "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
 else String.format(Locale.US, "%02d:%02d", seconds / 60, seconds % 60)
+
+private const val ROW_TARGET = 1024
 
 /** One displayed text drives search, speech, sharing and copy. Only the original can be edited. */
 internal class LongNoteReader(
@@ -25,12 +29,28 @@ internal class LongNoteReader(
 ) {
     private val dialog = Dialog(host)
     // Keep source indices when filtering. A 240,000-unit note can have over 100,000 paragraphs.
-    private class Paragraph(val index: Int, val range: IntRange, val value: String)
+    private class Paragraph(val index: Int, val range: IntRange, val value: String) {
+        // Even one paragraph can fill a note. Bound shaping and highlight work per row,
+        // preferring word breaks and always keeping a written unit together.
+        val cuts = if (value.length <= ROW_TARGET) emptyList() else buildList {
+            var start = 0
+            var word = 0
+            for (end in Passage.boundaries(value, value.length)) {
+                if (end == 0 || end == value.length) continue
+                if (value[end - 1].isWhitespace() || value[end - 1] == '။') word = end
+                if (end - start >= ROW_TARGET) {
+                    start = if (word - start >= ROW_TARGET * 3 / 4) word else end
+                    add(start)
+                }
+            }
+        }
+    }
+
+    // The action target is the entire paragraph, including for a continuation row.
+    private class Row(val line: Paragraph, val start: Int, val end: Int)
     private var paragraphs = emptyList<Paragraph>()
     private val scroll = ListView(host).apply {
-        divider = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
-        dividerHeight = host.dp(8)
-        setPadding(0, host.dp(8), 0, 0)
+        divider = null
     }
     private val languages = host.column()
     private val audio = host.column()
@@ -158,20 +178,40 @@ internal class LongNoteReader(
 
     private fun render(): Unit = with(host) {
         val query = search.text.toString().trim()
-        val matches = if (query.isEmpty()) paragraphs else paragraphs.filter { it.value.contains(query, ignoreCase = true) }
+        // Search before splitting so matches can span two rows. Store absolute UTF-16 offsets.
+        val hits = BitSet()
+        val matches = buildList {
+            for (line in paragraphs) {
+                if (query.isNotEmpty()) {
+                    var at = line.value.indexOf(query, ignoreCase = true)
+                    if (at < 0) continue
+                    while (at >= 0) {
+                        hits.set(line.range.first + at)
+                        at = line.value.indexOf(query, at + query.length, ignoreCase = true)
+                    }
+                }
+                var start = 0
+                for (end in line.cuts) {
+                    add(Row(line, start, end))
+                    start = end
+                }
+                add(Row(line, start, line.value.length))
+            }
+        }
         val times = note.audio?.paragraphs?.takeIf { review == null && it.size == paragraphs.size }
         scroll.adapter = object : BaseAdapter() {
             override fun getCount() = matches.size
             override fun getItem(position: Int) = matches[position]
-            override fun getItemId(position: Int) = getItem(position).index.toLong()
+            override fun getItemId(position: Int) = position.toLong()
 
             override fun getView(position: Int, recycled: View?, parent: ViewGroup): View {
-                val line = getItem(position)
+                val part = getItem(position)
+                val line = part.line
                 val row = recycled as? TextView ?: privateLabel("", 18f).apply {
                     setLineSpacing(dp(6).toFloat(), 1f)
-                    setPadding(dp(6), dp(4), dp(6), dp(4))
                 }
-                row.text = highlighted(line.value, query)
+                row.setPadding(dp(6), dp(if (part.start == 0) 12 else 2), dp(6), dp(4))
+                row.text = part.highlighted(hits, query.length)
                 row.tag = if (times == null) null else line.index
                 row.background = if (row.tag == active) tile(colors.soft, 8) else null
                 row.setOnClickListener(if (times == null) null else View.OnClickListener {
@@ -194,13 +234,16 @@ internal class LongNoteReader(
         }
     }
 
-    private fun highlighted(value: String, query: String): CharSequence {
-        if (query.isEmpty()) return value
+    private fun Row.highlighted(hits: BitSet, length: Int): CharSequence {
+        val value = line.value.substring(start, end)
+        if (length == 0) return value
+        val offset = line.range.first + start
         val text = SpannableString(value)
-        var at = value.indexOf(query, ignoreCase = true)
-        while (at >= 0) {
-            text.setSpan(BackgroundColorSpan(host.colors.soft), at, at + query.length, 0)
-            at = value.indexOf(query, at + query.length, ignoreCase = true)
+        var at = hits.nextSetBit(maxOf(0, offset - length + 1))
+        while (at in 0 until offset + value.length) {
+            val from = at - offset
+            text.setSpan(BackgroundColorSpan(host.colors.soft), maxOf(0, from), minOf(from + length, value.length), 0)
+            at = hits.nextSetBit(at + 1)
         }
         return text
     }

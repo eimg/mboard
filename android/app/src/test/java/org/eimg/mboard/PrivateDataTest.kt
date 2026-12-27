@@ -763,6 +763,45 @@ class PrivateDataTest {
         }
     }
 
+    @Test fun oneLongParagraphKeepsAllSearchMatchesAndOneEditRange() {
+        val word = "က္က👋🏽"
+        val body = word.repeat(512)
+        val note = Note(1, 0, body, null, continuous = true)
+        Robolectric.buildActivity(VoiceNotes::class.java, Intent().putExtra(SPEECH_TAB, true)).setup().use { screen ->
+            val host = screen.get()
+            var edit: NoteEdit? = null
+            val reader = LongNoteReader(host, note, NotePlayback(host), host.createTranslator(), { edit = it }, {})
+            reader.show()
+            try {
+                val content = org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView
+                val list = content.descendants().filterIsInstance<android.widget.ListView>().single()
+                assertTrue("Avoid shaping a whole recording in one row", list.count > 1)
+                content.descendants().single { it.contentDescription == "Search" }.performClick()
+                content.descendants().filterIsInstance<EditText>().single().setText(word)
+                shadowOf(Looper.getMainLooper()).idle()
+                val boundaries = org.eimg.mboard.translation.Passage.boundaries(body, body.length)
+                val restored = StringBuilder()
+                for (index in 0 until list.count) {
+                    val row = list.adapter.getView(index, null, list) as TextView
+                    val text = row.text as android.text.Spanned
+                    val spans = text.getSpans(0, text.length, android.text.style.BackgroundColorSpan::class.java)
+                    assertEquals(text.length, spans.sumOf { text.getSpanEnd(it) - text.getSpanStart(it) })
+                    restored.append(text)
+                    assertTrue(restored.length in boundaries)
+                }
+                assertEquals(body, restored.toString())
+                list.setSelection(list.count - 1)
+                shadowOf(Looper.getMainLooper()).idle()
+                assertEquals(list.count - 1, list.lastVisiblePosition)
+                list.getChildAt(list.childCount - 1).performLongClick()
+                shadowOf(ShadowAlertDialog.getLatestAlertDialog()).clickOnItem(1)
+                assertEquals(body, requireNotNull(edit).original)
+            } finally {
+                reader.dismiss()
+            }
+        }
+    }
+
     @Test fun continuousReaderSearchesDisplayedTextAndEditsOnlyOneParagraph() {
         val original = "အပိုင်းတစ်\n\nအပိုင်းနှစ်"
         val id = Notebook(app).use { db ->
