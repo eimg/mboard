@@ -944,10 +944,10 @@ final class KeyboardViewController: UIInputViewController {
     @objc private func hostBecameInactive(_ notification: Notification) {
         guard isCurrentHost(notification) else { return }
         hostIsActive = false
-        if repeatingDelete != nil { cancelGestures() }
+        cancelGestures()
+        interruptAutomaticUndo()
         cancelOfflineHold()
         stopPasteMonitor()
-        languageMenu?.removeFromSuperview()
         clearSavedTextUndo()
         if notification.name == .NSExtensionHostDidEnterBackground || quickPaste?.loading != true {
             clearQuickPaste()
@@ -1036,15 +1036,10 @@ final class KeyboardViewController: UIInputViewController {
         clearTranslation()
         stopObservingDictation()
         clearRecentTap()
-        automaticUndoTask?.cancel()
-        automaticUndoReturn?()
-        automaticUndoReturn = nil
-        automaticUndoTask = nil
-        afterCaretAdjustment.removeAll()
+        interruptAutomaticUndo()
         lexiconRequest = nil
         textReplacements = TextReplacements()
         automaticReplacement = AutomaticTextReplacement()
-        automaticUndoProbe = nil
         caseChoice = nil
         finishTypingHistory()
         capsLockDocument = nil
@@ -2358,6 +2353,16 @@ final class KeyboardViewController: UIInputViewController {
         automaticReplacement.cancelUndo()
     }
 
+    private func interruptAutomaticUndo() {
+        // Resuming the same host before the task wakes must not replay a key.
+        automaticUndoTask?.cancel()
+        automaticUndoReturn?()
+        automaticUndoReturn = nil
+        automaticUndoTask = nil
+        afterCaretAdjustment.removeAll()
+        cancelAutomaticUndo()
+    }
+
     private func deferDuringCaretAdjustment(_ action: @escaping () -> Void) -> Bool {
         guard automaticUndoTask != nil || cursorMoveTask != nil || translationCaretTask != nil else { return false }
         afterCaretAdjustment.append((automaticUndoProbe?.document ?? editHost.context.document, action))
@@ -2368,6 +2373,10 @@ final class KeyboardViewController: UIInputViewController {
         // WebKit may keep echoing an unclipped insertion through the proxy.
         // Refresh it with a short caret round trip before trusting bulk undo.
         let caret = editHost.context
+        guard hostIsActive, viewIfLoaded?.window != nil, automaticReplacement.canUndo(at: caret) else {
+            cancelAutomaticUndo()
+            return
+        }
         let forward: Bool
         if let next = caret.after?.first {
             guard next.utf16.count == 1 else {
@@ -2377,58 +2386,34 @@ final class KeyboardViewController: UIInputViewController {
             }
             forward = true
         } else { forward = false }
+        let replacement = automaticReplacement
         editHost.moveCaret(byUTF16: forward ? 1 : -1)
         automaticUndoProbe = editHost.context
         automaticUndoReturn = { [weak self] in
-            guard let self, let document = caret.document,
-                  editHost.context.document == document, editHost.context.selection?.isEmpty != false else { return }
-            if forward {
-                let current = editHost.context
-                guard current != caret, current.before?.last == caret.after?.first,
-                      current.matchesCaret(in: caret, before: current.before ?? "", after: String((caret.after ?? "").dropFirst()))
-                else { return }
-            }
-            // Invert the same request: UIKit counts UTF-16 units and WebKit
-            // can count whole characters. No Unicode correction is needed for
-            // a round trip, including when the host hides its right context.
+            guard let self, replacement.returnCaret(from: editHost.context, to: caret) != nil else { return }
             editHost.moveCaret(byUTF16: forward ? -1 : 1)
         }
         automaticUndoTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 20_000_000)
             guard !Task.isCancelled, let self else { return }
             let probe = editHost.context
-            guard probe.document == caret.document, probe.selection?.isEmpty != false else {
-                finishAutomaticUndoProbe()
+            guard let destination = replacement.returnCaret(from: probe, to: caret) else {
+                // Never invert a refused move. Only an unchanged caret is
+                // eligible for the user's original, ordinary Backspace.
+                automaticUndoReturn = nil
+                cancelAutomaticUndo()
+                let unchanged = probe == caret
+                if unchanged { deleteFromHost(afterProbe: true) }
+                finishAutomaticUndoProbe(applyQueuedInput: unchanged)
                 return
             }
-            let refreshed: Bool
-            if forward {
-                refreshed = probe != caret && probe.before?.last == caret.after?.first
-                    && probe.matchesCaret(in: caret, before: probe.before ?? "", after: String((caret.after ?? "").dropFirst()))
-                // A rejected/unreadable forward move must not become a new
-                // backward move, including while dismissing the extension.
-                guard refreshed else {
-                    // The host can refuse the probe while leaving the caret
-                    // untouched. Honor this Backspace with one ordinary delete;
-                    // never invert a move that the host did not accept.
-                    automaticUndoReturn = nil
-                    cancelAutomaticUndo()
-                    let unchanged = probe == caret
-                    if unchanged { deleteFromHost(afterProbe: true) }
-                    finishAutomaticUndoProbe(applyQueuedInput: unchanged)
-                    return
-                }
-            } else {
-                // A different right boundary means the host moved elsewhere.
-                if (probe.after ?? "").count > 1 { finishAutomaticUndoProbe(); return }
-                refreshed = probe.after?.isEmpty == false
-            }
+            let refreshed = destination == caret && (forward || probe.after?.isEmpty == false)
             automaticUndoReturn?()
             automaticUndoReturn = nil
             try? await Task.sleep(nanoseconds: 20_000_000)
             guard !Task.isCancelled else { return }
             let restored = editHost.context
-            guard restored.matchesCaret(in: caret, before: restored.before ?? "", after: caret.after ?? "") else {
+            guard restored.matchesCaret(in: destination, before: destination.before ?? "", after: destination.after ?? "") else {
                 finishAutomaticUndoProbe()
                 return
             }
@@ -2456,7 +2441,7 @@ final class KeyboardViewController: UIInputViewController {
         guard apply else { return }
         for pending in actions {
             let context = editHost.context
-            guard viewIfLoaded?.window != nil, let document = pending.document,
+            guard hostIsActive, viewIfLoaded?.window != nil, let document = pending.document,
                   context.document == document, context.selection?.isEmpty != false else { break }
             pending.action()
         }
@@ -2584,12 +2569,12 @@ final class KeyboardViewController: UIInputViewController {
         cursorMovementSettled()
     }
 
-    private func cursorMovementSettled() {
+    private func cursorMovementSettled(applyQueuedInput: Bool = true) {
         if cursorDrag == nil {
             updateEnglishShift()
             updateSuggestions()
         }
-        finishQueuedInput(apply: true)
+        finishQueuedInput(apply: applyQueuedInput)
     }
 
     private func waitForCursorCorrection(_ correction: SpacebarCursorDrag.Correction, document: UUID) {
@@ -2608,7 +2593,7 @@ final class KeyboardViewController: UIInputViewController {
             if correction.atDestination(editHost.context) { moveCursor(in: document) }
             else {
                 queuedCursorSteps.removeAll()
-                cursorMovementSettled()
+                cursorMovementSettled(applyQueuedInput: false)
             }
         }
     }

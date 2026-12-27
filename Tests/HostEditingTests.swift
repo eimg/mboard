@@ -1030,6 +1030,44 @@ final class HostEditingTests: XCTestCase {
         XCTAssertEqual(host.text, "PRE On my way ")
     }
 
+    @MainActor func testAutomaticUndoProbeRequiresBothNeighborsAndPreservesLengthLimits() {
+        let match = TextReplacementMatch(input: "omw", replacement: "On my way")
+        for right in ["", "! then"] {
+            let host = EditingHost("PRE omw", right: right)
+            var automatic = AutomaticTextReplacement()
+            XCTAssertNotNil(automatic.expand([match], at: host.context, in: host))
+            let caret = host.context
+            func target(_ left: String, _ after: String?) -> HostContext? {
+                let probe = HostContext(document: caret.document, before: left, after: after, selection: nil)
+                return automatic.returnCaret(from: probe, to: caret)
+            }
+
+            XCTAssertNil(automatic.returnCaret(from: caret, to: caret))
+            host.moveCaret(byUTF16: right.isEmpty ? -1 : 1)
+            XCTAssertEqual(automatic.returnCaret(from: host.context, to: caret), caret)
+            host.selected = "new"
+            XCTAssertNil(automatic.returnCaret(from: host.context, to: caret))
+            host.selected = nil
+            host.document = UUID()
+            XCTAssertNil(automatic.returnCaret(from: host.context, to: caret))
+            if right.isEmpty {
+                XCTAssertEqual(target("PRE On my way", nil), caret)
+                XCTAssertEqual(target("my way", " "), caret)
+                XCTAssertNil(target("different", " "))
+                XCTAssertNil(target("PRE On my way", "!"))
+                XCTAssertNil(target("PRE", " "))
+                XCTAssertNil(target("PRE On", " m"))
+                let clipped = target("PRE On m", "y")
+                XCTAssertEqual(clipped?.before, "PRE On my")
+                XCTAssertFalse(automatic.canUndo(at: clipped ?? caret))
+            } else {
+                XCTAssertEqual(target("way !", " then"), caret)
+                XCTAssertNil(target("different!", " then"))
+                XCTAssertNil(target("PRE On my way !", " changed"))
+            }
+        }
+    }
+
     @MainActor func testAutomaticUndoRejectsAClippedConfirmationEvenIfTheProxyLaterReplaysItsProjection() {
         let host = EditingHost("PRE omw")
         var automatic = AutomaticTextReplacement()

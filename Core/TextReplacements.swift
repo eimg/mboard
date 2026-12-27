@@ -85,6 +85,33 @@ struct AutomaticTextReplacement {
         undo?.applies(at: context()) == true
     }
 
+    /// Only invert a probe that reached the adjacent caret. The returned
+    /// position must be observed again before dispatching any text edit.
+    func returnCaret(from probe: HostContext, to caret: HostContext) -> HostContext? {
+        guard let undo, undo.applies(at: caret), let left = caret.before,
+              probe.document == caret.document, probe.selection?.isEmpty != false, probe != caret else { return nil }
+        if let right = caret.after, let next = right.first {
+            guard next.utf16.count == 1, probe.before?.last == next,
+                  probe.matchesCaret(in: caret, before: left + String(next),
+                                     after: String(right.dropFirst())) else { return nil }
+            return caret
+        }
+        let crossed = probe.after ?? ""
+        if (crossed == " " || crossed.isEmpty),
+           probe.matchesCaret(in: caret, before: String(left.dropLast()), after: crossed) {
+            return caret
+        }
+
+        // A length-limited WebKit input can echo the full insertion until
+        // the caret moves. Allow an exact prefix ending inside the expansion
+        // for ordinary Backspace, never for bulk Undo.
+        let clipped = (probe.before ?? "") + crossed
+        guard crossed.utf16.count == 1, clipped.utf8.count < left.utf8.count,
+              clipped.utf8.count > left.utf8.count - undo.match.replacement.utf8.count - 1,
+              left.utf8.starts(with: clipped.utf8) else { return nil }
+        return HostContext(document: caret.document, before: clipped, after: caret.after, selection: nil)
+    }
+
     /// Confirm only after a refreshed host read, not the proxy's optimistic
     /// snapshot immediately following insertText.
     mutating func confirmUndo(at context: HostContext) {
