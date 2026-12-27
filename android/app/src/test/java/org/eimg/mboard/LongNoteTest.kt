@@ -59,6 +59,19 @@ class LongNoteTest {
         }
     }
 
+    @Test fun recordingAtExactlyTheStoredLimitRemainsOneNote() {
+        val body = "က".repeat(Notebook.LIMIT)
+        Notebook(app).use { db ->
+            repeat(2) {
+                val seq = db.enqueue(NoteBlock(ByteArray(4), 10, false, 1, 0), 1234L, true)
+                db.decodeBlock(seq) { body.take(Notebook.LIMIT / 2) }
+            }
+            assertEquals(body, db.commitRecording()!!.body)
+            assertTrue(db.pendingBlocks().isEmpty())
+            assertEquals(body, db.list().single().body)
+        }
+    }
+
     @Test fun replaySkipsCompletedBlocksAndCommitIsAtomic() {
         Notebook(app).use { db ->
             db.save(null, "short")

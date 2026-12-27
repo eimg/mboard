@@ -302,6 +302,7 @@ class VoiceNotes : MBoardActivity() {
 
     override fun onDestroy() {
         pending?.observer = null
+        recoveryDialog?.dismiss()
         notice.removeCallbacks(expireAudio)
         editor?.dismiss()
         longReader?.dismiss()
@@ -362,12 +363,13 @@ class VoiceNotes : MBoardActivity() {
         if (recorder is NoteRecording && recorder !== session) idle()
         listNotes()
         if (session != null && (canModify || recorder === session)) {
+            recoveryDialog?.dismiss()
             processing = session.processing || (recorder === session && processing)
             recorder = session
             live.text = session.draft.ifBlank { getString(R.string.mic_recording) }
             observe(session)
             renderRecorder()
-        } else if (session == null && canModify && reader == null) {
+        } else if (session == null && canModify && reader == null && recoveryDialog?.isShowing != true) {
             val result = NoteRecording.takeResult()
             if (result != null) completed(result) else Notebook.run(this, { pendingStamp() }) {
                 if (it.getOrNull() != null && canModify && reader == null && !isDestroyed && !isFinishing &&
@@ -742,6 +744,43 @@ class VoiceNotes : MBoardActivity() {
 
     private val audioFailureMessage = "Text saved. Couldn’t save the recording."
 
+    // Switching to the destination app between copies should not start
+    // another recovery behind the current choice or confirmation.
+    private var recoveryDialog: AlertDialog? = null
+
+    private fun AlertDialog.Builder.showRecovery(): AlertDialog {
+        recoveryDialog?.dismiss()
+        val dialog = show()
+        recoveryDialog = dialog
+        dialog.setOnDismissListener { if (recoveryDialog === dialog) recoveryDialog = null }
+        return dialog
+    }
+
+    private fun copyRecordingParts(stamp: Long) {
+        Notebook.run(this, {
+            // Leave room for clipboard IPC. Reuse the long-note boundaries
+            // so a part never ends inside a Myanmar stack or an emoji.
+            buildList {
+                val part = StringBuilder()
+                for (section in org.eimg.mboard.translation.Passage.sections(oversizedTranscript(stamp))) {
+                    if (part.length + section.length > Notebook.LIMIT / 2) {
+                        add(part.toString())
+                        part.clear()
+                    }
+                    part.append(section)
+                }
+                if (part.isNotEmpty()) add(part.toString())
+            }
+        }) { result ->
+            if (isDestroyed || isFinishing || !canModify || reader != null) return@run
+            val parts = result.getOrNull() ?: return@run message("Could not read the unfinished recording.")
+            val labels = Array(parts.size) { "Copy part ${it + 1} of ${parts.size}" }
+            val dialog = AlertDialog.Builder(this).setTitle("Copy transcript")
+                .setItems(labels, null).setNegativeButton("Done", null).showRecovery()
+            dialog.listView.setOnItemClickListener { _, _, index, _ -> copyPrivate(parts[index]) }
+        }
+    }
+
     private fun completed(event: VoiceUpdate) {
         idle()
         when (event) {
@@ -749,7 +788,9 @@ class VoiceNotes : MBoardActivity() {
                 val stamp = event.pendingStamp
                 message(event.description, temporary = stamp == null)
                 if (stamp != null) AlertDialog.Builder(this).setMessage(event.description)
-                    .setPositiveButton("Retry") { _, _ -> recover() }
+                    .setPositiveButton(if (event.tooLong) "Copy parts…" else "Retry") { _, _ ->
+                        if (event.tooLong) copyRecordingParts(stamp) else recover()
+                    }
                     .setNegativeButton("Later", null)
                     .setNeutralButton("Discard…") { _, _ ->
                         AlertDialog.Builder(this).setMessage("Permanently delete the unfinished recording?")
@@ -757,8 +798,8 @@ class VoiceNotes : MBoardActivity() {
                                 if (NoteRecording.current == null) Notebook.run(this, { discardPending(stamp) }) {
                                     if (!isDestroyed) message(if (it.getOrNull() == true) "" else "Could not discard recording.")
                                 }
-                            }.show()
-                    }.show()
+                            }.showRecovery()
+                    }.showRecovery()
             }
             is VoiceUpdate.Result -> {
                 if (event.saved != null) {

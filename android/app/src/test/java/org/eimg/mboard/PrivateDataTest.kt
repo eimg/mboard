@@ -398,6 +398,58 @@ class PrivateDataTest {
         }
     }
 
+    @Test fun oversizedRecordingOffersLosslessPrivateCopiesWithoutDeletingTheQueue() {
+        val body = "က".repeat(119999) + "က္က" + "👋".repeat(60000) + " အဆုံး"
+        val block = NoteBlock(byteArrayOf(1, 2, 3, 4), 12, false, 1, 0)
+        Notebook(app).use { db ->
+            for (text in listOf(body.substring(0, 100000), body.substring(100000))) {
+                db.decodeBlock(db.enqueue(block, 1000L, true)) { text }
+            }
+            // Replaying completed blocks cannot make the recording shorter.
+            repeat(2) { assertTrue(runCatching { db.commitRecording() }.isFailure) }
+            assertEquals(2, db.pendingBlocks().size)
+        }
+        val clipboard = app.getSystemService(android.content.ClipboardManager::class.java)
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("test", "Untouched"))
+        Robolectric.buildActivity(VoiceNotes::class.java, Intent().putExtra(SPEECH_TAB, true)).setup().use { controller ->
+            await("Recovery choices") { ShadowAlertDialog.getLatestAlertDialog()?.isShowing == true }
+            val action = ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE)
+            assertEquals("Copy parts…", action.text)
+            action.performClick()
+            await("Transcript parts") { ShadowAlertDialog.getLatestAlertDialog()?.listView != null }
+            val chooser = ShadowAlertDialog.getLatestAlertDialog()
+            val list = chooser.listView
+            assertTrue(list.count >= 2)
+            assertEquals("Untouched", clipboard.primaryClip!!.getItemAt(0).text)
+            val text = StringBuilder()
+            repeat(list.count) { index ->
+                assertTrue(list.performItemClick(null, index, index.toLong()))
+                val clip = clipboard.primaryClip!!
+                assertTrue(clip.description.extras!!.getBoolean("android.content.extra.IS_SENSITIVE"))
+                val part = clip.getItemAt(0).text.toString()
+                assertTrue(part.length in 1..Notebook.LIMIT)
+                assertFalse(part.endsWith("္"))
+                assertFalse(part.last().isHighSurrogate())
+                text.append(part)
+                if (index == 0) {
+                    // Paste elsewhere and return for the next part.
+                    controller.pause().resume()
+                    var drained = false
+                    Notebook.run(app, {}) { drained = true }
+                    await("Resumed") { drained }
+                    assertNull(NoteRecording.current)
+                    assertSame(chooser, ShadowAlertDialog.getLatestAlertDialog())
+                    assertTrue(chooser.isShowing)
+                }
+            }
+            assertEquals(body, text.toString())
+            Notebook(app).use { db ->
+                assertEquals(2, db.pendingBlocks().size)
+                assertTrue(db.list().isEmpty())
+            }
+        }
+    }
+
     @Test fun confirmedDiscardRemovesOnlyTheUnfinishedRecordingThatWasOffered() = discardRecording(false)
 
     @Test fun oldDiscardDialogCannotDeleteANewerRecordingWithTheSameRowId() = discardRecording(true)

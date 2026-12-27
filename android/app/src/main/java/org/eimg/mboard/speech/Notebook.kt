@@ -209,6 +209,21 @@ internal class Notebook(app: Context) : SQLiteOpenHelper(app, "voice-notes.db", 
     fun discardPending(stamp: Long) =
         writableDatabase.delete("pending", "stamp=?", arrayOf(stamp.toString())) > 0
 
+    class RecordingTooLong(val stamp: Long) : IllegalArgumentException()
+
+    // Only read the transcript after the user requests copies. A stale
+    // recovery dialog must not expose a newer recording.
+    fun oversizedTranscript(stamp: Long): String {
+        val text = buildString {
+            readableDatabase.rawQuery("SELECT result FROM pending WHERE stamp=? ORDER BY seq",
+                arrayOf(stamp.toString())).use { rows ->
+                while (rows.moveToNext()) append(checkNotNull(rows.getString(0)))
+            }
+        }.trim()
+        check(text.length > LIMIT)
+        return text
+    }
+
     fun commitRecording(seconds: Int = 0, audio: NoteAudio? = null): Note? {
         val db = writableDatabase
         db.beginTransaction()
@@ -227,6 +242,7 @@ internal class Notebook(app: Context) : SQLiteOpenHelper(app, "voice-notes.db", 
                     }
                 }
             }.trim()
+            if (body.length > LIMIT) throw RecordingTooLong(stamp)
             val note = if (body.isBlank()) null else {
                 val id = save(null, body, stamp, continuous, duration, audio)
                 Note(id, stamp, body, null, continuous = continuous, seconds = duration, audio = audio)

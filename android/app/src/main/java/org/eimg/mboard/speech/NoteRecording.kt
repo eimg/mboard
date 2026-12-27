@@ -56,6 +56,9 @@ internal class NoteRecording(context: Context, val continuous: Boolean, val reco
         capture.execute {
             val result = try {
                 Notebook(app).use { db -> process(db) }
+            } catch (error: Notebook.RecordingTooLong) {
+                VoiceUpdate.Problem("This transcript is too long for one note. Copy each part before discarding it.",
+                    error.stamp, tooLong = true)
             } catch (_: Throwable) {
                 val pending = runCatching { Notebook(app).use { it.pendingStamp() } }.getOrNull()
                 if (pending != null) VoiceUpdate.Problem("Unfinished recording. Retry to recover the saved parts.", pending)

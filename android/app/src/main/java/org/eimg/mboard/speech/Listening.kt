@@ -45,7 +45,7 @@ internal sealed interface VoiceUpdate {
     data object Reading : VoiceUpdate
     class Result(val text: String, val saved: Note? = null, val interrupted: Boolean = false,
                  val audioFailed: Boolean = false, val recoveredOffline: Boolean = false) : VoiceUpdate
-    class Problem(val description: String, val pendingStamp: Long? = null) : VoiceUpdate {
+    class Problem(val description: String, val pendingStamp: Long? = null, val tooLong: Boolean = false) : VoiceUpdate {
         companion object {
             const val INSUFFICIENT_SPEECH = "မိုက်နားကပ်ပြောပါ။"
             const val TOO_SHORT = "နည်းနည်းကြာကြာ ပြောပါ။"

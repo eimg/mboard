@@ -117,7 +117,9 @@ Tap **Save Audio** beside Play in the MSpeech reader. In Language Tools, hold th
 
 Open **MBoard → သိမ်းထားသောအသံများ** or **MSpeech → Menu → Saved Audio**. Each reading shows **Waiting**, **Preparing** or **Ready** with its duration. Tap Play or Share Audio to prepare a reading first. Keep the app open until it’s ready. You can also copy or share the text, filter by date, and delete one or all readings. Clearing voice note history leaves Saved Audio intact.
 
-The recovery tests in `./gradlew :app:testDebugUnitTest --tests '*PrivateDataTest.*Discard*'` cover discarding an unfinished recording and a delayed confirmation after a newer recording has reused its queue rows.
+If a transcript is too long to save as one note, choose **Copy parts…** when MSpeech offers recovery. Select each part in order, then paste it into your destination before copying the next one. Each copy replaces the system clipboard. The full transcript stays on this device until you confirm **Discard…**. Check your saved copy first.
+
+The recovery tests in `./gradlew :app:testDebugUnitTest --tests '*PrivateDataTest.*Discard*' --tests '*PrivateDataTest.oversizedRecording*' --tests '*LongNoteTest.recordingAtExactly*'` cover the storage limit, copying a longer transcript, discarding an unfinished recording and a delayed confirmation after a newer recording has reused its queue rows.
 
 ## Listen in MSpeech Lite
 
