@@ -100,6 +100,7 @@ class BoundaryTest {
         assertFalse(port.usable)
     }
 
+    @org.robolectric.annotation.Config(sdk = [26, 35])
     @Test fun clippedHostNeedsCompleteStableTextBeforeAppending() {
         val field = EditText(activity)
         activity.setContentView(field)
@@ -114,7 +115,17 @@ class BoundaryTest {
         var hiddenTail = false
         var reads = 0
         val host = object : InputConnectionWrapper(field.onCreateInputConnection(EditorInfo())!!, false) {
-            override fun getExtractedText(request: ExtractedTextRequest?, flags: Int): ExtractedText? = null
+            override fun getExtractedText(request: ExtractedTextRequest?, flags: Int): ExtractedText? {
+                if (android.os.Build.VERSION.SDK_INT >= 31) return null
+                reads++
+                return ExtractedText().apply {
+                    startOffset = field.selectionStart - 128
+                    partialStartOffset = -1
+                    this.text = field.text.substring(startOffset)
+                    selectionStart = 128
+                    selectionEnd = field.selectionEnd - startOffset
+                }
+            }
             override fun getSurroundingText(beforeLength: Int, afterLength: Int, flags: Int): SurroundingText {
                 reads++
                 val offset = field.selectionStart - 128

@@ -1593,6 +1593,7 @@ class KeyboardTest {
         return field
     }
 
+    @org.robolectric.annotation.Config(sdk = [26, 35])
     @Test fun translationReplaceWaitsForSelectionAndReadbackWithoutReplaying() {
         var writes = 0
         var requests = 0
@@ -1600,10 +1601,20 @@ class KeyboardTest {
             object : InputConnectionWrapper(base, false) {
                 var pending = -1
                 var stale: SurroundingText? = null
+                var legacy: android.view.inputmethod.ExtractedText? = null
+                private fun capture() {
+                    if (android.os.Build.VERSION.SDK_INT >= 31) {
+                        stale = super.getSurroundingText(128, 128, 0)
+                    } else {
+                        legacy = super.getExtractedText(ExtractedTextRequest(), 0)?.apply { text = text.toString() }
+                    }
+                }
+                override fun getExtractedText(request: ExtractedTextRequest?, flags: Int) =
+                    legacy?.also { legacy = null } ?: super.getExtractedText(request, flags)
                 override fun setSelection(start: Int, end: Int): Boolean {
                     if (writes > 0) return super.setSelection(start, end) // Undo
                     requests++
-                    stale = super.getSurroundingText(128, 128, 0)
+                    capture()
                     pending = end
                     return true
                 }
@@ -1615,7 +1626,7 @@ class KeyboardTest {
                 override fun getSurroundingText(beforeLength: Int, afterLength: Int, flags: Int) =
                     stale?.also { stale = null } ?: super.getSurroundingText(beforeLength, afterLength, flags)
                 override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
-                    if (++writes == 1) stale = super.getSurroundingText(128, 128, 0)
+                    if (++writes == 1) capture()
                     return super.commitText(text, newCursorPosition)
                 }
             }
