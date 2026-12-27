@@ -280,11 +280,18 @@ final class WebAudioCapture: NSObject, DictationAudioCapture {
             throw new Error('navigator.mediaDevices.getUserMedia unavailable');
           }
 
+          // Native capture can disappear while permission or AudioContext.resume is pending.
+          lastHeartbeat = performance.now();
+          watchdog = setInterval(() => {
+            if (performance.now() - lastHeartbeat > 3000) interrupted('native-heartbeat-expired');
+          }, 500);
+
           try {
             stream = await navigator.mediaDevices.getUserMedia({
               audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
             });
           } catch (constraintError) {
+            if (stopping || currentToken !== token) return;
             if (constraintError && constraintError.name === 'OverconstrainedError') {
               stream = await navigator.mediaDevices.getUserMedia({ audio: true });
             } else {
@@ -325,11 +332,6 @@ final class WebAudioCapture: NSObject, DictationAudioCapture {
               if (audioSession.state === 'interrupted') interrupted('audio-session-interrupted');
             };
           }
-
-          lastHeartbeat = performance.now();
-          watchdog = setInterval(() => {
-            if (performance.now() - lastHeartbeat > 3000) interrupted('native-heartbeat-expired');
-          }, 500);
 
           const step = context.sampleRate / targetRate;
           let position = 0;
@@ -388,7 +390,8 @@ extension WebAudioCapture: WKUIDelegate, WKNavigationDelegate {
         type: WKMediaCaptureType,
         decisionHandler: @escaping (WKPermissionDecision) -> Void
     ) {
-        let allowed = type == .microphone && origin.protocol == "https" && origin.host == Self.originHost
+        let allowed = isActive && webView === self.webView && type == .microphone
+            && origin.protocol == "https" && origin.host == Self.originHost
         decisionHandler(allowed ? .grant : .deny)
     }
 
