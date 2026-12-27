@@ -64,11 +64,16 @@ internal class VerifiedEdits(private val port: EditPort) {
     fun insertExplicitText(value: String, current: () -> Boolean): Boolean {
         forget()
         val before = port.readForExplicitEdit(48)
+        // A host can expose a caret or selection halfway through an emoji.
+        // Committing there would strand one half of a UTF-16 pair.
+        if (before != null && (before.left.lastOrNull()?.isHighSurrogate() == true ||
+            before.right.firstOrNull()?.isLowSurrogate() == true || !before.selected.isWellFormedUtf16())) return false
         if (!value.isWellFormedUtf16() || !current() || !port.write(value)) return false
         if (before == null) return true
         val expected = before.afterInsertion(value)
         if (expected.matches(port.readForExplicitEdit(value.length + 48)) && current() &&
-            !splitsCluster(before.left, value + before.right) && !splitsCluster(expected.left, before.right)) {
+            intactBoundaries(before.left, before.selected, before.right) &&
+            intactBoundaries(before.left, value, before.right)) {
             restore = Restore(expected, value.length, before.selected, before.position + before.selected.length,
                 backspace = false, dictation = false, explicitText = true)
         }
@@ -90,8 +95,7 @@ internal class VerifiedEdits(private val port: EditPort) {
         val suffix = expected.right.drop(after)
         val original = expected.left.takeLast(before) + expected.right.take(after)
         if (!value.isWellFormedUtf16() || !original.isWellFormedUtf16() ||
-            splitsCluster(prefix, original + suffix) || splitsCluster(prefix + original, suffix) ||
-            splitsCluster(prefix, value + suffix) || splitsCluster(prefix + value, suffix))
+            !intactBoundaries(prefix, original, suffix) || !intactBoundaries(prefix, value, suffix))
             return Result.STALE
 
         val radius = maxOf(128, expected.left.length, expected.right.length, value.length + 64)
@@ -133,6 +137,9 @@ internal class VerifiedEdits(private val port: EditPort) {
         }
         return result
     }
+
+    private fun intactBoundaries(prefix: String, text: String, suffix: String) =
+        !splitsCluster(prefix, text + suffix) && !splitsCluster(prefix + text, suffix)
 
     // Guard automatic edits at common cluster boundaries. Normal Delete stays host-native.
     private fun splitsCluster(left: String, right: String): Boolean {

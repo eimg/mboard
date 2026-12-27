@@ -105,6 +105,35 @@ class EditsTest {
         assertEquals(0, field.writes)
     }
 
+    @Test fun explicitTextNeverSplitsASurrogatePair() {
+        for ((start, end) in listOf(2 to 2, 1 to 2, 2 to 3)) {
+            val field = Buffer("a😀b", start).apply { this.end = end }
+            val edits = VerifiedEdits(field)
+            assertFalse(edits.insertExplicitText("X") { true })
+            assertEquals(0, field.writes)
+            assertEquals("a😀b", field.value)
+            assertFalse(edits.canUndo)
+        }
+    }
+
+    @Test fun explicitTextOnlyOffersUndoForRestorableSelections() {
+        for (text in listOf("e\u0301", "ကေ", "က္က", "👍🏽")) {
+            val cut = text.offsetByCodePoints(0, 1)
+            for ((start, end) in listOf(0 to cut, cut to text.length)) {
+                val field = Buffer(text, start).apply { this.end = end }
+                val edits = VerifiedEdits(field)
+                assertTrue(edits.insertExplicitText("X") { true })
+                assertEquals(text.replaceRange(start, end, "X"), field.value)
+                assertFalse(edits.canUndo)
+            }
+            val field = Buffer(text, 0).apply { end = text.length }
+            val edits = VerifiedEdits(field)
+            assertTrue(edits.insertExplicitText("X") { true })
+            assertEquals(VERIFIED, edits.undo())
+            assertEquals(text, field.value)
+        }
+    }
+
     @Test fun exactFullLengthTransaction() = with(Buffer("က".repeat(4096))) {
         val edits = VerifiedEdits(this)
         assertEquals(VERIFIED, edits.apply(read(8192), 4096, "transcript"))

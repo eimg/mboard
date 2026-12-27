@@ -170,6 +170,9 @@ class LexiconTest {
         assertTrue(get("brb", "@example.com").isEmpty())
         assertEquals("✌️", get(";2").single())
         assertFalse(Shortcut("x y", "yes").valid())
+        assertFalse(Shortcut("\uD83D", "yes").valid())
+        assertFalse(Shortcut("yes", "ok\uDC00").valid())
+        assertTrue(Shortcut("👍", "yes 😀").valid())
         assertFalse(Shortcut("a", "a".repeat(4097)).valid())
         assertTrue(Shortcuts.replacements(Window(1, 88, "BRB", ""), saved).isEmpty())
     }

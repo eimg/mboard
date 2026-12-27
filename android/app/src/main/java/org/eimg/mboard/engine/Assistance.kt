@@ -18,7 +18,8 @@ internal class Candidate(
 internal class Shortcut(val key: String, val value: String) {
     fun valid() = key.isNotBlank() && key.none { it.isWhitespace() || it.isISOControl() } &&
         key.codePointCount(0, key.length) <= 64 && key.length <= 256 &&
-        value.isNotBlank() && value.length <= 4096 && '\u0000' !in value && key != value
+        value.isNotBlank() && value.length <= 4096 && '\u0000' !in value && key != value &&
+        key.isWellFormedUtf16() && value.isWellFormedUtf16()
 }
 
 internal object Shortcuts {
