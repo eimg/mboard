@@ -1591,14 +1591,14 @@ private final class RefinePicker: UIView, UIScrollViewDelegate {
         [pager, back, heading, dots, tools].forEach(addSubview)
 
         addPage([
-            [("Natural", "leaf"), ("Polite", "hands.clap"), ("Professional", "briefcase")],
-            [("Casual", "bubble.left"), ("Friendly", "face.smiling"), ("Confident", "checkmark.seal")],
-            [("Shorter", "text.alignleft"), ("Funny", "theatermasks"), ("Sarcastic", "quote.bubble")]
+            [("Proofread", "text.badge.checkmark"), ("Natural", "leaf"), ("Polite", "hands.clap")],
+            [("Professional", "briefcase"), ("Casual", "bubble.left"), ("Friendly", "face.smiling")],
+            [("Shorter", "text.alignleft"), ("Confident", "checkmark.seal"), ("Funny", "theatermasks")]
         ])
         addPage([
             [("Simpler", "textformat.size.smaller"), ("Longer", "text.justify"), ("Formal", "doc.text")],
             [("Playful", "sparkles"), ("Dramatic", "bolt"), ("Romantic", "heart")],
-            [("Poetic", "pencil.line"), ("Gen Z", "number"), ("Add Emojis", "face.smiling.inverse")]
+            [("Poetic", "pencil.line"), ("Sarcastic", "quote.bubble"), ("Add Emojis", "face.smiling.inverse")]
         ])
         dots.numberOfPages = pages.count
     }

@@ -1,7 +1,4 @@
-Translate, dictate and listen in Language Tools. Review changes before putting them into your message.
-
-Choose separate Ta’ang and Pa’O keyboards, or keep one keyboard for a wider Space key.
-
-Lift the keyboard or move it to either side for easier one-handed typing.
-
-With MBoard Pro, tap the Refine wand to try 18 writing styles.
+• Language Tools brings dictation, translation and read-aloud together in the keyboard.
+• Ta’ang and Pa’O now have dedicated keyboards.
+• Adjustable keyboard height, width and position make one-handed typing easier.
+• MBoard Pro adds proofreading and more ways to change the tone and length of a draft.

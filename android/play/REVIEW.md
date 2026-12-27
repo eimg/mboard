@@ -2,8 +2,6 @@
 
 Supply the working invitation in the private App access field. Follow the [store copy guide](../../CONTRIBUTING.md#store-copy) when updating this example.
 
-> MBoard Pro is optional and free by invitation to manage server capacity. No account, purchase or subscription is required.
+> No login or payment needed. On a Play-certified phone with verified boot, hardware attestation and internet, enable and select MBoard. In MBoard → Pro, enter the code, tap Enable Pro and allow mic access.
 >
-> Use a physical Android device with internet access, a locked bootloader, verified boot and Google-backed key attestation. Enable and select MBoard in Android keyboard settings. Open MBoard → Pro, turn on MBoard Pro, enter the invitation, tap Enable Pro and allow microphone access.
->
-> In the practice field, type a short message, open Language Tools and tap the wand. Choose Casual to preview the rewrite. Close to leave the original unchanged. Pro processes requested drafts and recordings online.
+> Type “We is ready.” in the practice field. Open Language Tools → wand → Proofread to preview the correction. OpenRouter processes the request online.

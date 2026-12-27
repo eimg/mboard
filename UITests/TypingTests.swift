@@ -2363,13 +2363,16 @@ final class TypingTests: XCTestCase {
         close.tap()
         checkPro()
         app.buttons["toolbarRefine"].tap()
-        XCTAssertTrue(app.buttons["refine.Funny"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["refine.Proofread"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["refine.Proofread"].isHittable)
+        XCTAssertTrue(app.buttons["refine.Funny"].isHittable)
         let casual = app.buttons["refine.Casual"]
         XCTAssertTrue(casual.isHittable)
         app.buttons["refine.Confident"].swipeLeft()
         let longer = app.buttons["refine.Longer"]
         XCTAssertTrue(longer.waitForExistence(timeout: 3))
         XCTAssertTrue(longer.isHittable)
+        XCTAssertTrue(app.buttons["refine.Sarcastic"].isHittable)
         app.buttons["refine.Playful"].swipeRight()
         XCTAssertTrue(casual.waitForExistence(timeout: 3))
         XCTAssertTrue(casual.isHittable)

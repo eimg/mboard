@@ -1,12 +1,14 @@
 # MBoard for Android · Google Play
 
-### Android 0.8.5 · Release candidate, build 28
+### Android 0.8.5 · Google Play draft, build 28
+
+The [production draft](https://play.google.com/console/u/0/developers/5114552774148533208/app/4973542312700130372/tracks/4698247139538484072/releases/8/prepare) includes the signed bundle and English and Burmese release notes. The [listing draft](https://play.google.com/console/u/0/developers/5114552774148533208/app/4973542312700130372/store-listings/default/edit) keeps both descriptions and uses four screenshots each for phones and 7-inch and 10-inch tablets. The Burmese listing inherits the default images. The [reviewer instructions](REVIEW.md) are saved in Publishing overview. Nothing has been sent for review.
 
 All 321 host tests passed, including 458 recorded typing sequences. App and probe lint and APK checks passed. The unsigned APK and app bundle match across 45 assets, 14 native libraries and both baseline profile files.
 
 An Android 15 emulator passed the keyboard, Language Tools, external editor, offline speech and translation checks. The speech and translation checks used the packaged recognizer and verified English model.
 
-Before rollout, verify the [Pro service](../../server/README.md) accepts the new Refine styles. Check [upgrades from build 27](../DEVICE_CHECKLIST.md).
+Before submission, verify the [Pro service](../../server/README.md) accepts Proofread and the other new Refine styles. Check [upgrades from build 27](../DEVICE_CHECKLIST.md).
 
 ### Android 0.8.0 · Released on Google Play, build 27
 

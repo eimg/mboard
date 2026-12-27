@@ -42,14 +42,14 @@ internal class RefinePicker(context: Context) : LinearLayout(context) {
 
         val pages = listOf(
             page(listOf(
-                "Natural" to R.drawable.ic_leaf, "Polite" to R.drawable.ic_flower, "Professional" to R.drawable.ic_briefcase,
-                "Casual" to R.drawable.ic_chat, "Friendly" to R.drawable.ic_smile, "Confident" to R.drawable.ic_shield,
-                "Shorter" to R.drawable.ic_shorter, "Funny" to R.drawable.ic_laugh, "Sarcastic" to R.drawable.ic_quote
+                "Proofread" to R.drawable.ic_proofread, "Natural" to R.drawable.ic_leaf, "Polite" to R.drawable.ic_flower,
+                "Professional" to R.drawable.ic_briefcase, "Casual" to R.drawable.ic_chat, "Friendly" to R.drawable.ic_smile,
+                "Shorter" to R.drawable.ic_shorter, "Confident" to R.drawable.ic_shield, "Funny" to R.drawable.ic_laugh
             )),
             page(listOf(
                 "Simpler" to R.drawable.ic_simple, "Longer" to R.drawable.ic_longer, "Formal" to R.drawable.ic_document,
                 "Playful" to R.drawable.ic_sparkles, "Dramatic" to R.drawable.ic_bolt, "Romantic" to R.drawable.ic_heart,
-                "Poetic" to R.drawable.ic_edit, "Gen Z" to R.drawable.ic_hash, "Add Emojis" to R.drawable.ic_emoji_plus
+                "Poetic" to R.drawable.ic_edit, "Sarcastic" to R.drawable.ic_quote, "Add Emojis" to R.drawable.ic_emoji_plus
             ))
         )
         pager.adapter = object : PagerAdapter() {

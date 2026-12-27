@@ -22,11 +22,11 @@ The toolbar wand and the wand inside Language Tools use the same temporary page.
 
 | | | |
 | --- | --- | --- |
-| Natural | Polite | Professional |
-| Casual | Friendly | Confident |
-| Shorter | Funny | Sarcastic |
+| Proofread | Natural | Polite |
+| Professional | Casual | Friendly |
+| Shorter | Confident | Funny |
 
-**Natural** improves fluency while keeping your tone and formality. **Casual** makes the wording less formal. **Friendly** adds warmth.
+**Proofread** checks spelling, grammar and punctuation while keeping your wording as close to the original as possible. **Natural** improves fluency while keeping your tone and formality. **Casual** makes the wording less formal. **Friendly** adds warmth.
 
 Swipe left for the second page.
 
@@ -34,7 +34,7 @@ Swipe left for the second page.
 | --- | --- | --- |
 | Simpler | Longer | Formal |
 | Playful | Dramatic | Romantic |
-| Poetic | Gen Z | Add Emojis |
+| Poetic | Sarcastic | Add Emojis |
 
 Swipe right to return. The dots below **Refine** show the current page and let you change pages without swiping. Browsing styles never submits the draft.
 

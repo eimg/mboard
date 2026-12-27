@@ -194,7 +194,7 @@ class VisualTest {
             pro.control("Refine").performClick()
             for (width in listOf(280, 360)) {
                 capture("Refine$width", pro, ctx.dp(width), ctx.dp(264))
-                for (name in listOf("Natural", "Casual", "Sarcastic")) {
+                for (name in listOf("Proofread", "Casual", "Funny")) {
                     pro.checkRow(pro.control(name).parent as android.view.ViewGroup, ctx.dp(44))
                 }
             }
@@ -216,7 +216,7 @@ class VisualTest {
             pager.computeScroll()
             assertEquals(pager.width, pager.scrollX)
             capture("RefineSecond", pro, ctx.dp(360), ctx.dp(264))
-            for (name in listOf("Longer", "Romantic", "Gen Z")) {
+            for (name in listOf("Longer", "Romantic", "Sarcastic")) {
                 pro.checkRow(pro.control(name).parent as android.view.ViewGroup, ctx.dp(44))
             }
             pro.control("Back to Language Tools").performClick()

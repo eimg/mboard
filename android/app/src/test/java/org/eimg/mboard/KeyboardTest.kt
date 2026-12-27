@@ -1475,9 +1475,9 @@ class KeyboardTest {
         tap("Refine, Pro online")
         layoutStyles()
         assertEquals(0, pro.uploads)
-        tap("Casual")
+        tap("Proofread")
         settle { has("Apply changes") }
-        assertEquals("Original" to "Casual", pro.refinement)
+        assertEquals("Original" to "Proofread", pro.refinement)
         tap("Undo", "Close panel")
         assertEquals("Original", field.text.toString())
         assertTrue(view.descendants().single { it.contentDescription == "Refine, Pro online" }.performLongClick())
@@ -1492,7 +1492,7 @@ class KeyboardTest {
         tap("Translate, Pro online")
         settle { has("Apply changes") }
         assertEquals("Original", pro.refinement?.first)
-        assertNotEquals("Casual", pro.refinement?.second)
+        assertNotEquals("Proofread", pro.refinement?.second)
         tap("Close panel")
         start()
         // Quick Paste offers the earlier clip. Revealing Translate must leave it untouched.

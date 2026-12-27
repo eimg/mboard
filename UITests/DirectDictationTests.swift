@@ -316,14 +316,16 @@ final class DirectTranslationTests: XCTestCase {
                     XCTAssertEqual(first.midY, second.midY, accuracy: 1)
                     XCTAssertLessThan(first.maxX, second.minX)
                 }
-                try styleButton("Casual", in: panel).sendActions(for: .touchUpInside)
+                let proofread = try styleButton("Proofread", in: panel)
+                XCTAssertNotNil(proofread.configuration?.image)
+                proofread.sendActions(for: .touchUpInside)
             }
             XCTAssertTrue(requests.isEmpty)
             panel.begin(field, opening: action)
             for _ in 0..<80 where requests.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
             XCTAssertEqual(requests.count, 1)
             XCTAssertEqual(requests.first?.draft, field.source)
-            XCTAssertEqual(requests.first?.style, action == .refine ? "Casual" : "မြန်မာ")
+            XCTAssertEqual(requests.first?.style, action == .refine ? "Proofread" : "မြန်မာ")
         }
     }
 

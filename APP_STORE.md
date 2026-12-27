@@ -6,9 +6,8 @@
 | App Store Connect | https://appstoreconnect.apple.com/apps/6839504034/distribution |
 | Bundle ID | com.eimg.mboard |
 | Subtitle | Voice Typing & Translation |
-| Public version | [0.7.2 (36)](https://apps.apple.com/mm/app/id6839504034), verified December 24, 2026 |
-| Release candidate | 0.8.5 (43) |
-| Submitted | 0.8.0 (42), automatic release after approval |
+| Public version | [0.8.0 (42)](https://apps.apple.com/mm/app/id6839504034), Ready for Sale in App Store Connect |
+| Draft | [0.8.5 (43)](https://appstoreconnect.apple.com/apps/6839504034/distribution/ios/version/inflight), Prepare for Submission |
 | Support | https://github.com/eimg/mboard/blob/main/SUPPORT.md |
 | Privacy policy | https://github.com/eimg/mboard/blob/main/PRIVACY.md |
 | App Privacy | [Published responses](https://appstoreconnect.apple.com/apps/6839504034/distribution/privacy), updated December 24, 2026. No tracking. |
@@ -17,7 +16,7 @@ Follow the [store copy guide](CONTRIBUTING.md#store-copy) when revising the list
 
 ## Release candidate · 0.8.5 (43)
 
-The unsigned Release build reports 0.8.5 (43) for the app, keyboard and Live Activity. All 232 Swift package tests passed with the four local voice packs.
+The signed archive contains 0.8.5 (43) for the app, keyboard and Live Activity. App Store Connect accepted build 43 and the draft has four verified screenshots each for iPhone and iPad. All 232 Swift package tests passed with the four local voice packs.
 
 Across the simulator runs, 47 keyboard and app tests and 38 shortcut and audio tests passed. These covered WebKit capture, offline inference and recovery, Undo, toolbar upgrades, long draft cancellation and iPad controls. The full offline translation comparison was skipped because the reference corpus was unavailable.
 
@@ -97,10 +96,10 @@ Download handwriting, translation and Read Aloud voices as needed for offline us
 
 ## What’s New in 0.8.5
 
-- Translate, dictate and listen in Language Tools. Review changes before putting them into your message.
-- Choose separate Ta’ang and Pa’O keyboards, or keep one keyboard for a wider Space key.
-- Lift the keyboard or move it to either side for easier one-handed typing.
-- With MBoard Pro, tap the Refine wand to try 18 writing styles.
+- Language Tools brings dictation, translation and read-aloud together in the keyboard.
+- Ta’ang and Pa’O now have dedicated keyboards.
+- Adjustable keyboard height, width and position make one-handed typing easier.
+- MBoard Pro adds proofreading and more ways to change the tone and length of a draft.
 
 ## What’s New in 0.8.0
 
@@ -155,13 +154,7 @@ Shift and Delete are wider. Key vibrations now default to Gentle. Choose Normal 
 
 Provide the working invitation code first in the private App Review field. Follow the [store copy guide](CONTRIBUTING.md#store-copy) for the next submission.
 
-> Pro is optional and free. Invitations help us manage server capacity. No account, purchase or subscription is required.
->
-> On a physical iPhone or iPad with internet access and App Attest support, open MBoard → Pro, turn on MBoard Pro, enter the code and tap Enable MBoard Pro. Allow microphone access. Add MBoard in Settings → General → Keyboard → Keyboards and enable Full Access.
->
-> In the practice field, switch to MBoard. Type a short message, open Language Tools and tap the wand. Choose Casual to preview the rewrite. Close to leave the original unchanged. Pro sends requested recordings and drafts through OpenRouter for online processing.
->
-> Background audio supports user-started continuous MSpeech notes and the Dictate with MBoard shortcut with Live Activity.
+> New in 0.8.5: In the practice field, type “We is ready.” With Pro enabled, tap the wand and choose Proofread. Review the correction before applying it. The new Ta’ang and Pa’O keyboards are in Keyboard Languages.
 
 ## 0.8.5 store gallery
 
