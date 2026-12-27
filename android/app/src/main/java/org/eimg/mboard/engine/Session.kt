@@ -6,6 +6,7 @@ internal interface Editor {
     // Local editors own their span. A remote host may have moved or replaced it.
     fun canReplaceMark(start: Int, mark: String): Boolean = true
     fun stillAtCaret(position: Int): Boolean = true
+    fun stillAtSelection(at: Window): Boolean = true
     fun mark(value: String): Boolean
     fun finish()
     fun commit(value: String)
@@ -84,12 +85,16 @@ internal class Session(private val editor: Editor) {
     }
 
     /** A confirmed live selection wins over any delayed callback. */
-    fun align(at: Window?) {
-        at ?: return
+    fun align(at: Window?): Boolean {
+        at ?: return true
         val epoch = editor.epoch
         if (composing && (!at.collapsed || !at.left.endsWith(markedText) ||
-                start >= 0 && at.position != start + markedText.length)) release()
-        if (epoch == editor.epoch) start = at.position - markedText.length
+                start >= 0 && at.position != start + markedText.length)) {
+            // Ending the stale span can itself change the user's new selection.
+            if (!release() || !editor.stillAtSelection(at) || epoch != editor.epoch) return false
+        }
+        start = at.position - markedText.length
+        return true
     }
 
     fun confirms(left: Int, right: Int, from: Int, to: Int) =

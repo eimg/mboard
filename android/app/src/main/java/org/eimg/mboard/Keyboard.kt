@@ -259,8 +259,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         fun current() = active && surface === board && editor.epoch == epoch && editor.usable &&
             !board.showingPanel && ink == null
         board.setEmojiRow(EmojiRow(this, prefs, select = { glyph ->
-            if (!current()) return@EmojiRow false
-            session.finish()
+            if (!current() || !session.finish()) return@EmojiRow false
             // The host can switch fields synchronously while finishing a marked syllable.
             if (!current()) return@EmojiRow false
             clearInteractions(keepSpeech = true)
@@ -518,7 +517,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         val board = surface ?: return
         if (!active || !rules.assist || !editor.usable) return
         val epoch = editor.epoch
-        session.finish()
+        if (!session.finish()) return
         // finishComposingText can fail or synchronously switch the active editor.
         if (!active || editor.epoch != epoch || !editor.usable || surface !== board) return
         clearInteractions()
@@ -556,8 +555,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         if (!active || rules.sensitive) return
         val board = surface ?: return
         val epoch = editor.epoch
-        session.finish()
-        if (!active || editor.epoch != epoch || surface !== board) return
+        if (!session.finish() || !active || editor.epoch != epoch || surface !== board) return
         clearInteractions()
         lateinit var panel: EmojiPanel
         fun current() = active && emoji === panel && editor.epoch == epoch && !rules.sensitive
@@ -1060,7 +1058,10 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             main.postDelayed({ if (active && hint.parent != null) toolbar() }, 4000)
             return
         }
-        session.finish()
+        if (!session.finish()) {
+            if (current()) toolbar()
+            return
+        }
         if (!current()) return
         clearInteractions()
         feedback(false)
@@ -1250,8 +1251,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
                 edits.forget()
                 val at = editor.read(96)
                 if (editor.epoch != epoch) return
-                session.align(at)
-                if (editor.epoch != epoch) return
+                if (!session.align(at)) return
                 if (repeating && (hasSelection || at?.collapsed == false)) {
                     surface?.cancelTouch()
                     return
@@ -1302,8 +1302,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         if (editor.epoch != epoch) return
         val preserveCase = lowerIAt != null && lowerIAt == at?.position
         lowerIAt = null
-        session.align(at)
-        if (editor.epoch != epoch) return
+        if (!session.align(at)) return
         if (layer == Layer.NUMPAD && key.command == Command.TYPE) {
             writing?.clear()
             session.commitLiteral(value)
@@ -1356,7 +1355,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
                 if (!current.matches(at.afterInsertion(" "))) {
                     if (!current.matches(at)) return
                     spaced = false
-                    session.align(current)
+                    if (!session.align(current)) return
                 }
             }
         }
@@ -1412,8 +1411,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         detachSpeech()
         voiceNotice = null
         val epoch = editor.epoch
-        session.finish()
-        if (!active || editor.epoch != epoch || !editor.usable) return
+        if (!session.finish() || !active || editor.epoch != epoch || !editor.usable) return
         writing?.clear()
         spaces.clear()
         edits.forget()

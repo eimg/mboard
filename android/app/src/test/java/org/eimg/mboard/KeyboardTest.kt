@@ -2054,6 +2054,15 @@ class KeyboardTest {
         assertEquals("က", first.text.toString())
         assertEquals("", checkNotNull(next).text.toString())
         assertTrue(prefs.recentEmoji.isEmpty())
+
+        lateinit var host: SwitchingHost
+        val current = start(text = "keep ") { SwitchingHost(it).also { wrapper -> host = wrapper } }
+        awaitSuggestion("red heart")
+        tap("က")
+        host.afterFinish = { host.setSelection(0, 4) }
+        tap("red heart")
+        assertEquals("keep က", current.text.toString())
+        assertTrue(prefs.recentEmoji.isEmpty())
     }
 
     @Test fun regionalCompletionsFollowTheActiveKeyboard() {
@@ -3274,6 +3283,11 @@ class KeyboardTest {
     private class SwitchingHost(base: InputConnection) : InputConnectionWrapper(base, false) {
         var afterRead: (() -> Unit)? = null
         var afterFinish: (() -> Unit)? = null
+        val keys = mutableListOf<Int>()
+        override fun sendKeyEvent(event: KeyEvent): Boolean {
+            if (event.action == KeyEvent.ACTION_DOWN) keys.add(event.keyCode)
+            return super.sendKeyEvent(event)
+        }
         override fun finishComposingText(): Boolean {
             val finished = super.finishComposingText()
             afterFinish?.also { afterFinish = null }?.invoke()
@@ -3374,16 +3388,50 @@ class KeyboardTest {
 
     @org.robolectric.annotation.Config(sdk = [26, 35])
     @Test fun finishingCompositionCannotCommitToANewSelection() {
-        for (key in listOf("Space", "ခ")) {
+        val clipboard = historyClipboard()
+        for (key in listOf("Space", "ခ", "Quick Paste")) {
             lateinit var host: SwitchingHost
             val field = start(text = "keep ") { SwitchingHost(it).also { wrapper -> host = wrapper } }
             tap("က")
             host.afterFinish = { host.setSelection(0, 4) }
+            if (key == "Quick Paste") clipboard.setPrimaryClip(ClipData.newPlainText("test", "paste"))
             tap(key)
             assertEquals("keep က", field.text.toString())
             assertEquals("keep", field.text.subSequence(field.selectionStart, field.selectionEnd).toString())
             tap("ဂ")
             assertEquals("ဂ က", field.text.toString())
+        }
+    }
+
+    @org.robolectric.annotation.Config(sdk = [26, 35])
+    @Test fun finishingCompositionAfterACaretMoveCannotRedirectDeleteOrTyping() {
+        for (action in listOf("ခ", "Delete")) {
+            lateinit var host: SwitchingHost
+            val field = start(text = "keep ") { SwitchingHost(it).also { wrapper -> host = wrapper } }
+            tap("က")
+            field.setSelection(2)
+            host.afterFinish = { host.setSelection(0, 4) }
+            tap(action)
+            assertTrue(host.keys.isEmpty())
+            assertEquals("keep က", field.text.toString())
+            assertEquals("keep", field.text.subSequence(field.selectionStart, field.selectionEnd).toString())
+        }
+    }
+
+    @Test fun finishingCompositionCannotOpenPanelsOrMoveANewSelection() {
+        prefs.set("suggest", false)
+        service.handwritingModel = TestInk()
+        ToolbarAction.save(prefs, false, listOf(ToolbarAction.INK, ToolbarAction.EMOJI))
+        for (action in listOf("လက်ရေး", "Emoji", "Move")) {
+            lateinit var host: SwitchingHost
+            val field = start(text = "keep ") { SwitchingHost(it).also { wrapper -> host = wrapper } }
+            tap("က")
+            host.afterFinish = { host.setSelection(0, 4) }
+            if (action == "Move") service.moveCursor(-1) else tap(action)
+            assertFalse((view as Keys).showingPanel)
+            assertFalse(view.descendants().any { it is InkPanel })
+            assertTrue(host.keys.isEmpty())
+            assertEquals("keep", field.text.subSequence(field.selectionStart, field.selectionEnd).toString())
         }
     }
 

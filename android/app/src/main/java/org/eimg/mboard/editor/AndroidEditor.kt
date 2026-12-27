@@ -117,6 +117,9 @@ internal class AndroidEditor(private val connection: () -> InputConnection?, pri
         return at.collapsed && (position < 0 || position == at.position)
     }
 
+    override fun stillAtSelection(at: Window): Boolean =
+        at.matches(read(maxOf(1, at.left.length, at.right.length)))
+
     override fun mark(value: String): Boolean {
         val ic = writable ?: return false
         // A remote exception can occur after a write. An absent method cannot dispatch it.
