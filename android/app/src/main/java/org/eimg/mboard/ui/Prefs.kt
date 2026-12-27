@@ -15,7 +15,11 @@ internal class Prefs(context: Context) {
     }
     private val app = context.applicationContext
     val data = app.getSharedPreferences("keyboard", Context.MODE_PRIVATE)
-    fun flag(key: String, fallback: Boolean = false) = data.getBoolean(key, fallback)
+    // Use the ordinary default only when the key is absent. Never treat a
+    // malformed privacy or billing switch as consent or crash the IME.
+    fun flag(key: String, fallback: Boolean = false) = try {
+        data.getBoolean(key, fallback)
+    } catch (_: ClassCastException) { false }
     fun choice(key: String, fallback: Int, count: Int) =
         data.getInt(key, fallback).coerceIn(0, count - 1)
     fun set(key: String, value: Boolean) = data.edit().putBoolean(key, value).apply()

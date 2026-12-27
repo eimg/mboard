@@ -1,3 +1,4 @@
+import CoreFoundation
 import Foundation
 
 struct ProQuota: Decodable {
@@ -67,14 +68,22 @@ struct ProSwitches {
     var session: Int { suite?.integer(forKey: "pro.session") ?? 0 }
     func invalidateSession() { suite?.set(session &+ 1, forKey: "pro.session") }
 
+    // UserDefaults.bool also accepts numbers and strings. Only an explicit
+    // Boolean can authorize uploads or restore invitation billing.
+    private func optedIn(_ key: String) -> Bool {
+        guard let value = suite?.object(forKey: key) as? NSNumber,
+              CFGetTypeID(value) == CFBooleanGetTypeID() else { return false }
+        return value.boolValue
+    }
+
     // An invitation can stay enrolled while switched off. Only remember an
     // active switch on entry, never overwrite it when replacing a BYOK key.
     var resumeInvitation: Bool {
-        personal && enabled && suite?.bool(forKey: "pro.resumeInvitation") == true
+        personal && enabled && optedIn("pro.resumeInvitation")
     }
 
     var personal: Bool {
-        get { suite?.string(forKey: "pro.personal") != nil }
+        get { suite?.object(forKey: "pro.personal") != nil }
         nonmutating set {
             if newValue && !personal {
                 suite?.set(enabled, forKey: "pro.resumeInvitation")
@@ -89,8 +98,8 @@ struct ProSwitches {
 
     var enabled: Bool {
         get {
-            if let state = suite?.string(forKey: "pro.personal") { return state == "on" }
-            return suite?.bool(forKey: "pro.enabled.v1") == true
+            if let state = suite?.object(forKey: "pro.personal") { return state as? String == "on" }
+            return optedIn("pro.enabled.v1")
         }
         nonmutating set {
             if newValue { invalidateSession() }

@@ -47,6 +47,26 @@ class ProSetupTest {
         fail("No Pro callback")
     }
 
+    @Test fun malformedConsentFlagsKeepTheKeyboardOfflineAndHistoryOff() {
+        assertTrue(prefs.keyboardDictation)
+        assertTrue(prefs.clipboardHistory)
+        prefs.data.edit().putString(Prefs.PRO_ENABLED, "true").putInt("voice", 1)
+            .putString("learn", "true").putInt(Prefs.HISTORY, 1).putString("quickPaste", "true")
+            .putString("rememberEmoji", "true").putString("recents", "🌐").apply()
+        assertFalse(prefs.proEnabled)
+        assertFalse(prefs.keyboardDictation)
+        assertFalse(prefs.learn)
+        assertFalse(prefs.clipboardHistory)
+        assertFalse(prefs.quickPaste)
+        assertTrue(prefs.recentEmoji.isEmpty())
+        prefs.data.edit().putBoolean(Prefs.PRO_ENABLED, true).putString(Prefs.PERSONAL, "on").apply()
+        assertTrue(prefs.personal)
+        assertFalse(prefs.proEnabled)
+        prefs.proEnabled = true
+        prefs.data.edit().putString("proResumeInvitation", "yes").apply()
+        assertFalse(prefs.resumeInvitation)
+    }
+
     @Test fun missingLocalDecoderDoesNotLeakQueuedAudioOrLoseOtherClips() {
         val service = ProService(decode = { _, pcm, _ ->
             when (pcm.first().toInt()) {

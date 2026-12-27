@@ -25,6 +25,26 @@ final class ProQuotaTests: XCTestCase {
         }
     }
 
+    func testDamagedSwitchesCannotEnableProOrResumeInvitationBilling() throws {
+        let name = "ProSwitches." + UUID().uuidString
+        let suite = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { suite.removePersistentDomain(forName: name) }
+        let switches = ProSwitches(suite: suite)
+        for value in ["YES", "1", 1, 2] as [Any] {
+            suite.set(value, forKey: "pro.enabled.v1")
+            XCTAssertFalse(switches.enabled)
+        }
+
+        switches.enabled = true
+        suite.set(["invalid"], forKey: "pro.personal")
+        XCTAssertFalse(switches.enabled)
+        XCTAssertFalse(switches.resumeInvitation)
+        suite.set("on", forKey: "pro.personal")
+        suite.set("yes", forKey: "pro.resumeInvitation")
+        XCTAssertTrue(switches.enabled)
+        XCTAssertFalse(switches.resumeInvitation)
+    }
+
     func testBudgetScopeAndMissingLimit() throws {
         func summary(_ json: String, personal: Bool = true) throws -> String {
             try JSONDecoder().decode(ProQuota.self, from: Data(json.utf8)).summary(personal: personal)
