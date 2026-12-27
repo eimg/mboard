@@ -143,6 +143,8 @@ For a repository checkout, [prepare the pronunciation assets](../CONTRIBUTING.md
 
 Run `./gradlew :app:testDebugUnitTest --tests "*SavedAudioTest"` to check pitch, duration and continuity across model windows at all three speeds. Run `bash ci/smoke.sh saved` on a disposable emulator to check saving a multi-section passage while paused, status and playback of the ready file in the reader, cancelling a queued Play, offline export, playback, share access, recovery from a damaged M4A, playback after removing its voice and deletion.
 
+Run `PrivateDataTest.automaticTextRetryDisclosesLostRecording` for text recovery when microphone permission expires after capture and the original recording could not be saved.
+
 Run `bash ci/smoke.sh recordings` on a disposable emulator to verify AAC encoding, seeking, muted playback and cleanup at 16 and 48 kHz using generated samples.
 
 Run `bash ci/smoke.sh reader` on a disposable emulator to check keyboard dismissal on a vertical swipe in a long MSpeech draft, scrolling the page at both ends without moving the caret, mixed-script playback, immediate replay at another speed, Stop, cache invalidation on Clear, Undo, retaining the reader without its previous passage on Back, and continuous recording across an app switch, Pause and Resume. Run `bash ci/speech.sh /path/to/example.mp3` on a fresh disposable profile to check real offline speech recognition and recovery from a partially decoded note. With all four voice ZIPs available locally, run `bash ci/smoke.sh voices ../releases/voices-v1` to check offline samples, verified installation, synthesis, removal and fallback. Each run clears MBoard data on the emulator.

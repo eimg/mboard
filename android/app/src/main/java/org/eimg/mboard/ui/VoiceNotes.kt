@@ -754,7 +754,7 @@ class VoiceNotes : MBoardActivity() {
                         event.interrupted -> "Recovered note · Last part may be missing"
                         else -> "Note saved"
                     }, true)
-                } else if (event.text.isBlank() || !canRecord()) {
+                } else if (event.text.isBlank()) {
                     message("စကားသံ မကြားရပါ။ ပြန်ပြောကြည့်ပါ။", temporary = true)
                 } else {
                     val operation = Save(event.text, event.audioFailed)

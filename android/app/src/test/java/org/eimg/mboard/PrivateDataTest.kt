@@ -302,6 +302,9 @@ class PrivateDataTest {
         Robolectric.buildActivity(VoiceNotes::class.java, Intent().putExtra(SPEECH_TAB, true)).setup().use { controller ->
             val root = controller.get().window.decorView
             val send = controller.get().startNote()
+            send(VoiceUpdate.Reading)
+            // No more microphone access is needed to retry the completed text.
+            shadowOf(app).denyPermissions(android.Manifest.permission.RECORD_AUDIO)
             send(VoiceUpdate.Result("Recovered text", audioFailed = true))
             await("Recording warning") {
                 root.descendants().filterIsInstance<TextView>().any { it.text == "Text saved. Couldn’t save the recording." }
