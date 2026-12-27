@@ -201,7 +201,7 @@ For key feedback, include `GestureTest` and `BoundaryTest`. Check both custom vi
 
 The setup and palettes test follows the Offline Tools and guide links. Run `./gradlew :app:testDebugUnitTest --tests '*VisualTest.setupAndPalettes' --tests '*KeyboardTest.missingBaseModelOffersSetupWithoutSharingTheDraft' --tests '*KeyboardTest.workspaceCountsStacksRejectsExcessAndPicksTheVoiceLanguage'` to check those links and that setup actions leave drafts out of intents.
 
-The release gate requires all standard tests to run without skips. From this directory, stage the two [translation-v1](https://github.com/eimg/mboard/releases/tag/translation-v1) files once, then run the check. The install test verifies their sizes and hashes offline. Ordinary host runs skip that test when the directory is absent.
+The release gate requires all standard tests to run without skips. From this directory, stage the two [translation-v1](https://github.com/eimg/mboard/releases/tag/translation-v1) files once, then run the check. The [inactive CI template](ci/android-ime.yml.template) stages both before the check. The install test verifies their sizes and hashes offline. Ordinary host runs skip that test when the directory is absent.
 
 ```sh
 gh release download translation-v1 --repo eimg/mboard --pattern tokenizer.model --pattern model.q10 \

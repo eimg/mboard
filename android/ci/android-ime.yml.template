@@ -31,6 +31,14 @@ jobs:
           mkdir -p ../releases/voices-v1
           curl --fail --location --retry 3 --output ../releases/voices-v1/nara-htet-myat-mixed.zip \
             https://github.com/eimg/mboard/releases/download/voices-v1/nara-htet-myat-mixed.zip
+      - name: Stage translation files for the offline install test
+        run: |
+          set -euo pipefail
+          mkdir -p ../releases/translation-v1
+          for file in tokenizer.model model.q10; do
+            curl --fail --location --proto '=https' --retry 3 --output "../releases/translation-v1/$file" \
+              "https://github.com/eimg/mboard/releases/download/translation-v1/$file"
+          done
       - name: Prepare the authorized SDK and check both builds
         run: |
           set -euo pipefail
