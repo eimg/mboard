@@ -43,19 +43,6 @@ struct KeyboardEditUndo {
 
     mutating func recordSavedText(_ text: String, from before: HostContext, to after: HostContext, wasEmpty: Bool) {
         insertion = nil
-        // A UTF-16 window can start inside a grapheme. Check the neighbors
-        // from before the edit too, even when the new window shows only text.
-        guard !text.isEmpty, let visible = after.before, visible.hasSuffix(text),
-              ((before.before ?? "") + text).hasSuffix(text),
-              (text + (before.after ?? "")).hasPrefix(text) else { return }
-        // The proxy can expose only a sliding suffix. A shorter, length-limited
-        // insert can look complete if it repeats text already before the caret.
-        // Never offer to delete that earlier text or part of a joined grapheme.
-        if let left = before.before, visible.utf8.count < left.utf8.count + text.utf8.count {
-            var partial = Data(left.utf8.suffix(visible.utf8.count))
-            partial.append(contentsOf: text.utf8.dropLast())
-            guard partial.range(of: Data(visible.utf8)) == nil else { return }
-        }
         if before.selection?.isEmpty != false {
             record(text, from: before, to: after, wasEmpty: wasEmpty)
         } else {
@@ -73,6 +60,19 @@ struct KeyboardEditUndo {
         guard after.before?.utf8.suffix(text.utf8.count).elementsEqual(text.utf8) == true,
               after.matchesCaret(in: before, before: (before.before ?? "") + text, after: before.after ?? "")
         else { return }
+        // A UTF-16 window can start inside a grapheme. Check the neighbors
+        // from before the edit too, even when the new window shows only text.
+        guard let visible = after.before, visible.hasSuffix(text),
+              ((before.before ?? "") + text).hasSuffix(text),
+              (text + (before.after ?? "")).hasPrefix(text) else { return }
+        // The proxy can expose only a sliding suffix. A shorter, length-limited
+        // insert can look complete if it repeats text already before the caret.
+        // Never offer to delete that earlier text or part of a joined grapheme.
+        if let left = before.before, visible.utf8.count < left.utf8.count + text.utf8.count {
+            var partial = Data(left.utf8.suffix(visible.utf8.count))
+            partial.append(contentsOf: text.utf8.dropLast())
+            guard partial.range(of: Data(visible.utf8)) == nil else { return }
+        }
         insertion = Insertion(id: UUID(), text: text, caret: after, originalSelection: before.selection,
                               shortcutSession: shortcutSession)
     }

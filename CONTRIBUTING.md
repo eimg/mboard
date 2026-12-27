@@ -6,7 +6,7 @@ For Android, follow the [Android build and test guide](android/README.md#build) 
 
 ## Choose the smallest useful run
 
-- **Routine** — Run the affected Swift package tests, for example `swift test --filter HostEditingTests` for editing. For keyboard UI changes, also run a representative practice-field flow. Android has [its own quick check](android/README.md#build).
+- **Routine** — Run the affected Swift package tests, for example `swift test --filter HostEditingTests` for editing. For dictation Undo, include a length-limited field where a repeated phrase overlaps existing text and a clipped window beside a combining mark. For keyboard UI changes, also run a representative practice-field flow. Android has [its own quick check](android/README.md#build).
 - **Feature changes** — Select the relevant checks below. Keep regression coverage for distinct failures, especially lost text, unintended edits, private data and recording recovery. Use the [test guidelines](AGENTS.md#keeping-tests-focused) to decide what belongs in the suite.
 - **Release** — With local translation and voice packs ready, run `MBOARD_TEST_RELEASE_PACKS=1 swift test`. Run the app-hosted suite, keyboard and recorder integration on phone and tablet, and the relevant device checks. Schedule real downloads, stress runs and store captures separately. Some cases require incompatible starting states, such as a missing versus installed language pack.
 

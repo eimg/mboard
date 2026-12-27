@@ -674,7 +674,7 @@ final class HostEditingTests: XCTestCase {
         XCTAssertTrue(host.left.utf8.elementsEqual("Cafe\u{301}".utf8))
     }
 
-    @MainActor func testSavedTextUndoRejectsAmbiguousTruncationAndJoinedMarks() throws {
+    @MainActor func testDictationAndSavedTextUndoRejectAmbiguousTruncationAndJoinedMarks() throws {
         for selection in [nil, "x"] {
             let host = EditingHost("a")
             host.selected = selection
@@ -682,6 +682,10 @@ final class HostEditingTests: XCTestCase {
             let before = host.context
             host.insert("aa")
             var undo = KeyboardEditUndo()
+            if selection == nil {
+                undo.record("aa", from: before, to: host.context, wasEmpty: false)
+                XCTAssertNil(undo.available(at: host.context, eligible: true), "Undo would remove the original a")
+            }
             undo.recordSavedText("aa", from: before, to: host.context, wasEmpty: false)
             XCTAssertEqual(host.text, "aa")
             XCTAssertNil(undo.available(at: host.context, eligible: true))
@@ -713,6 +717,8 @@ final class HostEditingTests: XCTestCase {
             let before = host.context
             host.insert(text)
             var undo = KeyboardEditUndo()
+            undo.record(text, from: before, to: host.context, wasEmpty: false)
+            XCTAssertNil(undo.available(at: host.context, eligible: true), host.text)
             undo.recordPaste(text, from: before, to: host.context, wasEmpty: false)
             XCTAssertNil(undo.available(at: host.context, eligible: true), host.text)
             undo.recordSavedText(text, from: before, to: host.context, wasEmpty: false)
