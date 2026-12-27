@@ -205,16 +205,17 @@ final class VoiceNotesTests: XCTestCase {
     func testEditSelectedTranscriptAndReload() throws {
         let source = "မင်္ဂလာပါ။"
         let original = "နေကောင်းလား။"
+        let mixed = "Hello. ကမ္ဘာကြီး\nမင်္ဂလာပါ MBoard"
         func key(_ text: String) -> String {
             "en/" + Data(SHA256.hash(data: Data(text.utf8))).base64EncodedString()
         }
         let app = try noteApp(["id": UUID().uuidString, "created": 1, "text": original,
                               "alternatives": [["model": ["repositoryID": "example/old"], "text": source]],
-                              "translations": [key(source): "Hello.", key(original): "How are you?"]])
+                              "translations": [key(source): mixed, key(original): "How are you?"]])
         let toggle = app.buttons["toggleTranslation"]
         toggle.tap()
         let translation = app.staticTexts["translationResult"]
-        XCTAssertEqual(translation.label, "Hello.")
+        XCTAssertEqual(translation.label, mixed)
         let menu = app.buttons["transcriptActions"]
         menu.tap()
         app.buttons["Edit"].tap()

@@ -218,6 +218,7 @@ struct NoteTranslationResult: View {
         if let result {
             if closeInline != nil {
                 NoteText(text: result, preview: preview).font(.body)
+                    .burmeseLineSpacing()
                     .accessibilityIdentifier(preview ? "translationResult" : "fullTranslation")
                 NotePlayback(source: .translation(request.id, request.cacheKey))
             }
@@ -244,7 +245,9 @@ struct NoteTranslationResult: View {
                 Text("Download the shared English model to translate notes offline. Your text stays on this device.")
                     .font(.subheadline).foregroundStyle(.secondary)
                 EnglishModelDownload(download: download)
-                if let error = download.error { Text(error).font(.footnote).foregroundStyle(.red) }
+                if let error = download.error {
+                    Text(error).font(.footnote).foregroundStyle(.red).burmeseLineSpacing(relativeTo: .footnote)
+                }
             }
             .buttonStyle(.borderless)
             .fixedSize(horizontal: false, vertical: true)

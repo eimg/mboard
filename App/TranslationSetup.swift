@@ -139,7 +139,7 @@ struct TranslationSetup: View {
                 } else {
                     EnglishModelDownload(download: download)
                 }
-                if let error = download.error { Text(error).foregroundStyle(.red) }
+                if let error = download.error { Text(error).foregroundStyle(.red).burmeseLineSpacing() }
             } footer: {
                 Text("MBoard and MSpeech share this offline model. Pro Mode translates online without it. MSpeech Lite and translation shortcuts use offline models.")
                 if !download.ready {
