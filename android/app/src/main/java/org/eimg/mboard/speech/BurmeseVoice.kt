@@ -81,7 +81,11 @@ internal class BurmeseVoice(context: Context, private val fast: Boolean = hasRoo
     private fun observeRoute(job: SpeechQueue) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
-                if (intent.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY && request === job) stop()
+                if (intent.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY && request === job) {
+                    // NotePlayback treats an empty completion as permission to read the next section.
+                    stopForReplay()
+                    report(SystemReading.INTERRUPTED, false)
+                }
             }
         }
         ContextCompat.registerReceiver(app, receiver, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),

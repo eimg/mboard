@@ -2,6 +2,7 @@ package org.eimg.mboard
 
 import android.app.AlertDialog
 import android.os.Looper
+import android.speech.tts.TextToSpeech
 import android.widget.EditText
 import android.widget.TextView
 import org.eimg.mboard.editor.WordStore
@@ -40,6 +41,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.LooperMode
 import org.robolectric.shadows.ShadowAlertDialog
+import org.robolectric.shadows.ShadowTextToSpeech
 import android.view.View
 import android.view.WindowManager
 import org.eimg.mboard.ui.SpeechMenuActivity
@@ -832,6 +834,49 @@ class PrivateDataTest {
             assertNull(shadowOf(controller.get()).nextStartedActivity)
             assertTrue(root.descendants().filterIsInstance<TextView>().none { it.text.contains("ZIP") })
             Notebook(app).use { assertNull(it.find(id)?.translation) }
+        }
+    }
+
+    @org.robolectric.annotation.Config(sdk = [26, 35])
+    @Test fun disconnectDuringTranslationMustNotStartTheNextSection() {
+        grantLocalReceiverPermission()
+        val text = "A".repeat(1000) + "Second section."
+        assertEquals(2, org.eimg.mboard.translation.Passage.sections(text, speech = true).size)
+        Robolectric.buildActivity(VoiceNotes::class.java).setup().use { controller ->
+            val host = controller.get()
+            val playback = NotePlayback(host)
+            val events = mutableListOf<Boolean>()
+            fun play() = playback.play(View(host), text, { _, active, _ -> events.add(active) },
+                savedNote = true, language = "en")
+            fun engine() = checkNotNull(ShadowTextToSpeech.getLastTextToSpeechInstance())
+            ShadowTextToSpeech.addVoice(android.speech.tts.Voice("en-US", java.util.Locale.US, 300, 300, false, emptySet()))
+            val main = shadowOf(Looper.getMainLooper())
+            try {
+                play()
+                val preparing = engine()
+                assertEquals(listOf(true), events)
+                host.sendBroadcast(Intent(android.media.AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+                main.idle()
+                assertTrue(shadowOf(preparing).isShutdown)
+                assertSame("Disconnect started another voice", preparing, engine())
+                assertEquals(listOf(true, false), events)
+
+                // Only natural completion may continue into the second section.
+                play()
+                val first = engine()
+                shadowOf(preparing).onInitListener.onInit(TextToSpeech.SUCCESS)
+                main.idle()
+                assertNull(shadowOf(preparing).lastSpokenText)
+                shadowOf(first).onInitListener.onInit(TextToSpeech.SUCCESS)
+                main.idle()
+                assertEquals("A".repeat(1000), shadowOf(first).lastSpokenText)
+                val second = engine()
+                assertNotSame(first, second)
+                shadowOf(second).onInitListener.onInit(TextToSpeech.SUCCESS)
+                main.idle()
+                assertEquals("Second section.", shadowOf(second).lastSpokenText)
+                assertFalse(events.last())
+            } finally { playback.stop() }
         }
     }
 
