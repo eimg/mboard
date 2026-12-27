@@ -17,7 +17,7 @@ def change(db, action, prefix, hours=None):
     with db:
         db.execute("BEGIN IMMEDIATE")
         matches = db.execute(
-            "SELECT kid FROM devices WHERE kid GLOB ? LIMIT 2", (prefix + "*",)
+            "SELECT kid FROM (SELECT kid FROM devices UNION SELECT kid FROM personal) WHERE kid GLOB ? LIMIT 2", (prefix + "*",)
         ).fetchall()
         if len(matches) != 1:
             raise ValueError("Unknown or ambiguous installation")
@@ -36,7 +36,7 @@ def listing(db, limit):
         """SELECT substr(d.kid,1,16),coalesce(c.n,0),coalesce(b.amount,0),
          CASE WHEN s.kid IS NULL THEN '-' WHEN s.until IS NULL THEN 'indefinite'
               ELSE datetime(s.until,'unixepoch') END
-        FROM devices d
+        FROM (SELECT kid FROM devices UNION SELECT kid FROM personal) d
         LEFT JOIN counts c ON d.kid=c.key AND c.day=?
         LEFT JOIN client_budget b ON d.kid=b.kid AND b.day=?
         LEFT JOIN suspensions s ON d.kid=s.kid AND (s.until IS NULL OR s.until>?)

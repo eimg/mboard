@@ -42,7 +42,7 @@ The [App Privacy assessment](https://developer.apple.com/app-store/app-privacy-d
 
 The answers combine the ML Kit manifest in archive 42 with Pro. The installation key identifies signed requests, including audio and drafts. Linked data includes installation usage and limits. Pro does not send that key or the invitation to inference providers. A shared invitation does not identify an account. MBoard uses no data for tracking.
 
-MBoard processes Pro content in memory. The declarations include audio and user content because [OpenRouter screening](https://openrouter.ai/docs/guides/privacy/data-collection) can retain flagged material. OpenRouter also describes anonymous prompt categorization. Recheck logging, [route policies](https://openrouter.ai/docs/guides/features/zdr) and SDK manifests before any provider or SDK change. Keep the provider notices and user choice visible before activation. See [Guideline 5.1.2](https://developer.apple.com/app-store/review/guidelines/#data-use-and-sharing).
+MBoard processes Pro content in memory. Review retention and any training or human review under the selected BYOK provider’s terms before submission. The declarations include audio and user content because [OpenRouter screening](https://openrouter.ai/docs/guides/privacy/data-collection) can retain flagged material. OpenRouter also describes anonymous prompt categorization. Recheck logging, [route policies](https://openrouter.ai/docs/guides/features/zdr) and SDK manifests before any provider or SDK change. Keep the provider notices and user choice visible before activation. See [Guideline 5.1.2](https://developer.apple.com/app-store/review/guidelines/#data-use-and-sharing).
 
 ## Before submitting a build with handwriting
 
@@ -155,6 +155,16 @@ Shift and Delete are wider. Key vibrations now default to Gentle. Choose Normal 
 Provide the working invitation code first in the private App Review field. Follow the [store copy guide](CONTRIBUTING.md#store-copy) for the next submission.
 
 > New in 0.8.5: In the practice field, type “We is ready.” With Pro enabled, tap the wand and choose Proofread. Review the correction before applying it. The new Ta’ang and Pa’O keyboards are in Keyboard Languages.
+
+### Review notes for a future BYOK build
+
+> Invitation access is free. On an iPhone or iPad with App Attest and internet access, enable MBoard with Full Access. Open MBoard → Pro, turn on MBoard Pro, enter the code and allow microphone access.
+>
+> In the practice field, type “We is ready.” With MBoard selected, tap the wand and choose Proofread. Review the correction before applying it.
+>
+> Invitation Pro sends requested audio and drafts through OpenRouter. Optional BYOK uses the selected provider’s key, billing and data policy. No external key is needed for review.
+>
+> Background audio supports user-started continuous MSpeech notes and the Dictate with MBoard shortcut with Live Activity.
 
 ## 0.8.5 store gallery
 

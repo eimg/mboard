@@ -1,0 +1,43 @@
+import XCTest
+@testable import MBoardCore
+
+final class ProQuotaTests: XCTestCase {
+    func testBudgetScopeAndMissingLimit() throws {
+        func summary(_ json: String, personal: Bool = true) throws -> String {
+            try JSONDecoder().decode(ProQuota.self, from: Data(json.utf8)).summary(personal: personal)
+        }
+        let uncapped = try summary(#"{"usage":1.5,"limit_remaining":null}"#)
+        XCTAssertTrue(uncapped.hasSuffix("$1.50"))
+        XCTAssertFalse(uncapped.contains("$0.00"))
+        let limited = try summary(#"{"limit_remaining":4.237,"effective_budget":0,"limit_reset":"weekly"}"#)
+        XCTAssertTrue(limited.contains("$4.24"))
+        XCTAssertTrue(limited.contains("$0.00"))
+        XCTAssertTrue(limited.contains("weekly"))
+        let small = try summary(#"{"limit_remaining":0.009}"#)
+        XCTAssertTrue(small.hasSuffix("< $0.01"))
+        let cent = try summary(#"{"limit_remaining":0.01}"#)
+        XCTAssertTrue(cent.hasSuffix("$0.01"))
+        XCTAssertFalse(cent.contains("<"))
+        let managed = try summary(#"{"percent":75,"shared":true,"resetAt":86400}"#, personal: false)
+        XCTAssertTrue(managed.contains("75%"))
+        XCTAssertNotEqual(managed, try summary(#"{"percent":75,"shared":false,"resetAt":86400}"#, personal: false))
+    }
+
+    func testPersonalEnvelopeCannotDecodeAsManagedOperation() throws {
+        let test = BYOKTest(provider: BYOKTest.providers[0], key: "synthetic")
+        let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(test)) as? [String: Any])
+        XCTAssertEqual(Set(fields.keys), ["op", "provider", "key", "providerPolicy"])
+        XCTAssertEqual(fields["providerPolicy"] as? Bool, true)
+        XCTAssertEqual(fields["op"] as? String, "testKey")
+        XCTAssertEqual(fields["provider"] as? String, test.provider)
+        XCTAssertEqual(fields["key"] as? String, test.key)
+        let legacy = Data(#"{"provider":"OpenRouter","key":"synthetic","voice":"audio","writing":"text"}"#.utf8)
+        XCTAssertNil(try JSONDecoder().decode(ProProfile.self, from: legacy).providerPolicy)
+        let profile = ProProfile(provider: "OpenRouter", key: "synthetic", voice: "audio", writing: "text")
+        let body = PersonalEnvelope(personal: profile, request: ["op": "dictate"])
+        let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(body)) as? [String: Any]
+        XCTAssertEqual(json?["op"] as? String, "personal")
+        XCTAssertEqual((json?["request"] as? [String: String])?["op"], "dictate")
+        XCTAssertNil(json?["key"])
+    }
+}

@@ -1,6 +1,7 @@
-from typing import Literal
+import re
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
 SPEECH_MODEL = "elevenlabs/scribe-v3"
 MODEL = "deepseek/deepseek-v4.1-flash-1214"
@@ -43,3 +44,44 @@ class Payload(BaseModel):
     draft: str = Field(default="", max_length=5000)
     style: str = ""
     cloud: bool = Field(default=False, strict=True)
+
+
+class ProviderKey(BaseModel):
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+    provider: Literal["OpenRouter", "Hugging Face", "OpenAI", "Google Gemini"]
+    key: str = Field(min_length=16, max_length=512, repr=False)
+    # Missing on pre-disclosure profiles, which must remain on the original ZDR routes.
+    providerPolicy: bool = False
+
+    @model_validator(mode="after")
+    def validate_provider(self):
+        patterns = {
+            "OpenRouter": r"sk-or-v1-[A-Za-z0-9_-]{16,160}",
+            "Hugging Face": r"hf_[A-Za-z0-9]{16,}",
+            "OpenAI": r"sk-(?!or-|ant-|admin-|mgmt-)[A-Za-z0-9_-]{16,}",
+            "Google Gemini": r"(?:AIza|AQ[.])[A-Za-z0-9_.-]{16,}",
+        }
+        if (not self.providerPolicy and self.provider != "OpenRouter"
+                or not re.fullmatch(patterns[self.provider], self.key)):
+            raise ValueError("Invalid provider credential")
+        return self
+
+
+class KeyTest(ProviderKey):
+    op: Literal["testKey"]
+
+
+class Personal(ProviderKey):
+    voice: str = Field(max_length=128)
+    writing: str = Field(max_length=128)
+
+
+class PersonalRequest(BaseModel):
+    # Older workers reject the outer operation even if they ignore unknown fields.
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+    op: Literal["personal"]
+    personal: Personal
+    request: Payload
+
+
+REQUEST = TypeAdapter(Annotated[KeyTest | PersonalRequest | Payload, Field(discriminator="op")])

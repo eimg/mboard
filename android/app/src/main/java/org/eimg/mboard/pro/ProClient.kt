@@ -1,5 +1,7 @@
 package org.eimg.mboard.pro
 
+import android.content.Context
+import org.eimg.mboard.ui.Prefs
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -17,9 +19,12 @@ import javax.net.ssl.HttpsURLConnection
 
 internal class ProError(val status: Int) : Exception() {
     val explanation get() = when (status) {
-        401 -> "MBoard Pro ကို ပြန်ချိတ်ပါ။ ဖုန်းအချိန်ကို စစ်ဆေးပါ။"
+        401 -> "Pro ကို အတည်မပြုနိုင်ပါ။ ခဏနေမှ ပြန်စမ်းပါ။"
         403 -> "Invitation Code ကို စစ်ဆေးပြီး ပြန်စမ်းပါ။"
         410 -> "Pro ကို ပြန်ဖွင့်ရန် Invitation Code ထပ်ထည့်ပါ။"
+        406 -> "ဤ Key ဖြင့် ရွေးထားသော Model ကို သုံး၍ မရပါ။ BYOK တွင် ပြန်စစ်ပါ။"
+        424 -> "Provider က API Key ကို လက်မခံပါ။ Key ကို ပြန်စစ်ပါ။"
+        400 -> "API Key နှင့် Model ရွေးချယ်မှုကို စစ်ဆေးပါ။"
         423 -> "ဤစက်တွင် Pro အသုံးပြုခွင့်ကို ရပ်ဆိုင်းထားပါသည်။"
         422 -> "ဤစက်တွင် MBoard ကို အတည်မပြုနိုင်ပါ။ တရားဝင်ဗားရှင်း ဖြစ်ကြောင်း စစ်ဆေးပါ။"
         402 -> "အသုံးပြုမှု ကန့်သတ်ချက် ပြည့်သွားပါပြီ။ နောက်မှ ပြန်စမ်းပါ။"
@@ -28,8 +33,13 @@ internal class ProError(val status: Int) : Exception() {
     }
 }
 
-internal open class ProClient {
+internal open class ProClient(private val context: Context?) {
+    constructor() : this(null)
+
+    private val personal = context?.let { Prefs(it).personal } == true
+
     companion object {
+        val providers = listOf("OpenRouter", "Hugging Face", "OpenAI", "Google Gemini")
         private const val HOST = "mboard-pro.eimaung.com"
         private const val ALIAS = "mboard.pro.sign"
         private val enrollmentLock = Any()
@@ -132,14 +142,58 @@ internal open class ProClient {
         }
     }
 
+    private fun registerKeyDevice() {
+        val request = JSONObject().put("op", "personalChallenge").put("publicKey", encode(point))
+        prove(request, post("/v1/activate", request))
+        post("/v1/activate", request.put("op", "personalActivate"))
+    }
+
+    open fun testKey(provider: String, key: String, saved: Boolean): JSONObject {
+        if (saved) {
+            try { return catalog(provider, key) }
+            catch (failure: ProError) { if (failure.status != 401) throw failure }
+        }
+        registerKeyDevice()
+        return catalog(provider, key)
+    }
+
+    private fun catalog(provider: String, key: String): JSONObject {
+        return post("/v1/voice", JSONObject().put("op", "testKey")
+            .put("provider", provider).put("key", key).put("providerPolicy", true)).also {
+            it.getJSONObject("quota")
+            check(it.getJSONObject("catalog").getString("provider") == provider)
+        }
+    }
+
+    open fun personalStatus(profile: JSONObject, activate: Boolean): JSONObject {
+        if (activate) registerKeyDevice()
+        return personalPost(JSONObject().put("op", "status"), profile).also { it.getJSONObject("quota") }
+    }
+
+    private fun personalPost(request: JSONObject, profile: JSONObject): JSONObject {
+        val envelope = JSONObject().put("op", "personal").put("personal", profile).put("request", request)
+        return post("/v1/voice", envelope).also {
+            check(it.getString("provider") == profile.getString("provider") &&
+                it.getString("asr") == profile.getString("voice") &&
+                it.getString("model") == profile.getString("writing"))
+        }
+    }
+
+    private fun inference(request: JSONObject): JSONObject {
+        val app = checkNotNull(context)
+        val prefs = Prefs(app)
+        check(prefs.proEnabled && prefs.personal == personal)
+        return if (personal) personalPost(request, PersonalKey(app).read()) else post("/v1/voice", request)
+    }
+
     open fun voice(audio: ByteArray, instruction: Boolean, draft: String): JSONObject {
         val body = JSONObject().put("op", if (instruction) "intent" else "dictate")
             .put("audio", encode(audio)).put("cloud", true)
         if (instruction) body.put("draft", draft)
-        return post("/v1/voice", body)
+        return inference(body)
     }
 
-    open fun refine(draft: String, style: String) = post("/v1/voice",
+    open fun refine(draft: String, style: String) = inference(
         JSONObject().put("op", "style").put("draft", draft).put("style", style))
 
     private fun post(path: String, request: JSONObject): JSONObject {
@@ -171,7 +225,16 @@ internal open class ProClient {
                 setRequestProperty("X-MBoard-Signature", signature)
             }
             check(!cancelled)
-            http.outputStream.use { check(!cancelled); it.write(body) }
+            http.outputStream.use {
+                check(!cancelled)
+                if (path == "/v1/voice" && context != null && request.getString("op") != "testKey") {
+                    val prefs = Prefs(context)
+                    check(prefs.personal == (request.getString("op") == "personal"))
+                    val operation = request.optJSONObject("request") ?: request
+                    check(operation.getString("op") == "status" || prefs.proEnabled)
+                }
+                it.write(body)
+            }
             if (http.responseCode != 200) throw ProError(http.responseCode)
             return JSONObject(http.inputStream.bufferedReader().use { it.readText() })
                 .also { check(it.getBoolean("configured")) }

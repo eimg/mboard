@@ -804,12 +804,14 @@ final class KeyboardViewController: UIInputViewController {
                 }
                 let replacements = await Task.detached(priority: .utility) { TextReplacements(entries) }.value
                 guard let self, self.lexiconRequest == request, self.wordSuggestions || self.autoTextReplacement else { return }
+                // UIKit can disconnect the proxy before viewWillDisappear, even
+                // with an active host and window. Never read it from this callback.
+                // Let the next typing or caret event refresh an affected shortcut.
+                if let context = self.suggestionRequest?.context,
+                   self.textReplacements.matches(at: context) != replacements.matches(at: context) {
+                    self.suggestionRequest = nil
+                }
                 self.textReplacements = replacements
-                guard self.hostIsActive, self.viewIfLoaded?.window != nil, self.extensionContext != nil else { return }
-                // Do not replace a target while a finger is tracking it. The
-                // refreshed lexicon will be used on the next input/context change.
-                guard !self.candidates.isTracking else { return }
-                self.updateSuggestions(force: true)
             }
         }
     }

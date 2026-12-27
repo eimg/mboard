@@ -580,11 +580,12 @@ class VisualTest {
                     assertEquals(0, ink.downloads)
                     assertEquals(0, ink.readers)
                 }
-                if (type == Help::class.java || type == ProSetup::class.java) {
+                if (type == Help::class.java) {
                     openRow(Help.MODES, Help::class.java)
                     openRow(Help.TRANSLATION, Help::class.java)
                 }
                 if (type == ProSetup::class.java) {
+                    openRow(Help.PRO, Help::class.java)
                     assertFalse(main.descendants().any { it is android.widget.EditText })
                     val toggle = main.descendants().filterIsInstance<android.widget.Switch>().single()
                     toggle.performClick()

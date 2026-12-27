@@ -83,7 +83,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
     private var anchored: Window? = null
     /** An online phrase never outlives the caret it was started at. */
     private var onlinePhrase = false
-    internal var pro = ProService()
+    internal var pro = ProService(client = { org.eimg.mboard.pro.ProClient(this) })
     private var expandedToolbar = false
     private var speechToolsExpanded = false
     internal var createTranslator: () -> Translator = ::reviewTranslator
