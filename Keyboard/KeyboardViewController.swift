@@ -1438,6 +1438,19 @@ final class KeyboardViewController: UIInputViewController {
             config.imagePadding = 12
             config.baseForegroundColor = selected ? .systemBlue : .label
             let button = UIButton(configuration: config, primaryAction: action)
+            if MyanmarTypography.containsMyanmar(action.title) {
+                button.configuration?.titleLineBreakMode = .byWordWrapping
+                button.titleLabel?.numberOfLines = 0
+                button.configurationUpdateHandler = { [title = action.title] button in
+                    let font = UIFont.preferredFont(forTextStyle: .body, compatibleWith: button.traitCollection)
+                    if let text = MyanmarTypography.labelText(title, font: font) {
+                        button.configuration?.attributedTitle = AttributedString(text)
+                    }
+                }
+                button.updateConfiguration()
+                button.titleLabel?.adjustsFontForContentSizeCategory = true
+                button.accessibilityLabel = action.title
+            }
             button.contentHorizontalAlignment = .leading
             button.accessibilityTraits = selected ? [.button, .selected] : .button
             button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true

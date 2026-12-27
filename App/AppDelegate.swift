@@ -292,6 +292,8 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         content.image = theme.swatch(in: traitCollection)
         content.secondaryText = theme.title
         content.secondaryTextProperties.color = .secondaryLabel
+        // A visible row is also refreshed directly when the gallery closes.
+        content.applyMyanmarSpacing()
         return content
     }
 
@@ -725,12 +727,14 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
     }
 }
 
-private extension UIListContentConfiguration {
+extension UIListContentConfiguration {
     mutating func applyMyanmarSpacing() {
         if let title = MyanmarTypography.labelText(text, font: textProperties.font) {
+            textProperties.numberOfLines = 0
             attributedText = title
         }
         if let detail = MyanmarTypography.labelText(secondaryText, font: secondaryTextProperties.font) {
+            secondaryTextProperties.numberOfLines = 0
             secondaryAttributedText = detail
         }
     }

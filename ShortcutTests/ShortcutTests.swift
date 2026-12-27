@@ -561,6 +561,27 @@ final class BurmeseTypographyTests: XCTestCase {
         let spacing = try guideSpacing(.large)
         XCTAssertGreaterThan(spacing, 0)
         XCTAssertGreaterThan(try guideSpacing(.accessibilityExtraLarge), spacing)
+
+        func themeSpacing(_ size: UIContentSizeCategory) throws -> CGFloat {
+            let traits = UITraitCollection(preferredContentSizeCategory: size)
+            var row = UIListContentConfiguration.cell()
+            row.text = sample
+            row.secondaryText = sample
+            row.textProperties.font = .preferredFont(forTextStyle: .body, compatibleWith: traits)
+            row.secondaryTextProperties.font = .preferredFont(forTextStyle: .subheadline, compatibleWith: traits)
+            row.applyMyanmarSpacing()
+            XCTAssertEqual(row.textProperties.numberOfLines, 0)
+            XCTAssertEqual(row.secondaryTextProperties.numberOfLines, 0)
+            let title = try XCTUnwrap(row.attributedText)
+            let detail = try XCTUnwrap(row.secondaryAttributedText)
+            for text in [title, detail] {
+                XCTAssertEqual(Array(text.string.utf8), Array(sample.utf8))
+                let style = try XCTUnwrap(text.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)
+                XCTAssertGreaterThan(style.lineSpacing, 0)
+            }
+            return try XCTUnwrap(detail.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle).lineSpacing
+        }
+        XCTAssertGreaterThan(try themeSpacing(.accessibilityExtraLarge), try themeSpacing(.large))
     }
 }
 

@@ -73,7 +73,8 @@ final class ThemesController: UIViewController, UITableViewDataSource, UITableVi
 
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
-        if isViewLoaded && traitCollection.hasDifferentColorAppearance(comparedTo: previousTraitCollection) {
+        if isViewLoaded, traitCollection.hasDifferentColorAppearance(comparedTo: previousTraitCollection)
+            || traitCollection.preferredContentSizeCategory != previousTraitCollection?.preferredContentSizeCategory {
             table.reloadData()
         }
     }
@@ -112,6 +113,7 @@ final class ThemesController: UIViewController, UITableViewDataSource, UITableVi
         let theme = theme(at: indexPath)
         var content = cell.defaultContentConfiguration()
         content.text = theme.title
+        content.applyMyanmarSpacing()
         content.image = theme.swatch(in: traitCollection)
         cell.accessibilityIdentifier = "theme." + theme.id
         cell.accessibilityTraits.insert(.button)
