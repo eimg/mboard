@@ -114,18 +114,23 @@ internal class AndroidEditor(private val connection: () -> InputConnection?, pri
         val ic = writable ?: return false
         // A remote exception can occur after a write. An absent method cannot dispatch it.
         val old = marked
+        val generation = epoch
         marked = ic
         return try {
             ic.setComposingText(value, 1)
         } catch (_: AbstractMethodError) {
-            marked = old
+            if (generation == epoch) marked = old
             false
         } catch (_: RuntimeException) { false }
     }
 
     override fun finish() {
         val ic = current ?: return
-        if (host(false) { ic.finishComposingText() }) {
+        val generation = epoch
+        val finished = host(false) { ic.finishComposingText() }
+        // A synchronous restart can mark fresh text on the very same connection.
+        if (generation != epoch) return
+        if (finished) {
             if (marked === ic) marked = null
             blocked.removeAll { it.get() === ic }
         } else if (marked === ic) {

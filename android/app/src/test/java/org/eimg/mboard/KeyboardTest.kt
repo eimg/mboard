@@ -2174,6 +2174,27 @@ class KeyboardTest {
         assertEquals(expected + "ဥ", field.text.toString())
     }
 
+    @org.robolectric.annotation.Config(sdk = [26, 35])
+    @Test fun literalAlternateCannotFinishTheNextPendingVowel() {
+        prefs.set("alternates", 1)
+        lateinit var next: EditText
+        val first = start { base ->
+            object : InputConnectionWrapper(base, false) {
+                override fun setComposingText(text: CharSequence?, newCursorPosition: Int): Boolean {
+                    val result = super.setComposingText(text, newCursorPosition)
+                    if (text.toString() == "၌") {
+                        next = start()
+                        tap("ေ")
+                    }
+                    return result
+                }
+            }
+        }
+        tap("ပ", "ပ", "က")
+        assertEquals("၌", first.text.toString())
+        assertEquals("ကေ", next.text.toString())
+    }
+
     @Test fun literalBurmeseAlternatesRespectTimingAndTheOriginalSegment() {
         prefs.set("alternates", 2)
         val field = start()

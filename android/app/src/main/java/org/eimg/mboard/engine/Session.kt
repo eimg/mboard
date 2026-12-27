@@ -140,9 +140,9 @@ internal class Session(private val editor: Editor) {
         }
         if (!composing) preceding = context.takeLast(32)
         prior = text
-        update(append(text, key, correctAA))
         // Backspace after a completed number must not reopen ၀ as a letter.
-        if (digit && text.length == 2 && text.startsWith('၀')) finish()
+        val next = append(text, key, correctAA)
+        update(next, finishAfterWrite = digit && next.length == 2 && next.startsWith('၀'))
     }
 
     private fun typeRegional(language: RegionalLanguage, key: String, context: String) {
@@ -205,8 +205,7 @@ internal class Session(private val editor: Editor) {
         } else {
             // ၎င်း, ၌ and ၍ are literal symbols. Replace the marked tap in one
             // write, preserving any marks that were present before the tap.
-            update(prior + alternate)
-            finish()
+            update(prior + alternate, finishAfterWrite = true)
         }
         return true
     }
@@ -227,7 +226,7 @@ internal class Session(private val editor: Editor) {
         }
     }
 
-    private fun update(next: String) {
+    private fun update(next: String, finishAfterWrite: Boolean = false) {
         if (composing && start >= 0) pendingEnds.add(start + markedText.length)
         text = next
         val separate = if (regional == RegionalLanguage.MON)
@@ -245,6 +244,9 @@ internal class Session(private val editor: Editor) {
         } else if (next.isEmpty()) {
             reset()
             editor.finish()
+        } else if (finishAfterWrite) {
+            // Only finish a successful write in the same editor generation.
+            finish()
         }
     }
 }

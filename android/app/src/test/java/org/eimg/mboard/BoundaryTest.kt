@@ -72,6 +72,34 @@ class BoundaryTest {
         session.backspace()
     }
 
+    @org.robolectric.annotation.Config(sdk = [26, 35])
+    @Test fun oldFinishCannotClearANewerMarkOnTheSameConnection() {
+        val field = EditText(activity)
+        activity.setContentView(field)
+        field.requestFocus()
+        lateinit var port: AndroidEditor
+        var reject = false
+        val host = object : InputConnectionWrapper(field.onCreateInputConnection(EditorInfo())!!, false) {
+            override fun finishComposingText(): Boolean {
+                if (reject) return false
+                val finished = super.finishComposingText()
+                port.restart(true)
+                assertTrue(port.mark("ခ"))
+                reject = true
+                return finished
+            }
+        }
+        port = AndroidEditor({ host }) {}
+        port.restart(true)
+        assertTrue(port.mark("က"))
+        port.finish()
+        assertEquals("ကခ", field.text.toString())
+        port.finish() // The host declines to release the second span.
+        port.commit("!")
+        assertEquals("ကခ", field.text.toString())
+        assertFalse(port.usable)
+    }
+
     @Test fun clippedHostNeedsCompleteStableTextBeforeAppending() {
         val field = EditText(activity)
         activity.setContentView(field)
