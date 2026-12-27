@@ -157,6 +157,7 @@ class ProSetupTest {
         }
     }
 
+    @org.robolectric.annotation.Config(sdk = [26, 35])
     @Test fun personalSetupNeverEnablesLegacySwitchOrStoresFailedKey() {
         prefs.set("proEnrolled", true)
         prefs.personal = true
@@ -193,6 +194,20 @@ class ProSetupTest {
             assertTrue(key.transformationMethod is android.text.method.PasswordTransformationMethod)
             assertFalse(test.isEnabled)
             assertFalse(buttons().any { it.text == "Delete Key" })
+            val input = key.onCreateInputConnection(android.view.inputmethod.EditorInfo())!!
+            input.commitText("x".repeat(513), 1)
+            assertTrue(key.text.isEmpty())
+            assertFalse(test.isEnabled)
+            input.commitText("x".repeat(512), 1)
+            assertEquals(512, key.length())
+            key.selectAll()
+            input.commitText("y".repeat(513), 1)
+            assertEquals("x".repeat(512), key.text.toString())
+            val clipboard = app.getSystemService(android.content.ClipboardManager::class.java)
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("test", "z".repeat(513)))
+            key.selectAll()
+            assertTrue(key.onTextContextMenuItem(android.R.id.paste))
+            assertEquals("x".repeat(512), key.text.toString())
             key.setText(sample)
             key.onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_DONE)
             assertEquals(0, attempts)
@@ -495,6 +510,7 @@ class ProSetupTest {
         assertNotEquals(normal, quotaText(managed.put("shared", true), false))
     }
 
+    @org.robolectric.annotation.Config(sdk = [26, 35])
     @Test fun registrationSurvivesPermissionDenialAndDisabling() {
         shadowOf(app).denyPermissions(RECORD_AUDIO)
         Robolectric.buildActivity(ProSetup::class.java).setup().use {
@@ -513,7 +529,16 @@ class ProSetupTest {
             val toggle = screen.toggle
             toggle.performClick()
             val sheet = getLatestAlertDialog()
-            sheet.window!!.decorView.descendants().filterIsInstance<EditText>().single().setText("SAMPLE")
+            val invitation = sheet.window!!.decorView.descendants().filterIsInstance<EditText>().single()
+            val input = invitation.onCreateInputConnection(android.view.inputmethod.EditorInfo())!!
+            input.commitText("A".repeat(49), 1)
+            assertTrue(invitation.text.isEmpty())
+            input.commitText("B".repeat(48), 1)
+            assertEquals(48, invitation.length())
+            invitation.selectAll()
+            input.commitText("C".repeat(49), 1)
+            assertEquals("B".repeat(48), invitation.text.toString())
+            invitation.setText("SAMPLE")
             sheet.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
             settle { shadowOf(screen).lastRequestedPermission != null }
             screen.onRequestPermissionsResult(1, arrayOf(RECORD_AUDIO), intArrayOf(-1))

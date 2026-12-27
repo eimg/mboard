@@ -4,7 +4,6 @@ import android.app.AlertDialog
 import android.os.Bundle
 import android.os.Handler
 import androidx.core.widget.doAfterTextChanged
-import android.text.InputFilter
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -296,7 +295,8 @@ class ProSetup : MBoardActivity() {
                 EditorInfo.IME_FLAG_NO_EXTRACT_UI
             isSaveEnabled = false
             importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
-            filters = arrayOf(InputFilter.LengthFilter(512))
+            // A prefix could itself pass validation, especially in a masked field.
+            requireWholeEdits(512)
             setOnEditorActionListener { _, _, _ ->
                 clearFocus()
                 getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(windowToken, 0)
@@ -570,7 +570,7 @@ class ProSetup : MBoardActivity() {
         val field = privateInput(48).apply {
             hint = "Invitation Code"
             setSingleLine()
-            filters = arrayOf(InputFilter.LengthFilter(48))
+            requireWholeEdits(48)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or
                 InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
             imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
