@@ -13,11 +13,13 @@ import org.eimg.mboard.speech.NoteRecording
 import org.eimg.mboard.speech.NoteAudio
 import org.eimg.mboard.speech.RecordingRetention
 import org.eimg.mboard.speech.ReadingVoice
+import org.eimg.mboard.speech.ReadingVoices
 import org.eimg.mboard.speech.SavedReading
 import org.eimg.mboard.speech.Recording
 import org.eimg.mboard.speech.VoiceUpdate
 import org.eimg.mboard.ui.Translate
 import org.eimg.mboard.ui.Translator
+import org.eimg.mboard.translation.Languages
 import org.eimg.mboard.translation.Status
 import org.eimg.mboard.translation.Translation
 import org.eimg.mboard.translation.TranslationJob
@@ -49,6 +51,23 @@ import java.util.concurrent.TimeUnit
 @LooperMode(LooperMode.Mode.PAUSED)
 class PrivateDataTest {
     private val app by lazy { RuntimeEnvironment.getApplication() }
+    @Test fun damagedLanguageChoiceDoesNotBlockTranslationOrChangeTheNoteTarget() {
+        Prefs(app).data.edit().putInt("lastTranslationTarget", 1)
+            .putString("lastNoteTranslationTarget", "ja").putString("translationPacksRequested", "unknown").apply()
+        assertEquals("en", Languages.preferred(app).language)
+        assertEquals("ja", Languages.preferred(app, note = true).language)
+        assertFalse(Languages.hasManagedPacks(app))
+    }
+
+    @Test fun damagedVoiceChoiceDoesNotBlockReaderOrVoiceManagement() {
+        Prefs(app).data.edit().putInt(ReadingVoices.KEY, 9).putString("readingVoiceUpgradeNotice", "no").apply()
+        val voices = ReadingVoices(app)
+        assertNull(voices.selected)
+        assertFalse(voices.showUpgradeNotice)
+        voices.pinSelection()
+        assertNull(voices.selected)
+    }
+
     @Test fun savedTextRecoversInterruptedWriteBeforeAcceptingAnotherEdit() {
         val store = SavedText(app)
         val saved = listOf(Snippet("မင်္ဂလာပါ 👋"))

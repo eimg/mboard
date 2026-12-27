@@ -11,6 +11,7 @@ import com.google.mlkit.nl.translate.TranslateRemoteModel
 import com.google.mlkit.nl.translate.TranslatorOptions
 import com.google.mlkit.nl.translate.Translation as GoogleTranslation
 import org.eimg.mboard.engine.isMyanmarWord
+import org.eimg.mboard.ui.Prefs
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
@@ -99,8 +100,7 @@ internal object Languages {
     }
 
     fun preferred(context: Context, note: Boolean = false): Direction {
-        val code = context.getSharedPreferences("keyboard", Context.MODE_PRIVATE)
-            .getString(if (note) NOTE_LAST else LAST, "en")
+        val code = Prefs(context).text(if (note) NOTE_LAST else LAST, "en")
         return Direction(false, code?.takeIf { it in choices } ?: "en")
     }
 
@@ -129,8 +129,7 @@ internal object Languages {
     fun installed(context: Context, code: String) =
         Tasks.await(manager(context).isModelDownloaded(model(code)), 15, TimeUnit.SECONDS)
 
-    fun hasManagedPacks(context: Context) = context.getSharedPreferences("keyboard", Context.MODE_PRIVATE)
-        .getBoolean(MANAGED, false)
+    fun hasManagedPacks(context: Context) = Prefs(context).flag(MANAGED)
 
     fun list(context: Context, done: (Set<String>?) -> Unit) {
         val app = context.applicationContext

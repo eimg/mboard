@@ -3,6 +3,7 @@ package org.eimg.mboard.speech
 import android.content.Context
 import org.eimg.mboard.translation.ModelPack
 import org.eimg.mboard.translation.ModelTransfer
+import org.eimg.mboard.ui.Prefs
 import org.json.JSONArray
 import java.io.File
 import java.security.MessageDigest
@@ -18,7 +19,7 @@ internal enum class ReadingVoice(val id: String, val title: String, val female: 
 /** App-private storage. Only complete, verified directories are visible to the keyboard. */
 internal class ReadingVoices(context: Context) {
     private val app = context.applicationContext
-    private val prefs = app.getSharedPreferences("keyboard", Context.MODE_PRIVATE)
+    private val prefs = Prefs(app)
     private val root = File(context.filesDir, VERSION)
     private val packs = context.assets.open("voices/catalog.json").bufferedReader().use { input ->
         val catalog = JSONArray(input.readText())
@@ -38,32 +39,32 @@ internal class ReadingVoices(context: Context) {
     fun installed() = ReadingVoice.entries.filter { pack(it).ready() }
 
     val selected: ReadingVoice? get() {
-        val id = prefs.getString(KEY, null)
+        val id = prefs.text(KEY, null)
         val preferred = ReadingVoice.entries.firstOrNull { it.id == id }
         return preferred?.takeIf { pack(it).ready() } ?: ReadingVoice.entries.firstOrNull { pack(it).ready() }
     }
 
-    val showUpgradeNotice get() = prefs.getBoolean(NOTICE, false) && selected == null
+    val showUpgradeNotice get() = prefs.flag(NOTICE) && selected == null
 
     fun select(voice: ReadingVoice) {
         if (!pack(voice).ready()) return
         if (voice != selected) BurmeseVoice.releaseWarmVoice()
-        prefs.edit().putString(KEY, voice.id).putBoolean(NOTICE, false).apply()
+        prefs.data.edit().putString(KEY, voice.id).putBoolean(NOTICE, false).apply()
     }
 
     // An older install may have packs but no explicit choice, or point at the
     // former bundled voice. Keep its current fallback when another pack arrives.
     fun pinSelection() {
         val current = selected
-        if (prefs.getString(KEY, null) != current?.id) {
-            prefs.edit().putString(KEY, current?.id).apply()
+        if (prefs.text(KEY, null) != current?.id) {
+            prefs.data.edit().putString(KEY, current?.id).apply()
         }
     }
 
     // Record the first completed choice. Subsequent downloads must not change it.
     fun didInstall(voice: ReadingVoice) {
         if (!pack(voice).ready()) return
-        val prior = prefs.getString(KEY, null)
+        val prior = prefs.text(KEY, null)
         val preferred = ReadingVoice.entries.firstOrNull { it.id == prior && pack(it).ready() }
         select(preferred ?: voice)
         app.savedAudio.refresh()
@@ -72,7 +73,7 @@ internal class ReadingVoices(context: Context) {
     fun remove(voice: ReadingVoice) {
         val wasSelected = voice == selected
         check(pack(voice).folder.deleteRecursively())
-        if (wasSelected) prefs.edit().putString(KEY, selected?.id).apply()
+        if (wasSelected) prefs.data.edit().putString(KEY, selected?.id).apply()
         BurmeseVoice.releaseWarmVoice()
         app.savedAudio.refresh()
     }
