@@ -201,9 +201,16 @@ struct ArithmeticSuggestion {
         }
         var result = total
         if divided && total != 0 {
-            var quotient = total / denominator
-            let digits = NSDecimalNumber(decimal: quotient.significand).stringValue.count
-            NSDecimalRound(&result, &quotient, 12 - digits - quotient.exponent, .bankers)
+            // Decimal division can truncate after 38 fractional places. Divide
+            // at comparable magnitudes so a tiny answer still gets 12 digits.
+            func places(_ value: Decimal) -> Int {
+                NSDecimalNumber(decimal: value.significand).stringValue.count + value.exponent
+            }
+            let shift = places(total) - places(denominator)
+            let scaled = Decimal(sign: total.sign, exponent: total.exponent - shift, significand: total.significand)
+            var quotient = scaled / denominator // 0.1 <= magnitude < 10
+            NSDecimalRound(&result, &quotient, quotient.magnitude < 1 ? 12 : 11, .bankers)
+            result = Decimal(sign: result.sign, exponent: result.exponent + shift, significand: result.significand)
         }
         return (NSDecimalNumber(decimal: result).stringValue, first.1)
     }

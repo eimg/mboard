@@ -32,6 +32,17 @@ final class ArithmeticSuggestionTests: XCTestCase {
         }
     }
 
+    func testDivisionRoundsBySignificantDigitsEvenWithLargeDenominators() {
+        // The answer needs precision beyond the first 38 fractional places.
+        for (expression, answer) in [
+            ("1/123456789123/123456789123/123456789123=", "0." + String(repeating: "0", count: 33) + "53144101292"),
+            ("3/-999999999999/999999999999/999999999999/99=", "-0." + String(repeating: "0", count: 37) + "303030303031"),
+            ("1/99999999999/99999999999/99999999999=", "0." + String(repeating: "0", count: 32) + "100000000003")
+        ] {
+            XCTAssertEqual(ArithmeticSuggestion(at: caret(expression))?.answer, answer, expression)
+        }
+    }
+
     func testRequiresACompleteStandaloneCalculationAtTheCaret() {
         for input in ["12+7", "7=", "1+=", "1/၀=", "1+2/0=", "1^2+3=", "1 − 2+3=",
                       "12\u{202F}345+2=", "၁ ၀၀၀.၅+၂=", "(1+2)*3=",
