@@ -188,7 +188,7 @@ struct KeyboardVoiceCache: Sendable {
         // The first signed nibble is low. Each 64-element group shares a scale.
         static func expand(_ source: Data, _ scales: Data, _ count: Int) -> [Float] {
             var output = [Float](repeating: 0, count: count)
-            source.withUnsafeBytes { q in
+            source.withUnsafeBytes { (q: UnsafeRawBufferPointer) in
                 scales.withUnsafeBytes { scale in
                     for i in 0..<(count / 64) {
                         let f = scale.loadUnaligned(fromByteOffset: i * 4, as: Float.self)
