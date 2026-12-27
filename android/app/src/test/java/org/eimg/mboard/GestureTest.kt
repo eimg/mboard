@@ -37,7 +37,7 @@ class GestureTest {
     private var emoji = 0
     private var ticks = 0
     private val listener = object : TouchTarget {
-        override fun accept(key: Key, alternate: String?) { text.add(alternate ?: key.label) }
+        override fun accept(key: Key, alternate: String?, repeating: Boolean) { text.add(alternate ?: key.label) }
         override val languages = listOf(TypingLanguage.Burmese, TypingLanguage.English, TypingLanguage(true, RegionalLanguage.SHAN))
         override val currentLanguage get() = language
         override fun switchLanguage(destination: TypingLanguage) { language = destination }

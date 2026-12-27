@@ -56,7 +56,7 @@ class VisualTest {
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
     fun tabletInkAndNoteSelection() {
         val app = org.robolectric.RuntimeEnvironment.getApplication()
-        val ink = InkPanel(app, KeyboardTest.TestInk(), app.colors.ink, { true }, { true }, { true }, {}, "↵", {}, {}, {})
+        val ink = InkPanel(app, KeyboardTest.TestInk(), app.colors.ink, { true }, { true }, { true }, { true }, "↵", {}, {}, {})
         ink.begin()
         capture("TabletInk", ink, 1000, 264)
         val pad = ink.descendants().filterIsInstance<InkPad>().single()

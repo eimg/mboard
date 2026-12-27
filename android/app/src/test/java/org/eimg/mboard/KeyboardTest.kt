@@ -626,6 +626,88 @@ class KeyboardTest {
         }
     }
 
+    @Test fun heldDeleteStopsAtANewSelection() = heldDelete(reportSelection = true)
+
+    @Test fun heldDeleteChecksForASelectionBeforeTheHostCallback() = heldDelete(reportSelection = false)
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun heldDeleteInTheEmojiGridAlsoStopsAtASelection() = heldDelete(reportSelection = false, grid = true)
+
+    @Test fun heldDeleteStopsAtAPrivateSelectionWithoutReadingText() =
+        heldDelete(reportSelection = true, privateField = true)
+
+    @Test fun heldDeleteFromHandwritingStopsBeforeErasingSelectedText() {
+        service.handwritingModel = TestInk()
+        lateinit var host: ClampingHost
+        val field = start(text = "draft") { ClampingHost(it).also { editor -> host = editor } }
+        tap("Keyboard tools", "လက်ရေး")
+        val button = view.descendants().single { it.contentDescription == "Backspace" }
+        button.isPressed = true
+        assertTrue(button.performLongClick())
+        assertEquals(2, host.deletes)
+        field.setSelection(0, 4)
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(80, java.util.concurrent.TimeUnit.MILLISECONDS)
+        field.setSelection(5)
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(80, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(2, host.deletes)
+        button.isPressed = false
+        tap("Backspace")
+        assertEquals(4, host.deletes)
+    }
+
+    private fun heldDelete(reportSelection: Boolean, grid: Boolean = false, privateField: Boolean = false) {
+        val options = if (privateField) EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING else null
+        val field = start(text = "Keep all text here", options = options) { base -> object : InputConnectionWrapper(base, false) {
+            override fun getSurroundingText(beforeLength: Int, afterLength: Int, flags: Int): android.view.inputmethod.SurroundingText? {
+                assertFalse(privateField)
+                return super.getSurroundingText(beforeLength, afterLength, flags)
+            }
+            override fun getExtractedText(request: ExtractedTextRequest?, flags: Int): android.view.inputmethod.ExtractedText? {
+                assertFalse(privateField)
+                return super.getExtractedText(request, flags)
+            }
+            override fun sendKeyEvent(event: KeyEvent): Boolean {
+                if (event.keyCode != KeyEvent.KEYCODE_DEL) return super.sendKeyEvent(event)
+                if (event.action != KeyEvent.ACTION_DOWN) return true
+                return if (getSelectedText(0).isNullOrEmpty()) deleteSurroundingText(1, 0) else commitText("", 1)
+            }
+        } }
+        activity.addContentView(view, ViewGroup.LayoutParams(-1, -2))
+        layoutKeyboard()
+        val main = shadowOf(android.os.Looper.getMainLooper())
+        main.idle()
+        if (grid) {
+            service.openEmoji()
+            awaitSuggestion("Search emoji")
+            main.idleFor(500, java.util.concurrent.TimeUnit.MILLISECONDS) // finish presenting the grid before holding
+        }
+        val key = view.descendants().single { it.isShown && it.contentDescription == "Delete" }
+        fun touch(action: Int) {
+            val event = MotionEvent.obtain(0L, 1L, action, key.width / 2f, key.height / 2f, 0)
+            try { assertTrue(key.dispatchTouchEvent(event)) } finally { event.recycle() }
+        }
+
+        touch(MotionEvent.ACTION_DOWN)
+        main.idle()
+        val first = field.length()
+        assertEquals("Keep all text her", field.text.toString())
+        main.idleFor(prefs.hold + 130, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertTrue("Repeats in the original field", field.length() < first)
+        val before = field.text.toString()
+        field.setSelection(0, 8)
+        if (reportSelection) service.onUpdateSelection(before.length, before.length, 0, 8, -1, -1)
+        main.idleFor(280, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(before, field.text.toString())
+        assertEquals(0, field.selectionStart)
+        assertEquals(8, field.selectionEnd)
+        touch(MotionEvent.ACTION_UP)
+
+        // Explicit user deletion of the new selection still works.
+        assertTrue(key.performClick())
+        main.idle()
+        assertEquals(before.drop(8), field.text.toString())
+    }
+
     @Test fun damagedLayoutSettingsKeepTypingAndValidPreferencesAvailable() {
         prefs.heightPercent = 115
         prefs.data.edit().putInt("regionalKeyboard", 7).putString("theme", "broken")

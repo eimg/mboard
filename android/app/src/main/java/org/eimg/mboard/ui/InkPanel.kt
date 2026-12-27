@@ -17,7 +17,7 @@ import org.eimg.mboard.handwriting.InkState
 @SuppressLint("ViewConstructor")
 internal class InkPanel(
     context: Context, private val model: InkModel, statusColor: Int, private val current: () -> Boolean,
-    private val wide: () -> Boolean, private val insert: (String) -> Boolean, private val delete: () -> Unit,
+    private val wide: () -> Boolean, private val insert: (String) -> Boolean, private val delete: (repeating: Boolean) -> Boolean,
     private val returnLabel: String, private val enter: () -> Unit,
     private val close: () -> Unit, private val refresh: () -> Unit
 ) : LinearLayout(context) {
@@ -140,8 +140,9 @@ internal class InkPanel(
             key.background = context.ripple(context.colors.soft, 12)
             enterButton = key
             weighted(key, height = -1)
-            fun backspace() {
-                if (pad.drawing || pad.strokes.isNotEmpty()) pad.undo() else delete()
+            fun backspace(repeating: Boolean = false) {
+                if (pad.drawing || pad.strokes.isNotEmpty()) pad.undo()
+                else if (!delete(repeating)) stopDeleting()
             }
             val button = context.iconButton(R.drawable.ic_delete, "Backspace", context.colors.ink) {
                 if (live()) backspace()
@@ -149,7 +150,7 @@ internal class InkPanel(
             val repeat = object : Runnable {
                 override fun run() {
                     if (repeatDelete !== this || !button.isPressed || !live()) return
-                    backspace()
+                    backspace(repeating = true)
                     if (repeatDelete === this) main.postDelayed(this, 68)
                 }
             }

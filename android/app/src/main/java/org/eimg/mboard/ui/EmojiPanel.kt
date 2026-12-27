@@ -78,7 +78,7 @@ internal fun searchNumbers(context: Context, prefs: Prefs, height: Int) =
 internal class EmojiPanel(
     context: Context, private val prefs: Prefs, private var my: Boolean, private val baseHeight: Int,
     private val select: (String) -> Boolean, private val close: () -> Unit, private val tick: (Boolean) -> Unit,
-    private val deleteFromEditor: () -> Unit, private val initialVariants: List<Emoji> = emptyList(),
+    private val deleteFromEditor: (repeating: Boolean) -> Boolean, private val initialVariants: List<Emoji> = emptyList(),
     emojiRowHeight: Int = 0
 ) : LinearLayout(context), TouchTarget {
     private var catalog: EmojiCatalog? = null
@@ -395,10 +395,10 @@ internal class EmojiPanel(
         }
     }
 
-    override fun accept(key: Key, alternate: String?) {
+    override fun accept(key: Key, alternate: String?, repeating: Boolean) {
         if (disposed || variants.isNotEmpty()) return
         if (!searching) {
-            if (key.command == Command.DELETE) deleteFromEditor()
+            if (key.command == Command.DELETE && !deleteFromEditor(repeating)) deleteKey?.cancelTouch()
             return
         }
         if (alternate == null) tick(false)

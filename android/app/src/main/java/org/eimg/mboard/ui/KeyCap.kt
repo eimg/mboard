@@ -24,7 +24,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 internal interface TouchTarget {
-    fun accept(key: Key, alternate: String? = null)
+    fun accept(key: Key, alternate: String? = null, repeating: Boolean = false)
     fun feedback(alternate: Boolean)
     fun moveCursor(steps: Int)
     val languages: List<TypingLanguage>
@@ -390,8 +390,8 @@ internal class KeyCap(
     private val repeat = object : Runnable {
         override fun run() {
             if (isPressed && isShown) {
-                target.accept(key)
-                postDelayed(this, 68)
+                target.accept(key, repeating = true)
+                if (isPressed && isShown) postDelayed(this, 68)
             }
         }
     }
@@ -473,7 +473,7 @@ internal class KeyCap(
                 origin = downX
                 if (repeatOnHold) {
                     performClick()
-                    postDelayed(repeat, delay + 120)
+                    if (isPressed) postDelayed(repeat, delay + 120)
                 } else if (language) postDelayed(hold, ViewConfiguration.getLongPressTimeout().toLong())
                 else if (space || key.numpadShortcut || smile != null || key.choices.isNotEmpty()) postDelayed(hold, delay)
             }

@@ -505,6 +505,15 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         toolbar()
     }
 
+    // Panel repeat timers can run before onUpdateSelection. Check the live
+    // selection where allowed, then revalidate the panel after the host call.
+    private inline fun mayDelete(repeating: Boolean, current: () -> Boolean): Boolean {
+        if (!current() || !editor.usable) return false
+        if (!repeating) return true
+        val at = editor.read(1)
+        return current() && editor.usable && !hasSelection && at?.collapsed != false
+    }
+
     private fun handwriting() {
         val board = surface ?: return
         if (!active || !rules.assist || !editor.usable) return
@@ -522,11 +531,12 @@ internal class Keyboard : InputMethodService(), TouchTarget {
                 quickPaste.dismiss()
                 editor.write(text)
             }
-        }, delete = {
-            if (current() && editor.usable) {
+        }, delete = { repeating ->
+            if (!mayDelete(repeating, ::current)) false else {
                 feedback(false)
                 quickPaste.dismiss()
                 editor.delete()
+                true
             }
         }, returnLabel = returnLabel, enter = {
             if (current() && editor.usable) {
@@ -550,18 +560,20 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         if (!active || editor.epoch != epoch || surface !== board) return
         clearInteractions()
         lateinit var panel: EmojiPanel
+        fun current() = active && emoji === panel && editor.epoch == epoch && !rules.sensitive
         panel = EmojiPanel(this, prefs, my, board.boardHeight, { text ->
-            active && emoji === panel && !rules.sensitive && editor.write(text)
+            current() && editor.write(text)
         }, {
             if (emoji === panel) {
                 board.refreshEmojiRow()
                 clearInteractions()
                 render()
             }
-        }, ::feedback, deleteFromEditor = {
-            if (active && emoji === panel && !rules.sensitive && editor.usable) {
+        }, ::feedback, deleteFromEditor = { repeating ->
+            if (!mayDelete(repeating, ::current)) false else {
                 feedback(false)
                 editor.delete()
+                true
             }
         }, initialVariants = variants, emojiRowHeight = board.emojiRowHeight)
         emoji = panel
@@ -1179,8 +1191,12 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         surface?.toolbar(tools)
     }
 
-    override fun accept(key: Key, alternate: String?) {
+    override fun accept(key: Key, alternate: String?, repeating: Boolean) {
         if (!active || ink != null || emoji != null || tray != null || resizing != null) return
+        if (repeating && hasSelection) {
+            surface?.cancelTouch()
+            return
+        }
         val epoch = editor.epoch
         expandedToolbar = false
         when (key.command) {
@@ -1236,6 +1252,10 @@ internal class Keyboard : InputMethodService(), TouchTarget {
                 if (editor.epoch != epoch) return
                 session.align(at)
                 if (editor.epoch != epoch) return
+                if (repeating && (hasSelection || at?.collapsed == false)) {
+                    surface?.cancelTouch()
+                    return
+                }
                 // KEYCODE_DEL can remove just the accent. Treat the two-unit Rawang
                 // choices as one edit, with no second delete after a rejected write.
                 if (!session.composing && at?.collapsed == true && Typing.endsInRawangTone(at.left)) {

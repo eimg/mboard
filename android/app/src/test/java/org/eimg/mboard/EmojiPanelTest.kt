@@ -28,7 +28,7 @@ class EmojiPanelTest {
     private val prefs by lazy { Prefs(app) }
 
     private fun open(): EmojiPanel {
-        val panel = EmojiPanel(app, prefs, false, 620, { inserted.add(it) }, { closed++ }, { ticks.add(it) }, { deletes++ })
+        val panel = EmojiPanel(app, prefs, false, 620, { inserted.add(it) }, { closed++ }, { ticks.add(it) }, { deletes++; true })
         app.setContentView(panel)
         return panel
     }
