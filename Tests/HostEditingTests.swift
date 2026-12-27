@@ -2030,6 +2030,24 @@ final class HostEditingTests: XCTestCase {
         XCTAssertEqual(host.deletions - priorDeletions, 1)
     }
 
+    @MainActor func testRewrittenNeighborCannotRestoreAnOmittedMark() {
+        for changeLeft in [true, false] {
+            let host = EditingHost("Café ", right: " Café")
+            host.excludesMark = true
+            var editor = BurmeseHostEditor()
+            editor.type("၄", in: host)
+            XCTAssertEqual(host.marked, "၄")
+            // The host replaces the field, dropping the mark and changing only
+            // the scalar spelling of a neighboring word in the visible window.
+            host.marked = nil
+            if changeLeft { host.left = "Cafe\u{301} " }
+            else { host.right = " Cafe\u{301}" }
+            let updated = host.text
+            editor.finish(in: host)
+            XCTAssertTrue(host.text.utf8.elementsEqual(updated.utf8))
+        }
+    }
+
     @MainActor func testExternalEditAndDocumentSwitchDiscardOwnership() async {
         let host = EditingHost()
         var editor = BurmeseHostEditor()

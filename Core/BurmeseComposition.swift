@@ -454,13 +454,14 @@ struct HostContext: Equatable {
 
     // A host edit can change the scalar sequence without changing how Swift
     // compares the strings. Preserve nil for a window the host did not expose.
+    static func sameText(_ a: String?, _ b: String?) -> Bool {
+        guard let a, let b else { return a == nil && b == nil }
+        return a.utf8.elementsEqual(b.utf8)
+    }
+
     static func == (lhs: Self, rhs: Self) -> Bool {
-        func same(_ a: String?, _ b: String?) -> Bool {
-            guard let a, let b else { return a == nil && b == nil }
-            return a.utf8.elementsEqual(b.utf8)
-        }
-        return lhs.document == rhs.document && same(lhs.selection, rhs.selection)
-            && same(lhs.before, rhs.before) && same(lhs.after, rhs.after)
+        lhs.document == rhs.document && sameText(lhs.selection, rhs.selection)
+            && sameText(lhs.before, rhs.before) && sameText(lhs.after, rhs.after)
     }
 }
 
@@ -531,13 +532,13 @@ struct BurmeseHostEditor {
     }
 
     private func sameLeftBoundary(_ original: String?, _ current: String?) -> Bool {
-        if original == current { return true }
+        if HostContext.sameText(original, current) { return true }
         guard let original, !original.isEmpty, let current, !current.isEmpty else { return false }
         return endsWith(original, current) || endsWith(current, original)
     }
 
     private func sameRightBoundary(_ original: String?, _ current: String?) -> Bool {
-        if original == current { return true }
+        if HostContext.sameText(original, current) { return true }
         guard let original, !original.isEmpty, let current, !current.isEmpty else { return false }
         return original.utf8.starts(with: current.utf8) || current.utf8.starts(with: original.utf8)
     }
@@ -568,7 +569,7 @@ struct BurmeseHostEditor {
         // Only adopt that exact projection at the original, unchanged caret.
         if !isMarked, !filteredPrebase, pending.text == "\u{200C}ေ", let anchor = plainAnchor,
            owner?.document == context.document, context.selection?.isEmpty != false,
-           sameRightBoundary(owner?.after, context.after), context.before == anchor + "ေ" {
+           sameRightBoundary(owner?.after, context.after), HostContext.sameText(context.before, anchor + "ေ") {
             filteredPrebase = true
             owner = context
         }
@@ -597,7 +598,7 @@ struct BurmeseHostEditor {
 
     private func excludesMark(_ context: HostContext) -> Bool {
         guard hostOmitsMark, sameLeftBoundary(markBoundary, context.before) else { return false }
-        if markBoundary == context.before { return true }
+        if HostContext.sameText(markBoundary, context.before) { return true }
         // If the host confirmed a mark, the left context can now include it.
         return !sameLeftBoundary((markBoundary ?? "") + markedText, context.before)
     }
@@ -659,7 +660,7 @@ struct BurmeseHostEditor {
         let restored = host.context
         guard counts.count == 1, let count = counts.first, count > 0,
               restored.document == caret.document, restored.selection?.isEmpty != false,
-              restored.after == caret.after else { return nil }
+              HostContext.sameText(restored.after, caret.after) else { return nil }
         return String(before.unicodeScalars.suffix(count))
     }
 
@@ -892,7 +893,7 @@ struct BurmeseHostEditor {
             markBoundary = host.context.before
             host.mark(markedText)
             owner = host.context
-            hostOmitsMark = owner?.before == markBoundary
+            hostOmitsMark = HostContext.sameText(owner?.before, markBoundary)
             isMarked = true
             return
         }
@@ -1070,7 +1071,7 @@ struct BurmeseHostEditor {
         host.mark(markedText)
         let updated = host.context
         guard updated.document == context.document else { self = BurmeseHostEditor(); return }
-        hostOmitsMark = updated.before == markBoundary
+        hostOmitsMark = HostContext.sameText(updated.before, markBoundary)
         if !pending.canStillChangeTail {
             let confirmed = markedText
             plainAnchor = plainAnchor ?? boundary
@@ -1160,7 +1161,7 @@ struct BurmeseHostEditor {
         self = BurmeseHostEditor()
         host.deleteBackward()
         let after = host.context
-        guard before.document != nil, before.document == after.document, before.after == after.after,
+        guard before.document != nil, before.document == after.document, HostContext.sameText(before.after, after.after),
               before.selection?.isEmpty != false, after.selection?.isEmpty != false,
               let previous = before.before else { return }
         let ownsSuffix = owned && !active.isEmpty && expectedAnchor != nil && endsWith(previous, active.text)
