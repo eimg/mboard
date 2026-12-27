@@ -135,6 +135,17 @@ internal fun Context.privateInput(limit: Int, allowPaste: ((String) -> Boolean)?
     }
 }
 
+// IME replacements bypass the paste menu. LengthFilter would keep only a prefix.
+internal fun EditText.requireWholeEdits(limit: Int) {
+    filters = arrayOf(InputFilter { _, start, end, dest, from, to ->
+        val remaining = limit - (dest.length - (to - from))
+        if (start == end || end - start <= remaining) null else {
+            Toast.makeText(context, "Too long. Limit is $limit characters.", Toast.LENGTH_SHORT).show()
+            dest.subSequence(from, to)
+        }
+    })
+}
+
 internal fun Context.reviewField(prompt: String, limit: Int, allowPaste: ((String) -> Boolean)? = null,
     followCaretWhenUnfocused: Boolean = true) =
     privateInput(limit, allowPaste, followCaretWhenUnfocused).apply {

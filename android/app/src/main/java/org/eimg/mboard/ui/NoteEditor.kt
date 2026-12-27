@@ -37,7 +37,9 @@ internal class NoteEditor(
         maxLines = Int.MAX_VALUE
         isVerticalScrollBarEnabled = true
         setLineSpacing(context.dp(5).toFloat(), 1f)
+        filters = emptyArray()
         setText(draft)
+        requireWholeEdits(edit.limit)
         setSelection(if (edit.note?.isLong == true) 0 else draft.length)
     }
     private val saveButton = host.action("Save", true) {

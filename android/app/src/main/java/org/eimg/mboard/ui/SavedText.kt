@@ -5,7 +5,6 @@ import android.app.AlertDialog
 import android.content.Context
 import android.icu.text.BreakIterator
 import android.os.Bundle
-import android.text.InputFilter
 import android.text.TextUtils
 import android.view.View
 import android.util.AtomicFile
@@ -349,15 +348,7 @@ class SavedTextActivity : MBoardActivity() {
         val fields = column().apply { setPadding(dp(16), 0, dp(16), dp(12)) }
         fun field(prompt: String, limit: Int) = reviewField(prompt, limit).apply {
             imeOptions = imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
-            // An IME can paste via commitText, bypassing the context menu.
-            // Reject the whole edit instead of silently saving a partial reply.
-            filters = arrayOf(InputFilter { _, start, end, dest, from, to ->
-                val remaining = limit - (dest.length - (to - from))
-                if (end - start <= remaining) null else {
-                    Toast.makeText(context, "Too long. Limit is $limit characters.", Toast.LENGTH_SHORT).show()
-                    dest.subSequence(from, to)
-                }
-            })
+            requireWholeEdits(limit)
         }
         val title = field("Title (optional)", 80).apply {
             isSingleLine = true

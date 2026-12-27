@@ -7,7 +7,11 @@ import android.widget.TextView
 import org.eimg.mboard.editor.WordStore
 import org.eimg.mboard.engine.Shortcut
 import org.eimg.mboard.ui.PersonalWords
+import org.eimg.mboard.speech.Note
 import org.eimg.mboard.speech.Notebook
+import org.eimg.mboard.ui.NoteEdit
+import org.eimg.mboard.ui.NoteEditor
+import org.eimg.mboard.ui.NotePlayback
 import org.eimg.mboard.speech.NoteBlock
 import org.eimg.mboard.speech.NoteRecording
 import org.eimg.mboard.speech.NoteAudio
@@ -676,6 +680,36 @@ class PrivateDataTest {
             assertEquals(1, root.descendants().count { v -> v.contentDescription == "Note options" })
             root.descendants().filterIsInstance<TextView>().single { v -> v.text == "Show all" }.performClick()
             await("All notes") { root.descendants().count { v -> v.contentDescription == "Note options" } == 30 }
+        }
+    }
+
+    @org.robolectric.annotation.Config(sdk = [26, 35])
+    @Test fun paragraphEditorRejectsOverLimitImeReplacementAsAWhole() {
+        val rest = "\n\n" + "x".repeat(Notebook.LIMIT - 6)
+        val note = Note(1, 0, "keep" + rest, null, continuous = true)
+        val edit = NoteEdit(note, 0..3)
+        Robolectric.buildActivity(VoiceNotes::class.java, Intent().putExtra(SPEECH_TAB, true)).setup().use { screen ->
+            val host = screen.get()
+            var saved: String? = null
+            val editor = NoteEditor(host, edit, NotePlayback(host), edit.original, {}) { saved = it }
+            editor.show()
+            try {
+                val field = editor.field
+                val input = field.onCreateInputConnection(android.view.inputmethod.EditorInfo())!!
+                field.selectAll()
+                input.commitText("longer", 1)
+                assertEquals("keep", field.text.toString())
+                field.setSelection(1, 3)
+                input.commitText("👋က", 1)
+                assertEquals("keep", field.text.toString())
+                field.setSelection(1, 3)
+                input.commitText("👋", 1)
+                assertEquals("k👋p", field.text.toString())
+                saveEditor()
+                assertTrue(saved == "k👋p" + rest)
+            } finally {
+                editor.dismiss()
+            }
         }
     }
 
