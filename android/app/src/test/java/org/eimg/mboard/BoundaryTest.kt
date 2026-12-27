@@ -292,6 +292,21 @@ class BoundaryTest {
         }
     }
 
+    @Test fun deletedSavedTextRowCannotOpenAnEditorWithAMissingPosition() {
+        Robolectric.buildActivity(SavedTextActivity::class.java).setup().use { controller ->
+            val store = SavedText(controller.get())
+            val item = Snippet("Only entry")
+            assertTrue(store.save(emptyList(), listOf(item)))
+            controller.pause().resume()
+            val row = controller.get().window.decorView.descendants().filterIsInstance<Button>()
+                .single { it.text.toString() == item.text }
+            assertTrue(store.save(listOf(item), emptyList()))
+            controller.pause().resume()
+            row.performClick()
+            assertFalse(ShadowAlertDialog.getLatestAlertDialog()?.isShowing == true)
+        }
+    }
+
     @Test fun systemClicksMigrateAndOnlyMBoardOffersVolume() {
         val prefs = Prefs(activity)
         assertEquals(TapSound.OFF, prefs.tapSound)

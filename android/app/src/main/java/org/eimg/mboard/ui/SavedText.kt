@@ -330,6 +330,7 @@ class SavedTextActivity : MBoardActivity() {
         // Compare against the library the user began editing. The keyboard
         // may have changed or removed that entry during rotation.
         val before = draft?.before ?: items
+        if (original != null && original !in before) return
         val fields = column().apply { setPadding(dp(16), 0, dp(16), dp(12)) }
         fun field(prompt: String, limit: Int) = reviewField(prompt, limit).apply {
             imeOptions = imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
