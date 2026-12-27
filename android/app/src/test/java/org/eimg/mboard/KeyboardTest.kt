@@ -29,9 +29,12 @@ import android.widget.EditText
 import android.widget.ImageView
 import android.widget.TextView
 import org.eimg.mboard.editor.WordStore
+import org.eimg.mboard.engine.Command
+import org.eimg.mboard.engine.Key
 import org.eimg.mboard.engine.Offer
 import org.eimg.mboard.engine.RegionalLanguage
 import org.eimg.mboard.engine.Shortcut
+import org.eimg.mboard.engine.VerifiedEdits
 import org.eimg.mboard.ui.Prefs
 import org.eimg.mboard.ui.Keys
 import org.eimg.mboard.ui.OpeningBarSpace
@@ -624,6 +627,16 @@ class KeyboardTest {
         } finally {
             event.recycle()
         }
+    }
+
+    @org.robolectric.annotation.Config(sdk = [26, 35])
+    @Test fun heldDeleteStopsWhenSelectionIsTooLargeToCopy() {
+        lateinit var host: ClampingHost
+        val field = start(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE,
+            text = "x".repeat(VerifiedEdits.MAX + 1)) { ClampingHost(it).also { ic -> host = ic } }
+        field.setSelection(0, field.length())
+        service.accept(Key("Delete", command = Command.DELETE), null, repeating = true)
+        assertEquals(0, host.deletes)
     }
 
     @Test fun heldDeleteStopsAtANewSelection() = heldDelete(reportSelection = true)
@@ -3416,6 +3429,20 @@ class KeyboardTest {
             assertEquals("keep က", field.text.toString())
             assertEquals("keep", field.text.subSequence(field.selectionStart, field.selectionEnd).toString())
         }
+    }
+
+    @org.robolectric.annotation.Config(sdk = [26, 35])
+    @Test fun finishingCompositionStopsWhenSelectionIsTooLargeToCopy() {
+        lateinit var host: SwitchingHost
+        val length = VerifiedEdits.MAX + 1
+        val field = start(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE,
+            text = "x".repeat(length) + " ") { SwitchingHost(it).also { ic -> host = ic } }
+        tap("က")
+        host.afterFinish = { host.setSelection(0, length) }
+        tap("Space")
+        assertEquals(length + 2, field.length())
+        assertEquals(0, field.selectionStart)
+        assertEquals(length, field.selectionEnd)
     }
 
     @Test fun finishingCompositionCannotOpenPanelsOrMoveANewSelection() {

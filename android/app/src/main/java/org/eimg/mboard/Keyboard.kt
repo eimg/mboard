@@ -509,8 +509,8 @@ internal class Keyboard : InputMethodService(), TouchTarget {
     private inline fun mayDelete(repeating: Boolean, current: () -> Boolean): Boolean {
         if (!current() || !editor.usable) return false
         if (!repeating) return true
-        val at = editor.read(1)
-        return current() && editor.usable && !hasSelection && at?.collapsed != false
+        val at = editor.snapshot(1)
+        return current() && editor.usable && !hasSelection && at?.hasSelection != true
     }
 
     private fun handwriting() {
@@ -1249,10 +1249,11 @@ internal class Keyboard : InputMethodService(), TouchTarget {
                 if (edits.onDelete) return undo()
                 writing?.clear(forDelete = true)
                 edits.forget()
-                val at = editor.read(96)
+                val snapshot = editor.snapshot(96)
                 if (editor.epoch != epoch) return
+                val at = snapshot?.window
                 if (!session.align(at)) return
-                if (repeating && (hasSelection || at?.collapsed == false)) {
+                if (repeating && (hasSelection || snapshot?.hasSelection == true)) {
                     surface?.cancelTouch()
                     return
                 }

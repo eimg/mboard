@@ -113,8 +113,8 @@ internal class AndroidEditor(private val connection: () -> InputConnection?, pri
     override fun stillAtCaret(position: Int): Boolean {
         // A custom host can select a different range in finishComposingText.
         // Keep ordinary typing available to editors that hide all context.
-        val at = read(1) ?: return true
-        return at.collapsed && (position < 0 || position == at.position)
+        val at = snapshot(1) ?: return true
+        return !at.hasSelection && (position < 0 || position == at.window?.position)
     }
 
     override fun stillAtSelection(at: Window): Boolean =
@@ -187,15 +187,19 @@ internal class AndroidEditor(private val connection: () -> InputConnection?, pri
         }
     }
 
-    override fun read(radius: Int) = if (readable) window(radius) else null
+    // A host can report a selection too large to copy. Keep its presence
+    // distinct from an editor that hides the selection entirely.
+    class Snapshot(val hasSelection: Boolean, val window: Window?)
+    fun snapshot(radius: Int) = if (readable) inspect(radius) else null
+    override fun read(radius: Int) = snapshot(radius)?.window
 
     // Private text allows explicit dictation only. URL and email also allow Saved Text.
-    override fun readForExplicitEdit(radius: Int) = if (explicitEditReadable) window(radius) else null
+    override fun readForExplicitEdit(radius: Int) = if (explicitEditReadable) inspect(radius)?.window else null
 
-    private fun window(radius: Int): Window? {
+    private fun inspect(radius: Int): Snapshot? {
         val ic = current ?: return null
         val generation = epoch
-        return host<Window?>(null) {
+        return host<Snapshot?>(null) {
             if (Build.VERSION.SDK_INT >= 31) {
                 val data = ic.getSurroundingText(radius, radius, 0)
                 // A host can reuse this connection for a private field during the first read.
@@ -216,7 +220,7 @@ internal class AndroidEditor(private val connection: () -> InputConnection?, pri
         val ic = current ?: return null
         val generation = epoch
         return host<Window?>(null) {
-            extract(ic, VerifiedEdits.MAX, true)?.takeIf {
+            extract(ic, VerifiedEdits.MAX, true)?.window?.takeIf {
                 it.whole && it.collapsed && it.position <= VerifiedEdits.MAX
             }
         }.takeIf { readable && epoch == generation && current === ic }
@@ -248,7 +252,7 @@ internal class AndroidEditor(private val connection: () -> InputConnection?, pri
         }.takeIf { valid() }
     }
 
-    private fun extract(ic: InputConnection, radius: Int, requireWhole: Boolean): Window? {
+    private fun extract(ic: InputConnection, radius: Int, requireWhole: Boolean): Snapshot? {
         val data = ic.getExtractedText(ExtractedTextRequest().apply {
             hintMaxChars = if (requireWhole) radius + 1 else 2 * radius + 1
         }, 0) ?: return null
@@ -259,12 +263,13 @@ internal class AndroidEditor(private val connection: () -> InputConnection?, pri
         return frame(text, data.selectionStart, data.selectionEnd, data.startOffset, radius, complete)
     }
 
-    private fun frame(value: CharSequence, a: Int, b: Int, offset: Int, n: Int, whole: Boolean): Window? {
+    private fun frame(value: CharSequence, a: Int, b: Int, offset: Int, n: Int, whole: Boolean): Snapshot? {
         val start = minOf(a, b)
         val end = maxOf(a, b)
-        if (start < 0 || end > value.length || end - start > VerifiedEdits.MAX ||
-            offset > Int.MAX_VALUE - end) return null
-        return Window(epoch, offset + start, value.substring(maxOf(0, start - n), start),
+        if (start < 0 || end > value.length || offset > Int.MAX_VALUE - end) return null
+        if (end - start > VerifiedEdits.MAX) return Snapshot(hasSelection = true, window = null)
+        val window = Window(epoch, offset + start, value.substring(maxOf(0, start - n), start),
             value.substring(end, minOf(value.length, end + n)), value.substring(start, end), whole)
+        return Snapshot(!window.collapsed, window)
     }
 }
