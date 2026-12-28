@@ -29,7 +29,7 @@ Before shipping, use a signed iPhone or iPad to test a fresh install, missing-mo
 
 ### Prepare the translation download
 
-Use Python 3.14 with NumPy 2.5.5. Put the original `model.safetensors` and `tokenizer.model` from [Freococo MyanmarTranslator 210M Pro](https://huggingface.co/freococo/MyanmarTranslator-210M-Pro/tree/a54829110fb5e663fadd427c13270fde8636060c) in a local source directory. Run `python3 Scripts/pack-translation.py /path/to/source releases/translation-v1` with a fresh destination. The script verifies the original files, the 10-bit download and the reconstructed BF16 weights against the pinned SHA-256 hashes.
+Use Python 3.14 with NumPy 2.5.5. Put the original `model.safetensors` and `tokenizer.model` from [Freococo MyanmarTranslator 210M Pro](https://huggingface.co/freococo/MyanmarTranslator-210M-Pro/tree/b9a821df483c676769db7fe47cce8e63265681ab) in a local source directory. This snapshot has the same file hashes as the revision in `TranslationModel.swift`. Run `python3 Scripts/pack-translation.py /path/to/source releases/translation-v1` with a fresh destination. The script verifies the original files, the 10-bit download and the reconstructed BF16 weights against the pinned SHA-256 hashes.
 
 With those files present, `MBOARD_TEST_RELEASE_PACKS=1 swift test --filter TranslationPackTests` and the Android `ModelPackTest` suite also install the full release. Check a clean download, pause, resume, removal and redownload. Run `swift test --filter TranslationModelTests` to check interrupted copy cleanup and the shared publisher lock. Upgrade with the shared model installed and verify that translation works offline without a prompt. Publish all five files together as a versioned GitHub release. Keep the APK marked latest. Never replace released files in place.
 
@@ -206,7 +206,20 @@ In the iOS 27.2 simulator practice field, type `က` after `ဒီနေ့ ရ�
 
 ### Translation boundaries and recovery
 
-Run `swift test` for resumable transfers, pack verification, caret safety and Undo. Keep the shared files and checksums aligned with standalone MSpeech. For `DirectTranslationTests/testOneLetterMemoryRecoveryRetriesOnceAndChecksDraft`, set `TEST_RUNNER_MBOARD_TEST_TRANSLATION_DIRECTORY` to a simulator-readable folder containing the verified, unpacked `model.safetensors` and `tokenizer.model`. The full `DirectTranslationTests/testOfflineTranslationsAndInputLimit` comparison also needs `reference.jsonl` in that folder.
+Run `swift test` for resumable transfers, pack verification, caret safety and Undo. Keep the shared files and checksums aligned with standalone MSpeech. Set `model` to the absolute path of a simulator-readable folder containing the verified `model.safetensors` and `tokenizer.model`. Use either the [original files](#prepare-the-translation-download) or the unpacked `translation-v1` installation.
+
+```sh
+TEST_RUNNER_MBOARD_TEST_TRANSLATION_DIRECTORY="$model" \
+xcodebuild test -scheme MBoard -destination "id=$device" -parallel-testing-enabled NO \
+  -only-testing:MBoardUITests/DirectTranslationTests/testOfflineTranslationsMatchReference \
+  -only-testing:MBoardUITests/DirectTranslationTests/testOfflineTranslationRecoversAfterMemoryPressure \
+  -only-testing:MBoardUITests/DirectTranslationTests/testOfflineTranslationInputLimit \
+  -only-testing:MBoardUITests/DirectTranslationTests/testOneLetterMemoryRecoveryRetriesOnceAndChecksDraft
+```
+
+Only the first test reads [reference.jsonl](UITests/reference.jsonl), bundled with MBoardUITests. It compares exact English output for 12 Burmese inputs. The remaining tests independently check recovery on the same translator after load and inference failures, lossless splitting and rejection before inference, and the keyboard’s one-retry policy.
+
+To review a fixture change, use the original BF16 files and both Python modules from the Freococo snapshot above. Run each `source` through the hash-checked `freococo` function in [MSpeech’s evaluation script](https://github.com/eimg/mspeech/blob/a348cd551ae05cc736faaeca54668f87471bb2aa/Scripts/evaluate-translation.py) with greedy decoding. Review the meaning separately before updating `english`. For example, the model gets the price right with `၂၅၀၀၀` but renders `နှစ်သောင်းခွဲ` as 2,000 in the book example. Exact matches measure decoder consistency.
 
 With the shared English pack and simulator dictation group, check selection refusal, Replace and Undo in the practice field and Safari. Run `testLongDraft500` for progress and scrolling, `testContinuousDraft2000` and `testOversizedDraftRefused` for the size boundary, `testStackedDraftBeyond2000SwiftCharacters` for written units and `testLongDraft2000InSafari` for the web host. Verify the original survives Add Below, including blank lines.
 

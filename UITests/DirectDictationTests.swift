@@ -964,9 +964,9 @@ final class DirectTranslationTests: XCTestCase {
         XCTAssertEqual(pass.text, "Hello")
     }
 
-    private func stagedModel() throws -> (directory: URL, source: URL) {
+    private func stagedModel() throws -> URL {
         guard let directory = ProcessInfo.processInfo.environment["MBOARD_TEST_TRANSLATION_DIRECTORY"] else {
-            throw XCTSkip("Set MBOARD_TEST_TRANSLATION_DIRECTORY to the verified model and reference set.")
+            throw XCTSkip("Set MBOARD_TEST_TRANSLATION_DIRECTORY to the unpacked weights and tokenizer.")
         }
         let fm = FileManager.default
         let src = URL(fileURLWithPath: directory)
@@ -977,11 +977,11 @@ final class DirectTranslationTests: XCTestCase {
             try fm.copyItem(at: src.appendingPathComponent(asset.name), to: staging.appendingPathComponent(asset.name))
         }
         try Data().write(to: staging.appendingPathComponent("ready"))
-        return (staging, src)
+        return staging
     }
 
     @MainActor func testOneLetterMemoryRecoveryRetriesOnceAndChecksDraft() async throws {
-        let directory = try stagedModel().directory
+        let directory = try stagedModel()
         let mib = 1024 * 1024
         let memory = OSAllocatedUnfairLock(initialState: [Int]())
         let translator = OfflineTranslator(headroom: {
@@ -1022,19 +1022,27 @@ final class DirectTranslationTests: XCTestCase {
         } catch OfflineTranslator.Failure.missingModel {}
     }
 
-    func testOfflineTranslationsAndInputLimit() async throws {
-        let (staging, src) = try stagedModel()
+    func testOfflineTranslationsMatchReference() async throws {
         struct Example: Decodable { let source, english: String }
-        let lines = try String(contentsOf: src.appendingPathComponent("reference.jsonl"), encoding: .utf8).split(separator: "\n")
-        XCTAssertGreaterThanOrEqual(lines.count, 10)
-        for line in lines {
-            let example = try JSONDecoder().decode(Example.self, from: Data(line.utf8))
-            let result = try await OfflineTranslator.shared.translate(example.source, directory: staging)
-            XCTAssertEqual(result, example.english)
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "reference", withExtension: "jsonl"))
+        let decoder = JSONDecoder()
+        let examples = try String(contentsOf: url, encoding: .utf8).split(separator: "\n").map {
+            try decoder.decode(Example.self, from: Data($0.utf8))
         }
+        XCTAssertGreaterThanOrEqual(Set(examples.map(\.source)).count, 10)
+        let staging = try stagedModel()
+        for example in examples {
+            let result = try await OfflineTranslator.shared.translate(example.source, directory: staging)
+            XCTAssertEqual(result, example.english, example.source)
+        }
+    }
+
+    func testOfflineTranslationRecoversAfterMemoryPressure() async throws {
+        let staging = try stagedModel()
+        let source = "တံခါးပိတ်ပေးပါ။"
+        let expected = "Please close the door."
         // The previous 36 MiB preflight rejected this short second request.
         // Force both load-time and mid-pass failures, then retry on the same actor.
-        let example = try JSONDecoder().decode(Example.self, from: Data(lines[0].utf8))
         let mib = 1024 * 1024
         let memory = OSAllocatedUnfairLock(initialState: [Int]())
         let translator = OfflineTranslator(headroom: {
@@ -1043,26 +1051,31 @@ final class DirectTranslationTests: XCTestCase {
         for budget in [[0, 0], [26 * mib, 8 * mib, 8 * mib]] {
             memory.withLock { $0 = budget }
             do {
-                _ = try await translator.translate(example.source, directory: staging)
+                _ = try await translator.translate(source, directory: staging)
                 XCTFail("Insufficient headroom must stop the English pass")
             } catch OfflineTranslator.Failure.memory {}
-            let recovered = try await translator.translate(example.source, directory: staging)
-            XCTAssertEqual(recovered, example.english)
+            let recovered = try await translator.translate(source, directory: staging)
+            XCTAssertEqual(recovered, expected)
         }
         memory.withLock { $0 = [18 * mib, 26 * mib] }
-        let afterRelief = try await translator.translate(example.source, directory: staging)
-        XCTAssertEqual(afterRelief, example.english)
-        let native = try EnglishTranslator(directory: staging.path)
+        let afterRelief = try await translator.translate(source, directory: staging)
+        XCTAssertEqual(afterRelief, expected)
+    }
+
+    func testOfflineTranslationInputLimit() throws {
+        let native = try EnglishTranslator(directory: stagedModel().path)
         let dense = String(repeating: "က🪷", count: 100)
         XCTAssertFalse(native.fitsInput(dense))
         let parts = try TranslationDraft.parts(dense, fits: native.fitsInput)
         XCTAssertGreaterThan(parts.count, 1)
         XCTAssertEqual(parts.map(\.text).joined(), dense)
         XCTAssertTrue(parts.allSatisfy { native.fitsInput($0.text) })
-        do {
-            _ = try native.translate(dense, cancelled: { _ in false })
-            XCTFail("A token-heavy input must be rejected before decoding")
-        } catch { XCTAssertTrue(error.localizedDescription.contains("shorter")) }
+        XCTAssertThrowsError(try native.translate(dense) { _ in
+            XCTFail("A token-heavy input must be rejected before inference")
+            return true
+        }) { error in
+            XCTAssertEqual((error as NSError).domain, "MSpeech.Translation")
+        }
     }
 
     func testPackCancellationDoesNotBecomeAnInstallationFailure() {

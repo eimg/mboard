@@ -17,7 +17,7 @@ Follow the [store copy guide](CONTRIBUTING.md#store-copy) when revising the list
 
 ## Local candidate · 0.8.6 (44)
 
-The unsigned Release build reports 0.8.6 (44) for the app, keyboard and Live Activity. All 257 Swift package tests passed with the four local voice packs. Simulator checks covered Quick Reply, Burmese text at larger sizes, BYOK setup, draft recovery, WebKit capture, offline recognition and interrupted recordings. The translation memory recovery test passed with the unpacked model. The full translation comparison still needs the reference corpus.
+The unsigned Release build reports 0.8.6 (44) for the app, keyboard and Live Activity. All 257 Swift package tests passed with the four local voice packs. Simulator checks covered Quick Reply, Burmese text at larger sizes, BYOK setup, draft recovery, WebKit capture, offline recognition and interrupted recordings. On the iPhone simulator, the original BF16 model and the unpacked `translation-v1` release both matched all 12 [reference translations](UITests/reference.jsonl) and passed the separate memory recovery, retry and input-limit checks.
 
 Before submission, verify Quick Reply, Urdu translation, Refine and both Pro access options with the matching [server](server/README.md). Check signed upgrades from the public build 42 and draft build 43, including the toolbar, saved notes, downloaded voices, WebKit capture and offline recovery. Review the privacy report and refresh the Language Tools screenshot for the new More menu.
 

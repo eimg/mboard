@@ -155,6 +155,7 @@
 		D1C730000000000000000003 /* TranslationDraft.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1C730000000000000000101; };
 		D1C710000000000000000003 /* DirectDictationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1C710000000000000000102; };
 		D1C7100000000000000000F3 /* ClipboardReaderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1C7100000000000000001F2; };
+		D1C7100000000000000000F4 /* reference.jsonl in Resources */ = {isa = PBXBuildFile; fileRef = D1C7100000000000000001F4 /* reference.jsonl */; };
 		D1C710000000000000000004 /* WebAudioCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1C700000000000000000101; };
 		D1C710000000000000000005 /* LocalDictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1C700000000000000000102; };
 		D1C710000000000000000006 /* Transcriber.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1C700000000000000000103; };
@@ -393,6 +394,7 @@
 		D1C740000000000000000101 /* SpeechMemory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechMemory.swift; sourceTree = "<group>"; };
 		87FA91000000000000000101 /* SpeechLevels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechLevels.swift; sourceTree = "<group>"; };
 		D1C710000000000000000102 /* DirectDictationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectDictationTests.swift; sourceTree = "<group>"; };
+		D1C7100000000000000001F4 /* reference.jsonl */ = {isa = PBXFileReference; lastKnownFileType = text; path = reference.jsonl; sourceTree = "<group>"; };
 		D1C7100000000000000001F2 /* ClipboardReaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardReaderTests.swift; sourceTree = "<group>"; };
 		D1C710000000000000000103 /* DirectDictationSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectDictationSession.swift; sourceTree = "<group>"; };
 		D2D51C7585ADD97C7C09F1CF /* HistoryDatePicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HistoryDatePicker.swift"; sourceTree = "<group>"; };
@@ -606,6 +608,7 @@
 				9E7C6CF26D60E6C8A315048B /* VoiceNotesTests.swift */,
 				B4983AF7AD0CBE901BF268D8 /* TypingTests.swift */,
 				D1C710000000000000000102 /* DirectDictationTests.swift */,
+				D1C7100000000000000001F4 /* reference.jsonl */,
 				D1C7100000000000000001F2 /* ClipboardReaderTests.swift */,
 				B16000000000000000000002 /* KeyAppearanceTests.swift */,
 				B17000000000000000000002 /* KeyAlternativeHintTests.swift */,
@@ -951,7 +954,7 @@
 			files = (
 				D1C710000000000000000008 /* freococo.ort in Resources */,
 				D1C710000000000000000009 /* vocab.json in Resources */,
-
+				D1C7100000000000000000F4 /* reference.jsonl in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
