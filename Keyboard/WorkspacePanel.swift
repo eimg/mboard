@@ -94,6 +94,7 @@ final class WorkspacePanel: KeyboardToolPanel {
     private let count = UILabel()
     weak var parentController: UIViewController?
     var prepareSpeech: () async -> Void = {}
+    var readDraft: ((Opening) -> Void)?
     var insertText: ((String) -> Void)?
     var applyField: ((String, TranslationField, TranslationAction) -> Void)?
 
@@ -294,9 +295,7 @@ final class WorkspacePanel: KeyboardToolPanel {
         meter.tintColor = .systemRed
         retry.configuration = Self.glass()
         retry.configuration?.image = UIImage(systemName: "arrow.clockwise")
-        retry.accessibilityLabel = "Retry edit"
-        retry.accessibilityIdentifier = "proRetry"
-        retry.addTarget(self, action: #selector(retryEdit), for: .touchUpInside)
+        retry.addTarget(self, action: #selector(retryAction), for: .touchUpInside)
         [meter, spinner, status, retry].forEach { activity.addArrangedSubview($0) }
         activity.alignment = .center
         activity.spacing = 10
@@ -404,6 +403,7 @@ final class WorkspacePanel: KeyboardToolPanel {
     }.withRenderingMode(.alwaysTemplate)
 
     func prepareForDraft(opening: Opening = .preview) {
+        timeout?.invalidate()
         loadingDraft = true
         render()
         if opening == .refine && online { showStyles() }
@@ -415,7 +415,7 @@ final class WorkspacePanel: KeyboardToolPanel {
         }
     }
 
-    func begin(_ field: TranslationField?, notice: String? = nil, opening: Opening = .preview) {
+    func begin(_ field: TranslationField?, notice: String? = nil, opening: Opening = .preview, retryRead: Bool = false) {
         guard !retired else { return }
         loadingIndicator?.cancel()
         loadingDraft = false
@@ -426,7 +426,7 @@ final class WorkspacePanel: KeyboardToolPanel {
         let chosen = pendingStyle
         pendingStyle = nil
         // Keep the same buttons under the finger when capture completes mid-choice.
-        if stylePicker == nil || field == nil || pendingPaste != nil { render(notice) }
+        if stylePicker == nil || field == nil || pendingPaste != nil { render(notice, retryRead: retryRead) }
         loadLanguages()
         timeout = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] timer in
             MainActor.assumeIsolated {
@@ -522,6 +522,7 @@ final class WorkspacePanel: KeyboardToolPanel {
 
     func retire() {
         retired = true
+        readDraft = nil
         hideStyles()
         pendingStyle = nil
         loadingIndicator?.cancel()
@@ -636,19 +637,27 @@ final class WorkspacePanel: KeyboardToolPanel {
         }
     }
 
-    @objc private func retryEdit() {
-        guard let retryStyle, idle, valid, !inspecting, !draft.isEmpty else { return }
-        run("style", style: retryStyle)
+    @objc private func retryAction() {
+        guard !retry.isHidden, idle, valid, !inspecting else { return }
+        if let retryStyle, !draft.isEmpty {
+            run("style", style: retryStyle)
+        } else if draft.isEmpty, let readDraft {
+            // A manual retry only previews the draft, even after a shortcut.
+            prepareForDraft()
+            readDraft(.preview)
+        }
     }
 
-    private func render(_ message: String? = nil, retryStyle: String? = nil) {
+    private func render(_ message: String? = nil, retryStyle: String? = nil, retryRead: Bool = false) {
         hideStyles()
         dismissApply()
         pasteRequest.cancel()
         menuRevision = UUID()
         deadline = Date().addingTimeInterval(Self.idleInterval)
         self.retryStyle = retryStyle
-        retry.isHidden = retryStyle == nil
+        retry.isHidden = retryStyle == nil && !retryRead
+        retry.accessibilityLabel = retryRead ? "Retry reading draft" : "Retry edit"
+        retry.accessibilityIdentifier = retryRead ? "retryDraft" : "proRetry"
         let empty = draft.isEmpty
         let canEdit = idle && !inspecting
         updateModeSwitch()

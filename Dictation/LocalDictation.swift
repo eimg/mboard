@@ -189,11 +189,14 @@ final class LocalDictation {
                     #endif
                     Task { await unload() }
                     let pcm = capturedSamples.map { Int16(clamping: Int($0 * 32768)).littleEndian }
+                    let waiting = ContinuousClock.now
                     self?.offerDelay = Task { [weak self] in
-                        do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                        do { try await Task.sleep(until: waiting + .seconds(2), clock: .continuous) } catch { return }
                         guard let task = self?.offlinePass(capturedSamples, phrase: phrase),
-                              let words = await task.value, !Task.isCancelled,
-                              let self, self.phraseID == phrase else { return }
+                              let words = await task.value else { return }
+                        // Keep the result ready for a failure while Pro still has time to finish.
+                        do { try await Task.sleep(until: waiting + .seconds(5), clock: .continuous) } catch { return }
+                        guard !Task.isCancelled, let self, self.phraseID == phrase else { return }
                         self.offlineOffer = words
                         self.onChange?()
                     }

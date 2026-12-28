@@ -252,6 +252,7 @@ struct TranslationField {
     /// other. Never infer progress from an unchanged window.
     func capture(in host: BurmeseEditHost, replacing expected: String? = nil,
                  appending: Bool = false, stopReading: () -> Bool = { false },
+                 restoredEnd: ((HostContext) -> Void)? = nil,
                  inspectedEnd: (Bool) -> Void = { _ in }) async -> TranslationBridge.Reply {
         guard active(anchor), host.context == anchor, host.hasText else { return .noSelection }
         let left = anchor.before ?? "", right = anchor.after ?? ""
@@ -340,6 +341,17 @@ struct TranslationField {
                   await step(1, left: last.before ?? "", right: "", in: host) else { return .noSelection }
             return .selected(expected)
         }
+        // At an unselected end the backward pass saw the entire draft. Only
+        // a preview may accept a resized window, and only after the independent
+        // forward pass has verified exactly the same bytes.
+        func verifiedEnd(_ context: HostContext) -> Bool {
+            guard active(context), context.after?.isEmpty != false,
+                  let tail = context.before, !tail.isEmpty else { return false }
+            return draft.utf8.suffix(tail.utf8.count).elementsEqual(tail.utf8)
+        }
+        var canSettleEnd: Bool {
+            restoredEnd != nil && expected == nil && right.isEmpty && prefix.utf8.elementsEqual(draft.utf8)
+        }
         while true {
             var old = host.context
             if old.after?.isEmpty != false {
@@ -358,6 +370,8 @@ struct TranslationField {
                 let next = host.context
                 guard active(next) else { return .noSelection }
                 if next == old { break }
+                // The boundary probe itself can refresh the visible suffix.
+                if canSettleEnd, verifiedEnd(old), verifiedEnd(next) { break }
                 guard let seen = next.before, seen.last == "\n",
                       (draft + "\n").utf8.suffix(seen.utf8.count).elementsEqual(seen.utf8),
                       steps < 2 * stepLimit else { return .noSelection }
@@ -391,10 +405,21 @@ struct TranslationField {
         }
         if let expected, draft.utf8.elementsEqual(expected.utf8) { return .selected(draft) }
         await restore(prefix: prefix, traversed: draft, in: host)
-        guard active(host.context), expected == nil,
-              host.context == anchor || (right.isEmpty && prefix.utf8.elementsEqual(draft.utf8)
-                 && host.context.matchesCaret(in: anchor, before: draft, after: "")) else { return .noSelection }
-        inspectedEnd(end.before?.utf8.elementsEqual(draft.utf8) == true)
+        var fullyVisible = end.before?.utf8.elementsEqual(draft.utf8) == true
+        if let restoredEnd, canSettleEnd, !fullyVisible || end != anchor {
+            guard verifiedEnd(anchor), verifiedEnd(end), !stopReading() else { return .noSelection }
+            try? await Task.sleep(nanoseconds: 80_000_000)
+            let settled = host.context
+            guard verifiedEnd(settled), !stopReading() else { return .noSelection }
+            fullyVisible = fullyVisible && settled.before?.utf8.elementsEqual(draft.utf8) == true
+            restoredEnd(settled)
+        } else {
+            let restored = host.context
+            guard active(restored), expected == nil,
+                  restored == anchor || (right.isEmpty && prefix.utf8.elementsEqual(draft.utf8)
+                     && restored.matchesCaret(in: anchor, before: draft, after: "")) else { return .noSelection }
+        }
+        inspectedEnd(fullyVisible)
         if allowsLongDrafts {
             return draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .noSelection : .selected(draft)
         }

@@ -10,7 +10,18 @@ final class SuggestionButton: UIButton {
     private var previewWidth: CGFloat?
     var displayedLabel: UILabel? { previewLabel ?? titleLabel }
 
+    func showOfflineOffer(_ text: String) {
+        // Balance the chevron's optical offset without shrinking the tap target.
+        visualInsets.left = 10
+        usesFullTitleHeight = true
+        setTitle(text + " · offline", for: .normal)
+        accessibilityLabel = "Insert offline dictation"
+        accessibilityValue = text
+    }
+
     func showNotice(_ message: String) {
+        visualInsets = .zero
+        accessibilityValue = nil
         usesFullTitleHeight = true
         titleLabel?.font = UIFontMetrics(forTextStyle: .footnote)
             .scaledFont(for: .systemFont(ofSize: 13), maximumPointSize: 16)

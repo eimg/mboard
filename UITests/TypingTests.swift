@@ -74,10 +74,10 @@ final class TypingTests: XCTestCase {
         translate.tap()
     }
 
-    private func waitForDraft(in app: XCUIApplication) {
+    private func waitForDraft(in app: XCUIApplication, timeout: TimeInterval = 8) {
         let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND isEnabled == true"),
                                               object: app.buttons["workspaceListen"])
-        wait(for: [ready], timeout: 8)
+        wait(for: [ready], timeout: timeout)
     }
 
     private func openPlayback(in app: XCUIApplication) {
@@ -147,6 +147,24 @@ final class TypingTests: XCTestCase {
             XCTAssertEqual(app.buttons["speechMic"].frame.minY, typingTop, accuracy: 1)
             XCTAssertTrue(app.buttons["အောက်တွင်ထည့်သွင်းလိုက်ပါပြီ"].waitForNonExistence(timeout: 5))
         }
+    }
+
+    func testLanguageToolsKeepsFirstLongDraftOpen() {
+        continueAfterFailure = false
+        let source = longDraft(2_000).source
+        let app = XCUIApplication()
+        app.launchArguments = ["-lastMBoardTab", "keyboard"]
+        app.launchEnvironment["MBOARD_TRANSLATION_FIXTURE"] = source
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("Burmese", in: app)
+        app.buttons["toolbarTranslate"].tap()
+        waitForDraft(in: app, timeout: 25)
+        XCTAssertEqual(app.staticTexts["proPreview"].label, source)
+        app.buttons["cancelTranslation"].tap()
+        app.buttons["key.က"].tap()
+        XCTAssertEqual(field.value as? String, source + "က")
     }
 
     func testCancelLongTranslationScanRestoresEnd() {

@@ -381,16 +381,28 @@ final class DirectTranslationTests: XCTestCase {
         }
     }
 
-    @MainActor func testVoiceInstructionShortcutOnlyStartsForAUsableSource() {
+    @MainActor func testVoiceInstructionShortcutOnlyStartsForAUsableSource() throws {
         for (empty, unreadable) in [(true, false), (false, false), (false, true)] {
             let mic = DictationCaptureFixture()
             let panel = WorkspacePanel(online: true, fullAccess: true, microphone: true, canInsert: true,
                                        proEnabled: { true }, current: { true }, capture: mic, close: {})
             if !empty { panel.prepareForDraft(opening: .instruction) }
             XCTAssertTrue(mic.stopped)
-            panel.begin(empty || unreadable ? nil : TranslationField(anchor: ProTestField().context),
-                        notice: unreadable ? "Unavailable" : nil, opening: .instruction)
+            let field = TranslationField(anchor: ProTestField().context)
+            panel.begin(empty || unreadable ? nil : field, notice: unreadable ? "Unavailable" : nil,
+                        opening: .instruction, retryRead: unreadable)
             XCTAssertEqual(mic.stopped, unreadable)
+            if unreadable {
+                var retried: WorkspacePanel.Opening?
+                panel.readDraft = { retried = $0 }
+                let retry = try XCTUnwrap(descendants(panel).first { $0.accessibilityIdentifier == "retryDraft" } as? UIButton)
+                retry.sendActions(for: .touchUpInside)
+                XCTAssertTrue(panel.loadingDraft)
+                XCTAssertTrue(retry.isHidden)
+                XCTAssertEqual(retried, .preview)
+                panel.begin(field, opening: try XCTUnwrap(retried))
+                XCTAssertTrue(mic.stopped)
+            }
             panel.retire()
             XCTAssertTrue(mic.stopped)
         }
@@ -1025,7 +1037,9 @@ extension DirectDictationTests {
 
     @MainActor func testOfflineRecoveryRequiresATapAndRejectsLateProText() async throws {
         let mic = DictationCaptureFixture()
+        var passes = [ContinuousClock.Instant]()
         let voice = LocalDictation(capture: mic, microphoneAllowed: { true }, transcribe: { audio, _ in
+            passes.append(.now)
             XCTAssertEqual(audio.mono.count, 43_200)
             return ["Complete offline phrase"]
         }, unload: {})
@@ -1043,17 +1057,26 @@ extension DirectDictationTests {
             mic.speech()
             mic.onAudio?(Data(count: 51_200), 0) // Still listening after 1.6 seconds.
             XCTAssertFalse(mic.stopped)
+            let started = ContinuousClock.now
             mic.onAudio?(Data(count: 3_200), 0)
             XCTAssertTrue(mic.stopped)
-            for _ in 0..<200 where session.result.pending() == nil && voice.offlineOffer == nil {
+            for _ in 0..<350 where session.result.pending() == nil && voice.offlineOffer == nil {
                 try await Task.sleep(for: .milliseconds(20))
             }
+            XCTAssertEqual(passes.count, 1)
+            let preparation = started.duration(to: try XCTUnwrap(passes.first))
+            passes.removeAll()
             if slow {
+                XCTAssertGreaterThanOrEqual(preparation, .seconds(2))
+                XCTAssertLessThan(preparation, .seconds(5))
+                XCTAssertGreaterThanOrEqual(started.duration(to: .now), .seconds(5))
                 XCTAssertEqual(voice.takeOfflineOffer(id), "Complete offline phrase")
                 XCTAssertNil(voice.takeOfflineOffer(id))
                 try await Task.sleep(for: .milliseconds(50))
                 XCTAssertNil(session.result.pending())
             } else {
+                XCTAssertLessThan(preparation, .seconds(2))
+                XCTAssertLessThan(started.duration(to: .now), .seconds(5))
                 XCTAssertTrue(session.result.pending()?.recoveredOffline == true)
                 XCTAssertNil(session.result.take(id, at: field.context, eligible: true, automatically: true))
                 XCTAssertEqual(session.result.take(id, at: field.context, eligible: true), "Complete offline phrase")

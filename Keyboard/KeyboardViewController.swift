@@ -1278,7 +1278,7 @@ final class KeyboardViewController: UIInputViewController {
         dismissQuickPaste()
         clearTranslation()
         guard finishComposition() else { return }
-        let anchor = editHost.context
+        var anchor = editHost.context
         let empty = fieldIsEmpty
         if empty && (opening == .refine || opening == .translate || opening == .readAloud) {
             showTranslationNotice("အရင်ဆုံး စာရိုက်ပါ။", duration: 2)
@@ -1336,16 +1336,31 @@ final class KeyboardViewController: UIInputViewController {
             panel.begin(nil, opening: anchor.selection?.isEmpty == false ? .preview : opening)
             return
         }
+        panel.readDraft = { [weak self, weak panel] action in
+            guard let self, let panel, self.toolPanel === panel, self.translationCaretTask == nil else { return }
+            guard current() else { self.closeTool(); return }
+            let request = TranslationBridge.Request(id: UUID(), invoked: Date(), includesWholeField: true, supportsLongDrafts: true)
+            self.captureTranslation(request, via: nil, context: anchor) { [weak self, weak panel] reply, restored, fullyVisible in
+                guard let self, let panel, self.toolPanel === panel else { return }
+                // All subsequent observations, insertions and edits use this
+                // one verified snapshot. Keep exact comparisons after opening.
+                if case .selected = reply { anchor = restored }
+                guard current() else { self.closeTool(); return }
+                if case .selected(let text) = reply {
+                    let verified = TranslationField(anchor: anchor, source: text, canReplace: fullyVisible, allowsLongDrafts: true)
+                    panel.begin(verified, opening: action)
+                } else if reply == .tooLong {
+                    panel.begin(nil, notice: ReadingLimit.draft.message)
+                } else {
+                    panel.begin(nil, notice: "Couldn’t read the full draft.", retryRead: true)
+                }
+            }
+        }
         panel.prepareForDraft(opening: opening)
         // Commit the panel before the first proxy move, even for short drafts.
         CATransaction.begin()
-        CATransaction.setCompletionBlock { [weak self, weak panel] in
-            Task { @MainActor in
-                guard let self, let panel, self.toolPanel === panel else { return }
-                guard current() else { self.closeTool(); return }
-                let request = TranslationBridge.Request(id: UUID(), invoked: Date(), includesWholeField: true, supportsLongDrafts: true)
-                self.captureTranslation(request, via: nil, context: anchor, workspace: panel, opening: opening)
-            }
+        CATransaction.setCompletionBlock { [weak panel] in
+            Task { @MainActor in panel?.readDraft?(opening) }
         }
         presentTool(panel, document: document)
         CATransaction.commit()
@@ -3572,7 +3587,7 @@ private extension KeyboardViewController {
     }
 
     func captureTranslation(_ request: TranslationBridge.Request, via bridge: TranslationBridge?, context: HostContext,
-                            workspace: WorkspacePanel? = nil, opening: WorkspacePanel.Opening = .preview) {
+                            workspace: ((TranslationBridge.Reply, HostContext, Bool) -> Void)? = nil) {
         var anchor = context
         if editor.isMarked {
             guard request.includesWholeField == true, context.selection?.isEmpty != false else {
@@ -3592,7 +3607,10 @@ private extension KeyboardViewController {
             translationCaretTask = Task { [weak self] in
                 guard let self else { bridge?.finish(request); return }
                 var fullyVisible = false
-                let reply = await field.capture(in: editHost, stopReading: { self.stopReading }) { fullyVisible = $0 }
+                var restoredAnchor = field.anchor
+                let reply = await field.capture(in: editHost, stopReading: { self.stopReading },
+                                                restoredEnd: workspace == nil ? nil : { restoredAnchor = $0 },
+                                                inspectedEnd: { fullyVisible = $0 })
                 guard !Task.isCancelled else { bridge?.finish(request); return }
                 translationCaretTask = nil
                 if stopReading {
@@ -3601,16 +3619,7 @@ private extension KeyboardViewController {
                         showTranslationNotice("စာရိုက်မည့်နေရာ စစ်ဆေးပါ")
                     }
                 } else if let workspace {
-                    if toolPanel === workspace {
-                        if !translationContextEligible || !field.anchor.matchesWorkspace(editHost.context) {
-                            closeTool()
-                        } else if case .selected(let text) = reply {
-                            let verified = TranslationField(anchor: field.anchor, source: text, canReplace: fullyVisible, allowsLongDrafts: true)
-                            workspace.begin(verified, opening: opening)
-                        } else {
-                            workspace.begin(nil, notice: reply == .tooLong ? ReadingLimit.draft.message : "Couldn’t read the full draft. Paste text instead.")
-                        }
-                    }
+                    workspace(reply, restoredAnchor, fullyVisible)
                 } else if translationEligible {
                     answerTranslation(request, via: bridge, at: editHost.context, reply: reply, canReplace: fullyVisible)
                 } else { bridge?.finish(request) }
@@ -4027,6 +4036,7 @@ private extension KeyboardViewController {
         let wasPreviewing = !speechPreview.isHidden
         speechPreview.accessibilityHint = nil
         speechPreview.accessibilityValue = nil
+        speechPreview.visualInsets = .zero
         speechPreview.usesFullTitleHeight = false
         speechPreview.titleLabel?.font = .preferredFont(forTextStyle: .callout)
         speechPreview.titleLabel?.numberOfLines = 1
@@ -4046,12 +4056,6 @@ private extension KeyboardViewController {
                 speechPreview.showUndo(hint: editUndo.accessibilityHint)
                 speechPreview.isEnabled = true
                 speechPreview.isHidden = false
-            } else if let id = pendingPhrase,
-                      (localVoice.phraseID == id && localVoice.offlineOffer != nil ||
-                       directResult.pending()?.id == id && directResult.pending()?.recoveredOffline == true) {
-                speechPreview.setImage(nil, for: .normal)
-                speechPreview.accessibilityLabel = "Insert offline dictation"
-                speechPreview.accessibilityValue = localVoice.offlineOffer ?? directResult.pending()?.text
             } else if speechPreview.currentImage != nil {
                 speechPreview.setImage(nil, for: .normal)
             }
@@ -4277,17 +4281,15 @@ private extension KeyboardViewController {
         speechAnchor = nil
         speechRequest = nil
         pendingSpeechStart = nil
+        let pending = localVoice.phase == .idle ? directResult.pending() : nil
+        let offline = pending?.recoveredOffline == true ? pending?.text : localVoice.offlineOffer
         let message: String?
         let label: String
         let action: SpeechAction?
         let busy: Bool
         switch localVoice.phase {
         case .idle:
-            if let pending = directResult.pending(), pending.recoveredOffline {
-                message = pending.text + "  · Offline"
-            } else {
-                message = directResult.pending() == nil ? nil : "စာထည့်ရန်"
-            }
+            message = pending == nil ? nil : "စာထည့်ရန်"
             let pro = ProConnection.enabled && permitsLocalTextActions
             displayedProMic = pro
             label = pro ? "Dictate with Pro online" : "Dictate with MBoard"
@@ -4311,8 +4313,7 @@ private extension KeyboardViewController {
                 speechButton.setImage(speechWaveform.image(phrase: localVoice.phraseID, rms: localVoice.meterRMS), for: .normal)
             }
         case .transcribing:
-            if let offer = localVoice.offlineOffer { message = offer + "  · Offline" }
-            else { message = localVoice.previewText.isEmpty ? "စာပြောင်းနေသည်…" : localVoice.previewText }
+            message = localVoice.previewText.isEmpty ? "စာပြောင်းနေသည်…" : localVoice.previewText
             label = "Transcribing"
             action = nil
             busy = true
@@ -4324,10 +4325,13 @@ private extension KeyboardViewController {
         if busy { speechProgress.startAnimating() } else { speechProgress.stopAnimating() }
         if let message {
             clearSuggestions()
-            speechPreview.setTitle(message, for: .normal)
-            let pending = localVoice.phase == .idle ? directResult.pending() : nil
-            speechPreview.isEnabled = (pending != nil || localVoice.offlineOffer != nil) && canInsertDictation
-            speechPreview.accessibilityLabel = pending != nil ? "Insert dictation" : message
+            if let offline {
+                speechPreview.showOfflineOffer(offline)
+            } else {
+                speechPreview.setTitle(message, for: .normal)
+                speechPreview.accessibilityLabel = pending != nil ? "Insert dictation" : message
+            }
+            speechPreview.isEnabled = (pending != nil || offline != nil) && canInsertDictation
             speechPreview.isHidden = false
             if let pending {
                 speechTimeout = Timer.scheduledTimer(withTimeInterval: max(0.05, pending.expires.timeIntervalSinceNow),

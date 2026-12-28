@@ -48,6 +48,12 @@ final class ClipboardReaderTests: XCTestCase {
             XCTAssertEqual(button.accessibilityLabel, problem.message)
             return button
         }
+        let offer = SuggestionButton(type: .system)
+        let phrase = String(repeating: "မြန်မာစာ မင်္ဂလာပါ ကမ္ဘာကြီး ", count: 3)
+        offer.titleLabel?.lineBreakMode = .byTruncatingHead
+        offer.showOfflineOffer(phrase)
+        XCTAssertEqual(offer.accessibilityValue, phrase)
+        XCTAssertTrue(offer.currentTitle?.hasSuffix(" · offline") == true)
         for width: CGFloat in [320, 375, 390, 430] {
             toolbar.frame = CGRect(x: 0, y: 0, width: width - 2 * ToolbarAction.edgeInset, height: 33)
             for button: UIButton in [paste, undo] + notices {
@@ -61,6 +67,13 @@ final class ClipboardReaderTests: XCTestCase {
                     XCTAssertLessThanOrEqual(label.intrinsicContentSize.height, label.bounds.height)
                 }
                 button.removeFromSuperview()
+            }
+            offer.frame = action.bounds
+            offer.layoutIfNeeded()
+            if let label = offer.titleLabel {
+                XCTAssertGreaterThan(label.frame.minX, offer.bounds.minX)
+                XCTAssertLessThanOrEqual(label.frame.maxX, offer.bounds.maxX)
+                XCTAssertTrue(offer.point(inside: CGPoint(x: 1, y: offer.bounds.midY), with: nil))
             }
         }
     }

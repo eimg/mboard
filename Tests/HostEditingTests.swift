@@ -16,6 +16,7 @@ private final class EditingHost: BurmeseEditHost {
     var afterUnmark: ((EditingHost) -> Void)?
     var afterInsert: ((EditingHost, String) -> Void)?
     var afterDelete: ((EditingHost) -> Void)?
+    var onEndProbe: ((EditingHost) -> Void)?
     var cachedContext: HostContext?
     var movesByGrapheme = false
     var ignoresCaretMoves = false
@@ -87,6 +88,7 @@ private final class EditingHost: BurmeseEditHost {
         if delaysInsertContext { cachedContext = nil }
         caretMoves += 1
         if ignoresCaretMoves { return }
+        if right.isEmpty, offset > 0 { onEndProbe?(self) }
         if offset < 0, left.unicodeScalars.last == "ေ" { movesLeftFromPrebase += 1 }
         if movesByGrapheme {
             let text = left + right
@@ -380,16 +382,23 @@ final class HostEditingTests: XCTestCase {
         let anchor = host.context
         let shortcut = await TranslationField(anchor: anchor).capture(in: host)
         XCTAssertEqual(shortcut, .tooLong)
+        // The final boundary check changes the host's window size. The panel
+        // must adopt the verified end, then use it for the next read.
+        host.onEndProbe = { $0.limit = 300 }
+        var restored = anchor
         var fullyVisible = true
-        let captured = await TranslationField(anchor: anchor, allowsLongDrafts: true).capture(in: host, inspectedEnd: { fullyVisible = $0 })
+        let captured = await TranslationField(anchor: anchor, allowsLongDrafts: true).capture(
+            in: host, restoredEnd: { restored = $0 }, inspectedEnd: { fullyVisible = $0 })
+        XCTAssertNotEqual(restored, anchor)
+        XCTAssertEqual(restored, host.context)
         XCTAssertFalse(fullyVisible)
         XCTAssertEqual(captured, .selected(original))
-        let field = TranslationField(anchor: anchor, source: original, canReplace: fullyVisible, allowsLongDrafts: true)
+        let field = TranslationField(anchor: restored, source: original, canReplace: fullyVisible, allowsLongDrafts: true)
         XCTAssertFalse(field.canReplace)
         let replaced = await field.replace(with: "new", in: host)
         XCTAssertFalse(replaced)
         host.left = original.replacingOccurrences(of: "040", with: "XXX")
-        XCTAssertEqual(host.context, anchor)
+        XCTAssertEqual(host.context, restored)
         let changed = host.text
         let added = await field.append("\nnew", in: host)
         XCTAssertFalse(added)
@@ -635,6 +644,19 @@ final class HostEditingTests: XCTestCase {
         XCTAssertEqual(host.context, edited)
         XCTAssertEqual(host.text, "Xabcdef")
         XCTAssertEqual(host.deletions, 0)
+
+        // A longer window is only safe if every visible byte belongs to the scan.
+        let end = EditingHost("0123456789")
+        end.limit = 5
+        end.onEndProbe = { host in
+            host.left = "0123X56789"
+            host.limit = 10
+        }
+        let read = TranslationField(anchor: end.context, allowsLongDrafts: true)
+        let reply = await read.capture(in: end, restoredEnd: { _ in XCTFail("Adopted an edited draft") })
+        XCTAssertEqual(reply, .noSelection)
+        XCTAssertEqual(end.text, "0123X56789")
+        XCTAssertEqual(end.deletions, 0)
     }
 
     @MainActor func testSelectionTranslationRestoresRejectedOrTruncatedText() {
