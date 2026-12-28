@@ -5,39 +5,56 @@ struct ProQuota: Decodable {
     let percent: Int?
     let shared: Bool?
     let resetAt, effectiveResetAt: TimeInterval?
-    let limit, limit_remaining, usage, effective_budget: Double?
+    let limit, limit_remaining, effective_budget: Double?
     let limit_reset: String?
 
-    func fraction(personal: Bool) -> Double? {
-        if !personal { return percent.map { Double(min(100, max(0, $0))) / 100 } }
-        guard let limit, limit > 0, let limit_remaining else { return nil }
-        return min(1, max(0, limit_remaining / limit))
+    struct Display: Equatable {
+        var balance: String
+        var reset = ""
+        var warning = ""
+        var fraction: Double?
+        var exhausted = false
+        var unknown = false
     }
 
-    func summary(personal: Bool) -> String {
+    func display(personal: Bool) -> Display {
+        func resetTime(_ seconds: TimeInterval) -> String {
+            let time = DateFormatter.localizedString(from: Date(timeIntervalSince1970: seconds),
+                                                     dateStyle: .short, timeStyle: .short)
+            return "\(time) ပြန်စမည်။"
+        }
+        var result = Display(balance: "လက်ကျန် မသိရသေးပါ။", unknown: true)
         if !personal {
-            guard let percent, let resetAt else { return "လက်ကျန် မသိရသေးပါ။" }
-            let reset = DateFormatter.localizedString(from: Date(timeIntervalSince1970: resetAt),
-                                                       dateStyle: .short, timeStyle: .short)
-            let warning = shared == true ? "ဝန်ဆောင်မှု ကန့်သတ်ချက် ပြည့်ပါပြီ။\n" : ""
-            return warning + "ယနေ့ ဤစက်တွင် \(percent)% ကျန်သည်။ · \(reset) ပြန်စမည်။"
+            if let percent, (0...100).contains(percent) {
+                result.balance = "ယနေ့ လက်ကျန် \(percent)%"
+                result.unknown = false
+                result.exhausted = percent == 0
+                result.fraction = Double(percent) / 100
+            }
+            if let resetAt, resetAt > 0 { result.reset = resetTime(resetAt) }
+            if shared == true { result.warning = "ဝန်ဆောင်မှု ကန့်သတ်ချက် ပြည့်ပါပြီ။" }
+            return result
         }
         func usd(_ amount: Double) -> String {
-            amount > 0 && amount < 0.01 ? "< $0.01" : String(format: "$%.2f", amount)
+            amount > 0 && amount < 0.01 ? "< $0.01" : String(format: "$%.2f", locale: Locale(identifier: "en_US_POSIX"), amount)
         }
-        var parts = [limit_remaining.map { "Key လက်ကျန် " + usd($0) } ?? "Key လက်ကျန် မသိရသေးပါ။"]
-        if let limit { parts.append("ကန့်သတ်ငွေ " + usd(limit)) }
-        if let usage { parts.append("သုံးပြီး " + usd(usage)) }
-        if let limit_reset { parts.append("Key reset " + limit_reset) }
-        if let effective_budget {
-            var line = "သုံးနိုင်ငွေ လက်ကျန် " + usd(effective_budget)
-            if let effectiveResetAt {
-                line += " · " + DateFormatter.localizedString(from: Date(timeIntervalSince1970: effectiveResetAt),
-                                                               dateStyle: .short, timeStyle: .short) + " ပြန်စမည်။"
-            }
-            parts.append(line)
+        // A provider budget can constrain a key that still has credit of its own.
+        let key = limit_remaining.flatMap { $0 >= 0 ? $0 : nil }
+        let budget = effective_budget.flatMap { $0 >= 0 ? $0 : nil }
+        guard let available = [key, budget].compactMap({ $0 }).min() else { return result }
+        result.balance = "လက်ကျန် " + usd(available)
+        result.unknown = false
+        result.exhausted = available == 0
+        if let limit, limit > 0, key != nil { result.fraction = min(1, available / limit) }
+
+        // Only show a reset for the balance that determines available credit.
+        if available == budget, let effectiveResetAt, effectiveResetAt > 0 {
+            result.reset = resetTime(effectiveResetAt)
+        } else if available == key, let limit_reset {
+            let intervals = ["daily": "နေ့စဉ်", "weekly": "အပတ်စဉ်", "monthly": "လစဉ်"]
+            if let interval = intervals[limit_reset] { result.reset = "\(interval) ပြန်စမည်။" }
         }
-        return parts.joined(separator: " · ")
+        return result
     }
 }
 

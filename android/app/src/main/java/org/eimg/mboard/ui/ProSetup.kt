@@ -1,6 +1,10 @@
 package org.eimg.mboard.ui
 
 import android.app.AlertDialog
+import android.app.Dialog
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.os.Bundle
 import android.os.Handler
 import androidx.core.widget.doAfterTextChanged
@@ -26,25 +30,24 @@ class ProSetup : MBoardActivity() {
     private val prefs by lazy { Prefs(this) }
     internal var makeClient: () -> ProClient = { ProClient(this) }
     private var client: ProClient? = null
-    private var dialog: AlertDialog? = null
-    private var modelDialog: AlertDialog? = null
+    private var dialog: Dialog? = null
+    private var modelDialog: Dialog? = null
     private lateinit var toggle: Switch
     private lateinit var status: TextView
     private lateinit var progress: ProgressBar
     private lateinit var retry: Button
-    private lateinit var quota: TextView
-    private lateinit var refreshButton: Button
+    private lateinit var quota: QuotaPanel
     private lateinit var byok: Button
-    private lateinit var budget: ProgressBar
-    private var commitAfterPermission: (() -> Unit)? = null
-    private var fraction: Int? = null
-    private var snapshot = ""
+    private var permissionResult: ((Boolean) -> Unit)? = null
+    private var microphoneHint: View? = null
+    private var snapshot: QuotaDisplay? = null
+    private var updated = ""
     private var stale = false
     internal lateinit var credential: BYOKStore
-    private val awaitingPermission get() = commitAfterPermission != null
+    private val awaitingPermission get() = permissionResult != null
 
     private fun discardStaleSetup() {
-        snapshot = ""
+        snapshot = null
         dialog?.dismiss()
         update()
     }
@@ -106,27 +109,9 @@ class ProSetup : MBoardActivity() {
                     addView(progress, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginStart = dp(16) })
                     weighted(toggle)
                 }, 0)
-                quota = label("", 14f).apply {
-                    setLineSpacing(dp(5).toFloat(), 1f)
-                    accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-                    setPaddingRelative(dp(16), dp(8), dp(4), dp(8))
-                }
-                budget = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
-                    max = 100
-                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                    setPaddingRelative(dp(16), 0, dp(16), 0)
-                }
-                refreshButton = action("↻") { request(refresh = true) }.apply {
-                    contentDescription = "လက်ကျန် ပြန်စစ်ရန်"
-                    background = ripple(0)
-                    textSize = 22f
-                }
-                item(row().apply {
-                    weighted(quota)
-                    addView(refreshButton, dp(52), dp(52))
-                }, 0)
-                item(budget, 0)
-                byok = settingRow("BYOK", kind = RowKind.PAGE) { byokDialog() }
+                quota = QuotaPanel(this@ProSetup) { request(refresh = true) }
+                item(quota, 0)
+                byok = settingRow("BYOK", icon = R.drawable.ic_key, kind = RowKind.PAGE) { byokDialog() }
                 item(byok, 0)
             }
             status = label("", 15f).apply {
@@ -160,16 +145,12 @@ class ProSetup : MBoardActivity() {
         retry.visibility = if (canRetry && !busy) View.VISIBLE else View.GONE
         val personal = prefs.personal
         val enabled = prefs.proEnabled
-        toggle.text = if (personal) "MBoard Pro  ·  BYOK" else "MBoard Pro"
+        toggle.text = proCaption(personal)
         byok.text = settingText("BYOK", if (personal) prefs.text("personalProvider", ProClient.providers.first())
             else "Bring Your Own Key")
         byok.isEnabled = !busy || (enabled && !awaitingPermission)
-        budget.visibility = if (enabled && snapshot.isNotEmpty() && fraction != null) View.VISIBLE else View.GONE
-        budget.progress = fraction ?: 0
-        refreshButton.visibility = if (enabled) View.VISIBLE else View.GONE
-        refreshButton.isEnabled = !busy
-        quota.visibility = if (enabled && snapshot.isNotEmpty()) View.VISIBLE else View.GONE
-        quota.text = if (stale) getString(R.string.pro_quota_stale, snapshot) else snapshot
+        quota.visibility = if (enabled) View.VISIBLE else View.GONE
+        if (enabled) quota.show(snapshot, updated, stale, busy)
         voiceModel.text = if (personal) modelName(prefs.text("personalVoice", "—").orEmpty())
             else prefs.text("proVoice", "Scribe v3")
         textModel.text = if (personal) modelName(prefs.text("personalText", "—").orEmpty())
@@ -178,16 +159,8 @@ class ProSetup : MBoardActivity() {
 
     private fun updateQuota(response: JSONObject, personal: Boolean) {
         stale = false
-        val data = response.optJSONObject("quota")
-        fraction = when {
-            data == null -> null
-            !personal -> data.optInt("percent", -1).takeIf { it in 0..100 }
-            data.optDouble("limit") > 0 && data.optDouble("limit_remaining") >= 0 ->
-                (100 * data.getDouble("limit_remaining") / data.getDouble("limit")).toInt().coerceIn(0, 100)
-            else -> null
-        }
-        snapshot = quotaText(data, personal) + "\n" +
-            DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date())
+        snapshot = quotaDisplay(response.optJSONObject("quota"), personal)
+        updated = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date())
     }
 
     private fun stopUsingKey(deleting: Boolean) {
@@ -197,7 +170,7 @@ class ProSetup : MBoardActivity() {
         if (!prefs.personal) return update()
         val resume = !deleting && prefs.resumeInvitation && enrolled
         prefs.personal = false
-        snapshot = ""
+        snapshot = null
         if (resume) request() else update()
     }
 
@@ -215,59 +188,11 @@ class ProSetup : MBoardActivity() {
         }
 
     private fun chooseModel(title: String, values: List<String>, selected: String, choose: (String) -> Unit) {
-        val search = EditText(this).apply {
-            hint = "Search models"
-            setSingleLine()
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
-            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
-            isSaveEnabled = false
-        }
-        val list = ListView(this)
-        val empty = label("No matching models", 14f, colors.muted)
-        val content = column().apply {
-            setPadding(dp(20), dp(8), dp(20), 0)
-            item(search, 0)
-            item(empty)
-            item(list, height = dp(360))
-        }
-        list.emptyView = empty
-        val window = AlertDialog.Builder(this).setTitle(title).setView(content)
-            .setNegativeButton("Close", null).create()
-        window.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        val names = values.associateWith { modelName(it) }
-        fun filter(query: String) {
-            val matches = values.filter {
-                it.contains(query, ignoreCase = true) || names.getValue(it).contains(query, ignoreCase = true)
-            }
-            list.adapter = object : ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, matches) {
-                override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
-                    val id = matches[position]
-                    val row = convertView as? TextView ?: label("", 16f).apply {
-                        minimumHeight = dp(56)
-                        setPadding(dp(8), dp(10), dp(8), dp(10))
-                    }
-                    row.text = settingText(names.getValue(id), id)
-                    row.isSelected = id == selected
-                    val check = if (row.isSelected) getDrawable(R.drawable.ic_check)
-                        ?.mutate()?.apply { setTint(colors.accent) } else null
-                    row.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, check, null)
-                    return row
-                }
-            }
-        }
-        filter("")
-        search.doAfterTextChanged { filter(it.toString().trim()) }
-        list.setOnItemClickListener { _, _, index, _ ->
-            val id = list.getItemAtPosition(index) as String
-            window.dismiss()
-            if (id != selected) choose(id)
-        }
+        val window = modelPicker(title, values, selected, ::modelName, choose)
         modelDialog = window
         window.setOnDismissListener { if (modelDialog === window) modelDialog = null }
         window.show()
     }
-
 
     private fun byokDialog() {
         client?.cancel()
@@ -276,17 +201,17 @@ class ProSetup : MBoardActivity() {
         var revision = prefs.personalRevision
         var session = prefs.proSession
         var saved = runCatching { credential.read() }.getOrNull()
-        val fields = column().apply { setPadding(dp(20), dp(8), dp(20), dp(12)) }
-        val providers = ProClient.providers
-        fields.item(label("Provider", 14f, colors.muted))
-        val provider = Spinner(this).apply {
-            contentDescription = "Provider"
-            minimumHeight = dp(48)
-            isSaveEnabled = false
-            adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, providers)
-            setSelection(providers.indexOf(saved?.optString("provider").orEmpty()).coerceAtLeast(0))
+        val fields = pageColumn().apply {
+            setPadding(dp(16), 0, dp(16), dp(32))
+            isFocusableInTouchMode = true
         }
-        fields.item(provider, 0)
+        val scroll = ScrollView(this).apply {
+            addView(fields, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_HORIZONTAL))
+        }
+        val sheet = byokPage("BYOK", scroll)
+        dialog = sheet
+        val errorColor = if (night) 0xFFFF8982.toInt() else 0xFFAE2020.toInt()
+        val provider = ProviderRow(this, saved?.optString("provider"))
         val field = EditText(this).apply {
             setSingleLine()
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD or
@@ -297,45 +222,86 @@ class ProSetup : MBoardActivity() {
             importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
             // A prefix could itself pass validation, especially in a masked field.
             requireWholeEdits(512)
-            setOnEditorActionListener { _, _, _ ->
-                clearFocus()
-                getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(windowToken, 0)
-                true
-            }
+            setOnEditorActionListener { _, _, _ -> dismissByokKeyboard(); true }
+            setTextColor(colors.ink)
+            setHintTextColor(colors.muted)
+            textSize = 16f
+            minimumHeight = dp(56)
+            background = null
+            setPaddingRelative(dp(16), dp(12), dp(16), dp(12))
+            setCompoundDrawablesRelativeWithIntrinsicBounds(
+                getDrawable(R.drawable.ic_key)?.mutate()?.apply { setTint(colors.muted) }, null, null, null)
+            compoundDrawablePadding = dp(12)
         }
-        fields.item(field)
-        val test = action("Test Connection") {}
-        fields.item(test)
-        val disclosure = label("", 13f, colors.muted)
+        val test = settingRow("Test Connection") {}.apply {
+            minimumHeight = dp(52)
+            setTextColor(android.content.res.ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_enabled), intArrayOf()),
+                intArrayOf(colors.accent, colors.muted)))
+        }
+        val spinner = speechProgress()
+        val notice = label("", 14f).apply {
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            setLineSpacing(dp(4).toFloat(), 1f)
+            compoundDrawablePadding = dp(8)
+        }
+        val feedbackRow = row().apply {
+            setPaddingRelative(dp(16), dp(12), dp(16), dp(12))
+            minimumHeight = dp(52)
+            addView(spinner, dp(20), dp(20))
+            weighted(notice)
+        }
+        fun feedback(text: String = "", busy: Boolean = false, connected: Boolean = false) {
+            val success = if (night) 0xFF81DEA8.toInt() else 0xFF137342.toInt()
+            spinner.visibility = if (busy) View.VISIBLE else View.GONE
+            notice.setPaddingRelative(if (busy) dp(10) else 0, 0, 0, 0)
+            notice.setTextColor(if (busy) colors.muted else if (connected) success else errorColor)
+            val check = if (connected) getDrawable(R.drawable.ic_check)?.mutate()?.apply { setTint(success) } else null
+            notice.setCompoundDrawablesRelativeWithIntrinsicBounds(check, null, null, null)
+            feedbackRow.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
+            notice.text = text
+        }
+        val retryModels = settingRow("Retry") {}
+        fields.group {
+            item(provider, 0)
+            item(field, 0)
+            item(feedbackRow, 0)
+            item(test, 0)
+            item(retryModels, 0)
+        }
+        val disclosure = byokFooter("")
         fields.item(disclosure)
-        val notice = label("", 14f).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
-        fields.item(notice)
-        val retryModels = action("Retry") {}
-        fields.item(retryModels)
-        val sheet = AlertDialog.Builder(this).setTitle("BYOK")
-            .setView(ScrollView(this).apply { addView(fields) })
-            .setNegativeButton("Close", null).create()
-        dialog = sheet
-        sheet.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        // Spinner exposes the new selection before onItemSelected clears the previous
-        // provider's key, disclosure and models. Ignore queued actions during that gap.
-        var displayedProvider = provider.selectedItem
         fun isCurrentSetup(): Boolean {
             if (dialog !== sheet || isFinishing || isDestroyed) return false
-            if (prefs.personalRevision == revision && prefs.proSession == session)
-                return provider.selectedItem == displayedProvider
+            if (prefs.personalRevision == revision && prefs.proSession == session) return true
             closeKeyDialog(sheet)
-            snapshot = ""
+            snapshot = null
             update()
             return false
         }
-        fun existing() = saved?.takeIf { it.optString("provider") == provider.selectedItem }
+        fun existing() = saved?.takeIf { it.optString("provider") == provider.selected }
         fun showingSaved() = field.text.isEmpty() && existing() != null
         fun candidate() = if (field.text.isEmpty()) existing()?.optString("key").orEmpty()
             else field.text.toString().trim()
         val modelRows = column()
         val controls = column()
         fields.item(modelRows, 0)
+        val permission = column().apply {
+            visibility = View.GONE
+            item(byokFooter("မိုက်ခရိုဖုန်း အသုံးပြုခွင့် လိုအပ်ပါသည်။", errorColor).apply {
+                accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            })
+            item(action("Open Settings") {
+                val settings = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+                try {
+                    startActivity(settings)
+                } catch (_: android.content.ActivityNotFoundException) {
+                    Toast.makeText(context, "Settings → MBoard → Permissions → Microphone", Toast.LENGTH_LONG).show()
+                }
+            })
+        }
+        microphoneHint = permission
+        fields.item(permission, 0)
         fields.item(controls, 0)
         var voice = ""
         var writing = ""
@@ -350,7 +316,8 @@ class ProSetup : MBoardActivity() {
 
         fun store(profile: JSONObject): Boolean {
             if (runCatching { credential.save(profile) }.isFailure) {
-                notice.setText(R.string.pro_key_save_failed)
+                feedback(getString(R.string.pro_key_save_failed))
+                scroll.smoothScrollTo(0, 0)
                 return false
             }
             saved = profile
@@ -360,14 +327,14 @@ class ProSetup : MBoardActivity() {
             return true
         }
 
-        fun profile() = JSONObject().put("provider", provider.selectedItem).put("key", candidate())
+        fun profile() = JSONObject().put("provider", provider.selected).put("key", candidate())
             .put("providerPolicy", true).put("voice", voice).put("writing", writing)
 
         fun activate(response: JSONObject, toggle: Switch) {
             val choice = profile()
             fun commit() {
                 if (!isCurrentSetup() || candidate() != choice.getString("key") ||
-                    provider.selectedItem != choice.getString("provider")) return
+                    provider.selected != choice.getString("provider")) return
                 if (!store(choice)) {
                     toggle.isChecked = false
                     return
@@ -377,7 +344,14 @@ class ProSetup : MBoardActivity() {
                 closeKeyDialog(sheet)
                 enable()
             }
-            withMicrophone(::commit)
+            withMicrophone(::commit) {
+                if (isCurrentSetup()) {
+                    toggle.isChecked = false
+                    permission.visibility = View.VISIBLE
+                    permission.post { scroll.smoothScrollTo(0, permission.bottom - scroll.height) }
+                    update()
+                }
+            }
         }
 
         fun renderModels() {
@@ -385,8 +359,10 @@ class ProSetup : MBoardActivity() {
             val returning = showingSaved()
             val selected = prefs.personal && returning
             if (!returning && tested == null) return
-            fun row(title: String, options: List<String>, current: String, select: (String) -> Unit) {
-                modelRows.item(settingRow(title, modelName(current), kind = RowKind.PAGE) {
+            fun LinearLayout.choice(title: String, icon: Int, options: List<String>, current: String, select: (String) -> Unit) {
+                item(settingRow(title, modelName(current), icon, RowKind.PAGE) {
+                    if (!isCurrentSetup()) return@settingRow
+                    field.dismissByokKeyboard()
                     chooseModel(title, options, current) { id ->
                         if (!isCurrentSetup()) return@chooseModel
                         select(id)
@@ -397,14 +373,14 @@ class ProSetup : MBoardActivity() {
                         fun saveModels() {
                             if (!isCurrentSetup() || !showingSaved()) return
                             if (store(profile())) {
-                                notice.text = ""
+                                feedback()
                                 update()
                             } else restoreModels()
                             renderModels()
                         }
                         // optBoolean also treats the string "true" as consent.
                         if (saved?.opt("providerPolicy") == true) saveModels()
-                        else AlertDialog.Builder(this).setTitle("Change BYOK Models?")
+                        else AlertDialog.Builder(this@ProSetup).setTitle("Change BYOK Models?")
                             .setMessage("မော်ဒယ်ပြောင်းလျှင် Provider ၏ မူဝါဒအတိုင်း အသံနှင့် စာကို သိမ်းထားနိုင်ပါသည်။ Zero Data Retention ကို အာမမခံပါ။")
                             .setNegativeButton("Cancel") { _, _ -> restoreModels(); renderModels() }
                             .setOnCancelListener { restoreModels(); renderModels() }
@@ -412,14 +388,16 @@ class ProSetup : MBoardActivity() {
                     }
                 }.apply { isEnabled = options.isNotEmpty() }, 0)
             }
-            row("Voice Model", voices, voice) { voice = it }
-            row("Text Model", writings, writing) { writing = it }
+            modelRows.group {
+                choice("Voice Model", R.drawable.ic_wave, voices, voice) { voice = it }
+                choice("Text Model", R.drawable.ic_edit, writings, writing) { writing = it }
+            }
             if (tested != null && !valid()) {
-                modelRows.item(label("ရွေးထားသော Model မရနိုင်တော့ပါ။ အသစ်ပြန်ရွေးပါ။", 13f, colors.muted))
+                modelRows.item(byokFooter("ရွေးထားသော Model မရနိုင်တော့ပါ။ အသစ်ပြန်ရွေးပါ။", errorColor))
             }
             lateinit var use: Switch
             use = settingSwitch("Use BYOK", selected) { on ->
-                if (!isCurrentSetup()) return@settingSwitch
+                if (!use.isAttachedToWindow || !isCurrentSetup()) return@settingSwitch
                 if (on && valid()) tested?.let { activate(it, use) }
                 else if (!on && selected) {
                     closeKeyDialog(sheet)
@@ -427,14 +405,14 @@ class ProSetup : MBoardActivity() {
                 }
             }
             use.isEnabled = selected || valid()
-            modelRows.item(use)
-            if (!selected) modelRows.item(label("Use BYOK ဖွင့်လျှင် အသံနှင့် ရွေးချယ်ပို့သော စာကို " +
-                provider.selectedItem + " သို့ ပို့ရန် သဘောတူပါသည်။ သင့် Key မှ ကုန်ကျနိုင်ပြီး Zero Data Retention ကို အာမမခံပါ။", 13f, colors.muted))
+            modelRows.group { item(use, 0) }
+            if (!selected) modelRows.item(byokFooter("Use BYOK ဖွင့်လျှင် အသံနှင့် ရွေးချယ်ပို့သော စာကို " +
+                provider.selected + " သို့ ပို့ရန် သဘောတူပါသည်။ သင့် Key မှ ကုန်ကျနိုင်ပြီး Zero Data Retention ကို အာမမခံပါ။"))
         }
 
         fun checkKey() {
             if (!isCurrentSetup()) return
-            val name = provider.selectedItem.toString()
+            val name = provider.selected
             val key = candidate()
             val returning = showingSaved()
             if (key.isEmpty() || client != null) return
@@ -442,11 +420,12 @@ class ProSetup : MBoardActivity() {
             client = call
             test.isEnabled = false
             retryModels.visibility = View.GONE
-            notice.text = if (returning) "Model များ ပြန်စစ်နေပါသည်…" else "ချိတ်ဆက်နေပါသည်…"
+            test.visibility = View.GONE
+            feedback(if (returning) "Model များ ပြန်စစ်နေပါသည်…" else "ချိတ်ဆက်နေပါသည်…", busy = true)
             call.request(Handler(mainLooper), { testKey(name, key, returning) }) done@{ result ->
                 if (client !== call || !isCurrentSetup()) return@done
                 client = null
-                if (provider.selectedItem != name || candidate() != key) return@done
+                if (provider.selected != name || candidate() != key) return@done
                 val response = result.getOrNull()
                 val options = response?.optJSONObject("catalog")
                 fun choices(tag: String): List<String> {
@@ -456,8 +435,11 @@ class ProSetup : MBoardActivity() {
                 val speech = choices("voices")
                 val text = choices("writings")
                 if (options?.optString("provider") != name || speech.isEmpty() || text.isEmpty()) {
-                    notice.text = (result.exceptionOrNull() as? ProError ?: ProError(503)).explanation
-                    if (returning) retryModels.visibility = View.VISIBLE else test.isEnabled = true
+                    feedback((result.exceptionOrNull() as? ProError ?: ProError(503)).explanation)
+                    if (returning) retryModels.visibility = View.VISIBLE else {
+                        test.visibility = View.VISIBLE
+                        test.isEnabled = true
+                    }
                     return@done
                 }
                 voices = speech
@@ -465,8 +447,7 @@ class ProSetup : MBoardActivity() {
                 if (voice.isEmpty()) voice = voices.first()
                 if (writing.isEmpty()) writing = writings.first()
                 tested = response
-                test.visibility = View.GONE
-                notice.text = if (returning) "" else "✓ Connected"
+                if (returning) feedback() else feedback("Connected", connected = true)
                 renderModels()
             }
         }
@@ -479,8 +460,9 @@ class ProSetup : MBoardActivity() {
             voices = emptyList()
             writings = emptyList()
             restoreModels()
-            notice.text = ""
-            val name = provider.selectedItem.toString()
+            feedback()
+            permission.visibility = View.GONE
+            val name = provider.selected
             val policy = when (name) {
                 "Google Gemini" -> "Google က အသံနှင့် စာကို သိမ်းထားနိုင်ပြီး အခမဲ့သုံးလျှင် AI လေ့ကျင့်ရန်ပါ သုံးနိုင်ပါသည်။"
                 "Hugging Face" -> "Inference Providers ခွင့်ပါသော Token ကို သုံးပါ။ Hugging Face မှတစ်ဆင့် အသုံးပြုသော Provider များက အသံနှင့် စာကို သိမ်းထားနိုင်ပါသည်။"
@@ -489,6 +471,7 @@ class ProSetup : MBoardActivity() {
             disclosure.text = getString(R.string.pro_key_disclosure, name, policy)
             field.hint = existing()?.let { "API Key   ••••" + it.getString("key").takeLast(4) } ?: "API Key"
             test.isEnabled = candidate().isNotEmpty()
+            test.alpha = if (test.isEnabled) 1f else 0.55f
             test.visibility = if (showingSaved()) View.GONE else View.VISIBLE
             retryModels.visibility = View.GONE
             controls.visibility = if (showingSaved() || saved == null) View.VISIBLE else View.GONE
@@ -496,69 +479,73 @@ class ProSetup : MBoardActivity() {
             if (showingSaved()) checkKey()
         }
         field.doAfterTextChanged { invalidate() }
-        provider.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onNothingSelected(parent: AdapterView<*>) {}
-            override fun onItemSelected(parent: AdapterView<*>, view: View?, position: Int, id: Long) {
-                if (displayedProvider != provider.selectedItem) {
-                    displayedProvider = provider.selectedItem
-                    if (field.text.isEmpty()) invalidate() else field.text.clear()
-                }
+        provider.onChange = {
+            if (field.text.isEmpty()) invalidate() else field.text.clear()
+        }
+        provider.setOnClickListener {
+            if (isCurrentSetup()) {
+                field.dismissByokKeyboard()
+                provider.showChoices()
             }
         }
         test.setOnClickListener {
-            getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(field.windowToken, 0)
+            field.dismissByokKeyboard()
             checkKey()
         }
         retryModels.setOnClickListener { checkKey() }
-        if (saved != null || credential.exists()) controls.item(action("Delete Key") {
-            AlertDialog.Builder(this).setTitle("Delete Key?")
-                .setMessage("ဤစက်မှသာ Key ကို ဖျက်ပါမည်။ Provider တွင် Key မပျက်ပါ။")
-                .setNegativeButton("Cancel", null).setPositiveButton("Delete Key") delete@{ _, _ ->
-                    if (!isCurrentSetup()) return@delete
-                    // The lookup can renew registration and send the key again during removal.
-                    client?.cancel()
-                    client = null
-                    val removed = runCatching { credential.remove() }.isSuccess
-                    // Either the encrypted file or its Keystore entry can be gone.
-                    // Never let an in-memory copy revive an unreadable profile.
-                    if (removed || runCatching { credential.read() }.isFailure) {
-                        closeKeyDialog(sheet)
-                        stopUsingKey(true)
-                        if (!removed) update(getString(R.string.pro_key_delete_failed))
-                    } else {
-                        notice.setText(R.string.pro_key_delete_failed)
-                        if (showingSaved() && tested == null) retryModels.visibility = View.VISIBLE
-                        test.isEnabled = candidate().isNotEmpty()
-                    }
-                }.show()
-        }.apply {
-            setTextColor(if (android.graphics.Color.luminance(colors.base) < 0.5) 0xFFFF8982.toInt() else 0xFFBB2424.toInt())
-            background = ripple(0, 0)
-        }, 18)
+        if (saved != null || credential.exists()) controls.group {
+            item(settingRow("Delete Key") {
+                AlertDialog.Builder(this@ProSetup).setTitle("Delete Key?")
+                    .setMessage("ဤစက်မှသာ Key ကို ဖျက်ပါမည်။ Provider တွင် Key မပျက်ပါ။")
+                    .setNegativeButton("Cancel", null).setPositiveButton("Delete Key") delete@{ _, _ ->
+                        if (!isCurrentSetup()) return@delete
+                        // The lookup can renew registration and send the key again during removal.
+                        client?.cancel()
+                        client = null
+                        val removed = runCatching { credential.remove() }.isSuccess
+                        // Either the encrypted file or its Keystore entry can be gone.
+                        // Never let an in-memory copy revive an unreadable profile.
+                        if (removed || runCatching { credential.read() }.isFailure) {
+                            closeKeyDialog(sheet)
+                            stopUsingKey(true)
+                            if (!removed) update(getString(R.string.pro_key_delete_failed))
+                        } else {
+                            feedback(getString(R.string.pro_key_delete_failed))
+                            scroll.smoothScrollTo(0, 0)
+                            if (showingSaved() && tested == null) retryModels.visibility = View.VISIBLE
+                            test.isEnabled = candidate().isNotEmpty()
+                        }
+                    }.show()
+            }.apply {
+                setTextColor(errorColor)
+                setCompoundDrawablesRelativeWithIntrinsicBounds(
+                    getDrawable(R.drawable.ic_trash)?.mutate()?.apply { setTint(errorColor) }, null, null, null)
+            }, 0)
+        }
         invalidate()
 
         sheet.setOnDismissListener {
             modelDialog?.dismiss()
+            if (microphoneHint === permission) microphoneHint = null
             if (dialog === sheet) closeKeyDialog(sheet)
             field.text.clear()
         }
         sheet.show()
     }
 
-    private fun closeKeyDialog(sheet: AlertDialog) {
+    private fun closeKeyDialog(sheet: Dialog) {
         dialog = null
         client?.cancel()
         client = null
-        commitAfterPermission = null
+        permissionResult = null
         sheet.dismiss()
     }
-
 
     private fun disable() {
         client?.cancel()
         client = null
         prefs.proEnabled = false
-        snapshot = ""
+        snapshot = null
         update()
     }
 
@@ -678,12 +665,15 @@ class ProSetup : MBoardActivity() {
         }
     }
 
-    private fun withMicrophone(commit: () -> Unit) {
+    private fun withMicrophone(commit: () -> Unit, denied: () -> Unit = {
+        update("Settings တွင် MBoard → Permissions → Microphone ကို ဖွင့်ပါ။")
+    }) {
         if (canRecord()) return commit()
         // A grant authorizes only the settings action that requested it.
         val started = prefs.proSession
-        commitAfterPermission = {
-            if (prefs.proSession == started) commit() else discardStaleSetup()
+        permissionResult = { allowed ->
+            if (prefs.proSession != started) discardStaleSetup()
+            else if (allowed) commit() else denied()
         }
         update()
         requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 1)
@@ -695,21 +685,24 @@ class ProSetup : MBoardActivity() {
         update("ချိတ်ဆက်ပြီးပါပြီ။")
     }
 
+    override fun onResume() {
+        super.onResume()
+        // Returning from system settings never opts the user in automatically.
+        if (microphoneHint != null && canRecord()) microphoneHint?.visibility = View.GONE
+    }
+
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, results: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, results)
         if (requestCode != 1) return
-        val commit = commitAfterPermission ?: return
-        commitAfterPermission = null
-        if (canRecord()) commit() else {
-            dialog?.dismiss()
-            update("Settings တွင် MBoard → Permissions → Microphone ကို ဖွင့်ပါ။")
-        }
+        val result = permissionResult ?: return
+        permissionResult = null
+        result(canRecord())
     }
 
     override fun onDestroy() {
         modelDialog?.dismiss()
         client?.cancel()
-        commitAfterPermission = null
+        permissionResult = null
         dialog?.dismiss()
         super.onDestroy()
     }

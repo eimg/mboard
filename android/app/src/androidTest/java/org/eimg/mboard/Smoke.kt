@@ -25,6 +25,13 @@ import android.view.accessibility.AccessibilityWindowInfo
 import android.view.inputmethod.InputMethodManager
 import android.view.inspector.WindowInspector
 import androidx.core.view.ViewCompat
+import androidx.core.view.descendants
+import android.widget.Button
+import android.widget.EditText
+import android.widget.ListView
+import org.eimg.mboard.ui.ProSetup
+import org.eimg.mboard.ui.ProviderRow
+import org.eimg.mboard.pro.ProClient
 import androidx.core.view.WindowInsetsCompat
 import org.eimg.mboard.engine.RegionalLanguage
 import org.eimg.mboard.handwriting.BurmeseInk
@@ -824,6 +831,100 @@ class Smoke : Instrumentation() {
         }
     }
 
+    private fun checkByok() {
+        check(android.os.Build.VERSION.SDK_INT >= 30)
+        val screen = startActivitySync(Intent(targetContext, ProSetup::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)) as ProSetup
+        fun waitFor(step: String, ready: (ViewGroup) -> Boolean) = awaitResult(step) {
+            var done = false
+            runOnMainSync {
+                val root = WindowInspector.getGlobalWindowViews().filterIsInstance<ViewGroup>()
+                    .firstOrNull { it.hasWindowFocus() && it.isShown } ?: return@runOnMainSync
+                done = ready(root)
+            }
+            done
+        }
+        fun ViewGroup.button(text: String) = descendants.filterIsInstance<Button>()
+            .firstOrNull { it.isShown && it.text.startsWith(text) }
+        try {
+            runOnMainSync {
+                check(!screen.credential.exists())
+                screen.makeClient = {
+                    object : ProClient() {
+                        override fun testKey(provider: String, key: String, saved: Boolean): org.json.JSONObject {
+                            check(!saved && key == "sample")
+                            val models = org.json.JSONArray((1..30).map { "Text-$it" })
+                            return org.json.JSONObject().put("catalog", org.json.JSONObject()
+                                .put("provider", provider).put("voices", org.json.JSONArray(listOf("elevenlabs/scribe-v3")))
+                                .put("writings", models))
+                        }
+                    }
+                }
+            }
+            waitFor("BYOK entry") { it.button("BYOK")?.performClick() == true }
+            waitFor("Open provider sheet") { root ->
+                val provider = root.descendants.filterIsInstance<ProviderRow>().firstOrNull() ?: return@waitFor false
+                root.descendants.filterIsInstance<EditText>().single().setText("old")
+                provider.performClick()
+            }
+            // Compose exposes choices as virtual nodes. Search that tree directly so the
+            // underlying provider row can never be mistaken for a choice in the sheet.
+            fun openAI(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+                if (node.isVisibleToUser && node.text?.toString() == "OpenAI") return node
+                for (i in 0 until node.childCount) {
+                    node.getChild(i)?.let { openAI(it) }?.let { return it }
+                }
+                return null
+            }
+            awaitResult("Choose OpenAI") {
+                val choice = uiAutomation.rootInActiveWindow?.let(::openAI) ?: return@awaitResult false
+                generateSequence(choice) { it.parent }.firstOrNull { it.isClickable }
+                    ?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+            }
+            waitFor("Key entry") { root ->
+                val provider = root.descendants.filterIsInstance<ProviderRow>().firstOrNull() ?: return@waitFor false
+                if (provider.selected != "OpenAI") return@waitFor false
+                val key = root.descendants.filterIsInstance<EditText>().single()
+                check(key.text.isEmpty() && !root.button("Test Connection")!!.isEnabled)
+                key.setText("sample")
+                check(root.button("Test Connection")!!.performClick())
+                true
+            }
+            waitFor("Model selection") { it.button("Text Model")?.performClick() == true }
+            waitFor("Search focus") { root ->
+                val field = root.descendants.filterIsInstance<EditText>().firstOrNull() ?: return@waitFor false
+                if (root.descendants.none { it is ListView }) return@waitFor false
+                field.requestFocus()
+                field.setText("Text")
+                field.context.getSystemService(InputMethodManager::class.java).showSoftInput(field, 0)
+            }
+            waitFor("Model list must fit above keyboard") { root ->
+                val list = root.descendants.filterIsInstance<ListView>().firstOrNull() ?: return@waitFor false
+                val insets = root.rootWindowInsets ?: return@waitFor false
+                val location = IntArray(2)
+                list.getLocationInWindow(location)
+                val ime = insets.getInsets(WindowInsets.Type.ime()).bottom
+                ime > 0 && list.height > 0 && location[1] + list.height <= root.height - ime
+            }
+            runOnMainSync { screen.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+            waitFor("Search lost on rotation") { root ->
+                if (root.width <= root.height) return@waitFor false
+                val list = root.descendants.filterIsInstance<ListView>().firstOrNull() ?: return@waitFor false
+                val field = root.descendants.filterIsInstance<EditText>().single()
+                check(field.text.toString() == "Text")
+                field.setText("Text-29")
+                check(list.count == 1)
+                list.performItemClick(null, 0, 0)
+            }
+            waitFor("Lost tested key or selection") { root ->
+                root.button("Text Model")?.text?.endsWith("Text 29") == true &&
+                    root.descendants.filterIsInstance<EditText>().single().text.toString() == "sample"
+            }
+        } finally {
+            runOnMainSync { screen.finish() }
+        }
+    }
+
     override fun onStart() {
         var installed: org.eimg.mboard.translation.ModelPack? = null
         val result = runCatching {
@@ -1029,6 +1130,10 @@ class Smoke : Instrumentation() {
             uiAutomation.serviceInfo = uiAutomation.serviceInfo.apply {
                 flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS or
                     AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
+            }
+            if (suite == "byok") {
+                checkByok()
+                return@runCatching
             }
             if (suite == "editors") {
                 externalEditors()

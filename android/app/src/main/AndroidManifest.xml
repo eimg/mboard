@@ -49,7 +49,9 @@
         <activity android:name=".ui.Help" android:exported="false"/>
         <activity android:name=".ui.Themes" android:exported="false"/>
         <activity android:name=".ui.RegionalLanguages" android:exported="false"/>
-        <activity android:name=".ui.ProSetup" android:exported="false" android:windowSoftInputMode="adjustResize"/>
+        <!-- Resize the existing secure form on rotation. Never parcel an unsaved API key. -->
+        <activity android:name=".ui.ProSetup" android:exported="false" android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"/>
         <activity android:name=".ui.Preferences" android:exported="false"/>
         <activity android:name=".Practice" android:exported="true"
             android:windowSoftInputMode="adjustResize">

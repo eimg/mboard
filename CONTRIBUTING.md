@@ -214,7 +214,7 @@ Check an absent model, cancellation, retry, and reuse in both installation order
 
 ## Check direct keyboard dictation
 
-Run `swift test --filter ProQuotaTests` for BYOK envelopes, quota presentation, session changes, malformed consent flags and the invitation switch state across key replacement. On a simulator with synthetic replies, verify that opening BYOK leaves the previous source unchanged, the password field remains masked and Done never enables access. Check the two model choices, a failed replacement, removal, an expired selection, shared exhaustion, an uncapped key and refresh failure with VoiceOver and large type. Check cancellation when navigating away. Verify the legacy switch stays off for BYOK. Never enter a real key or contact the live service during fixture tests.
+Run `swift test --filter ProQuotaTests` for BYOK envelopes, lower effective budgets, reset selection, unknown balances, shared exhaustion, session changes, malformed consent flags and the invitation switch state across key replacement. On a simulator with synthetic replies, verify that opening BYOK leaves the previous source unchanged, the password field remains masked and Done never enables access. Check the two model choices, a failed replacement, removal, an expired selection, shared exhaustion, an uncapped key and refresh failure with VoiceOver and large type. Check cancellation when navigating away. Verify the legacy switch stays off for BYOK. Never enter a real key or contact the live service during fixture tests.
 
 For iOS Pro changes, run these MBoardUITests with local fixtures and Pro disabled. They make no paid calls.
 

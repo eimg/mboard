@@ -145,15 +145,54 @@ private struct BYOKModelList: View, Identifiable {
     }
 }
 
+struct ProQuotaView: View {
+    let quota: ProQuota.Display?
+    let updated: Date?
+    let stale: Bool
+    let refresh: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                if let quota, updated != nil {
+                    Text(quota.balance).font(.subheadline)
+                        .foregroundStyle(quota.exhausted ? Color.red : quota.unknown ? Color.secondary : Color.primary)
+                        .modifier(ProNoticeLayout(style: .subheadline))
+                } else {
+                    Text("လက်ကျန်").foregroundStyle(.secondary).modifier(ProNoticeLayout(style: .body))
+                }
+                Spacer(minLength: 4)
+                Button(action: refresh) {
+                    Image(systemName: "arrow.clockwise").frame(width: 44, height: 44)
+                }.buttonStyle(.borderless).accessibilityLabel("လက်ကျန် ပြန်စစ်ရန်")
+            }
+            if let quota, let updated {
+                if let fraction = quota.fraction {
+                    ProgressView(value: fraction).accessibilityHidden(true).padding(.bottom, 4)
+                }
+                if !quota.warning.isEmpty {
+                    Text(quota.warning).font(.footnote).foregroundStyle(.red).modifier(ProNoticeLayout())
+                }
+                if !quota.reset.isEmpty {
+                    Text(quota.reset).font(.caption).foregroundStyle(.secondary).modifier(ProNoticeLayout(style: .caption))
+                }
+                let time = DateFormatter.localizedString(from: updated, dateStyle: .short, timeStyle: .short)
+                Text((stale ? "အချက်အလက်ဟောင်း · " : "") + "နောက်ဆုံးစစ်ချိန် \(time)။")
+                    .font(.caption).foregroundStyle(stale ? Color.red : Color.secondary)
+                    .modifier(ProNoticeLayout(style: .caption))
+            }
+        }.privacySensitive()
+    }
+}
+
 struct ProSetup: View {
     @State private var enabled = ProConnection.enabled
     @State private var personal = ProConnection.personal
     @State private var showBYOK = false
     @State private var provider = ""
-    @State private var remaining: Double?
     @State private var chosenVoice = ""
     @State private var chosenWriting = ""
-    @State private var quota = ""
+    @State private var quota: ProQuota.Display?
     @State private var updated: Date?
     @State private var stale = false
     @AppStorage("pro.enrolled") private var enrolled = false
@@ -263,8 +302,7 @@ struct ProSetup: View {
     }
 
     private func showQuota(_ reply: ProReply) {
-        quota = reply.quota?.summary(personal: personal) ?? "လက်ကျန် မသိရသေးပါ။"
-        remaining = reply.quota?.fraction(personal: personal)
+        quota = reply.quota?.display(personal: personal) ?? .init(balance: "လက်ကျန် မသိရသေးပါ။", unknown: true)
         updated = Date()
         stale = false
         message = ""
@@ -317,23 +355,9 @@ struct ProSetup: View {
             .accessibilityIdentifier("togglePro")
             .disabled(busy)
             if enabled {
-                HStack {
-                    VStack(alignment: .leading, spacing: 6) {
-                        if let updated {
-                            Text(quota).font(.footnote).modifier(ProNoticeLayout()).privacySensitive()
-                            if let remaining { ProgressView(value: remaining).accessibilityHidden(true) }
-                            Text((stale ? "အချက်အလက်ဟောင်း · " : "") + updated.formatted(date: .numeric, time: .shortened))
-                                .font(.caption).foregroundStyle(.secondary).modifier(ProNoticeLayout(style: .caption))
-                        } else {
-                            Text("လက်ကျန်").foregroundStyle(.secondary)
-                        }
-                    }.frame(maxWidth: .infinity, alignment: .leading)
-                    Button {
-                        task?.cancel()
-                        task = Task { await refreshStatus() }
-                    } label: {
-                        Image(systemName: "arrow.clockwise").frame(width: 44, height: 44)
-                    }.buttonStyle(.borderless).accessibilityLabel("လက်ကျန် ပြန်စစ်ရန်")
+                ProQuotaView(quota: quota, updated: updated, stale: stale) {
+                    task?.cancel()
+                    task = Task { await refreshStatus() }
                 }
             }
             Button {
@@ -519,7 +543,7 @@ private struct ProGuide: View {
             }
             BurmeseGuideStep(heading: "MBoard Pro", detail: Text("အင်တာနက်ဖြင့် အသံမှ စာပြောင်းခြင်း၊ ဘာသာပြန်ခြင်းနှင့် စာပြင်ခြင်းတို့ကို သုံးနိုင်ပါသည်။ Pro ဖွင့်ပြီး ပထမအကြိမ်တွင် Invitation Code ထည့်ပါ။ ကီးဘုတ်အတွက် Allow Full Access နှင့် မိုက်ခရိုဖုန်းခွင့် လိုပါသည်။"))
             BurmeseGuideStep(heading: "BYOK · Bring Your Own Key", detail: Text("ကိုယ်ပိုင် API Key သုံးရန် BYOK ကို တို့ပါ။ Provider ရွေး၍ Key ထည့်ပြီး Test Connection ကို နှိပ်ပါ။ ချိတ်ဆက်ပြီးလျှင် Voice Model နှင့် Text Model ရွေးပြီး Use BYOK ကို ဖွင့်ပါ။ နောက်တစ်ကြိမ်တွင် Model ပြောင်းလျှင် အလိုအလျောက် သိမ်းပါမည်။ Invitation Code မလိုပါ။ ကုန်ကျငွေကို သင့် Provider က ကောက်ခံပါမည်။"))
-            BurmeseGuideStep(heading: "လက်ကျန်", detail: Text("နေ့စဉ် လက်ကျန်ရာခိုင်နှုန်းနှင့် ပြန်စမည့်အချိန်ကို Pro အောက်တွင် ကြည့်ပါ။ BYOK သုံးလျှင် Provider က ပေးသော Key အတွက် လက်ကျန်ကို ပြပါမည်။ အကောင့်တစ်ခုလုံး၏ လက်ကျန်နှင့် ကွာနိုင်ပါသည်။"))
+            BurmeseGuideStep(heading: "လက်ကျန်", detail: Text("Pro အောက်တွင် ယနေ့ လက်ကျန်ရာခိုင်နှုန်းကို ကြည့်ပါ။ BYOK သုံးလျှင် Key လက်ကျန်ကို ပြပါသည်။ အကောင့်လက်ကျန်နှင့် ကွာနိုင်ပါသည်။"))
             BurmeseGuideStep(heading: "ကိုယ်ရေးအချက်အလက်", detail: Text("အသံကို Voice Model သို့ ပို့ပါသည်။ ဘာသာပြန်ရန်၊ စာပြင်ရန် သို့မဟုတ် အသံဖြင့် ညွှန်ကြားရန် ရွေးမှသာ မူကြမ်းကို Text Model သို့ ပို့ပါသည်။ Invitation Code ဖြင့် သုံးလျှင် Zero Data Retention လမ်းကြောင်းကိုသာ သုံးပါသည်။ BYOK ဖြင့် သုံးလျှင် ရွေးထားသော Provider ၏ မူဝါဒအရ အချက်အလက်များကို သိမ်းထားနိုင်ပါသည်။ MBoard ဆာဗာတွင် Key၊ အသံနှင့် စာကို မသိမ်းပါ။"))
         }.navigationTitle("Pro Guide").navigationBarTitleDisplayMode(.inline)
     }
