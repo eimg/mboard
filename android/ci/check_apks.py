@@ -107,6 +107,21 @@ def check_product(path):
                 "Speech model must be directly mappable")
 
 
+def check_release_bundle():
+    outputs = APKS.parent
+    with zipfile.ZipFile(outputs / "bundle/release/app-release.aab") as bundle:
+        mapping = "BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map"
+        local = outputs / "mapping/release/mapping.txt"
+        require(mapping in bundle.namelist() and local.is_file() and local.stat().st_size > 0 and
+                bundle.read(mapping) == local.read_bytes(), "Missing or mismatched release R8 mapping")
+        dex = [bundle.read(name) for name in bundle.namelist()
+               if name.startswith("base/dex/") and name.endswith(".dex")]
+        # These names are resolved from native libraries and must survive shrinking.
+        for descriptor in (b"Lai/onnxruntime/OrtSession;", b"Lorg/eimg/mboard/translation/Decoder;"):
+            require(any(descriptor in data for data in dex), f"Missing JNI class name {descriptor!r}")
+        print(f"Release bundle DEX: {sum(map(len, dex)):,} bytes. R8 mapping and JNI names verified.")
+
+
 def main():
     for entry in Path("ci/read-aloud.sha256").read_text().splitlines():
         digest, name = entry.split("  ")
@@ -119,6 +134,7 @@ def main():
     ):
         require(sha256(Path("app/src", resource).read_bytes()).hexdigest() == digest, resource)
     print("Original Unicode fixture and speech assets verified")
+    check_release_bundle()
     certificates = set()
     for path in (DEBUG, RELEASE, SMOKE, PROBE):
         print(f"{path.name}  {path.stat().st_size} bytes")

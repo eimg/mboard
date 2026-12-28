@@ -219,7 +219,7 @@ For the extended randomized replay, run the following before the final clean che
 ./gradlew --offline :app:testDebugUnitTest --tests '*StressTest' -PstressStart=4096 -PstressSeeds=8192
 ```
 
-The full check cleans generated outputs, runs JVM and Robolectric tests, builds the debug, instrumentation, editor probe and unsigned release APKs, runs lint and inspects manifests, assets, signers, native ABIs and 16 KiB alignment. Use `bash ci/check.sh --offline` for an offline replay. No native rebuild is needed.
+The full check cleans generated outputs, runs JVM and Robolectric tests and builds the debug, instrumentation, editor probe and unsigned release APKs plus the Play bundle. It runs lint and inspects manifests, assets, signers, native ABIs and 16 KiB alignment. It reports bundle DEX size and checks the embedded R8 mapping and native class names. Use `bash ci/check.sh --offline` for an offline replay. No native rebuild is needed.
 
 | Output | Path |
 | --- | --- |
@@ -227,7 +227,11 @@ The full check cleans generated outputs, runs JVM and Robolectric tests, builds 
 | Smoke instrumentation | app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk |
 | External editor, enabled by `-PwithProbe` | probe/build/outputs/apk/debug/probe-debug.apk |
 | Unsigned release | app/build/outputs/apk/release/app-release-unsigned.apk |
+| Unsigned Play bundle | app/build/outputs/bundle/release/app-release.aab |
+| Release crash mapping | app/build/outputs/mapping/release/mapping.txt |
 | Host tests, lint and rendered previews | app/build/reports/ |
+
+Release builds enable R8 and resource shrinking. Keep the matching mapping file with each distributed APK for crash reports. The AAB includes its own mapping. Verify the uploaded bundle in Play Console’s App bundle explorer. Before rollout, smoke-test the optimized build with Burmese input, offline speech, Read Aloud, bidirectional translation and the ML Kit model checks. Debug instrumentation alone cannot detect release-only JNI failures.
 
 A new environment generates its own debug certificate. Keep app and tests from the same build. No signing key is included in the export. For a quick check in a fresh emulator, install just the app with `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
 
@@ -245,7 +249,7 @@ bash ci/smoke.sh editing
 bash ci/upgrade.sh /absolute/path/to/previous-debug-build
 ```
 
-On Android 12, the automation service can keep the old window list after the keyboard appears. The Practice checks verify the IME insets and tab layout first, then refresh the window subscription once if the keyboard is absent. Key presses still require accessible keyboard controls.
+On Android 12, the automation service can keep the old window list after the keyboard appears. The Practice checks on Android 11+ verify edge-to-edge coverage, tab visibility and a single inset for overlapping keyboard and system bars, then refresh the window subscription once if the keyboard is absent. Key presses still require accessible keyboard controls.
 
 Run `KeyboardTest.workspaceShortcutsWaitForTheDraftAndIgnoreClosedPanels` for Proofread selection, Voice Instruction, cancellation and a same-length host edit before the first frame. Run `BoundaryTest.toolbarRejectsMalformedAndOversizedLayouts` for saved phone and tablet defaults and custom rows. Run `VisualTest.workspaceFitsEveryStateOnNarrowKeyboards` to check both Refine pages, swiping across a button, and returning to the draft at phone and floating widths. Run `bash ci/smoke.sh assist` on a disposable emulator to replace the dimmed wand with Read Aloud, type through the empty-field hint and check playback controls. For toolbar changes, run `KeyboardTest` and `BoundaryTest.toolbar*` to check saved layouts, switching tablet widths, new copies over active suggestions, preview expiry and removal, and access to Undo after a delayed suggestion, customization or caret movement. Run `bash ci/editors.sh` on a disposable emulator for the long press, removal, reset and clipboard flow.
 

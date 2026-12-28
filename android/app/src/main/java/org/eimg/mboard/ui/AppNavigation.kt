@@ -3,10 +3,8 @@ package org.eimg.mboard.ui
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.view.Gravity
 import android.view.View
-import android.view.WindowInsets
 import android.widget.*
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.WindowInsets as ComposeInsets
@@ -73,28 +71,10 @@ internal fun MBoardActivity.tabPage(speech: Boolean, switch: () -> Unit, floatin
                 }
         }
     }
-    // Older windows paint the system bar separately. Edge-to-edge windows draw the
-    // tab background through the bottom inset, keeping the actions above the handle.
-    @Suppress("DEPRECATION")
-    if (Build.VERSION.SDK_INT in 27..34) window.navigationBarColor = tabColor
     nav.id = android.R.id.tabs
     nav.setBackgroundColor(tabColor)
     outer.item(nav, 0)
-    if (Build.VERSION.SDK_INT >= 35) {
-        outer.setOnApplyWindowInsetsListener { v, insets ->
-            nav.visibility = if (insets.isVisible(WindowInsets.Type.ime())) View.GONE else View.VISIBLE
-            v.padSystemBars(insets, nav)
-            insets
-        }
-    } else if (Build.VERSION.SDK_INT >= 30) {
-        // With adjustResize the decor can consume the IME insets before they
-        // reach this column. Update after layout so the viewport is remeasured.
-        outer.viewTreeObserver.addOnGlobalLayoutListener {
-            val insets = outer.rootWindowInsets ?: return@addOnGlobalLayoutListener
-            val visibility = if (insets.isVisible(WindowInsets.Type.ime())) View.GONE else View.VISIBLE
-            if (nav.visibility != visibility) nav.visibility = visibility
-        }
-    }
+    edgeInsets(outer, nav)
     setContentView(outer)
 }
 

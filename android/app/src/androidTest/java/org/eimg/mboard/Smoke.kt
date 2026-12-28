@@ -71,10 +71,19 @@ class Smoke : Instrumentation() {
             var matched = false
             runOnMainSync {
                 val tabs = activity.requireViewById<View>(android.R.id.tabs)
-                val ime = activity.window.decorView.rootWindowInsets?.isVisible(WindowInsets.Type.ime())
+                val decor = activity.window.decorView
+                val insets = decor.rootWindowInsets ?: return@runOnMainSync
+                val ime = insets.isVisible(WindowInsets.Type.ime())
+                val safe = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime() or
+                    WindowInsets.Type.displayCutout())
                 val page = tabs.parent as ViewGroup
                 gap = page.height - page.paddingBottom - page.getChildAt(0).bottom
-                matched = ime == !visible && tabs.isShown == visible && gap == (if (visible) tabs.height else 0)
+                // A decor that still fits system windows can consume or double-count insets.
+                matched = ime == !visible && tabs.isShown == visible && gap == (if (visible) tabs.height else 0) &&
+                    page.height == decor.height && page.width == decor.width &&
+                    page.paddingTop == safe.top && page.paddingLeft == safe.left && page.paddingRight == safe.right &&
+                    page.paddingBottom == (if (visible) 0 else safe.bottom) &&
+                    tabs.paddingBottom == (if (visible) safe.bottom else 0)
             }
             matched
         }

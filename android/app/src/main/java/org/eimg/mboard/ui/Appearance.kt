@@ -2,10 +2,13 @@ package org.eimg.mboard.ui
 
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Color.TRANSPARENT
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -36,20 +39,16 @@ abstract class MBoardActivity : ComponentActivity() {
             theme.applyStyle(org.eimg.mboard.R.style.SystemColors, true)
         }
         super.onCreate(state)
-        // On Android 12, setting only the navigation flag can drop the
-        // theme's status bar flag. Match both sets of icons to the app.
+        // The app can override device brightness. Draw each page behind the bars
+        // and keep both sets of icons readable, including on Android 12.
+        val bars = if (night) SystemBarStyle.dark(TRANSPARENT)
+            else SystemBarStyle.light(TRANSPARENT, android.graphics.Color.BLACK)
+        enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightStatusBars = !night
             isAppearanceLightNavigationBars = !night
         }
         window.setBackgroundDrawable(ColorDrawable(palette.base))
-        @Suppress("DEPRECATION")
-        if (Build.VERSION.SDK_INT < 35) {
-            window.statusBarColor = palette.base
-            window.navigationBarColor = if (Build.VERSION.SDK_INT >= 27) palette.base else android.graphics.Color.BLACK
-        } else {
-            window.isNavigationBarContrastEnforced = false
-        }
     }
 
     override fun onStart() {

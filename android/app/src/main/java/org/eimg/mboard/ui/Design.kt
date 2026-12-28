@@ -9,9 +9,12 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.view.Gravity
 import android.view.View
-import android.view.WindowInsets
+import android.os.Build
 import android.view.WindowInsetsController
 import android.widget.*
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsCompat.Type
 import org.eimg.mboard.R
 
 internal val Context.tabletWindow: Boolean
@@ -55,30 +58,26 @@ internal val Context.colors get() = when (this) {
     else -> resolvePalette()
 }
 
-internal fun Activity.edgeInsets(target: View) {
-    if (android.os.Build.VERSION.SDK_INT >= 35) target.setOnApplyWindowInsetsListener { v, insets ->
-        v.padSystemBars(insets)
+internal fun Activity.edgeInsets(target: View, bottomBar: View? = null) {
+    ViewCompat.setOnApplyWindowInsetsListener(target) { view, insets ->
+        // The IME includes the navigation strip. Reserve their union exactly once.
+        val safe = insets.getInsets(Type.systemBars() or Type.ime() or Type.displayCutout())
+        val showTabs = bottomBar != null && !insets.isVisible(Type.ime())
+        bottomBar?.visibility = if (showTabs) View.VISIBLE else View.GONE
+        bottomBar?.setPadding(0, 0, 0, if (showTabs) safe.bottom else 0)
+        view.setPadding(safe.left, safe.top, safe.right, if (showTabs) 0 else safe.bottom)
+        if (Build.VERSION.SDK_INT >= 35) view.matchNavigationButtons(insets)
         insets
     }
-}
-
-@android.annotation.TargetApi(30)
-internal fun View.padSystemBars(insets: WindowInsets, bottomBar: View? = null) {
-    val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime() or
-        WindowInsets.Type.displayCutout())
-    val barVisible = bottomBar?.visibility == View.VISIBLE
-    bottomBar?.setPadding(0, 0, 0, if (barVisible) bars.bottom else 0)
-    setPadding(bars.left, bars.top, bars.right, if (barVisible) 0 else bars.bottom)
-    matchNavigationButtons(insets)
 }
 
 // Some Android taskbars tint the three buttons using device brightness even
 // when the app overrides it. Only protect that strip, never the gesture handle.
 @android.annotation.TargetApi(30)
-private fun View.matchNavigationButtons(insets: WindowInsets) {
+private fun View.matchNavigationButtons(insets: WindowInsetsCompat) {
     val device = context.applicationContext
-    val buttons = android.graphics.Insets.min(insets.getInsets(WindowInsets.Type.tappableElement()),
-        insets.getInsets(WindowInsets.Type.navigationBars()))
+    val buttons = androidx.core.graphics.Insets.min(insets.getInsets(Type.tappableElement()),
+        insets.getInsets(Type.navigationBars()))
     val start = if (layoutDirection == View.LAYOUT_DIRECTION_RTL) buttons.right else buttons.left
     val width = maxOf(buttons.left, buttons.right)
     val gravity = when {
