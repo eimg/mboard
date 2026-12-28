@@ -23,6 +23,9 @@ internal class ToolMenu(private val anchor: View, private val palette: Palette) 
         val selected: Boolean = false,
         val enabled: Boolean = true,
         val children: List<Item> = emptyList(),
+        val icon: Int? = null,
+        val tint: Int? = null,
+        val divider: Boolean = false,
         val run: (() -> Unit)? = null,
     )
 
@@ -111,6 +114,7 @@ internal class ToolMenu(private val anchor: View, private val palette: Palette) 
             override fun getItem(position: Int) = rows[position]
             override fun getItemId(position: Int) = position.toLong()
             override fun getView(position: Int, convertView: View?, parent: ViewGroup) = row(rows[position])
+            override fun areAllItemsEnabled() = rows.all { it.enabled }
             override fun isEnabled(position: Int) = rows[position].enabled
         })
         anchor.getLocationOnScreen(location)
@@ -139,7 +143,10 @@ internal class ToolMenu(private val anchor: View, private val palette: Palette) 
         val mark = context.dp(22)
         line.addView(ImageView(context).apply {
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            if (item.title == BACK) {
+            if (item.icon != null) {
+                setImageResource(item.icon)
+                setColorFilter(item.tint ?: palette.ink)
+            } else if (item.title == BACK) {
                 setImageResource(R.drawable.ic_back)
                 setColorFilter(palette.ink)
             } else if (item.selected) {
@@ -150,7 +157,7 @@ internal class ToolMenu(private val anchor: View, private val palette: Palette) 
         line.addView(TextView(context).apply {
             text = item.title
             textSize = 17f
-            setTextColor(if (item.selected) palette.accent else palette.ink)
+            setTextColor(item.tint ?: if (item.selected) palette.accent else palette.ink)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             gravity = Gravity.CENTER_VERTICAL
             maxLines = 1
@@ -165,7 +172,12 @@ internal class ToolMenu(private val anchor: View, private val palette: Palette) 
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }, mark, mark)
         }
-        return line
+        if (!item.divider) return line
+        return context.column().apply {
+            addView(View(context).apply { setBackgroundColor(palette.soft) }, -1, context.dp(1))
+            line.minimumHeight = rowHeight() - context.dp(1)
+            addView(line, -1, line.minimumHeight)
+        }
     }
 
     private fun card() = context.tile(palette.card, 16)

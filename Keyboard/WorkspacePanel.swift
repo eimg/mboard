@@ -38,7 +38,7 @@ final class WorkspacePanel: KeyboardToolPanel {
     }()
     private let preview = UILabel(), status = UILabel(), scroll = UIScrollView()
     private var previewViewport: CGSize = .zero
-    private let refine = UIButton(type: .system), clear = UIButton(type: .system), copyButton = UIButton(type: .system)
+    private let refine = UIButton(type: .system), more = UIButton(type: .system), copyButton = UIButton(type: .system)
     private let continuous = UIButton(type: .system)
     private let translate = UIButton(type: .system), languages = UIButton(type: .system)
     private let speaker = UIButton(type: .system)
@@ -79,7 +79,7 @@ final class WorkspacePanel: KeyboardToolPanel {
     private let proEnabled: () -> Bool
     enum Opening { case preview, translate, readAloud, refine, instruction }
     private var workspaceViews = [UIView]()
-    private var stylePicker: RefinePicker?
+    private var choicePage: UIView?
     private var pendingStyle: String?
     private(set) var loadingDraft = false
     private var pendingPaste: (items: [NSItemProvider], change: Int)?
@@ -130,7 +130,12 @@ final class WorkspacePanel: KeyboardToolPanel {
         let input, target: TranslationTarget
         let translated: Bool
     }
-    private var draft = "", history = [Snapshot]()
+    private var history = [Snapshot]()
+    private var replyRelationship = ReplyRelationship.auto
+    private var draft = "" {
+        // A fresh paste can have exactly the same text from a different sender.
+        didSet { replyRelationship = .auto }
+    }
     private var source: TranslationField?
     // Translation supplies the exact language, even for short ambiguous replies.
     private var translated = false
@@ -172,15 +177,15 @@ final class WorkspacePanel: KeyboardToolPanel {
             pasteButton.widthAnchor.constraint(equalToConstant: 44),
             pasteButton.heightAnchor.constraint(equalToConstant: 44)
         ])
-        let toolbar = UIStackView(arrangedSubviews: [leading, pasteSlot, undoButton, copyButton, speaker, refine, clear])
+        let toolbar = UIStackView(arrangedSubviews: [leading, pasteSlot, undoButton, copyButton, speaker, refine, more])
         toolbar.distribution = .fillEqually
         toolbar.semanticContentAttribute = .forceLeftToRight
         for (button, id, label, symbol, action) in [
             (leading, "cancelTranslation", "Close Language Tools", "xmark", nil as Selector?),
             (undoButton, "workspaceUndo", "Undo", "arrow.uturn.backward", #selector(undo)),
             (copyButton, "proCopy", "Copy", "square.on.square", #selector(copyDraft)),
-            (clear, "proClear", "Clear", "trash", #selector(resetDraft)),
-            (refine, "proRefine", "Draft tools", "wand.and.stars", nil),
+            (more, "workspaceMore", "More", "ellipsis", #selector(backToDraft)),
+            (refine, "proRefine", "Refine", "wand.and.stars", nil),
             (speaker, "workspaceListen", "Read Aloud", "speaker.wave.2", #selector(listen)),
             (translate, "workspaceTranslate", "Translate", "translate", #selector(translateDraft)),
             (commit, "proInsert", "Insert", "checkmark", #selector(insert))
@@ -251,7 +256,7 @@ final class WorkspacePanel: KeyboardToolPanel {
         separator.translatesAutoresizingMaskIntoConstraints = false
         translationGroup.addSubview(separator)
         refine.addTarget(self, action: #selector(openStyles), for: .touchUpInside)
-        refine.preferredMenuElementOrder = .fixed
+        more.preferredMenuElementOrder = .fixed
         modeCaption.font = UIFontMetrics(forTextStyle: .caption2).scaledFont(
             for: .systemFont(ofSize: 11, weight: .medium), maximumPointSize: 15)
         modeCaption.textColor = .secondaryLabel
@@ -363,7 +368,7 @@ final class WorkspacePanel: KeyboardToolPanel {
     }
     required init?(coder: NSCoder) { fatalError("Programmatic view") }
 
-    private static func glass(prominent: Bool = false) -> UIButton.Configuration {
+    fileprivate static func glass(prominent: Bool = false) -> UIButton.Configuration {
         var c: UIButton.Configuration
         if #available(iOS 26, *) { c = prominent ? .prominentGlass() : .glass() }
         else { c = prominent ? .filled() : .tinted() }
@@ -426,7 +431,7 @@ final class WorkspacePanel: KeyboardToolPanel {
         let chosen = pendingStyle
         pendingStyle = nil
         // Keep the same buttons under the finger when capture completes mid-choice.
-        if stylePicker == nil || field == nil || pendingPaste != nil { render(notice, retryRead: retryRead) }
+        if choicePage == nil || field == nil || pendingPaste != nil { render(notice, retryRead: retryRead) }
         loadLanguages()
         timeout = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] timer in
             MainActor.assumeIsolated {
@@ -490,7 +495,6 @@ final class WorkspacePanel: KeyboardToolPanel {
         modeDot.isHidden = !online
         modeSwitch.accessibilityLabel = modeCaption.text
         modeSwitch.accessibilityHint = !pro ? nil : online ? "Switches this session to Offline." : "Switches this session to Pro."
-        refine.accessibilityLabel = online ? "Refine" : "Draft tools"
         voiceKeys = !microphone ? [] : online ? [continuous, mic, instruction] : [mic]
         for button in [continuous, instruction] { button.isHidden = !online }
         layoutActions()
@@ -523,7 +527,7 @@ final class WorkspacePanel: KeyboardToolPanel {
     func retire() {
         retired = true
         readDraft = nil
-        hideStyles()
+        hideChoices()
         pendingStyle = nil
         loadingIndicator?.cancel()
         pendingPaste = nil
@@ -581,6 +585,7 @@ final class WorkspacePanel: KeyboardToolPanel {
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
         if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
+            (choicePage as? ReplyPicker)?.updateFonts(traitCollection)
             status.font = .preferredFont(forTextStyle: .footnote, compatibleWith: traitCollection)
             status.setMyanmarAwareText(status.text)
         }
@@ -649,7 +654,7 @@ final class WorkspacePanel: KeyboardToolPanel {
     }
 
     private func render(_ message: String? = nil, retryStyle: String? = nil, retryRead: Bool = false) {
-        hideStyles()
+        hideChoices()
         dismissApply()
         pasteRequest.cancel()
         menuRevision = UUID()
@@ -661,12 +666,9 @@ final class WorkspacePanel: KeyboardToolPanel {
         let empty = draft.isEmpty
         let canEdit = idle && !inspecting
         updateModeSwitch()
-        refine.isEnabled = canEdit && (canRestore || (online && (!empty || !transcript.isEmpty)))
+        refine.isEnabled = canEdit && online && !empty
         pasteButton.target = (canEdit || loadingDraft) && fullAccess ? self : nil
         undoButton.isEnabled = canEdit && !history.isEmpty
-        let toolsOnly = refine.isEnabled && (!online || empty)
-        refine.menu = toolsOnly ? UIMenu(children: draftTools()) : nil
-        refine.showsMenuAsPrimaryAction = toolsOnly
         speaker.isEnabled = (idle || listening) && (!empty || inspecting)
         speaker.menu = idle && speaker.isEnabled ? playbackMenu() : nil
         speaker.configuration?.baseForegroundColor = listening ? .systemBlue : .label
@@ -679,10 +681,11 @@ final class WorkspacePanel: KeyboardToolPanel {
         translate.configuration?.baseForegroundColor = translating ? .systemRed : .systemBlue
         updateLanguages()
         copyButton.isEnabled = speaker.isEnabled
-        clear.isEnabled = idle && (!empty || inspecting)
-        clear.configuration?.baseForegroundColor = inspecting ? .label : .systemRed.withAlphaComponent(0.8)
-        clear.accessibilityLabel = inspecting ? "Back to draft" : "Clear"
-        clear.configuration?.image = UIImage(systemName: inspecting ? "arrow.uturn.backward" : "trash")
+        more.isEnabled = idle && (inspecting || !empty || canRestore || (online && !transcript.isEmpty))
+        more.accessibilityLabel = inspecting ? "Back to draft" : "More"
+        more.configuration?.image = UIImage(systemName: inspecting ? "arrow.uturn.backward" : "ellipsis")
+        more.menu = more.isEnabled && !inspecting ? draftTools() : nil
+        more.showsMenuAsPrimaryAction = more.menu != nil
         let hint = !fullAccess ? "စာအရင်ရေးပါ။ စာကူးထည့်ရန် Allow Full Access ဖွင့်ပါ။" :
             microphone ? "မိုက်ကိုနှိပ်ပြီး ပြောပါ သို့မဟုတ် စာကူးထည့်ပါ။" : "စာကူးထည့်ပါ။"
         let content = loadingDraft ? "" : inspecting ? transcript : empty ? (message == nil ? hint : "") : draft
@@ -855,10 +858,8 @@ final class WorkspacePanel: KeyboardToolPanel {
         copyButton.accessibilityLabel = "Copy"
     }
 
-    @objc private func resetDraft() {
-        guard idle else { return }
-        if inspecting { inspect(false); return }
-        setSource("", field: nil)
+    @objc private func backToDraft() {
+        if inspecting && idle && valid { inspect(false) }
     }
 
     @objc private func undo() {
@@ -1213,7 +1214,7 @@ final class WorkspacePanel: KeyboardToolPanel {
         guard valid, job == nil, (mode == nil || mode == "continuous"), !inspecting else { render("Text changed. Reopen Language Tools."); return }
         // Keep the deployed service's operation name for Voice Instruction.
         let request = ProRequest(op: op == "instruction" ? "intent" : op, audio: audio.map(SpeechLevels.recognitionPCM), draft: op == "dictate" ? nil : draft,
-                                 style: style,
+                                 style: style == Self.quickReply ? replyRelationship.style : style,
                                  cloud: audio != nil ? true : nil)
         let destination = op == "style" ? Self.proTargets.first(where: { $0.value == style })?.key : nil
         translatingOnline = destination != nil
@@ -1235,6 +1236,16 @@ final class WorkspacePanel: KeyboardToolPanel {
                 if audio != nil {
                     if !pendingPreviews.isEmpty { pendingPreviews.removeFirst() }
                     previewingInstruction = false
+                }
+                if style == Self.quickReply {
+                    guard let values = reply.replies, values.count == 3, Set(values).count == 3,
+                          values.allSatisfy({ $0.unicodeScalars.count <= 500 && !$0.utf8.contains(0) &&
+                              $0.contains(where: { !$0.isWhitespace }) }) else {
+                        abort("ခဏနေမှ ပြန်ကြိုးစားပါ။")
+                        return
+                    }
+                    showReplies(values)
+                    return
                 }
                 guard let text = reply.text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                     let heardInstruction = op == "instruction" && reply.raw?.contains(where: { !$0.isWhitespace }) == true
@@ -1276,7 +1287,7 @@ final class WorkspacePanel: KeyboardToolPanel {
                 abort(message, retryStyle: busy && valid ? style : nil)
             }
         }
-        render(translatingOnline ? "ဘာသာပြန်နေသည်…" : refining ? "စာပြင်နေသည်…" : "ခဏစောင့်ပါ...")
+        render(style == Self.quickReply ? "ပြန်စာရေးနေသည်…" : translatingOnline ? "ဘာသာပြန်နေသည်…" : refining ? "စာပြင်နေသည်…" : "ခဏစောင့်ပါ...")
     }
 }
 
@@ -1358,21 +1369,62 @@ extension WorkspacePanel {
         languages.menu = UIMenu(children: entries)
     }
 
-    private func draftTools() -> [UIAction] {
-        var items: [UIAction] = []
-        func item(_ title: String, _ id: String, action: @escaping (WorkspacePanel) -> Void) {
-            items.append(UIAction(title: title, identifier: .init(id)) { [weak self, menuRevision] _ in
-                guard let self, self.menuRevision == menuRevision, valid, idle, !inspecting else { return }
+    private static let quickReply = "Quick Reply"
+
+    private func draftTools() -> UIMenu {
+        func item(_ title: String, _ id: String, _ icon: String, _ attributes: UIMenuElement.Attributes = [],
+                  action: @escaping (WorkspacePanel) -> Void) -> UIAction {
+            UIAction(title: title, image: UIImage(systemName: icon), identifier: .init(id),
+                     attributes: attributes) { [weak self, menuRevision] _ in
+                guard let self, self.menuRevision == menuRevision, valid, idle, !inspecting,
+                      !attributes.contains(.disabled) else { return }
                 action(self)
-            })
+            }
         }
+        var groups: [UIMenu] = []
+        if online && draft.contains(where: { !$0.isWhitespace }) {
+            groups.append(UIMenu(options: .displayInline, children: [
+                item(Self.quickReply, "quickReply", "arrowshape.turn.up.left") { $0.run("style", style: Self.quickReply) }
+            ]))
+        }
+        var recovery: [UIAction] = []
         if online && !transcript.isEmpty {
-            item("Transcript", "workspaceTranscript") { $0.inspect(true) }
+            recovery.append(item("View Transcript", "workspaceTranscript", "text.quote") { $0.inspect(true) })
         }
-        if canRestore {
-            item("Restore original draft", "workspaceRestore") { $0.restoreDraft() }
+        if captured != nil {
+            recovery.append(item("Restore Original Draft", "workspaceRestore", "clock.arrow.circlepath",
+                                 canRestore ? [] : .disabled) { $0.restoreDraft() })
         }
-        return items
+        if !recovery.isEmpty { groups.append(UIMenu(options: .displayInline, children: recovery)) }
+        groups.append(UIMenu(options: .displayInline, children: [
+            item("Clear Preview", "proClear", "trash", draft.isEmpty ? [.destructive, .disabled] : .destructive) {
+                $0.setSource("", field: nil)
+            }
+        ]))
+        return UIMenu(children: groups)
+    }
+
+    private func showReplies(_ values: [String]) {
+        render()
+        let picker = ReplyPicker(values, insert: canInsert, relationship: replyRelationship)
+        picker.updateFonts(traitCollection)
+        presentChoices(picker)
+        picker.choose = { [weak self, weak picker] choice in
+            guard let self, let picker, choicePage === picker, idle, valid, online else { return }
+            hideChoices()
+            switch choice {
+            case .back: render()
+            case .regenerate: run("style", style: Self.quickReply)
+            case .relationship(let value):
+                replyRelationship = value
+                run("style", style: Self.quickReply)
+            case .reply(let text):
+                // A suggestion is independent text. It can never replace the source draft.
+                if canInsert { insertText?(text) }
+                else { setSource(text, field: nil) }
+            }
+        }
+        UIAccessibility.post(notification: .screenChanged, argument: picker.recipient)
     }
 
     @objc private func openStyles() {
@@ -1380,20 +1432,18 @@ extension WorkspacePanel {
         showStyles()
     }
 
-    private func hideStyles() {
-        guard let picker = stylePicker else { return }
+    private func hideChoices() {
+        guard let picker = choicePage else { return }
         picker.removeFromSuperview()
-        stylePicker = nil
+        choicePage = nil
         workspaceViews.forEach { $0.alpha = 1 }
-        UIAccessibility.post(notification: .screenChanged, argument: refine)
+        UIAccessibility.post(notification: .screenChanged, argument: picker is RefinePicker ? refine : more)
     }
 
-    private func showStyles() {
-        guard stylePicker == nil else { return }
+    private func presentChoices(_ picker: UIView) {
         pasteRequest.cancel()
         menuRevision = UUID()
-        let picker = RefinePicker()
-        stylePicker = picker
+        choicePage = picker
         // Keep the scroll view directly in the panel so draft measurements and
         // the live transcription viewport use the current layout pass.
         dismissApply()
@@ -1401,9 +1451,15 @@ extension WorkspacePanel {
         picker.frame = bounds
         picker.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         addSubview(picker)
+    }
+
+    private func showStyles() {
+        guard choicePage == nil else { return }
+        let picker = RefinePicker()
+        presentChoices(picker)
         picker.choose = { [weak self, weak picker] style in
-            guard let self, let picker, stylePicker === picker, !retired else { return }
-            hideStyles()
+            guard let self, let picker, choicePage === picker, !retired else { return }
+            hideChoices()
             if loadingDraft {
                 pendingStyle = style
                 return
@@ -1412,7 +1468,6 @@ extension WorkspacePanel {
             render()
             if let style { run("style", style: style) }
         }
-        picker.configure(tools: draftTools())
         UIAccessibility.post(notification: .screenChanged, argument: picker.heading)
     }
 
@@ -1566,7 +1621,7 @@ extension WorkspacePanel {
 private final class RefinePicker: UIView, UIScrollViewDelegate {
     let heading = UILabel()
     var choose: ((String?) -> Void)?
-    private let back = UIButton(type: .system), tools = UIButton(type: .system)
+    private let back = UIButton(type: .system)
     private let pager = UIScrollView()
     // Extend the page control's tap area upward through the noninteractive title.
     private final class PageControl: UIPageControl {
@@ -1585,11 +1640,6 @@ private final class RefinePicker: UIView, UIScrollViewDelegate {
         back.accessibilityIdentifier = "refineBack"
         back.accessibilityLabel = "Back to Language Tools"
         back.addAction(UIAction { [weak self] _ in self?.choose?(nil) }, for: .touchUpInside)
-        TranslationButton.configureHeaderButton(tools, image: "clock.arrow.circlepath")
-        tools.accessibilityIdentifier = "refineDraftTools"
-        tools.accessibilityLabel = "Draft tools"
-        tools.showsMenuAsPrimaryAction = true
-        tools.preferredMenuElementOrder = .fixed
         heading.text = "Refine"
         heading.textAlignment = .center
         heading.font = UIFontMetrics(forTextStyle: .headline).scaledFont(for: .systemFont(ofSize: 17, weight: .semibold), maximumPointSize: 20)
@@ -1604,7 +1654,7 @@ private final class RefinePicker: UIView, UIScrollViewDelegate {
         pager.showsHorizontalScrollIndicator = false
         pager.contentInsetAdjustmentBehavior = .never
         pager.delegate = self
-        [pager, back, heading, dots, tools].forEach(addSubview)
+        [pager, back, heading, dots].forEach(addSubview)
 
         addPage([
             [("Proofread", "text.badge.checkmark"), ("Natural", "leaf"), ("Polite", "hands.clap")],
@@ -1620,11 +1670,6 @@ private final class RefinePicker: UIView, UIScrollViewDelegate {
     }
 
     required init?(coder: NSCoder) { fatalError() }
-
-    func configure(tools actions: [UIAction]) {
-        tools.isHidden = actions.isEmpty
-        tools.menu = UIMenu(children: actions)
-    }
 
     private func addPage(_ rows: [[(String, String)]]) {
         let page = UIScrollView()
@@ -1672,7 +1717,6 @@ private final class RefinePicker: UIView, UIScrollViewDelegate {
         let inset: CGFloat = compact ? 8 : 12
         let gap: CGFloat = compact ? 5 : 7
         back.frame = CGRect(x: inset, y: (header - 44) / 2, width: 44, height: 44)
-        tools.frame = back.frame.offsetBy(dx: width - 2 * inset - 44, dy: 0)
         heading.frame = CGRect(x: 64, y: header / 2 - 19, width: max(0, width - 128), height: 24)
         dots.frame = CGRect(x: width / 2 - 54, y: header / 2, width: 108, height: 24)
         let resized = pager.bounds.width != width
@@ -1723,6 +1767,169 @@ private final class RefinePicker: UIView, UIScrollViewDelegate {
     private func updateAccessibility() {
         for (index, page) in pages.enumerated() {
             page.view.accessibilityElementsHidden = index != dots.currentPage
+        }
+    }
+}
+
+private enum ReplyRelationship: String, CaseIterable {
+    case auto = "Auto", friend = "Friend", partner = "Partner", family = "Family"
+    case colleague = "Colleague", customer = "Customer"
+
+    var style: String { self == .auto ? "Quick Reply" : "Quick Reply: " + rawValue }
+}
+
+private final class ReplyPicker: UIView {
+    enum Choice { case back, regenerate, relationship(ReplyRelationship), reply(String) }
+    var choose: ((Choice) -> Void)?
+    let recipient = UIButton(configuration: WorkspacePanel.glass())
+    private var labels = [(label: UILabel, center: NSLayoutConstraint)]()
+
+    init(_ values: [String], insert: Bool, relationship: ReplyRelationship) {
+        super.init(frame: .zero)
+        accessibilityViewIsModal = true
+        let back = UIButton(type: .system), refresh = UIButton(type: .system)
+        TranslationButton.configureHeaderButton(back, image: "chevron.backward")
+        TranslationButton.configureHeaderButton(refresh, image: "arrow.clockwise")
+        for control in [back, refresh] {
+            control.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(control)
+            NSLayoutConstraint.activate([
+                control.topAnchor.constraint(equalTo: topAnchor, constant: 6),
+                control.widthAnchor.constraint(equalToConstant: 44),
+                control.heightAnchor.constraint(equalToConstant: 44)
+            ])
+        }
+        back.accessibilityLabel = "Back to Language Tools"
+        back.accessibilityIdentifier = "replyBack"
+        refresh.accessibilityIdentifier = "replyRefresh"
+        refresh.accessibilityLabel = "Regenerate replies"
+        back.addAction(UIAction { [weak self] _ in self?.choose?(.back) }, for: .touchUpInside)
+        refresh.addAction(UIAction { [weak self] _ in self?.choose?(.regenerate) }, for: .touchUpInside)
+        recipient.accessibilityIdentifier = "replyRelationship"
+        recipient.accessibilityLabel = "Quick Reply, replying to"
+        recipient.accessibilityValue = relationship.rawValue
+        recipient.accessibilityHint = "Choose a relationship to regenerate replies"
+        recipient.showsMenuAsPrimaryAction = true
+        recipient.menu = UIMenu(title: "Who are you replying to?", children: ReplyRelationship.allCases.map { option in
+            UIAction(title: option.rawValue, state: option == relationship ? .on : .off) { [weak self] _ in
+                if option != relationship { self?.choose?(.relationship(option)) }
+            }
+        })
+        let person = UIImageView(image: UIImage(systemName: "person"))
+        let arrow = UIImageView(image: UIImage(systemName: "chevron.down"))
+        person.preferredSymbolConfiguration = .init(pointSize: 16, weight: .medium)
+        arrow.preferredSymbolConfiguration = .init(pointSize: 11, weight: .semibold)
+        let title = UILabel()
+        title.text = relationship.rawValue
+        title.font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(
+            for: .systemFont(ofSize: 16, weight: .medium), maximumPointSize: 22)
+        title.adjustsFontForContentSizeCategory = true
+        title.adjustsFontSizeToFitWidth = true
+        person.setContentCompressionResistancePriority(.required, for: .horizontal)
+        arrow.setContentCompressionResistancePriority(.required, for: .horizontal)
+        arrow.tintColor = .secondaryLabel
+        let caption = UIStackView(arrangedSubviews: [person, title, arrow])
+        caption.isUserInteractionEnabled = false
+        caption.alignment = .center
+        caption.spacing = 7
+        caption.tintColor = .label
+        caption.translatesAutoresizingMaskIntoConstraints = false
+        recipient.addSubview(caption)
+        recipient.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(recipient)
+        let scroll = UIScrollView()
+        let rows = UIStackView()
+        rows.axis = .vertical
+        rows.spacing = 8
+        for view in [scroll, rows] { view.translatesAutoresizingMaskIntoConstraints = false }
+        addSubview(scroll)
+        scroll.addSubview(rows)
+        let content = scroll.contentLayoutGuide
+        NSLayoutConstraint.activate([
+            back.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+            refresh.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
+            recipient.centerXAnchor.constraint(equalTo: centerXAnchor),
+            recipient.leadingAnchor.constraint(greaterThanOrEqualTo: back.trailingAnchor, constant: 12),
+            recipient.trailingAnchor.constraint(lessThanOrEqualTo: refresh.leadingAnchor, constant: -12),
+            recipient.centerYAnchor.constraint(equalTo: back.centerYAnchor),
+            recipient.heightAnchor.constraint(equalTo: back.heightAnchor),
+            caption.leadingAnchor.constraint(equalTo: recipient.leadingAnchor, constant: 16),
+            caption.trailingAnchor.constraint(equalTo: recipient.trailingAnchor, constant: -16),
+            caption.centerYAnchor.constraint(equalTo: recipient.centerYAnchor),
+            scroll.topAnchor.constraint(equalTo: back.bottomAnchor, constant: 12),
+            scroll.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -12),
+            scroll.centerXAnchor.constraint(equalTo: centerXAnchor),
+            scroll.widthAnchor.constraint(equalTo: widthAnchor, constant: -24),
+            rows.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor),
+            rows.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            rows.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            rows.topAnchor.constraint(equalTo: content.topAnchor),
+            rows.bottomAnchor.constraint(equalTo: content.bottomAnchor)
+        ])
+        var style = UIButton.Configuration.plain()
+        style.cornerStyle = .fixed
+        style.contentInsets = .zero
+        style.background.cornerRadius = 12
+        style.background.strokeWidth = 1
+        style.background.strokeOutset = -0.5
+        style.background.strokeColor = UIColor { traits in
+            let dark = traits.userInterfaceStyle == .dark
+            return (dark ? UIColor.white : .black).withAlphaComponent(
+                traits.accessibilityContrast == .high ? 0.5 : dark ? 0.22 : 0.10)
+        }
+        style.background.backgroundColor = UIColor { traits in
+            traits.userInterfaceStyle == .dark ? .white.withAlphaComponent(0.16) : .white
+        }
+        for (index, text) in values.enumerated() {
+            let button = UIButton(configuration: style)
+            button.configurationUpdateHandler = { button in
+                var current = style
+                if button.isHighlighted { current.background.backgroundColor = UIColor.systemBlue.withAlphaComponent(0.32) }
+                button.configuration = current
+            }
+            button.accessibilityIdentifier = "reply.\(index)"
+            button.accessibilityLabel = text
+            button.accessibilityHint = insert ? "Insert reply" : "Preview reply for copying"
+            button.addAction(UIAction { [weak self] _ in self?.choose?(.reply(text)) }, for: .touchUpInside)
+            rows.addArrangedSubview(button)
+            let label = UILabel()
+            let glyph = UIImageView(image: UIImage(systemName: "arrowshape.turn.up.left.fill"))
+            glyph.preferredSymbolConfiguration = .init(pointSize: 14, weight: .medium)
+            glyph.tintColor = .systemBlue
+            glyph.contentMode = .center
+            glyph.isAccessibilityElement = false
+            glyph.translatesAutoresizingMaskIntoConstraints = false
+            button.addSubview(glyph)
+            label.text = text
+            label.numberOfLines = 0
+            label.isAccessibilityElement = false
+            label.translatesAutoresizingMaskIntoConstraints = false
+            button.addSubview(label)
+            let center = label.centerYAnchor.constraint(equalTo: button.centerYAnchor)
+            labels.append((label, center))
+            NSLayoutConstraint.activate([
+                glyph.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -14),
+                glyph.centerYAnchor.constraint(equalTo: button.centerYAnchor),
+                glyph.widthAnchor.constraint(equalToConstant: 18),
+                button.heightAnchor.constraint(greaterThanOrEqualToConstant: 48),
+                label.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: 14),
+                label.trailingAnchor.constraint(equalTo: glyph.leadingAnchor, constant: -10),
+                center,
+                label.topAnchor.constraint(greaterThanOrEqualTo: button.topAnchor, constant: 8),
+                label.bottomAnchor.constraint(lessThanOrEqualTo: button.bottomAnchor, constant: -12)
+            ])
+        }
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    func updateFonts(_ traits: UITraitCollection) {
+        let font = UIFont.preferredFont(forTextStyle: .callout, compatibleWith: traits)
+        for (label, center) in labels {
+            label.font = font
+            label.setMyanmarAwareText(label.text)
+            // Myanmar fallback glyphs sit low in the expanded line box.
+            center.constant = MyanmarTypography.containsMyanmar(label.text ?? "") ? -round(font.pointSize / 8) : 0
         }
     }
 }

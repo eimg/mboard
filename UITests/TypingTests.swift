@@ -162,6 +162,11 @@ final class TypingTests: XCTestCase {
         app.buttons["toolbarTranslate"].tap()
         waitForDraft(in: app, timeout: 25)
         XCTAssertEqual(app.staticTexts["proPreview"].label, source)
+        app.buttons["workspaceMore"].tap()
+        visibleMenuItem("Clear Preview", in: app).tap()
+        XCTAssertEqual(field.value as? String, source)
+        restoreOriginalDraft(in: app)
+        XCTAssertEqual(app.staticTexts["proPreview"].label, source)
         app.buttons["cancelTranslation"].tap()
         app.buttons["key.က"].tap()
         XCTAssertEqual(field.value as? String, source + "က")
@@ -4229,8 +4234,8 @@ final class TypingTests: XCTestCase {
     }
 
     func restoreOriginalDraft(in app: XCUIApplication) {
-        app.buttons["proRefine"].tap()
-        visibleMenuItem("Restore original draft", in: app).tap()
+        app.buttons["workspaceMore"].tap()
+        visibleMenuItem("Restore Original Draft", in: app).tap()
     }
 
     func testDirectTranslationReviewReplaceAndUndo() throws {

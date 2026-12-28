@@ -236,7 +236,118 @@ final class DirectDictationTests: XCTestCase {
     try XCTUnwrap(descendants(panel).first { $0.accessibilityIdentifier == "refine." + name } as? UIButton)
 }
 
+@MainActor private func actions(_ button: UIButton) -> [UIAction] {
+    (button.menu?.children.compactMap { $0 as? UIMenu } ?? []).flatMap { $0.children.compactMap { $0 as? UIAction } }
+}
+
 final class DirectTranslationTests: XCTestCase {
+    @MainActor func testQuickReplyRequiresAChoiceAndKeepsTheOriginal() async throws {
+        let panel = WorkspacePanel(online: true, fullAccess: true, microphone: true, canInsert: true,
+                                   proEnabled: { true }, current: { true }, close: {})
+        defer { panel.retire() }
+        panel.frame = CGRect(x: 0, y: 0, width: 320, height: 230)
+        panel.begin(TranslationField(anchor: ProTestField().context))
+        func button(_ id: String) -> UIButton? {
+            descendants(panel).first { $0.accessibilityIdentifier == id } as? UIButton
+        }
+        let more = try XCTUnwrap(button("workspaceMore"))
+        func reply() throws -> UIAction {
+            try XCTUnwrap(actions(more).first { $0.identifier.rawValue == "quickReply" })
+        }
+        let first = try reply()
+        let preview = try XCTUnwrap(descendants(panel).first { $0.accessibilityIdentifier == "proPreview" } as? UILabel)
+        let choices = ["မင်္ဂလာပါ။\nကျွန်တော်တို့ အဆင်ပြေပါတယ်။", "See you soon 👋", "Later?"]
+        var requests = [ProRequest](), inserted = [String]()
+        panel.insertText = { inserted.append($0) }
+        panel.process = { request in
+            requests.append(request)
+            return ProReply(replies: choices)
+        }
+        panel.paste(itemProviders: [NSItemProvider(object: "Hey!" as NSString)])
+        for _ in 0..<80 where preview.text != "Hey!" { try await Task.sleep(for: .milliseconds(10)) }
+        more.sendAction(first)
+        await Task.yield()
+        XCTAssertTrue(requests.isEmpty)
+        for attempt in 1...5 {
+            switch attempt {
+            case 2:
+                let selector = try XCTUnwrap(button("replyRelationship"))
+                let items = selector.menu?.children.compactMap { $0 as? UIAction } ?? []
+                selector.sendAction(try XCTUnwrap(items.first { $0.title == "Auto" }))
+                XCTAssertEqual(requests.count, 1)
+                selector.sendAction(try XCTUnwrap(items.first { $0.title == "Colleague" }))
+            case 3: try XCTUnwrap(button("replyRefresh")).sendActions(for: .touchUpInside)
+            case 5:
+                panel.paste(itemProviders: [NSItemProvider(object: "Another message" as NSString)])
+                for _ in 0..<80 where preview.text != "Another message" { try await Task.sleep(for: .milliseconds(10)) }
+                more.sendAction(try reply())
+            default: more.sendAction(try reply())
+            }
+            for _ in 0..<80 where button("reply.0") == nil { try await Task.sleep(for: .milliseconds(10)) }
+            XCTAssertEqual(requests.count, attempt)
+            let colleague = (2...4).contains(attempt)
+            let incoming = attempt == 5 ? "Another message" : "Hey!"
+            XCTAssertEqual(requests.last?.style, colleague ? "Quick Reply: Colleague" : "Quick Reply")
+            XCTAssertEqual(button("replyRelationship")?.accessibilityValue, colleague ? "Colleague" : "Auto")
+            XCTAssertEqual(requests.last?.draft, incoming)
+            XCTAssertNil(requests.last?.audio)
+            XCTAssertTrue(inserted.isEmpty)
+            XCTAssertEqual(preview.text, incoming)
+            panel.layoutIfNeeded()
+            let option = try XCTUnwrap(button("reply.0"))
+            XCTAssertEqual(option.accessibilityLabel, choices[0])
+            XCTAssertGreaterThan(option.bounds.height, 44)
+            if #available(iOS 17, *) {
+                let label = try XCTUnwrap(option.subviews.compactMap { $0 as? UILabel }.first { $0.text == choices[0] })
+                let original = label.font.pointSize
+                panel.traitOverrides.preferredContentSizeCategory = .accessibilityLarge
+                panel.updateTraitsIfNeeded()
+                panel.layoutIfNeeded()
+                XCTAssertGreaterThan(label.font.pointSize, original)
+                XCTAssertEqual(label.text, choices[0])
+                XCTAssertGreaterThan(label.frame.minY, 0)
+                XCTAssertLessThan(label.frame.maxY, option.bounds.maxY)
+                XCTAssertGreaterThanOrEqual(label.bounds.height + 1, label.sizeThatFits(
+                    CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude)).height)
+                panel.traitOverrides.preferredContentSizeCategory = .large
+                panel.updateTraitsIfNeeded()
+            }
+            if attempt == 3 || attempt == 4 {
+                try XCTUnwrap(button("replyBack")).sendActions(for: .touchUpInside)
+                option.sendActions(for: .touchUpInside)
+            } else if attempt == 5 {
+                try XCTUnwrap(button("reply.1")).sendActions(for: .touchUpInside)
+            }
+        }
+        XCTAssertEqual(inserted, [choices[1]])
+    }
+
+    @MainActor func testQuickReplyWithoutInsertionKeepsTheChoiceLocalAndUndoable() async throws {
+        let panel = WorkspacePanel(online: true, fullAccess: true, microphone: true, canInsert: false,
+                                   proEnabled: { true }, current: { true }, close: {})
+        defer { panel.retire() }
+        panel.begin(nil)
+        panel.insertText = { _ in XCTFail("A reply must not overwrite a selection") }
+        panel.applyField = { _, _, _ in XCTFail("A reply cannot replace the original draft") }
+        panel.process = { _ in ProReply(replies: ["Yes!", "Next time?", "What time?"]) }
+        func button(_ id: String) -> UIButton? {
+            descendants(panel).first { $0.accessibilityIdentifier == id } as? UIButton
+        }
+        let preview = try XCTUnwrap(descendants(panel).first { $0.accessibilityIdentifier == "proPreview" } as? UILabel)
+        let message = "Free tonight?"
+        panel.paste(itemProviders: [NSItemProvider(object: message as NSString)])
+        for _ in 0..<80 where preview.text != message { try await Task.sleep(for: .milliseconds(10)) }
+        let more = try XCTUnwrap(button("workspaceMore"))
+        more.sendAction(try XCTUnwrap(actions(more).first { $0.identifier.rawValue == "quickReply" }))
+        for _ in 0..<80 where button("reply.0") == nil { try await Task.sleep(for: .milliseconds(10)) }
+        try XCTUnwrap(button("reply.0")).sendActions(for: .touchUpInside)
+        XCTAssertEqual(preview.text, "Yes!")
+        XCTAssertTrue(try XCTUnwrap(button("proCopy")).isEnabled)
+        XCTAssertFalse(try XCTUnwrap(button("proInsert")).isEnabled)
+        try XCTUnwrap(button("workspaceUndo")).sendActions(for: .touchUpInside)
+        XCTAssertEqual(preview.text, message)
+    }
+
     func testQuickPasteWindowExpiresAndDismissalSurvivesReopening() {
         let suite = "QuickPaste-" + UUID().uuidString
         let defaults = UserDefaults(suiteName: suite)!
@@ -301,9 +412,8 @@ final class DirectTranslationTests: XCTestCase {
         try styleButton("Natural", in: panel).sendActions(for: .touchUpInside)
         for _ in 0..<80 where preview.text == text { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertEqual(preview.text, "Revised text")
-        refine.sendActions(for: .touchUpInside)
-        let tools = try XCTUnwrap(control("refineDraftTools") as? UIButton)
-        let restore = try XCTUnwrap(tools.menu?.children.compactMap { $0 as? UIAction }
+        let tools = try XCTUnwrap(control("workspaceMore") as? UIButton)
+        let restore = try XCTUnwrap(actions(tools)
             .first { $0.identifier.rawValue == "workspaceRestore" })
         tools.sendAction(restore)
         XCTAssertEqual(preview.text, text)
@@ -326,11 +436,11 @@ final class DirectTranslationTests: XCTestCase {
         XCTAssertEqual(mode.accessibilityLabel, "Offline Mode")
         XCTAssertFalse(mode.isUserInteractionEnabled)
         XCTAssertTrue(continuous.isHidden)
-        let local = try XCTUnwrap(refine.menu?.children.compactMap { $0 as? UIAction })
-        XCTAssertEqual(local.map { $0.identifier.rawValue }, ["workspaceRestore"])
-        refine.sendAction(restore)
+        let local = actions(tools)
+        XCTAssertEqual(local.map { $0.identifier.rawValue }, ["workspaceRestore", "proClear"])
+        tools.sendAction(restore)
         XCTAssertEqual(preview.text, "Revised text")
-        refine.sendAction(try XCTUnwrap(local.first))
+        tools.sendAction(try XCTUnwrap(local.first))
         XCTAssertEqual(preview.text, text)
         XCTAssertFalse(refine.isEnabled)
         try control("workspaceUndo").sendActions(for: .touchUpInside)
@@ -1176,7 +1286,10 @@ extension DirectDictationTests {
         let dictate = try XCTUnwrap(find(panel, "proDictate") as? UIButton)
         let instruction = try XCTUnwrap(find(panel, "proInstruction"))
         let insert = try XCTUnwrap(find(panel, "proInsert"))
-        let clear = try XCTUnwrap(find(panel, "proClear"))
+        let more = try XCTUnwrap(find(panel, "workspaceMore") as? UIButton)
+        func clear() throws {
+            more.sendAction(try XCTUnwrap(actions(more).first { $0.identifier.rawValue == "proClear" }))
+        }
         let refine = try XCTUnwrap(find(panel, "proRefine") as? UIButton)
         let undo = try XCTUnwrap(find(panel, "workspaceUndo"))
         func refineDraft(_ style: String = "Natural") throws {
@@ -1203,7 +1316,7 @@ extension DirectDictationTests {
         XCTAssertFalse(insert.isEnabled)
         XCTAssertFalse(refine.isEnabled)
         XCTAssertNil(dictate.configuration?.title)
-        XCTAssertFalse(clear.isEnabled)
+        XCTAssertFalse(more.isEnabled)
         XCTAssertFalse(undo.isEnabled)
         let liveDraft = Array(repeating: "Local draft", count: 15).joined(separator: "\n")
         panel.transcribePreview = { _, _ in [liveDraft] }
@@ -1273,8 +1386,8 @@ extension DirectDictationTests {
         XCTAssertTrue(picker.showsMenuAsPrimaryAction)
         let targets = menu.children.compactMap { $0 as? UIAction }
         XCTAssertEqual(targets.map { $0.identifier.rawValue }, ["my", "en", "th", "ja", "ko"].map { "language." + $0 })
-        let more = try XCTUnwrap(menu.children.compactMap { $0 as? UIMenu }.first { $0.title == "More Languages" })
-        let extras = more.children.compactMap { $0 as? UIAction }.map(\.identifier.rawValue)
+        let languagesMenu = try XCTUnwrap(menu.children.compactMap { $0 as? UIMenu }.first { $0.title == "More Languages" })
+        let extras = languagesMenu.children.compactMap { $0 as? UIAction }.map(\.identifier.rawValue)
         XCTAssertTrue(extras.contains("language.zh-Hans"))
         XCTAssertTrue(extras.contains("language.hi"))
         picker.sendAction(targets[2])
@@ -1324,7 +1437,7 @@ extension DirectDictationTests {
         insert.sendActions(for: .touchUpInside)
         XCTAssertEqual(confirmed.last, "Coming soon.")
         XCTAssertEqual(field.left, "Hello ")
-        clear.sendActions(for: .touchUpInside)
+        try clear()
         XCTAssertEqual(field.left, "Hello ")
         XCTAssertEqual(field.context.after, " World")
         // Pasting is a local preview. Refining must not silently insert clipboard content.
@@ -1356,7 +1469,7 @@ extension DirectDictationTests {
         insert.sendActions(for: .touchUpInside)
         XCTAssertEqual(confirmed.last, "Coming soon.")
         XCTAssertEqual(field.left, "Hello ")
-        clear.sendActions(for: .touchUpInside)
+        try clear()
         XCTAssertEqual(field.left, "Hello ")
         let continuous = try XCTUnwrap(find(panel, "proContinuous"))
         panel.layoutIfNeeded()
@@ -1442,7 +1555,7 @@ extension DirectDictationTests {
         XCTAssertEqual(pass, 3)
         XCTAssertEqual(preview.text, "Version အသစ် Version အသစ်")
         panel.process = normal
-        clear.sendActions(for: .touchUpInside)
+        try clear()
         // A revoked session must stop on the next buffer and never upload.
         let alreadySent = requests.count
         dictate.sendActions(for: .touchUpInside)

@@ -1,12 +1,21 @@
 # Changelog
 
-## 0.8.5 · iOS build 43 · Android build 28 · Unreleased
+## 0.8.6 · iOS build 44 · Android build 29 · Unreleased
+
+- In **Language Tools → More**, choose **Quick Reply** in Pro for three suggestions. Tap **Auto** to choose who you’re replying to. Review a suggestion before tapping it to insert it. More also contains View Transcript, Restore Original Draft and Clear Preview.
+- **MBoard → Pro** shows your remaining allowance. With **BYOK**, you can use your own OpenRouter, Hugging Face, OpenAI or Google Gemini key and choose voice and writing models. Your provider’s billing and data policies apply.
+- Pro translation adds **Urdu**. Voice Instruction can also write captions, lists and poems.
+- On iPhone and iPad, Language Tools keeps verified long drafts open, dictation handles more microphone sample rates, and a slow Pro request gets five seconds before the offline suggestion appears.
+- On Android, searching and editing long notes is faster. Playback stops when headphones disconnect, and controls fit better around system bars.
+- Both keyboards check the field more carefully before applying edits or Undo. MSpeech Lite preserves more interrupted recordings for retry.
+
+## 0.8.5 · iOS build 43 · Android build 28 · Store drafts
 
 - **Language Tools** brings translation, pasted text, dictation and playback into one preview. Tap the checkmark to review changes before applying them. Use **Undo** to step back or **Restore original draft** to start over.
 - Hold a toolbar shortcut to add **Translate**, **Read Aloud** or **Voice Instruction**. In Pro, the new **Refine** wand offers 18 styles across two pages. Choose a style to send the draft. Back returns to the preview without sending it.
 - Hold the marked microphone and release for one offline phrase. Tap **Pro Mode** inside Language Tools to switch that session to Offline. Turning Pro back on in the app checks your existing registration before asking for another invitation.
 - Lighter text shows speech in progress. If Pro is slow or unreachable, tap the available Offline result to insert it. Language Tools recovers dictation in the draft when possible. On iOS, dictation adapts to quiet voices and keeps speech that arrives while the previous continuous phrase is being inserted.
-- Pro translation adds **More Languages**, including Simplified and Traditional Chinese, Hindi, Urdu, Indonesian, Vietnamese, Arabic, French, German, Spanish, Italian, Portuguese, Russian, Dutch, Polish, Turkish and Ukrainian.
+- Pro translation adds **More Languages**, including Simplified and Traditional Chinese, Hindi, Indonesian, Vietnamese, Arabic, French, German, Spanish, Italian, Portuguese, Russian, Dutch, Polish, Turkish and Ukrainian.
 - Open **MBoard → Offline Tools** to manage translation, reading voices and handwriting. Burmese voice typing is included.
 - On iOS and Android, open **Resize Keyboard** to lift the keys or narrow them and move them to either side. Portrait and landscape remember their own positions.
 - Choose all keyboards, including **ဗမာ (မြန်မာ)** and **English**, in **MBoard → ကီးဘုတ်ဘာသာစကားများ**. Keep one for a wider Space key. Turning off the last keyboard restores Burmese.
@@ -17,7 +26,7 @@
 - On iOS and Android, arithmetic suggestions evaluate a full typed equation such as **1+2*3=**. Multiplication and division come before addition and subtraction.
 - With **Key Alternatives** on, English letter labels stay aligned, including keys that have no hold alternate.
 
-## 0.8.0 · iOS build 42 · Android build 27 · iOS submitted · Android released on Google Play
+## 0.8.0 · iOS build 42 · Android build 27 · Released on the App Store and Google Play
 
 - Turn on **Emoji တန်း (Emoji Row)** below Number Row in Keyboard Preferences for eight shortcuts above the toolbar. Hold an emoji for available variations.
 - **MBoard Pro** adds optional online dictation, voice instructions and draft editing. It starts off and requires an invitation code. Android verifies supported installations automatically. Standard dictation and MSpeech Lite still work offline.

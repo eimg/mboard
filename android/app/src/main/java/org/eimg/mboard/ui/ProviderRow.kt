@@ -1,5 +1,6 @@
 package org.eimg.mboard.ui
 
+import android.annotation.SuppressLint
 import android.view.Gravity
 import android.view.View
 import android.widget.ImageView
@@ -25,6 +26,7 @@ import kotlinx.coroutines.launch
 import org.eimg.mboard.R
 import org.eimg.mboard.pro.ProClient
 
+@SuppressLint("ViewConstructor") // The picker requires the active ProSetup host.
 internal class ProviderRow(private val host: ProSetup, saved: String?) : LinearLayout(host) {
     var selected: String = saved?.takeIf { it in ProClient.providers } ?: ProClient.providers.first()
         private set

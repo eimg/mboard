@@ -44,6 +44,9 @@ class CaptureLifecycleTest {
         @Implementation fun getRecordingState() = AudioRecord.RECORDSTATE_RECORDING
         @Implementation fun stop() = Unit
         @Implementation fun release() { releases++ }
+        // AudioRecord.finalize() calls release(), potentially during a later test.
+        // Only explicit releases by the capture worker should satisfy this check.
+        @Implementation protected fun finalize() = Unit
     }
 
     private val app = RuntimeEnvironment.getApplication()

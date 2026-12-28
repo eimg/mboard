@@ -1,5 +1,6 @@
 package org.eimg.mboard.ui
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -64,6 +65,7 @@ internal fun quotaDisplay(quota: JSONObject?, personal: Boolean): QuotaDisplay {
     )
 }
 
+@SuppressLint("ViewConstructor") // Created by ProSetup with its refresh action, never inflated.
 internal class QuotaPanel(context: Context, refresh: () -> Unit) : LinearLayout(context) {
     private val alert = if (context.night) 0xFFFF8982.toInt() else 0xFFAE2020.toInt()
     private val balance = context.label("", 16f)

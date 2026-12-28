@@ -81,7 +81,8 @@ class ReviewTest {
     }
     private val pro = Online()
 
-    private fun begin(online: Boolean = false, draft: Boolean = true, canReplace: Boolean = true): WorkspacePanel {
+    private fun begin(online: Boolean = false, draft: Boolean = true, canReplace: Boolean = true,
+                      canInsert: Boolean = true): WorkspacePanel {
         val at = if (draft) editor.draft()!! else null
         val host = WorkspaceHost(
             microphone = { true }, proAllowed = { online }, current = { true }, verified = { verified }, insert = { inserted += it },
@@ -104,7 +105,7 @@ class ReviewTest {
             }, pro = pro.service)
         panel = WorkspacePanel(activity, online, { closes++ }, host)
         activity.addContentView(panel, android.widget.FrameLayout.LayoutParams(-1, -2, android.view.Gravity.BOTTOM))
-        panel.begin(at?.let { WorkspaceDraft(it.left, canReplace, true) }, canInsert = true)
+        panel.begin(at?.let { WorkspaceDraft(it.left, canReplace, true) }, canInsert = canInsert)
         return panel
     }
 
@@ -127,7 +128,7 @@ class ReviewTest {
         if (anchor == "Refine") {
             shadowOf(android.os.Looper.getMainLooper()).idle()
             find(title)?.let { it.performClick(); return }
-            button("Draft tools").performClick()
+            error("Missing style $title")
         }
         val menu = ToolMenu.latest ?: error("No menu")
         if (!menu.choose(title)) {
@@ -150,13 +151,72 @@ class ReviewTest {
         fail("No reply")
     }
 
+    @Test fun quickReplyUsesOnlyThePreviewAndInsertsOneChosenReply() {
+        begin(online = true)
+        activity.copyPrivate("Free tonight?")
+        button("Paste").performClick()
+        button("More").performClick()
+        val stale = ToolMenu.latest!!
+        assertTrue(pro.styles.isEmpty())
+        button("More").performClick()
+        val reopened = ToolMenu.latest!!
+        stale.choose("Quick Reply")
+        assertTrue(pro.styles.isEmpty())
+        button("Undo").performClick()
+        reopened.choose("Quick Reply")
+        assertTrue(pro.styles.isEmpty())
+        button("Paste").performClick()
+        val options = listOf("See you tonight!", "Next time?", "What’s the plan? 👀")
+        repeat(5) {
+            pro.replies += { org.json.JSONObject().put("replies", org.json.JSONArray(options)) }
+        }
+        choose("More", "Quick Reply")
+        settle { find(options.last()) != null }
+        assertTrue(inserted.isEmpty())
+        val first = button(options.first())
+        choose("Replying to, Auto", "Auto")
+        choose("Replying to, Auto", "Partner")
+        settle { find("Replying to, Partner") != null }
+        button("Regenerate replies").performClick()
+        settle { find("Replying to, Partner") != null && pro.styles.size == 3 }
+        button("Back to Language Tools").performClick()
+        choose("More", "Quick Reply")
+        settle { find("Replying to, Partner") != null }
+        button("Back to Language Tools").performClick()
+        button("Paste").performClick()
+        choose("More", "Quick Reply")
+        settle { find("Replying to, Auto") != null }
+        first.performClick()
+        assertTrue(inserted.isEmpty())
+        button(options.last()).performClick()
+        assertEquals(listOf(options.last()), inserted)
+        assertEquals(List(5) { "Free tonight?" to if (it in 1..3) "Quick Reply: Partner" else "Quick Reply" }, pro.styles)
+        assertTrue(calls.isEmpty() && pro.captures.isEmpty())
+    }
+
+    @Test fun quickReplyWithoutInsertionKeepsTheChoiceLocalAndUndoable() {
+        begin(online = true, draft = false, canInsert = false)
+        activity.copyPrivate("Free tonight?")
+        button("Paste").performClick()
+        val options = listOf("Yes!", "Next time?", "What time?")
+        pro.replies += { org.json.JSONObject().put("replies", org.json.JSONArray(options)) }
+        choose("More", "Quick Reply")
+        settle { find(options.first()) != null }
+        button(options.first()).performClick()
+        assertTrue(shows(options.first()) && button("Copy").isEnabled)
+        assertNull(find("Insert"))
+        button("Undo").performClick()
+        assertTrue(shows("Free tonight?"))
+        assertTrue(inserted.isEmpty() && calls.isEmpty())
+    }
+
     @Test fun appendOnlyDraftNeverOffersReplacement() {
         begin(canReplace = false)
         // Pasting identical text still requires explicit restoration of the draft's edit rights.
         activity.copyPrivate("Thank you.")
         button("Paste").performClick()
         assertTrue(button("Insert").isEnabled)
-        choose("Draft tools", "Restore original draft")
+        choose("More", "Restore Original Draft")
         assertNull(find("Insert"))
         translate()
         respond()
@@ -235,14 +295,14 @@ class ReviewTest {
         assertTrue(calls.isEmpty())
         begin()
         button("Paste").performClick()
-        choose("Draft tools", "Restore original draft")
+        choose("More", "Restore Original Draft")
         assertTrue(shows("Thank you."))
-        assertFalse(button("Draft tools").isEnabled)
+        assertFalse(button("Refine").isEnabled)
         button("Undo").performClick()
         assertTrue(shows("Copied message"))
         assertTrue(button("Insert").isEnabled)
         assertNull(find("Apply changes"))
-        choose("Draft tools", "Restore original draft")
+        choose("More", "Restore Original Draft")
         translate()
         respond()
         button("Apply changes")
@@ -250,30 +310,30 @@ class ReviewTest {
 
     @Test fun undoRestoresEachPreviewAndClearStaysLocal() {
         begin()
-        assertFalse(button("Draft tools").isEnabled)
+        assertFalse(button("Refine").isEnabled)
         button("Dictate").performClick()
         phrase.last()(VoiceUpdate.Result("Today."))
         assertTrue(shows("Thank you. Today."))
-        choose("Draft tools", "Restore original draft")
+        choose("More", "Restore Original Draft")
         assertTrue(shows("Thank you."))
         button("Undo").performClick()
         assertTrue(shows("Thank you. Today."))
         button("Undo").performClick()
         translate()
         respond()
-        button("Draft tools").performClick()
+        button("More").performClick()
         val stale = ToolMenu.latest ?: error("No menu")
         val restore = stale.list?.adapter?.let { adapter ->
-            (0 until adapter.count).map { adapter.getItem(it) as ToolMenu.Item }.single()
+            (0 until adapter.count).map { adapter.getItem(it) as ToolMenu.Item }.single { it.title == "Restore Original Draft" }
         } ?: error("No restore row")
-        assertEquals("Restore original draft", restore.title)
+        assertEquals("Restore Original Draft", restore.title)
         assertTrue(stale.choose(restore.title))
         assertTrue(shows("Thank you."))
         assertTrue(calls.isEmpty() && inserted.isEmpty())
         button("Undo").performClick()
         assertTrue(shows(translated))
-        button("Clear").performClick()
-        assertTrue(button("Draft tools").isEnabled)
+        choose("More", "Clear Preview")
+        assertTrue(button("More").isEnabled)
         stale.choose(restore.title)
         assertFalse(button("Copy").isEnabled)
         button("Dictate").performClick()
@@ -390,7 +450,7 @@ class ReviewTest {
         settle { shows("Thanks!") }
         assertEquals(5, pro.styles.size)
         assertEquals("Thank you." to "Natural", pro.styles.last())
-        choose("Refine", "Restore original draft")
+        choose("More", "Restore Original Draft")
         assertTrue(shows(translated))
         button("Undo").performClick()
         assertTrue(shows("Thanks!"))
@@ -409,7 +469,7 @@ class ReviewTest {
         button("Continuous dictation")
         button("Pro Mode").performClick()
         assertTrue(shows("Offline Mode") && shows("Thank you."))
-        assertTrue(find("Continuous dictation") == null && find("Refine") == null)
+        assertTrue(find("Continuous dictation") == null && !button("Refine").isEnabled)
         button("Dictate").performClick()
         assertFalse("Recording keeps its mode", button("Offline Mode").isEnabled)
         phrase.last()(VoiceUpdate.Result(""))
@@ -419,7 +479,7 @@ class ReviewTest {
         assertTrue(pro.styles.isEmpty() && pro.captures.isEmpty())
         // Undo can bring back a language that only the other mode supports.
         choose("Translate to English, choose language", "Swedish")
-        button("Clear").performClick()
+        choose("More", "Clear Preview")
         button("Offline Mode").performClick()
         button("Undo").performClick()
         assertTrue(shows("Pro Mode") && shows(translated))
@@ -490,8 +550,7 @@ class ReviewTest {
         assertTrue(shows("Copied message"))
         assertFalse(shows("Retry"))
         assertTrue(shows("Offline Mode"))
-        assertNull(find("Refine"))
-        assertFalse(button("Draft tools").isEnabled)
+        assertFalse(button("Refine").isEnabled)
         assertNull(find("Continuous dictation"))
         translate()
         assertEquals(listOf("Copied message"), sources)
@@ -570,7 +629,7 @@ class ReviewTest {
         pro.captures.last().segment(ByteArray(4))
         pro.captures.last().done(null)
         settle { shows("Hello") }
-        choose("Refine", "Transcript")
+        choose("More", "View Transcript")
         assertTrue(shows("helo"))
         button("Back to draft").performClick()
         pro.reply("Hi", raw = "shorter")

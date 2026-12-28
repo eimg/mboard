@@ -1,4 +1,4 @@
 • Language Tools brings dictation, translation and read-aloud together in the keyboard.
 • Ta’ang and Pa’O now have dedicated keyboards.
-• Adjustable keyboard height, width and position make one-handed typing easier.
-• MBoard Pro adds proofreading and more ways to change the tone and length of a draft.
+• Adjust the keyboard height, width and position for one-handed typing.
+• MBoard Pro adds proofreading, Urdu translation and three Quick Reply suggestions. Use an invitation or your own provider key.

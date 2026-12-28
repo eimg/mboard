@@ -161,6 +161,7 @@ struct ProReply: Decodable {
     var catalog: Catalog?
     var quota: ProQuota?
     var text, raw, message, asr, model: String?
+    var replies: [String]?
     var configured: Bool?
     var challenge: String?
     var attest: Bool?

@@ -14,8 +14,6 @@ import org.eimg.mboard.R
 /** The draft stays mounted, with its scroll position intact, behind this temporary page. */
 internal class RefinePicker(context: Context) : LinearLayout(context) {
     var choose: (String?) -> Unit = {}
-    val hidden = mutableListOf<View>()
-    val tools = context.iconButton(R.drawable.ic_draft_history, "Draft tools") {}
     private val pager = ViewPager(context)
     private val title = context.column()
     private val dots = List(2) { View(context) }
@@ -37,7 +35,7 @@ internal class RefinePicker(context: Context) : LinearLayout(context) {
         title.addView(indicators, LayoutParams(-2, -2).apply { topMargin = context.dp(4) })
         title.setOnClickListener { pager.currentItem = 1 - pager.currentItem }
         header.weighted(title, height = -1)
-        header.addView(tools, context.dp(48), -1)
+        header.addView(android.widget.Space(context), context.dp(48), -1)
         addView(header, -1, context.dp(52))
 
         val pages = listOf(

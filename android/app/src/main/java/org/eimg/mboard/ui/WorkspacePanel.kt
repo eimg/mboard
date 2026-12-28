@@ -66,7 +66,8 @@ internal class WorkspacePanel(
     onlineDotColor: Int = context.colors.onlineDotColor
 ) : Tray(context, "Language Tools", leave) {
     enum class Opening { PREVIEW, TRANSLATE, READ_ALOUD, REFINE, INSTRUCTION }
-    private var stylePicker: RefinePicker? = null
+    private var choicePage: View? = null
+    private val hiddenViews = mutableListOf<View>()
     private var pendingStyle: String? = null
     private var loadingDraft = true
     private var pendingPaste: (() -> Unit)? = null
@@ -99,7 +100,12 @@ internal class WorkspacePanel(
     private val warning = if (Color.luminance(palette.card) > .4f) 0xffba1a1a.toInt() else 0xffffb4ab.toInt()
 
     private var online = pro
+    private var replyRelationship = AUTO_REPLY
     private var state = Preview()
+        set(value) {
+            if (field.text != value.text) replyRelationship = AUTO_REPLY
+            field = value
+        }
     private val history = ArrayDeque<Preview>()
     private var inspecting = false
     private var locked = false
@@ -174,8 +180,10 @@ internal class WorkspacePanel(
     private val speaker = context.iconButton(R.drawable.ic_read_aloud, "Read Aloud", palette.ink) {
         if (row == Row.LISTEN) stopListening() else listen(autoplay = true)
     }
-    private val more = context.iconButton(R.drawable.ic_wand, "Draft tools", palette.ink) { refineMenu() }
-    private val clear = context.iconButton(R.drawable.ic_trash, "Clear", warning) { clearDraft() }
+    private val wand = context.iconButton(R.drawable.ic_wand, "Refine", palette.ink) {
+        if (online && editable && state.text.isNotBlank()) showStyles()
+    }
+    private val more = context.iconButton(R.drawable.ic_overflow, "More", palette.ink) { openMore() }
 
     private val wave = SpeechWaveform(context, panel = true).apply {
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -206,7 +214,7 @@ internal class WorkspacePanel(
         maxLines = 1
         gravity = Gravity.CENTER
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-        setAutoSizeTextTypeUniformWithConfiguration(11, 16, 1, TypedValue.COMPLEX_UNIT_DIP)
+        setAutoSizeTextTypeUniformWithConfiguration(10, 16, 1, TypedValue.COMPLEX_UNIT_SP)
     }
     private val language = context.row().apply {
         isFocusable = true
@@ -250,7 +258,7 @@ internal class WorkspacePanel(
 
     init {
         header.removeAllViews()
-        for (button in listOf(closeButton, paste, undo, copy, speaker, more, clear)) header.weighted(button, height = -1)
+        for (button in listOf(closeButton, paste, undo, copy, speaker, wand, more)) header.weighted(button, height = -1)
         closeButton.setColorFilter(palette.ink)
         addView(FrameLayout(context).apply {
             addView(mode, FrameLayout.LayoutParams(-2, -1, Gravity.CENTER))
@@ -300,7 +308,7 @@ internal class WorkspacePanel(
             return paste()
         }
         // A visible picker stays in place until the user makes a choice.
-        if (stylePicker != null && draft != null) return
+        if (choicePage != null && draft != null) return
         render(notice)
         val chosen = pendingStyle
         pendingStyle = null
@@ -316,7 +324,7 @@ internal class WorkspacePanel(
 
     override fun dispose() {
         super.dispose()
-        hideStyles()
+        hideChoices()
         pendingStyle = null
         cancelWork()
         endPlayback()
@@ -452,6 +460,8 @@ internal class WorkspacePanel(
             !fits(value) -> render(ReadingLimit.KEYBOARD.message)
             else -> {
                 // Copied text never carries permission to edit the reply underneath.
+                // Identical pasted text can come from a different sender.
+                replyRelationship = AUTO_REPLY
                 replace(Preview(value).directed())
                 render()
             }
@@ -513,7 +523,7 @@ internal class WorkspacePanel(
         // A card menu can outlive the preview that opened it.
         val opened = revision
         popup = ToolMenu(anchor, palette).also { card ->
-            card.show(items, live = { live && opened == revision }) { it.run?.invoke() }
+            card.show(items, live = { live && popup === card && opened == revision }) { it.run?.invoke() }
         }
     }
 
@@ -550,26 +560,33 @@ internal class WorkspacePanel(
         render()
     }
 
-    private fun draftTools() = buildList {
-        if (online && state.transcript.isNotEmpty()) add(ToolMenu.Item("Transcript") { inspecting = true; render() })
-        if (canRestore) add(ToolMenu.Item("Restore original draft", run = ::restoreDraft))
-    }
-
-    private fun refineMenu() {
-        if (!editable || !more.isEnabled) return
-        if (online && state.text.isNotBlank()) showStyles() else menu(more, draftTools())
+    private fun openMore() {
+        if (inspecting) return clearDraft()
+        if (!editable) return
+        menu(more, buildList {
+            if (online && state.text.isNotBlank()) add(ToolMenu.Item(QUICK_REPLY, icon = R.drawable.ic_chat) {
+                refine(QUICK_REPLY)
+            })
+            val hasTranscript = online && state.transcript.isNotEmpty()
+            if (hasTranscript) add(ToolMenu.Item("View Transcript", icon = R.drawable.ic_document, divider = isNotEmpty()) {
+                inspecting = true
+                render()
+            })
+            if (captured != null) add(ToolMenu.Item("Restore Original Draft", enabled = canRestore,
+                icon = R.drawable.ic_draft_history, divider = !hasTranscript && isNotEmpty(), run = ::restoreDraft))
+            add(ToolMenu.Item("Clear Preview", enabled = state.text.isNotEmpty(), icon = R.drawable.ic_trash,
+                tint = warning, divider = isNotEmpty(), run = ::clearDraft))
+        })
     }
 
     private fun showStyles() {
-        if (stylePicker != null) return
-        revision++
-        popup?.dismiss()
+        if (choicePage != null) return
         val picker = RefinePicker(context)
-        stylePicker = picker
+        presentChoices(picker)
         picker.choose = choice@{ style ->
-            if (stylePicker !== picker || !live || !host.current()) return@choice
+            if (choicePage !== picker || !live || !host.current()) return@choice
             tapFeedback()
-            hideStyles()
+            hideChoices()
             if (loadingDraft) {
                 pendingStyle = style
             } else {
@@ -577,29 +594,112 @@ internal class WorkspacePanel(
                 if (style != null) refine(style)
             }
         }
-        val tools = draftTools()
-        if (tools.isEmpty()) picker.tools.visibility = INVISIBLE
-        picker.tools.setOnClickListener {
-            if (live && stylePicker === picker) menu(it, tools)
+    }
+
+    private fun showReplies(reply: JSONObject) {
+        val values = reply.optJSONArray("replies")
+        if (values == null || values.length() != 3) return abort("ခဏနေမှ ပြန်ကြိုးစားပါ။")
+        val options = List(3) { values.opt(it) as? String ?: "" }
+        if (options.distinct().size != 3 || options.any {
+                it.isBlank() || '\u0000' in it || it.codePointCount(0, it.length) > 500 || !fits(it)
+            }) return abort("ခဏနေမှ ပြန်ကြိုးစားပါ။")
+        render()
+        val page = context.column()
+        fun choose(reply: String? = null, relationship: String? = null) {
+            if (choicePage !== page || !editable || !online) return
+            tapFeedback()
+            hideChoices()
+            if (relationship != null) {
+                replyRelationship = relationship
+                return refine(QUICK_REPLY)
+            }
+            if (reply == null) return render()
+            if (!host.verified()) return changed()
+            if (!host.proAllowed()) return endPro()
+            // If the editor rejects the write, keep the chosen reply available for Copy.
+            replace(Preview(reply).directed())
+            render()
+            if (canInsert) commit()
         }
+        val bar = context.row()
+        bar.addView(context.iconButton(R.drawable.ic_back, "Back to Language Tools") { choose() }, context.dp(48), -1)
+        bar.weighted(context.label(QUICK_REPLY, 17f, palette.ink, true).apply {
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            maxLines = 1
+            setAutoSizeTextTypeUniformWithConfiguration(10, 17, 1, TypedValue.COMPLEX_UNIT_SP)
+        }, height = -1)
+        val recipient = android.widget.Button(context).apply {
+            text = replyRelationship
+            isAllCaps = false
+            minWidth = 0
+            letterSpacing = 0f
+            stateListAnimator = null
+            contentDescription = "Replying to, $replyRelationship"
+            setPadding(context.dp(4), 0, context.dp(4), 0)
+            background = context.ripple(Color.TRANSPARENT, 16)
+            setTextColor(palette.accent)
+            maxLines = 1
+            maxWidth = context.dp(126)
+            setAutoSizeTextTypeUniformWithConfiguration(10, 16, 1, TypedValue.COMPLEX_UNIT_SP)
+            fun icon(id: Int) = context.getDrawable(id)?.mutate()?.apply {
+                setTint(palette.accent)
+                setBounds(0, 0, context.dp(18), context.dp(18))
+            }
+            compoundDrawablePadding = context.dp(3)
+            setCompoundDrawablesRelative(icon(R.drawable.ic_person), null, icon(R.drawable.ic_down), null)
+            setOnClickListener {
+                if (choicePage !== page || !editable || !online) return@setOnClickListener
+                menu(this, REPLY_RELATIONSHIPS.map { option ->
+                    ToolMenu.Item(option, selected = option == replyRelationship) {
+                        if (option != replyRelationship) choose(relationship = option)
+                    }
+                })
+            }
+        }
+        bar.addView(recipient, -2, -1)
+        bar.addView(context.iconButton(R.drawable.ic_refresh, "Regenerate replies") {
+            choose(relationship = replyRelationship)
+        }, context.dp(48), -1)
+        page.addView(bar, -1, context.dp(52))
+        val replies = context.column()
+        for (value in options) {
+            replies.item(context.action(value) { choose(value) }.apply {
+                background = context.ripple(palette.card, 12)
+                setTextColor(palette.ink)
+                textSize = 16f
+                gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                setLineSpacing(textSize * .4f, 1f)
+                setSingleLine(false)
+                maxLines = Int.MAX_VALUE
+                ellipsize = null
+            }, 6)
+        }
+        page.addView(android.widget.ScrollView(context).apply { addView(replies) }, LayoutParams(-1, 0, 1f))
+        presentChoices(page)
+    }
+
+    private fun presentChoices(picker: View) {
+        revision++
+        popup?.dismiss()
+        choicePage = picker
         for (index in 0 until childCount) {
             val child = getChildAt(index)
             if (child.visibility == VISIBLE) {
-                picker.hidden += child
+                hiddenViews += child
                 child.visibility = GONE
             }
         }
         addView(picker, LayoutParams(-1, -1))
     }
 
-    private fun hideStyles() {
-        val picker = stylePicker ?: return
-        stylePicker = null
+    private fun hideChoices() {
+        val picker = choicePage ?: return
+        choicePage = null
         revision++
         popup?.dismiss()
         removeView(picker)
-        picker.hidden.forEach { it.visibility = VISIBLE }
-        picker.hidden.clear()
+        hiddenViews.forEach { it.visibility = VISIBLE }
+        hiddenViews.clear()
     }
 
     private fun translate() {
@@ -873,8 +973,16 @@ internal class WorkspacePanel(
         val draft = state.text
         steps = emptyList()
         row = if (target == null) Row.EDIT else Row.WORK
-        send(if (target == null) REFINING else TRANSLATING, null, style, { refine(draft, style) }) { reply ->
+        val message = when {
+            style == QUICK_REPLY -> "ပြန်စာရေးနေသည်…"
+            target != null -> TRANSLATING
+            else -> REFINING
+        }
+        val requestStyle = if (style == QUICK_REPLY && replyRelationship != AUTO_REPLY)
+            "$QUICK_REPLY: $replyRelationship" else style
+        send(message, null, style, { refine(draft, requestStyle) }) { reply ->
             row = Row.EDIT
+            if (style == QUICK_REPLY) return@send showReplies(reply)
             val text = (reply.opt("text") as? String).orEmpty().trim()
             when {
                 text.isEmpty() || !fits(text) -> abort("ခဏနေမှ ပြန်ကြိုးစားပါ။")
@@ -1119,7 +1227,7 @@ internal class WorkspacePanel(
 
     private fun render(message: String? = null, retryStyle: String? = null, reading: Status.Reading? = null) {
         if (!live) return
-        hideStyles()
+        hideChoices()
         revision++
         popup?.dismiss()
         popup = null
@@ -1145,12 +1253,10 @@ internal class WorkspacePanel(
             mode.isEnabled = canEdit
             modeArrows.alpha = if (canEdit) 1f else .38f
         }
-        more.contentDescription = if (online) "Refine" else "Draft tools"
-        more.available(canEdit && (canRestore || (online && (!empty || state.transcript.isNotEmpty()))))
-        clear.available(idle && (inspecting || (!empty && canEdit)))
-        clear.setImageResource(if (inspecting) R.drawable.ic_back else R.drawable.ic_trash)
-        clear.setColorFilter(if (inspecting) palette.ink else warning)
-        clear.contentDescription = if (inspecting) "Back to draft" else "Clear"
+        wand.available(canEdit && online && !empty)
+        more.available(idle && (inspecting || (canEdit && (!empty || canRestore || (online && state.transcript.isNotEmpty())))))
+        more.setImageResource(if (inspecting) R.drawable.ic_back else R.drawable.ic_overflow)
+        more.contentDescription = if (inspecting) "Back to draft" else "More"
 
         val text = message ?: progress ?: if (capture != null) context.getString(R.string.mic_recording) else ""
         val hint = shown.isEmpty() && partial == null
@@ -1298,7 +1404,7 @@ internal class WorkspacePanel(
 
     // Keep a readable capsule on the narrowest floating keyboard, then enlarge the circles.
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        if (stylePicker != null) return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        if (choicePage != null) return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         if (row == Row.EDIT) {
             val width = MeasureSpec.getSize(widthMeasureSpec)
             val room = if (context.tabletWindow && width >= context.dp(Dimensions.WIDE_PANEL_WIDTH)) context.dp(actionWidth)
@@ -1345,6 +1451,9 @@ internal class WorkspacePanel(
         const val IDLE_MS = 15 * 60_000L
         const val TRANSLATING = "ဘာသာပြန်နေသည်…"
         const val WAITING = "ခဏစောင့်ပါ..."
+        const val QUICK_REPLY = "Quick Reply"
+        const val AUTO_REPLY = "Auto"
+        val REPLY_RELATIONSHIPS = listOf(AUTO_REPLY, "Friend", "Partner", "Family", "Colleague", "Customer")
         const val REFINING = "စာပြင်နေသည်…"
         const val UNCHANGED = "စာအပြောင်းအလဲ မရှိပါ။"
         const val PRO_LIMIT = "Pro တွင် စာလုံး ၅၀၀၀ အထိ အသုံးပြုနိုင်ပါသည်။"

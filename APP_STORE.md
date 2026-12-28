@@ -7,20 +7,25 @@
 | Bundle ID | com.eimg.mboard |
 | Subtitle | Voice Typing & Translation |
 | Public version | [0.8.0 (42)](https://apps.apple.com/mm/app/id6839504034), Ready for Sale in App Store Connect |
-| Draft | [0.8.5 (43)](https://appstoreconnect.apple.com/apps/6839504034/distribution/ios/version/inflight), Prepare for Submission |
+| Local candidate | 0.8.6 (44) |
+| Store draft | [0.8.5 (43)](https://appstoreconnect.apple.com/apps/6839504034/distribution/ios/version/inflight), Prepare for Submission |
 | Support | https://github.com/eimg/mboard/blob/main/SUPPORT.md |
 | Privacy policy | https://github.com/eimg/mboard/blob/main/PRIVACY.md |
 | App Privacy | [Published responses](https://appstoreconnect.apple.com/apps/6839504034/distribution/privacy), updated December 24, 2026. No tracking. |
 
 Follow the [store copy guide](CONTRIBUTING.md#store-copy) when revising the listing or review notes.
 
-## Release candidate · 0.8.5 (43)
+## Local candidate · 0.8.6 (44)
+
+The unsigned Release build reports 0.8.6 (44) for the app, keyboard and Live Activity. All 257 Swift package tests passed with the four local voice packs. Simulator checks covered Quick Reply, Burmese text at larger sizes, BYOK setup, draft recovery, WebKit capture, offline recognition and interrupted recordings. The translation memory recovery test passed with the unpacked model. The full translation comparison still needs the reference corpus.
+
+Before submission, verify Quick Reply, Urdu translation, Refine and both Pro access options with the matching [server](server/README.md). Check signed upgrades from the public build 42 and draft build 43, including the toolbar, saved notes, downloaded voices, WebKit capture and offline recovery. Review the privacy report and refresh the Language Tools screenshot for the new More menu.
+
+## Store draft · 0.8.5 (43)
 
 The signed archive contains 0.8.5 (43) for the app, keyboard and Live Activity. App Store Connect accepted build 43 and the draft has four verified screenshots each for iPhone and iPad. All 232 Swift package tests passed with the four local voice packs.
 
 Across the simulator runs, 47 keyboard and app tests and 38 shortcut and audio tests passed. These covered WebKit capture, offline inference and recovery, Undo, toolbar upgrades, long draft cancellation and iPad controls. The full offline translation comparison was skipped because the reference corpus was unavailable.
-
-Before submission, verify all 18 Refine styles against the deployed [Pro service](server/README.md). Check a signed upgrade from build 42 on a device, including custom toolbar positions, saved notes, downloaded voices, WebKit microphone capture and recovery when Pro is unavailable.
 
 ## Submission · 0.8.0 (42)
 
@@ -86,13 +91,20 @@ MBoard is a Myanmar keyboard shaped by the people who use it every day.
 
 Type, speak or write by hand. Translate your message, listen to it or find the right emoji, all from the same keyboard. Voice typing works even offline.
 
-MBoard Pro brings mixed Burmese and English voice typing, voice instructions and writing assistance directly to your keyboard. It’s free by invitation on supported devices and requires an internet connection. Standard voice typing remains available offline.
+MBoard Pro brings mixed Burmese and English voice typing, voice instructions and writing assistance directly to your keyboard. On supported devices, use a free invitation or your own API key. Pro requires internet access. Your provider may charge for use. Standard voice typing remains available offline.
 
 From switching languages with a swipe to making Burmese words easier to type, we pay attention to the little things. Many of these improvements come directly from your suggestions.
 
 Built-in MSpeech Lite lets you take voice notes and turn speech into text. MBoard also supports Pali and several ethnic languages.
 
 Download handwriting, translation and Read Aloud voices as needed for offline use.
+
+## What’s New in 0.8.6
+
+- Language Tools brings dictation, translation and read-aloud together in the keyboard.
+- Ta’ang and Pa’O now have dedicated keyboards.
+- Adjust the keyboard height, width and position for one-handed typing.
+- MBoard Pro adds proofreading, Urdu translation and three Quick Reply suggestions. Use an invitation or your own provider key.
 
 ## What’s New in 0.8.5
 
@@ -150,17 +162,13 @@ Copy a message, open the MBoard logo menu and tap Read in Burmese. Check the det
 
 Shift and Delete are wider. Key vibrations now default to Gentle. Choose Normal in Keyboard Preferences under Haptic Strength for the previous feel.
 
-## App Review notes for 0.8.5
+## App Review notes for 0.8.6
 
-Provide the working invitation code first in the private App Review field. Follow the [store copy guide](CONTRIBUTING.md#store-copy) for the next submission.
-
-> New in 0.8.5: In the practice field, type “We is ready.” With Pro enabled, tap the wand and choose Proofread. Review the correction before applying it. The new Ta’ang and Pa’O keyboards are in Keyboard Languages.
-
-### Review notes for a future BYOK build
+Provide the working invitation code first in the private App Review field.
 
 > Invitation access is free. On an iPhone or iPad with App Attest and internet access, enable MBoard with Full Access. Open MBoard → Pro, turn on MBoard Pro, enter the code and allow microphone access.
 >
-> In the practice field, type “We is ready.” With MBoard selected, tap the wand and choose Proofread. Review the correction before applying it.
+> With MBoard selected in the empty practice field, open Language Tools and paste “Are you free tomorrow?” Choose More → Quick Reply. Tap a suggestion to insert it without sending a message.
 >
 > Invitation Pro sends requested audio and drafts through OpenRouter. Optional BYOK uses the selected provider’s key, billing and data policy. No external key is needed for review.
 >

@@ -4,6 +4,8 @@ The current answers cover org.eimg.mboard 0.8.0 (27). The earlier 0.4.2 (11) dec
 
 ## Release review
 
+For 0.8.6 (29), review the selected relationship and preview sent by Quick Reply, relationship changes and Regenerate. Check BYOK key transmission for testing, saved model refresh, quota checks and inference. Review billing, retention and sharing with each supported provider against the [privacy policy](web/privacy.html). Keep keys and invitations out of public examples.
+
 For 0.8.5 (28), check the direct toolbar shortcuts against the [Pro disclosure](web/privacy.html). In Pro Mode, Translate sends the verified draft, Voice Instruction starts recording, and Refine waits for a style selection. Opening Language Tools alone keeps the draft local.
 
 0.8.0 (27) includes MBoard Pro with automatic hardware-backed enrollment on supported Android devices. The current declaration includes Pro. The historical answers below predate it.

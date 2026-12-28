@@ -206,7 +206,7 @@ extension TypingTests {
             wait(for: [expectation(for: NSPredicate(format: "label == %@", source), evaluatedWith: preview)], timeout: 6)
             XCTAssertTrue(app.buttons["workspaceListen"].isHittable)
             XCTAssertTrue(app.buttons["proInsert"].isHittable)
-            XCTAssertEqual(wand.isEnabled, hasDraft)
+            XCTAssertFalse(wand.isEnabled)
             app.buttons["workspaceTranslate"].tap()
             let translated = app.staticTexts["translationPreview"]
             XCTAssertTrue(translated.waitForExistence(timeout: 25), app.debugDescription)
