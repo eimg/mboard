@@ -564,6 +564,8 @@ final class DirectTranslationTests: XCTestCase {
         var previousHint: CGFloat = 0
         for category in [UIContentSizeCategory.extraSmall, .extraExtraLarge] {
             panel.traitOverrides.preferredContentSizeCategory = category
+            panel.updateTraitsIfNeeded()
+            XCTAssertEqual(panel.traitCollection.preferredContentSizeCategory, category)
             panel.setNeedsLayout()
             panel.layoutIfNeeded()
             let table = try XCTUnwrap(descendants(panel).compactMap { $0 as? UITableView }.first)
