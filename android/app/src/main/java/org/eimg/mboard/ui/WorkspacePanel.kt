@@ -1354,7 +1354,7 @@ internal class WorkspacePanel(
             "ar" to "Arabic", "nl" to "Dutch", "fr" to "French", "de" to "German", "hi" to "Hindi",
             "id" to "Indonesian", "it" to "Italian", "pl" to "Polish", "pt" to "Portuguese", "ru" to "Russian",
             "zh-Hans" to "Simplified Chinese", "es" to "Spanish", "zh-Hant" to "Traditional Chinese",
-            "tr" to "Turkish", "uk" to "Ukrainian", "vi" to "Vietnamese",
+            "tr" to "Turkish", "uk" to "Ukrainian", "ur" to "Urdu", "vi" to "Vietnamese",
         )
         val PRO_STYLES = PRO_MAIN + PRO_MORE
         val CHINESE_SCRIPTS = setOf("zh-Hans", "zh-Hant")

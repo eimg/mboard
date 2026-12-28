@@ -369,13 +369,18 @@ class ReviewTest {
         translate()
         settle { shows("Thank you.") }
         assertEquals(translated to "English", pro.styles.single())
-        choose("Translate to မြန်မာ, choose language", "Hindi")
-        pro.reply("धन्यवाद")
-        translate()
-        settle { shows("धन्यवाद") }
-        assertEquals("Thank you." to "Hindi", pro.styles.last())
-        button("Undo").performClick()
-        settle { shows("Thank you.") }
+        assertTrue("Urdu is also available offline", "ur" in Languages.choices)
+        var target = "မြန်မာ"
+        for ((language, reply) in listOf("Hindi" to "धन्यवाद", "Urdu" to "شکریہ")) {
+            choose("Translate to $target, choose language", language)
+            pro.reply(reply)
+            translate()
+            settle { shows(reply) }
+            assertEquals("Thank you." to language, pro.styles.last())
+            button("Undo").performClick()
+            settle { shows("Thank you.") }
+            target = language
+        }
         pro.fail(503)
         choose("Refine", "Natural")
         settle { shows("Retry") }
@@ -383,13 +388,13 @@ class ReviewTest {
         pro.reply("Thanks!")
         button("Retry").performClick()
         settle { shows("Thanks!") }
-        assertEquals(4, pro.styles.size)
+        assertEquals(5, pro.styles.size)
         assertEquals("Thank you." to "Natural", pro.styles.last())
         choose("Refine", "Restore original draft")
         assertTrue(shows(translated))
         button("Undo").performClick()
         assertTrue(shows("Thanks!"))
-        assertEquals(4, pro.styles.size)
+        assertEquals(5, pro.styles.size)
         pro.reply("Thanks!")
         choose("Refine", "Shorter")
         settle { shows("စာအပြောင်းအလဲ မရှိပါ။") }

@@ -5,11 +5,15 @@ struct TranslationTarget: RawRepresentable, Hashable, Sendable {
     let rawValue: String
 
     static let english = Self(rawValue: "en")
+    static let urdu = Self(rawValue: "ur")
     static let lastUsedKey = "keyboard.translation.lastSuccessfulTarget"
-    static func preferred(in defaults: UserDefaults = .standard) -> Self {
-        guard #available(iOS 18, *), let saved = defaults.string(forKey: lastUsedKey),
-              !saved.isEmpty else { return .english }
-        return Self(rawValue: saved)
+    static func preferred(in defaults: UserDefaults = .standard, online: Bool = false) -> Self {
+        guard let saved = defaults.string(forKey: lastUsedKey), !saved.isEmpty else { return .english }
+        let target = Self(rawValue: saved)
+        if online { return target }
+        // The offline shortcut shares this preference, but Apple Translation lacks Urdu.
+        guard #available(iOS 18, *), target != .urdu else { return .english }
+        return target
     }
 
     static let japanese = Self(rawValue: "ja")

@@ -17,6 +17,7 @@ enum CopiedTextLanguage {
         TranslationTarget(rawValue: "pt"), TranslationTarget(rawValue: "ru"),
         TranslationTarget(rawValue: "nl"), TranslationTarget(rawValue: "pl"),
         TranslationTarget(rawValue: "tr"), TranslationTarget(rawValue: "uk"),
+        .urdu,
     ].sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
 
     static func additionalLanguages(in catalog: TranslationLanguages) -> [TranslationTarget] {

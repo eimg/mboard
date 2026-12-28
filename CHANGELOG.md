@@ -6,7 +6,7 @@
 - Hold a toolbar shortcut to add **Translate**, **Read Aloud** or **Voice Instruction**. In Pro, the new **Refine** wand offers 18 styles across two pages. Choose a style to send the draft. Back returns to the preview without sending it.
 - Hold the marked microphone and release for one offline phrase. Tap **Pro Mode** inside Language Tools to switch that session to Offline. Turning Pro back on in the app checks your existing registration before asking for another invitation.
 - Lighter text shows speech in progress. If Pro is slow or unreachable, tap the available Offline result to insert it. Language Tools recovers dictation in the draft when possible. On iOS, dictation adapts to quiet voices and keeps speech that arrives while the previous continuous phrase is being inserted.
-- Pro translation adds **More Languages**, including Simplified and Traditional Chinese, Hindi, Indonesian, Vietnamese, Arabic, French, German, Spanish, Italian, Portuguese, Russian, Dutch, Polish, Turkish and Ukrainian.
+- Pro translation adds **More Languages**, including Simplified and Traditional Chinese, Hindi, Urdu, Indonesian, Vietnamese, Arabic, French, German, Spanish, Italian, Portuguese, Russian, Dutch, Polish, Turkish and Ukrainian.
 - Open **MBoard → Offline Tools** to manage translation, reading voices and handwriting. Burmese voice typing is included.
 - On iOS and Android, open **Resize Keyboard** to lift the keys or narrow them and move them to either side. Portrait and landscape remember their own positions.
 - Choose all keyboards, including **ဗမာ (မြန်မာ)** and **English**, in **MBoard → ကီးဘုတ်ဘာသာစကားများ**. Keep one for a wider Space key. Turning off the last keyboard restores Burmese.

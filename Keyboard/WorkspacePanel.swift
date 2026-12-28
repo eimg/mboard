@@ -1294,7 +1294,7 @@ extension WorkspacePanel {
 
     private func detectDirection() {
         translated = false
-        let preferred = TranslationTarget.preferred()
+        let preferred = TranslationTarget.preferred(online: online)
         input = CopiedTextLanguage.detect(draft, hint: preferred) ?? CopiedTextLanguage.burmese
         target = input == CopiedTextLanguage.burmese
             ? (online && Self.proTargets[preferred] == nil ? .english : preferred)
@@ -1303,7 +1303,7 @@ extension WorkspacePanel {
 
     /// A target chosen in one mode, or restored by Undo, may not exist in the other.
     private func limitTarget() {
-        let unsupported = online ? Self.proTargets[target] == nil : target == input
+        let unsupported = online ? Self.proTargets[target] == nil : target == input || target == .urdu
         if unsupported { target = input == CopiedTextLanguage.burmese ? .english : CopiedTextLanguage.burmese }
     }
 

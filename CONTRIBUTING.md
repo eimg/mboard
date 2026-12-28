@@ -117,6 +117,7 @@ On a disposable phone, run `TypingTests/testOfflineToolsAndGuides` for the downl
 
 - On a disposable simulator with the default toolbar, run `TypingTests/testCustomizeToolbar` for holding the offline wand, swaps, persistence after reopening the keyboard, removal, recovery from an empty row and reset. Run `TypingTests/testQuickPasteToolbarAndUndo` to check live clipboard changes over suggestions and shortcuts, compact tap widths, bookmark access, one-way dismissal of Undo and keeping it dismissed through toolbar customization.
 - Run `ClipboardReaderTests/testWorkspaceToolbarMigration` for compact and wide defaults saved by 0.8.0 and for custom layouts with Refine removed.
+- Run `ClipboardReaderTests/testLanguageMenuKeepsMainChoicesSeparateFromMore` and `testProUrduPreferenceKeepsOfflineTranslationAvailable` to check the Pro menu and the offline fallback for Urdu.
 
 - `TypingTests/testMicrophoneAvailabilityAcrossTextFields` also accepts an English completion in a web-search field. Run it with `testBurmeseAndEnglishInTextView` to compare ordinary and search typing.
 

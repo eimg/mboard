@@ -228,15 +228,19 @@ class PrivatePilot(unittest.TestCase):
         self.state.routes = {(pilot.MODEL, "digitalocean")}
         self.state.fresh = time.monotonic() + 60
         self.state.client.get.return_value = reply({"data": [route]})
-        self.state.client.post.return_value = reply(
-            {"choices": [{"finish_reason": "stop", "message": {"content": "नमस्ते"}}]}
-        )
-        result = self.post(b'{"op":"style","style":"Hindi","draft":"hello"}')
-        self.assertEqual(result.json()["text"], "\u0928\u092e\u0938\u094d\u0924\u0947")
-        messages = self.state.client.post.await_args.kwargs["json"]["messages"]
-        self.assertEqual([m["role"] for m in messages], ["system", "user"])
-        self.assertIn("Translate into natural Hindi.", messages[0]["content"])
-        self.assertNotIn(refine.BASE, messages[0]["content"])
+        for language, text in (("Hindi", "नमस्ते"), ("Urdu", "السلام علیکم")):
+            with self.subTest(language=language):
+                self.state.client.post.return_value = reply(
+                    {"choices": [{"finish_reason": "stop", "message": {"content": text}}]}
+                )
+                result = self.post(json.dumps(dict(op="style", style=language, draft="hello")).encode())
+                self.assertEqual(result.json()["text"], text)
+                messages = self.state.client.post.await_args.kwargs["json"]["messages"]
+                self.assertEqual([m["role"] for m in messages], ["system", "user"])
+                self.assertIn(f"Translate into natural {language}", messages[0]["content"])
+                if language == "Urdu":
+                    self.assertIn("Urdu script", messages[0]["content"])
+                self.assertNotIn(refine.BASE, messages[0]["content"])
 
     def test_refine_isolates_editing_rules_examples_and_draft(self):
         self.state.routes = {(pilot.MODEL, "digitalocean")}

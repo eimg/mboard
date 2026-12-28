@@ -14,6 +14,7 @@ TRANSLATIONS = {
     "Simplified Chinese": "Translate into natural Simplified Chinese. Keep names and product names intact.",
     "Traditional Chinese": "Translate into natural Traditional Chinese. Keep names and product names intact.",
     "Hindi": "Translate into natural Hindi. Keep names and product names intact.",
+    "Urdu": "Translate into natural Urdu using the Urdu script. Keep names and product names intact.",
     "Indonesian": "Translate into natural Indonesian. Keep names and product names intact.",
     "Vietnamese": "Translate into natural Vietnamese. Keep names and product names intact.",
     "Arabic": "Translate into natural Arabic. Keep names and product names intact.",

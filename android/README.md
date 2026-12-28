@@ -267,7 +267,7 @@ Run `./gradlew :app:testDebugUnitTest --tests '*CaptureLifecycleTest'` to check 
 
 `VisualTest.recordingAndReviewFitTheNarrowToolbar` checks that the Burmese notices for quiet, short and unrecognized speech fit on one line at floating width. `ReviewTest` checks that silence stays local and shows a different notice from an empty Pro transcript.
 
-`ReviewTest` checks the wand menu after Paste, dictation, translation and Pro edits. Restoring the original draft must stay local, and Undo must recover the previous preview without granting pasted text permission to replace the field.
+`ReviewTest` checks the wand menu after Paste, dictation, translation and Pro edits. It also checks Hindi and Urdu in Pro, Undo after translation and Urdu availability in the offline catalog. Restoring the original draft must stay local, and Undo must recover the previous preview without granting pasted text permission to replace the field.
 
 Build `:app:assembleDebug :app:assembleDebugAndroidTest` and set `ANDROID_SERIAL` to a disposable emulator. `bash ci/smoke.sh missingVoice` checks refusal and cancellation during initialization. `bash ci/smoke.sh systemVoice` requires a functioning offline English system voice for playback, pause, speed and resume. Both reset MBoard data and enable its keyboard.
 

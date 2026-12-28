@@ -152,7 +152,17 @@ final class ClipboardReaderTests: XCTestCase {
         XCTAssertTrue(CopiedTextLanguage.additionalLanguages(in: .init(supported: [])).isEmpty)
         XCTAssertTrue(CopiedTextLanguage.proMore.contains(.chinese))
         XCTAssertTrue(CopiedTextLanguage.proMore.contains(TranslationTarget(rawValue: "hi")))
+        XCTAssertEqual(CopiedTextLanguage.proMore.first { $0.rawValue == "ur" }?.name, "Urdu")
         XCTAssertFalse(CopiedTextLanguage.proMore.contains(where: CopiedTextLanguage.main.contains))
+    }
+
+    func testProUrduPreferenceKeepsOfflineTranslationAvailable() throws {
+        let suite = "Translation-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set("ur", forKey: TranslationTarget.lastUsedKey)
+        XCTAssertEqual(TranslationTarget.preferred(in: defaults), .english)
+        XCTAssertEqual(TranslationTarget.preferred(in: defaults, online: true), .urdu)
     }
 
     func testDetectsMessageLanguageIndependentlyOfReplyTarget() {
