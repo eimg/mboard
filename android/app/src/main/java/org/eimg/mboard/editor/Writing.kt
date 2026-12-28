@@ -22,16 +22,44 @@ internal class Writing(
     private var typed = ""
     // A previous word must come from a confirmed manual run or a chosen word
     // in this field. Never infer it from arbitrary text in a host window.
-    private var previous: Pair<Window, String>? = null
+    private var previous: Pair<Window, WordContext>? = null
+    private val settlement = Handler(Looper.getMainLooper())
+    private var pendingPick: Runnable? = null
 
-    private fun trustedPrevious(at: Window, before: Int, my: Boolean = false): String? {
-        val (where, token) = previous ?: return null
+    private fun settle(cancel: Boolean = false) {
+        val pending = pendingPick ?: return
+        settlement.removeCallbacks(pending)
+        pendingPick = null
+        if (!cancel) pending.run()
+    }
+
+    private fun contextFor(at: Window, word: String, before: Int): WordContext {
+        val (where, prior) = previous ?: return WordContext(word)
         val prefix = at.left.dropLast(before)
         val spaces = prefix.length - prefix.trimEnd(' ').length
-        val boundary = Window(at.epoch, at.position - before - spaces,
-            prefix.dropLast(spaces), at.right)
-        return token.takeIf { where.matches(boundary) && Lexicon.previousWord(prefix, my) == token }
+        val boundary = Window(at.epoch, at.position - before - spaces, prefix.dropLast(spaces), at.right)
+        if (!where.matches(boundary)) return WordContext(word)
+        return WordContext(word, prior.word, prior.previous, joined = spaces == 0)
     }
+
+    private fun ownedWord(at: Window): WordContext? {
+        if (!learningEnabled || session.regional != null || !at.atEnd) return null
+        if (typed.isNotEmpty() && owned?.matches(at) == true) return contextFor(at, typed, typed.length)
+        val (where, prior) = previous ?: return null
+        val spaces = at.left.length - at.left.trimEnd(' ').length
+        return prior.takeIf { where.matches(Window(at.epoch, at.position - spaces, at.left.dropLast(spaces), at.right)) }
+    }
+
+    private fun complete(at: Window) {
+        if (typed.isEmpty() || owned?.matches(at) != true || !at.atEnd ||
+            Shortcuts.replacements(at, saved).isNotEmpty()) return
+        val entry = contextFor(at, typed, typed.length)
+        WordStore.record(context, typed, entry.previous, true, false, earlier = entry.earlier, joined = entry.joined)
+        previous = at.bounded(48) to entry
+        typed = ""
+        owned = null
+    }
+
     private var offers: List<Candidate> = emptyList()
     private var shownAt: Window? = null
     private var dismissedAt: Window? = null
@@ -61,14 +89,17 @@ internal class Writing(
 
     private var deleting = false
 
-    fun clear(forDelete: Boolean = false) {
+    fun clear(forDelete: Boolean = false, preserveWords: Boolean = false) {
+        settle(cancel = forDelete)
         deleting = forDelete
         invalidate(keepLabels = forDelete && prefs.suggest)
         deferred = null
         keep = null
-        owned = null
-        typed = ""
-        previous = null
+        if (!preserveWords) {
+            owned = null
+            typed = ""
+            previous = null
+        }
         expanded = false
     }
 
@@ -87,7 +118,7 @@ internal class Writing(
             if (dismissedAt?.matches(at) == true) return@postDelayed
             dismissedAt = null
             if (at == null || !at.collapsed || at.left.isEmpty() || dictionaryOnly && at.left.endsWith('=') ||
-                keep?.matches(at) == true && deferred == null) {
+                keep?.matches(at) == true && deferred == null && ownedWord(at) == null) {
                 if (offers.isNotEmpty()) {
                     offers = emptyList()
                     redraw()
@@ -95,7 +126,7 @@ internal class Writing(
                 return@postDelayed
             }
             WordStore.lookup(context, at, my, shift, saved, pendingSpace(at),
-                allowHistory = !dictionaryOnly, regional = session.regional, valid = { revision == id }) { list ->
+                allowHistory = !dictionaryOnly, regional = session.regional, owned = ownedWord(at), valid = { revision == id }) { list ->
                 offers = list.filter { letters || it.kind != Offer.NEXT }
                 shownAt = at
                 redraw()
@@ -116,22 +147,40 @@ internal class Writing(
         val at = shownAt ?: return false
         if (candidate !in offers || !prefs.suggest || !at.matches(editor.read(320))) return false
         val wasShortcut = offers.any { it.kind == Offer.SHORTCUT }
-        val contextWord = trustedPrevious(at, candidate.before, my)
+        val next = candidate.kind == Offer.NEXT
+        val word = if (candidate.keep) candidate.input else candidate.title
+        val prior = if (next) ownedWord(at) else null
+        val entry = when {
+            prior != null -> WordContext(word, prior.word, prior.previous,
+                joined = !at.left.endsWith(' ') && !candidate.input.startsWith(' '))
+            candidate.keep -> contextFor(at, word, word.length)
+            else -> contextFor(at, word, candidate.before)
+        }
         if (!session.finish()) return false
-        clear()
+        clear(preserveWords = next)
         edits.forget()
         if (!candidate.keep && edits.apply(at, candidate.before, candidate.input, candidate.after,
                 remember = false) != VERIFIED)
             return false
         val result = editor.read(160)?.bounded() ?: return false
+        if (next && learningEnabled) complete(at)
+        typed = ""
+        owned = null
+        previous = null
         keep = result
-        if (!dictionaryOnly && !candidate.keep && !my && candidate.kind != Offer.CALC && result.atEnd &&
+        if (!dictionaryOnly && (!my || next) && candidate.kind != Offer.CALC && result.atEnd &&
             result.left.lastOrNull()?.isLatinLetter() == true) deferred = result
         if (!wasShortcut && candidate.kind != Offer.CALC && learningEnabled) {
-            val word = if (candidate.keep) candidate.input else candidate.title
-            WordStore.record(context, word, if (candidate.keep || session.regional != null) null else contextWord,
-                false, candidate.keep, session.regional)
-            if (result.atEnd && result.left.endsWith(word)) previous = result.bounded(48) to word
+            val regional = session.regional
+            val queued = Runnable {
+                pendingPick = null
+                WordStore.record(context, word, if (regional == null) entry.previous else null,
+                    false, candidate.keep, regional, entry.earlier, entry.joined)
+            }
+            pendingPick = queued
+            settlement.postDelayed(queued, 650)
+            if (regional == null && result.atEnd && result.left.endsWith(word) && ' ' !in word)
+                previous = result.bounded(48) to entry
         }
         return true
     }
@@ -140,6 +189,7 @@ internal class Writing(
     fun before(value: String, my: Boolean, at: Window): Boolean {
         dismissedAt = null
         deleting = false
+        settle()
         val literal = keep?.matches(at) == true
         val separate = pendingSpace(at) && !my && value.first().isLatinLetter()
         keep = null
@@ -162,26 +212,48 @@ internal class Writing(
         }
         insertedGap = separate
         if (separate) session.type(" ")
-        // Learn only complete runs of manual English letters started here.
-        if (learningEnabled) {
+        if (learningEnabled && session.regional == null) {
             if (owned?.matches(at) != true) typed = ""
-            val prefix = at.left.dropLast(typed.length)
-            if (typed.isNotEmpty() && (value == " " || value in listOf(".", ",", "?", "!")) &&
-                at.atEnd && Lexicon.safeStart(prefix, at.hasStart) &&
-                Shortcuts.replacements(at, saved).isEmpty()) {
-                WordStore.record(context, typed, trustedPrevious(at, typed.length), true, false)
-                previous = at.bounded(48) to typed
-            }
+            val gap = separate || Typing.needsSpace(at, value) && prefs.spacing
+            if (gap || value in listOf(" ", ".", ",", "?", "!", "၊", "။")) complete(at)
+            val start = gap || Lexicon.safeStart(at.left, at.hasStart) ||
+                my && previous?.first?.matches(at) == true
             typed = when {
-                my || !value.all(Lexicon::part) || !at.atEnd -> ""
-                separate || Typing.needsSpace(at, value) && prefs.spacing -> value
-                typed.length < 40 && (typed.isNotEmpty() || Lexicon.safeStart(at.left, at.hasStart)) -> typed + value
+                !at.atEnd || !start && typed.isEmpty() -> ""
+                my && value.all(Char::isMyanmarWord) -> typed // Finish after composition reorders the syllable.
+                !my && value.all(Lexicon::part) && typed.length < 48 -> typed + value
                 else -> ""
             }
-            owned = if (typed.isEmpty()) null else at.bounded(48).afterInsertion(
-                (if (separate || Typing.needsSpace(at, value) && prefs.spacing) " " else "") + value)
+            owned = if (typed.isEmpty() || my) null else at.bounded(48).afterInsertion(
+                (if (gap) " " else "") + value)
+        } else {
+            owned = null
+            typed = ""
+            previous = null
         }
         return false
+    }
+
+    // Build the expected word from our own composition. Only the next matching
+    // editor window can confirm it as a manual run or a prediction context.
+    fun composed(at: Window, value: String, spaced: Boolean) {
+        if (!learningEnabled || session.regional != null || !at.atEnd || !value.all(Char::isMyanmarWord)) return
+        val replace = if (!spaced && session.composing) session.previousSegmentLength else 0
+        if (replace > typed.length || typed.isEmpty() && !spaced && !Lexicon.safeStart(at.left, at.hasStart)
+            && previous?.first?.matches(at) != true) {
+            typed = ""
+            return
+        }
+        val segment = session.segment.ifEmpty { value }
+        typed = (typed.dropLast(replace) + segment).takeIf { it.length <= 48 }.orEmpty()
+        val insertion = (if (spaced) " " else "") + segment
+        owned = Window(at.epoch, at.position - replace + insertion.length,
+            at.left.dropLast(replace).takeLast(48) + insertion, at.right)
+    }
+
+    fun finishLine() {
+        if (learningEnabled && typed.isNotEmpty()) editor.read(160)?.let(::complete)
+        clear()
     }
 
     fun pendingSpace(at: Window) = deferred?.matches(at) == true

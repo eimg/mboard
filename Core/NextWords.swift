@@ -24,7 +24,7 @@ struct NextWordContext: Equatable {
         previousWord = words.dropLast().last.map { Completions.key(String($0)) }
     }
 
-    func suggestions(shift: Bool, allCaps: Bool) -> [Completion] {
+    func suggestions(shift: Bool, allCaps: Bool, personal: [Completion] = []) -> [Completion] {
         let words: [String]
         switch language {
         case .english:
@@ -32,12 +32,36 @@ struct NextWordContext: Equatable {
         case .burmese:
             words = Self.burmese[lastWord] ?? []
         }
-        return words.prefix(3).map { word in
+        var seen = Set(personal.map { Completions.key($0.title) })
+        return personal + words.filter { seen.insert(Completions.key($0)).inserted }.prefix(max(0, 3 - personal.count)).map { word in
             let title: String
             if language == .english && allCaps { title = word.uppercased() }
             else if language == .english && shift { title = word.prefix(1).uppercased() + word.dropFirst() }
             else { title = word }
             return Completion(title: title, suffix: (needsSpace ? " " : "") + title, action: .nextWord)
+        }
+    }
+
+    static func personal(in history: LearnedWords, after word: String, earlier: String?, spaced: Bool,
+                         shift: Bool, allCaps: Bool) -> [Completion] {
+        let my = word.unicodeScalars.first.map(Language.isBurmeseWordScalar) == true
+        let joined = my && !spaced
+        var ranking = history.ranking(for: .english, previous: word, earlier: earlier,
+                                          joined: joined, prediction: true)
+        // A mixed-script choice normally follows a gap. Offer it after a
+        // completed Burmese expression even before a space has been typed.
+        if joined && ranking.words.count < 3 {
+            let mixed = history.ranking(for: .english, previous: word, earlier: earlier, prediction: true)
+            ranking.words += mixed.words.filter { $0.first.map(EnglishToken.isLetter) == true }
+            ranking.personalCase.merge(mixed.personalCase) { old, _ in old }
+        }
+        return ranking.words.prefix(3).map { item in
+            var title = ranking.personalCase[Completions.key(item)] ?? item
+            let latin = title.first.map(EnglishToken.isLetter) == true
+            if latin && allCaps { title = title.uppercased() }
+            else if latin && shift { title = title.prefix(1).uppercased() + title.dropFirst() }
+            let gap = !spaced && (!my || latin)
+            return Completion(title: title, suffix: (gap ? " " : "") + title, learned: true, action: .nextWord)
         }
     }
 

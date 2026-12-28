@@ -315,7 +315,7 @@ class Learning : MBoardActivity() {
         val prefs = Prefs(this)
         page("စာလုံးမှတ်သားမှုနှင့် မှတ်တမ်း", titleAppearance = android.R.style.TextAppearance_Material_Title) {
             preferenceGroup("စာလုံးမှတ်သားမှု") {
-                item(settingSwitch("ဤစက်တွင် စာလုံးများ မှတ်သားရန်", prefs.flag("learn")) {
+                item(settingSwitch("ဤစက်တွင် စာလုံးများ မှတ်သားရန်", prefs.flag("learn", true)) {
                     prefs.set("learn", it)
                 }, 0)
                 item(settingRow("မှတ်သားထားသော စာလုံးများ", kind = RowKind.PAGE) {
@@ -323,7 +323,7 @@ class Learning : MBoardActivity() {
                         .putExtra(PersonalWords.LEARNED, true))
                 }, 0)
             }
-            item(label("စာလုံးအကြံပြုမှုကို ဖွင့်ထားမှသာ မှတ်သားပေးပါမည်။ ရွေးထားသော စာလုံးများနှင့် ရိုက်ထားသော အင်္ဂလိပ်စာလုံးများကို ရှေ့စာလုံးတစ်လုံးနှင့်အတူ ဤစက်တွင်သာ သိမ်းပါမည်။ ပိတ်လိုက်လျှင် မှတ်သားထားသော စာလုံးများကို မသုံးတော့ပါ။",
+            item(label("စာလုံးအကြံပြုမှုကို ဖွင့်ထားမှသာ မှတ်သားပေးပါမည်။ ရွေးထားသော စာလုံးများ၊ ရိုက်ထားသော အင်္ဂလိပ်စာလုံးများနှင့် အဘိဓာန်တွင်ပါသော မြန်မာစာလုံးများကို ရှေ့စာလုံး နှစ်လုံးအထိ တွဲ၍ ဤစက်တွင်သာ မှတ်သားပါမည်။ ပိတ်လိုက်လျှင် မှတ်သားထားသော စာလုံးများကို မသုံးတော့ပါ။",
                 14f, colors.muted).apply { setLineSpacing(dp(6).toFloat(), 1f) })
             preferenceGroup("Emoji") {
                 item(settingSwitch("နောက်ဆုံးသုံးထားသော Emoji များကို မှတ်ထားရန်",

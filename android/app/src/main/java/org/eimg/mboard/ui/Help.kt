@@ -295,7 +295,7 @@ class Help : MBoardActivity() {
                 "Disabling Pro or uninstalling MBoard leaves the registration on our server. Code hashes and linked public keys have no scheduled deletion date. Revoking a code removes its registrations and keeps the hash to prevent reuse. " +
                 "For deletion requests, email eimg@fairwayweb.com without including codes or private content.")
         step("Data on your device",
-            "MBoard stores your settings, shortcuts and recent emoji on this device. Word learning starts off. When enabled, MBoard can remember accepted words by language and which words you use together. " +
+            "MBoard stores your settings, shortcuts and recent emoji on this device. Suggestions and learning start on unless you saved a different choice. MBoard remembers accepted words, completed English words and recognized Burmese expressions with up to two preceding words, including mixed-language combinations. " +
                 "You can delete shortcuts, learned words and recent emoji in Keyboard Preferences. " +
                 "You can remove the resized copy of your keyboard photo in Themes. MBoard excludes its data from Android backups.")
         step("Quick Paste",

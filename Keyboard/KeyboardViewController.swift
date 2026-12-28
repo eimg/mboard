@@ -369,7 +369,9 @@ final class KeyboardViewController: UIInputViewController {
     private var isMovingCursor: Bool { cursorDrag != nil || cursorMoveTask != nil }
     private var doubleSpace = DoubleSpaceShortcut()
     private var deferredSpace = DeferredEnglishSpace()
-    private var typingHistory = EnglishTypingHistory()
+    private var typingHistory = TypingHistory()
+    private var pendingPick: (() -> Void)?
+    private var settlePick: Task<Void, Never>?
     private var settleWord: Task<Void, Never>?
     private var typedOnSymbols = false
     private enum SymbolPage { case first, more, numpad }
@@ -772,7 +774,7 @@ final class KeyboardViewController: UIInputViewController {
         let savedSuggestions = UserDefaults.standard.object(forKey: "wordSuggestions") as? Bool ?? true
         if savedSuggestions != wordSuggestions {
             wordSuggestions = savedSuggestions
-            typingHistory = EnglishTypingHistory()
+            typingHistory = TypingHistory()
             deferredSpace = DeferredEnglishSpace()
         }
         autoTextReplacement = UserDefaults.standard.bool(forKey: TextReplacements.automaticPreferenceKey)
@@ -1072,8 +1074,9 @@ final class KeyboardViewController: UIInputViewController {
         }
         let suggestions = UIAction(title: "Word Suggestions", state: wordSuggestions ? .on : .off) { [weak self] _ in
             guard let self else { return }
+            pendingPick = nil
             wordSuggestions.toggle()
-            typingHistory = EnglishTypingHistory()
+            typingHistory = TypingHistory()
             deferredSpace = DeferredEnglishSpace()
             UserDefaults.standard.set(wordSuggestions, forKey: "wordSuggestions")
             refreshTextReplacements()
@@ -1089,7 +1092,8 @@ final class KeyboardViewController: UIInputViewController {
             configureSettingsMenu()
         }
         let clear = UIAction(title: "Clear for All Languages", attributes: .destructive) { [weak self] _ in
-            self?.typingHistory = EnglishTypingHistory()
+            self?.pendingPick = nil
+            self?.typingHistory = TypingHistory()
             LearnedWordStore.shared.clear { [weak self] saved in self?.learnedWordsRemoved(saved) }
             self?.updateSuggestions(force: true)
         }
@@ -1552,7 +1556,7 @@ final class KeyboardViewController: UIInputViewController {
     private func applyLanguageChoice(_ layout: TypingLayout) {
         guard layout != activeLayout else { return }
         cancelAutomaticUndo()
-        finishTypingHistory()
+        if regional != nil || layout.extra != nil { finishTypingHistory() }
         deferredSpace = DeferredEnglishSpace()
         if isSearchingEmoji { emojiPicker?.commitQueryComposition() }
         else { finishComposition() }
@@ -1737,7 +1741,7 @@ final class KeyboardViewController: UIInputViewController {
             if learnsEnglish { typingHistory.deleted(from: caret, to: after) }
             insert(alternate)
             if editor.restoreIfInsertRejected(first.letter.text, replacement: alternate, at: after, in: editHost) {
-                typingHistory = EnglishTypingHistory()
+                typingHistory = TypingHistory()
                 didType()
             }
         }
@@ -2498,13 +2502,19 @@ final class KeyboardViewController: UIInputViewController {
             // Commit the separator outside the Burmese marked syllable.
             guard finishComposition() else { return }
             guard let edit = capitalizePronoun(before: " ", at: editHost.context) else { return }
-            editHost.insert(" ")
+            insertAndObserve(" ", at: edit.context)
             let spaced = editHost.context
             guard spaced == edit.context || spaced.matchesCaret(in: edit.context,
                 before: (edit.context.before ?? "") + " ", after: edit.context.after ?? "") else { return }
         }
+        confirmPick()
+        let prior = learnsWords ? suggestionContext : nil
         editor.type(value, correctingAA: usesBurmeseComposition && correctsAA, mayReviseWa: mayReviseWa,
                     regional: regional, in: editHost)
+        if let prior {
+            persist(typingHistory.settled(at: prior))
+            typingHistory.composed(value, from: prior, to: suggestionContext)
+        }
         didType()
     }
 
@@ -2643,7 +2653,7 @@ final class KeyboardViewController: UIInputViewController {
                caseChoice?.action(at: context) != .keepSpelling,
                let expansion = automaticReplacement.expand(textReplacements.matches(at: context), at: context, in: editHost) {
                 settleWord?.cancel()
-                typingHistory = EnglishTypingHistory()
+                typingHistory = TypingHistory()
                 caseChoice = nil
                 doubleSpace = DoubleSpaceShortcut()
                 _ = doubleSpace.separator(for: language, at: expansion.beforeSpace)
@@ -2746,23 +2756,27 @@ final class KeyboardViewController: UIInputViewController {
         didType()
     }
 
-    private var learnsEnglish: Bool {
-        wordSuggestions && language == .english && emojiPicker == nil && allowsEnglishWordEdits
+    private var learnsEnglish: Bool { learnsWords && language == .english }
+
+    private var learnsWords: Bool {
+        wordSuggestions && regional == nil && emojiPicker == nil && allowsEnglishWordEdits
             && textDocumentProxy.permitsPersonalSuggestions
     }
 
-    private func persist(_ entry: EnglishTypingHistory.Entry?) {
+    private func persist(_ entry: TypingHistory.Entry?) {
         guard let entry else { return }
-        LearnedWordStore.shared.record(entry.word, language: .english, previous: entry.previous,
-                                       typed: true, intentionalCase: entry.intentionalCase)
+        LearnedWordStore.shared.record(entry.word, language: entry.language, previous: entry.previous,
+                                       earlier: entry.earlier, joined: entry.joined, typed: true, intentionalCase: entry.intentionalCase)
     }
 
     private func finishTypingHistory() {
         settleWord?.cancel()
+        confirmPick()
         persist(typingHistory.finish())
     }
 
     private func insertAndObserve(_ value: String, at before: HostContext, originalSpelling: String? = nil) {
+        confirmPick()
         let choice = caseChoice?.action(at: before)
         let automatic = language == .english && capitalizationStyle != .off && shift && manualShiftContext == nil && capsLockDocument == nil
         let manualLower = language == .english && !shift && (manualShiftContext == before || choice == .retryLowercase)
@@ -2776,22 +2790,36 @@ final class KeyboardViewController: UIInputViewController {
         }
         caseChoice = nil
         textDocumentProxy.insertText(value)
-        let learn = learnsEnglish
-        guard learn || next != nil else { typingHistory = EnglishTypingHistory(); return }
+        let learn = learnsWords
+        guard learn || next != nil else { typingHistory = TypingHistory(); return }
         let after = HostContext(textDocumentProxy)
         if let next, after != before, before.selection?.isEmpty != false,
            after.matchesCaret(in: before, before: (before.before ?? "") + value, after: before.after ?? "") {
             caseChoice = EnglishCaseChoice(action: next, caret: after)
         }
-        guard learn else { typingHistory = EnglishTypingHistory(); return }
+        guard learn else { typingHistory = TypingHistory(); return }
         persist(typingHistory.inserted(value, from: before, to: after, automaticInitial: automatic))
         settleWord?.cancel()
         if typingHistory.awaitsSettlement {
             settleWord = Task { [weak self] in
                 try? await Task.sleep(nanoseconds: 900_000_000)
-                guard !Task.isCancelled, let self, self.learnsEnglish else { return }
+                guard !Task.isCancelled, let self, self.learnsWords else { return }
                 self.persist(self.typingHistory.settled(at: HostContext(self.textDocumentProxy)))
             }
+        }
+    }
+
+    private func confirmPick() {
+        settlePick?.cancel()
+        if wordSuggestions { pendingPick?() }
+        pendingPick = nil
+    }
+
+    private func stagePick(_ record: @escaping () -> Void) {
+        pendingPick = record
+        settlePick = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 650_000_000)
+            if !Task.isCancelled { self?.confirmPick() }
         }
     }
 
@@ -2820,6 +2848,7 @@ final class KeyboardViewController: UIInputViewController {
             emojiPicker?.deleteQueryCharacter()
             return
         }
+        pendingPick = nil
         deleteFromHost()
     }
 
@@ -2833,7 +2862,7 @@ final class KeyboardViewController: UIInputViewController {
         manualShiftContext = nil
         if case .handled(let restored) = automaticReplacement.undoExpansion(in: editHost) {
             settleWord?.cancel()
-            typingHistory = EnglishTypingHistory()
+            typingHistory = TypingHistory()
             caseChoice = restored ? EnglishCaseChoice(action: .keepSpelling, caret: editHost.context) : nil
             updateReturnAvailability()
             updateEnglishShift()
@@ -2847,6 +2876,7 @@ final class KeyboardViewController: UIInputViewController {
         updateReturnAvailability()
         caseChoice = lastChoice?.afterBackspace(from: before, in: editHost)
         if learnsEnglish { typingHistory.deleted(from: before, to: editHost.context) }
+        else { typingHistory = TypingHistory() }
         updateEnglishShift()
         updateSuggestions()
     }
@@ -2871,6 +2901,7 @@ final class KeyboardViewController: UIInputViewController {
               suggestionContext == context else { return }
         cancelAutomaticUndo()
         // Updating the editor can immediately remove the tapped button.
+        confirmPick()
         let slot = button.convert(button.bounds, to: board)
         deferredSpace = DeferredEnglishSpace()
         doubleSpace = DoubleSpaceShortcut()
@@ -2911,36 +2942,33 @@ final class KeyboardViewController: UIInputViewController {
             playKeyFeedback()
             automaticReplacement.keep(at: result)
             caseChoice = nil
-            if candidate.isArithmetic {
-                settleWord?.cancel()
-                typingHistory = EnglishTypingHistory()
-            } else if candidate.keepsSpelling {
+            settleWord?.cancel()
+            if candidate.keepsSpelling || candidate.isTextReplacement {
                 caseChoice = EnglishCaseChoice(action: .keepSpelling, caret: result)
-                if candidate.teachesSpelling, learnsEnglish {
-                    let previous = typingHistory.accepted(candidate.title, from: context, to: result)
-                    LearnedWordStore.shared.record(candidate.title, language: .english,
-                                                   previous: previous, intentionalCase: true)
-                } else {
-                    typingHistory = EnglishTypingHistory()
-                }
-            } else if candidate.isTextReplacement {
-                settleWord?.cancel()
-                typingHistory = EnglishTypingHistory()
-                // A saved expansion is an explicit spelling choice, including
-                // a lowercase pronoun before the next Space or punctuation.
-                caseChoice = EnglishCaseChoice(action: .keepSpelling, caret: result)
-            } else if !candidate.title.contains(" "), language == .burmese || learnsEnglish {
-                var previous: String?
-                if language == .english {
-                    let next = candidate.action == .nextWord
-                    if next { persist(typingHistory.settled(at: context)) }
-                    previous = typingHistory.accepted(candidate.title, from: context, to: result, asNextWord: next)
-                }
-                LearnedWordStore.shared.record(candidate.title, language: language, regional: regional, previous: previous)
-            } else {
-                typingHistory = EnglishTypingHistory()
             }
-            if !candidate.isArithmetic, language == .english, allowsEnglishWordEdits, symbolPage == nil {
+            let english = candidate.title.first.map(EnglishToken.isLetter) == true
+            let learn = !candidate.isArithmetic && !candidate.isTextReplacement &&
+                (!candidate.keepsSpelling || candidate.teachesSpelling) && !candidate.title.contains(" ") &&
+                (learnsWords || regional != nil)
+            if learn {
+                let next = candidate.action == .nextWord
+                if next { persist(typingHistory.completed(at: context)) }
+                let previous = typingHistory.accepted(candidate.title, from: context, to: result, asNextWord: next)
+                let entry = typingHistory.current
+                let extra = regional
+                let mode: Language = english ? .english : .burmese
+                let deliberate = candidate.teachesSpelling || (english && !candidate.title.allSatisfy(\.isUppercase)
+                    && candidate.title != candidate.title.lowercased() && !shift)
+                // A quick Delete withdraws this pick. Other input confirms it before the next lookup.
+                stagePick {
+                    LearnedWordStore.shared.record(candidate.title, language: mode, regional: extra,
+                        previous: previous, earlier: entry?.earlier, joined: entry?.joined == true,
+                        intentionalCase: deliberate)
+                }
+            } else {
+                typingHistory = TypingHistory()
+            }
+            if !candidate.isArithmetic, english, allowsEnglishWordEdits, symbolPage == nil {
                 deferredSpace.remember(result, accepted: candidate.title)
             }
         }
@@ -3303,7 +3331,7 @@ final class KeyboardViewController: UIInputViewController {
         defer { updateToolbarLayout() }
         guard textDocumentProxy.permitsPersonalSuggestions else {
             dismissedSuggestionsAt = nil
-            typingHistory = EnglishTypingHistory()
+            typingHistory = TypingHistory()
             deferredSpace = DeferredEnglishSpace()
             clearSuggestions()
             return
@@ -3323,9 +3351,9 @@ final class KeyboardViewController: UIInputViewController {
         let allCaps = (capsLockDocument != nil && capsLockDocument == context.document)
             || (capitalizationStyle != .off && textDocumentProxy.autocapitalizationType == .allCharacters)
         guard context.document != nil, mode != .english || allowsEnglishWordEdits else { clearSuggestions(); return }
-        let pendingSpace = mode == .english && deferredSpace.applies(at: context)
+        let pendingSpace = deferredSpace.applies(at: context)
         let prediction = regional == nil && allowsEnglishWordEdits && symbolPage == nil
-            ? NextWordContext(at: context, language: mode, pendingEnglishSpace: pendingSpace) : nil
+            ? NextWordContext(at: context, language: pendingSpace ? .english : mode, pendingEnglishSpace: pendingSpace) : nil
         guard !pendingSpace || prediction != nil else { clearSuggestions(); return }
         let request = SuggestionRequest(context: context, language: mode, regional: regional, allCaps: allCaps, prediction: prediction,
                                         capitalizePrediction: prediction != nil && mode == .english && shift)
@@ -3353,8 +3381,11 @@ final class KeyboardViewController: UIInputViewController {
                           context: context, language: mode)
         }
         guard regional?.hasDictionary != false else { return }
+        let owned = typingHistory.entry(at: context)
+        let whole = regional == nil && symbolPage == nil && after.isEmpty && selected.isEmpty && prediction == nil
+            && allowsEnglishWordEdits && owned != nil && before.hasSuffix(owned?.word ?? "")
         if mode == .english {
-            guard token != nil || prediction != nil, selected.isEmpty else { return }
+            guard token != nil || prediction != nil || whole, selected.isEmpty else { return }
         } else if before.isEmpty && selected.isEmpty { return }
         let immediate = token.flatMap { Completions.joinedPhrase(for: $0, allCaps: allCaps) }
         if replacements.isEmpty, let immediate, let token {
@@ -3370,31 +3401,42 @@ final class KeyboardViewController: UIInputViewController {
             }
             try? await Task.sleep(nanoseconds: 100_000_000)
             guard !Task.isCancelled else { return }
-            let results: [Completion]
-            if let prediction {
-                results = await Task.detached(priority: .utility) {
-                    prediction.suggestions(shift: request.capitalizePrediction, allCaps: allCaps)
-                }.value
-            } else {
-                let ranking = await LearnedWordStore.shared.ranking(for: mode, regional: request.regional, previous: token?.previousWord(in: before))
+            let history = await LearnedWordStore.shared.snapshot()
+            guard !Task.isCancelled, let owner = self else { return }
+            let apple = token.flatMap { $0.right.isEmpty ? owner.englishCompletions.words(for: $0.left) : nil } ?? []
+            let guesses = token.map { owner.englishCompletions.guesses(for: $0.word) } ?? []
+            let results: [Completion] = await Task.detached(priority: .utility) {
+                if let prediction {
+                    let matched = owned.flatMap { prediction.lastWord.hasSuffix(Completions.key($0.word)) ? $0 : nil }
+                    let personal = NextWordContext.personal(in: history, after: matched?.word ?? prediction.lastWord,
+                        earlier: matched?.previous ?? prediction.previousWord, spaced: !prediction.needsSpace,
+                        shift: request.capitalizePrediction, allCaps: allCaps)
+                    return prediction.suggestions(shift: request.capitalizePrediction, allCaps: allCaps, personal: personal)
+                }
+                let ranking = history.ranking(for: mode, regional: request.regional,
+                    previous: owned?.previous ?? token?.previousWord(in: before), earlier: owned?.earlier,
+                    joined: owned?.joined == true, prefix: token?.word)
                 let learned = ranking.words
-                guard !Task.isCancelled, let self else { return }
-                let apple = token.flatMap { $0.right.isEmpty ? self.englishCompletions.words(for: $0.left) : nil } ?? []
-                let guesses = token.map { self.englishCompletions.guesses(for: $0.word) } ?? []
-                results = await Task.detached(priority: .utility) {
-                    if let token {
-                        return Completions.englishSuggestions(token, apple: apple, guesses: guesses,
-                                                              learned: learned, allCaps: allCaps, personalCase: ranking.personalCase)
-                    }
-                    if let extra = request.regional {
-                        guard selected.isEmpty else { return [] }
-                        return RegionalWordList.load(extra).matches(before: before, after: after, learned: learned)
-                    }
-                    if !selected.isEmpty { return Completions.selectedBurmese(selected, learned: learned) }
-                    return Completions.matches(before: String(before.unicodeScalars.suffix(96)),
-                                               after: after, language: mode, learned: learned)
-                }.value
-            }
+                if let extra = request.regional {
+                    guard selected.isEmpty else { return [] }
+                    return RegionalWordList.load(extra).matches(before: before, after: after, learned: learned)
+                }
+                if !selected.isEmpty { return Completions.selectedBurmese(selected, learned: learned) }
+                let completions: [Completion]
+                if let token {
+                    completions = Completions.englishSuggestions(token, apple: apple, guesses: guesses,
+                        learned: learned, allCaps: allCaps, personalCase: ranking.personalCase)
+                } else {
+                    completions = Completions.matches(before: String(before.unicodeScalars.suffix(96)),
+                        after: after, language: mode, learned: learned)
+                }
+                guard whole, let owned else { return completions }
+                let next = NextWordContext.personal(in: history, after: owned.word, earlier: owned.previous,
+                    spaced: false, shift: false, allCaps: allCaps)
+                return next + completions.filter { item in
+                    !next.contains { $0.suffix == item.suffix || $0.title == item.title }
+                }
+            }.value
             guard !Task.isCancelled, let self, self.suggestionRequest == request, self.suggestionContext == context,
                   self.textDocumentProxy.permitsPersonalSuggestions else { return }
             let additional = results.filter {
@@ -3426,8 +3468,10 @@ final class KeyboardViewController: UIInputViewController {
         }, for: .touchUpInside)
         if candidate.learned {
             let forget = UIAction(title: "Forget This Suggestion", attributes: .destructive) { [weak self] _ in
-                self?.typingHistory = EnglishTypingHistory()
-                LearnedWordStore.shared.forget(candidate.title, language: mode, regional: extra) { [weak self] saved in
+                self?.pendingPick = nil
+                self?.typingHistory = TypingHistory()
+                let learnedLanguage: Language = candidate.title.first.map(EnglishToken.isLetter) == true ? .english : .burmese
+                LearnedWordStore.shared.forget(candidate.title, language: learnedLanguage, regional: extra) { [weak self] saved in
                     self?.learnedWordsRemoved(saved)
                 }
                 self?.updateSuggestions(force: true)
@@ -3465,7 +3509,7 @@ final class KeyboardViewController: UIInputViewController {
         if automaticUndoTask != nil || isAutomaticUndoProbe(context) { return }
         automaticReplacement.observe(context)
         if caseChoice?.caret != context { caseChoice = nil }
-        typingHistory.observe(context)
+        typingHistory.observe(editor.contextForSuggestions(context))
         deferredSpace.observe(context)
         if selectionChanged { doubleSpace.selectionChanged(to: context) }
         editor.check(context, in: editHost)
@@ -3785,7 +3829,7 @@ private extension KeyboardViewController {
         deferredSpace = DeferredEnglishSpace()
         doubleSpace = DoubleSpaceShortcut()
         caseChoice = nil
-        typingHistory = EnglishTypingHistory()
+        typingHistory = TypingHistory()
         showTranslationActivity(applying: true)
         translationCaretTask = Task { [weak self] in
             guard let self else { return }
@@ -4419,7 +4463,7 @@ private extension KeyboardViewController {
             caseChoice = nil
             deferredSpace = DeferredEnglishSpace()
             doubleSpace = DoubleSpaceShortcut()
-            typingHistory = EnglishTypingHistory()
+            typingHistory = TypingHistory()
             playKeyFeedback()
         }
         didType()

@@ -2,6 +2,9 @@ package org.eimg.mboard.engine
 
 import kotlin.math.abs
 
+internal data class WordContext(val word: String, val previous: String? = null,
+    val earlier: String? = null, val joined: Boolean = false)
+
 /** Loaded once on the dictionary worker. Neither the engine nor its tests need Android. */
 internal class Lexicon(read: (String) -> List<String>) {
     private val myanmar = read("BurmeseWords.txt").sorted()
@@ -33,35 +36,51 @@ internal class Lexicon(read: (String) -> List<String>) {
 
     private fun continuationsFor(context: String) = nextWords[context].orEmpty() + corpus[context].orEmpty()
 
+    fun knownBurmese(word: String) = word in conversational || myanmar.binarySearch(word) >= 0
+
     fun lookup(
         at: Window, my: Boolean, shift: Shift, history: History, day: Long,
-        shortcuts: List<Shortcut> = emptyList(), deferred: Boolean = false
+        shortcuts: List<Shortcut> = emptyList(), deferred: Boolean = false, owned: WordContext? = null
     ): List<Candidate> {
-        direct(at, my, shortcuts)?.let { return it }
-        if (at.atEnd && (at.left.endsWith(' ') || deferred && !my)) {
-            val tokens = at.left.substringAfterLast('\n').trimEnd(' ').lowercase()
-                .split(' ').filter { it.isNotBlank() }
-            val one = tokens.lastOrNull() ?: return emptyList()
-            val two = tokens.takeLast(2).joinToString(" ")
-            val ranked = history.rank("", one, day, common, prediction = true)
-                .filter { it.first().isMyanmarWord() == my }
-            val choices = if (my) ranked + continuations[one].orEmpty() else {
-                ranked + continuationsFor(two).ifEmpty { continuationsFor(one) }
-            }
-            return choices.distinct().take(3).map {
+        direct(at, my, shortcuts)?.let { if (it.isNotEmpty() || owned == null) return it }
+        val spaced = at.left.endsWith(' ')
+        val next = mutableListOf<Candidate>()
+        val seen = mutableSetOf<String>()
+        if (at.atEnd && (spaced || deferred || owned != null)) {
+            val tokens = at.left.substringAfterLast('\n').trimEnd(' ').split(' ').filter { it.isNotBlank() }
+            val one = (owned?.word ?: tokens.lastOrNull())?.lowercase() ?: return emptyList()
+            val earlier = owned?.previous ?: tokens.dropLast(1).lastOrNull()?.lowercase()
+            val two = if (earlier == null) one else earlier.lowercase() + " " + one
+            val joined = !spaced && one.first().isMyanmarWord()
+            fun add(word: String, gap: Boolean) {
+                if (next.size >= 3 || !seen.add(word.lowercase())) return
                 val title = when {
-                    my || shift == Shift.OFF -> it
-                    shift == Shift.LOCKED -> it.uppercase()
-                    else -> it.replaceFirstChar(Char::uppercaseChar)
+                    word.first().isMyanmarWord() || shift == Shift.OFF -> word
+                    shift == Shift.LOCKED -> word.uppercase()
+                    else -> word.replaceFirstChar(Char::uppercaseChar)
                 }
-                Candidate(title, (if (deferred && !at.left.endsWith(' ')) " " else "") + title,
-                    kind = Offer.NEXT)
+                next += Candidate(title, (if (gap) " " else "") + title, kind = Offer.NEXT)
+            }
+            history.rank("", one, day, common, prediction = true, earlier = earlier, joined = joined)
+                .filter { it.first().isMyanmarWord() == my || it.first().isMyanmarWord() != one.first().isMyanmarWord() }
+                .forEach { add(it, !spaced && !joined) }
+            if (joined && next.size < 3) {
+                history.rank("", one, day, common, prediction = true, earlier = earlier)
+                    .filter { it.first().isLatinLetter() }.forEach { add(it, true) }
+            }
+            if (spaced || deferred) {
+                val fallback = if (my && !deferred) continuations[one].orEmpty()
+                    else continuationsFor(two).ifEmpty { continuationsFor(one) }
+                fallback.forEach { add(it, !spaced) }
+                return next
             }
         }
-        return if (my) burmese(at, history, day) else latin(at, history, day, shift)
+        val matches = if (my) burmese(at, history, day, owned) else latin(at, history, day, shift, owned)
+        return (next + matches.filter { choice -> next.none { it.title == choice.title ||
+            it.input == choice.input.drop(choice.before) } }).take(3)
     }
 
-    private fun burmese(at: Window, history: History, day: Long): List<Candidate> {
+    private fun burmese(at: Window, history: History, day: Long, owned: WordContext?): List<Candidate> {
         val run = at.left.takeLast(48).takeLastWhile { it.isMyanmarWord() }
         if (run.isEmpty() || at.right.firstOrNull()?.isMyanmarWord() == true) return emptyList()
         val found = linkedMapOf<String, Candidate>()
@@ -74,7 +93,9 @@ internal class Lexicon(read: (String) -> List<String>) {
                     found.putIfAbsent(word, Candidate(word, before = prefix.length))
                 }
             }
-            history.rank(prefix, null, day, common).forEach(::offer)
+            val runContext = owned?.takeIf { prefix == it.word }
+            history.rank(prefix, runContext?.previous, day, common, earlier = runContext?.earlier,
+                joined = runContext?.joined == true).forEach(::offer)
             for (word in burmeseRanked[run[i]].orEmpty()) {
                 if (found.size == 3) break
                 offer(word)
@@ -91,7 +112,7 @@ internal class Lexicon(read: (String) -> List<String>) {
         return found.values.take(3)
     }
 
-    private fun latin(at: Window, history: History, day: Long, shift: Shift): List<Candidate> {
+    private fun latin(at: Window, history: History, day: Long, shift: Shift, owned: WordContext?): List<Candidate> {
         val first = at.left.takeLastWhile(::part)
         if (first.isEmpty()) return emptyList()
         val last = at.right.takeWhile(::part)
@@ -111,7 +132,8 @@ internal class Lexicon(read: (String) -> List<String>) {
             if (label != token && label.lowercase() !in words.map { it.lowercase() }) words.add(label)
         }
         val prior = previousWord(left)
-        history.rank(key, prior, day, common).forEach(::add)
+        history.rank(key, owned?.previous ?: prior, day, common, earlier = owned?.earlier,
+            joined = owned?.joined == true).forEach(::add)
         typos[key]?.let(::add)
         contractions[key]?.let(::add)
         phrases.firstOrNull {

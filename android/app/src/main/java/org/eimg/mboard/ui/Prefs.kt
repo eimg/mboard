@@ -181,5 +181,5 @@ internal class Prefs(context: Context) {
     val clipboardHistory get() = flag(HISTORY, true)
     val suggest get() = flag("suggest", true)
     val autoReplace get() = flag("autoReplace")
-    val learn get() = suggest && flag("learn")
+    val learn get() = suggest && flag("learn", true)
 }

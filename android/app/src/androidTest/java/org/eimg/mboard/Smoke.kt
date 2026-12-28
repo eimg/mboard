@@ -1338,6 +1338,22 @@ class Smoke : Instrumentation() {
                     tap("Close panel")
                     expect("")
                     tap("Switch to English")
+                    // Train with two deliberate choices. Replay before the next
+                    // space and verify both deferred gaps in the real editor.
+                    for (c in "Fairway") tap(c.toString())
+                    tap("Space")
+                    for (c in "techn") tap(c.toString())
+                    tap("technology")
+                    for (c in "pag") tap(c.toString())
+                    tap("page")
+                    expect("Fairway technology page")
+                    tap("Space")
+                    for (c in "fairway") tap(c.toString())
+                    tap("technology")
+                    tap("page")
+                    expect("Fairway technology page fairway technology page")
+                    runOnMainSync { activity.field.text.clear() }
+                    expect("")
                     tap("Symbols")
                     for (c in "3+4=") tap(c.toString())
                     expect("3+4=")

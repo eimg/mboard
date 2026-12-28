@@ -133,11 +133,20 @@ class PersonalWords : MBoardActivity() {
             history.removeAllViews()
             if (!ok) history.note("Storage unavailable. Please retry.")
             if (words.isEmpty()) history.note("မှတ်သားထားသော စာလုံး မရှိသေးပါ။")
-            words.forEach { word -> history.item(action(word) {
-                AlertDialog.Builder(this).setTitle("Forget this word?")
-                    .setPositiveButton("Forget") { _, _ -> load(word) }
-                    .setNegativeButton("Cancel", null).show()
-            }) }
+            // Keep view creation bounded even with a full personal vocabulary.
+            fun showFrom(start: Int) {
+                val end = minOf(start + 64, words.size)
+                words.subList(start, end).forEach { word -> history.item(action(word) {
+                    AlertDialog.Builder(this).setTitle("Forget this word?")
+                        .setPositiveButton("Forget") { _, _ -> load(word) }
+                        .setNegativeButton("Cancel", null).show()
+                }) }
+                if (end < words.size) history.item(action("နောက်ထပ် ကြည့်ရန်") {
+                    history.removeViewAt(history.childCount - 1)
+                    showFrom(end)
+                })
+            }
+            showFrom(0)
         }
     }
 }

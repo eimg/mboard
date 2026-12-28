@@ -18,16 +18,26 @@ internal object WordStore {
     private val executor = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private var memory = History()
-    private var loaded = false
+    private var loadedFile: java.io.File? = null
+    private var unreadable = false
     private var dictionary: Lexicon? = null
     private var regionalList: Pair<RegionalLanguage, RegionalWordList>? = null
     private fun file(context: Context) = AtomicFile(context.noBackupFilesDir.resolve("personal-words"))
     private fun day() = System.currentTimeMillis() / 86400000L
 
     private fun history(context: Context): History {
-        if (!loaded) {
-            runCatching { file(context).openRead().use { memory.load(DataInputStream(it)) } }
-            loaded = true
+        val store = file(context)
+        if (store.baseFile != loadedFile) {
+            // A new application storage root must never inherit another profile.
+            memory = History()
+            unreadable = false
+            try {
+                store.openRead().use { memory.load(DataInputStream(it)) }
+            } catch (_: Exception) {
+                // Never overwrite an unreadable profile with a new word.
+                unreadable = store.baseFile.exists() || store.baseFile.resolveSibling("personal-words.bak").exists()
+            }
+            loadedFile = store.baseFile
         }
         return memory
     }
@@ -93,9 +103,13 @@ internal object WordStore {
                     val base = store.baseFile
                     val deleted = !base.exists() && !base.resolveSibling(base.name + ".bak").exists() &&
                         !base.resolveSibling(base.name + ".new").exists()
-                    if (deleted) words.clear()
+                    if (deleted) {
+                        words.clear()
+                        unreadable = false
+                    }
                     deleted
                 }
+                unreadable -> false
                 forget != null -> {
                     val changed = words.copy().apply { forget(forget) }
                     persist(app, changed, verify = true).also { if (it) memory = changed }
@@ -108,29 +122,39 @@ internal object WordStore {
     }
 
     fun record(context: Context, word: String, previous: String?, typed: Boolean, explicit: Boolean,
-        regional: RegionalLanguage? = null) {
+        regional: RegionalLanguage? = null, earlier: String? = null, joined: Boolean = false) {
         val app = context.applicationContext
         executor.execute {
             if (Prefs(app).learn) {
-                // Limit Myanmar association keys to known phrases, never personal passages.
-                val contextWord = previous?.takeIf {
-                    it.all(Char::isLatinLetter) || dictionary?.common?.contains(it) == true
+                fun eligible(token: String): Boolean {
+                    if (token.firstOrNull()?.isMyanmarWord() != true) return true
+                    return lexicon(app).knownBurmese(token)
                 }
-                history(app).learn(word, contextWord, day(), typed, explicit, regional)
+                // Do not store arbitrary continuous Burmese passages or use them as keys.
+                if (typed && !eligible(word)) return@execute
+                val prior = previous?.takeIf(::eligible)
+                val words = history(app)
+                if (unreadable) return@execute
+                words.learn(word, prior, day(), typed, explicit, regional,
+                    earlier?.takeIf(::eligible), joined)
                 persist(app)
             }
         }
     }
 
+    private fun lexicon(app: Context) = dictionary ?: Lexicon { name ->
+        app.assets.open("language/$name").bufferedReader().use { it.readLines() }
+    }.also { dictionary = it }
+
     fun lookup(context: Context, at: Window, my: Boolean, shift: Shift, saved: List<Shortcut>,
-        deferred: Boolean, allowHistory: Boolean, regional: RegionalLanguage? = null, valid: () -> Boolean, show: (List<Candidate>) -> Unit) {
+        deferred: Boolean, allowHistory: Boolean, regional: RegionalLanguage? = null, owned: WordContext? = null, valid: () -> Boolean, show: (List<Candidate>) -> Unit) {
         val app = context.applicationContext
         executor.execute {
             if (!valid()) return@execute
             val prefs = Prefs(app)
             val results = try {
                 val direct = Lexicon.direct(at, my, saved)
-                if (direct != null) direct
+                if (direct != null && (direct.isNotEmpty() || owned == null)) direct
                 else if (regional?.hasDictionary == false) emptyList()
                 else if (regional != null) {
                     val words = regionalList?.takeIf { it.first == regional }?.second ?:
@@ -140,11 +164,9 @@ internal object WordStore {
                     val ranking = if (allowHistory && prefs.learn) history(app) else History()
                     words.matches(at, ranking, regional, day())
                 } else {
-                    val lexicon = dictionary ?: Lexicon { name ->
-                        app.assets.open("language/$name").bufferedReader().use { it.readLines() }
-                    }.also { dictionary = it }
+                    val lexicon = lexicon(app)
                     val ranking = if (allowHistory && prefs.learn) history(app) else History()
-                    lexicon.lookup(at, my, shift, ranking, day(), saved, deferred)
+                    lexicon.lookup(at, my, shift, ranking, day(), saved, deferred, owned)
                 }
             } catch (_: Exception) { emptyList() }
             main.post { if (valid() && prefs.suggest) show(results) }

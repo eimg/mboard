@@ -12,6 +12,7 @@ struct LearnedWords: Codable {
         var picked: Bool?
         var personalCase: String?
         var predecessors: [String: Double]?
+        var pairs: [String: Double]?
 
         func score(at time: Date) -> Double {
             let days = max(0, time.timeIntervalSince(lastPicked)) / 86_400
@@ -26,25 +27,47 @@ struct LearnedWords: Codable {
         var personalCase = [String: String]()
     }
 
-    func ranking(for language: Language, regional: RegionalLanguage? = nil, previous: String? = nil, at time: Date = Date()) -> Ranking {
-        let context = previous.map(Completions.key)
-        var scored = [(choice: Choice, contextScore: Double, score: Double)]()
-        for choice in choices where choice.language == (regional?.rawValue ?? language.rawValue) {
+    // A single space separates two keys. A leading + marks a continuation
+    // learned without a space, which must not change the user's spacing.
+    struct Context: Equatable {
+        let last: String
+        let pair: String?
+        init(_ previous: String, earlier: String? = nil, joined: Bool = false) {
+            last = (joined ? "+" : "") + Completions.key(previous)
+            pair = earlier.map { [last] in Completions.key($0) + " " + last }
+        }
+    }
+
+    func ranking(for language: Language, regional: RegionalLanguage? = nil, previous: String? = nil,
+                 earlier: String? = nil, joined: Bool = false, prediction: Bool = false,
+                 prefix: String? = nil, at time: Date = Date()) -> Ranking {
+        let needle = prefix.map(Completions.key)
+        let context = previous.map { Context($0, earlier: earlier, joined: joined) }
+        var scored = [(choice: Choice, pair: Double, single: Double, score: Double)]()
+        for choice in choices {
+            if prediction {
+                guard choice.language == Language.english.rawValue || choice.language == Language.burmese.rawValue,
+                      let context, choice.predecessors?[context.last] != nil || context.pair.flatMap({ choice.pairs?[$0] }) != nil
+                else { continue }
+            } else if choice.language != (regional?.rawValue ?? language.rawValue) { continue }
+            if let needle, !Completions.key(choice.word).hasPrefix(needle) { continue }
             let weight = choice.score(at: time)
             guard weight >= 0.25 else { continue }
             if choice.picked == false {
-                let requiredUses = Completions.isEverydayEnglish(choice.word) ? 2 : 3
+                let requiredUses = choice.language == Language.burmese.rawValue || Completions.isEverydayEnglish(choice.word) ? 2 : 3
                 guard (choice.typedCount ?? 0) >= requiredUses else { continue }
             }
-            let association = context.flatMap { choice.predecessors?[$0] } ?? 0
-            let local = association * weight / choice.weight
-            scored.append((choice, local >= 0.45 ? local : 0, weight))
+            let factor = weight / choice.weight
+            let single = (context.flatMap { choice.predecessors?[$0.last] } ?? 0) * factor
+            let pair = (context?.pair.flatMap { choice.pairs?[$0] } ?? 0) * factor
+            if prediction && max(single, pair) < 0.25 { continue }
+            scored.append((choice, pair >= 0.25 ? pair : 0, single >= 0.25 ? single : 0, weight))
         }
         scored.sort {
-            ($0.contextScore, $0.score, $0.choice.lastPicked) > ($1.contextScore, $1.score, $1.choice.lastPicked)
+            ($0.pair, $0.single, $0.score, $0.choice.lastPicked) > ($1.pair, $1.single, $1.score, $1.choice.lastPicked)
         }
         var result = Ranking()
-        for (choice, _, _) in scored {
+        for (choice, _, _, _) in scored {
             result.words.append(choice.word)
             if let spelling = choice.personalCase { result.personalCase[Completions.key(choice.word)] = spelling }
         }
@@ -56,7 +79,9 @@ struct LearnedWords: Codable {
     }
 
     mutating func record(_ word: String, language: Language, regional: RegionalLanguage? = nil, previous: String? = nil,
-                         typed: Bool = false, intentionalCase: Bool = false, at time: Date = Date()) {
+                         earlier: String? = nil, joined: Bool = false, typed: Bool = false, intentionalCase: Bool = false, at time: Date = Date()) {
+        guard !word.isEmpty, word.unicodeScalars.count <= 48, !word.contains(where: { $0.isWhitespace }) else { return }
+        if typed && language == .burmese && !Completions.knownBurmese(word) { return }
         let key = Completions.key(word)
         // Repeated slips shouldn't train away their correction. An explicitly
         // capitalized name (such as Teh) or a suggestion tap can still qualify.
@@ -65,18 +90,23 @@ struct LearnedWords: Codable {
         let index = choices.firstIndex { $0.language == (regional?.rawValue ?? language.rawValue) && Completions.key($0.word) == key }
         let old = index.map { choices.remove(at: $0) }
         let priorScore = old?.score(at: time) ?? 0
-        let increment = typed ? 0.3 : 1.0
-        var contexts = old?.predecessors?.mapValues { $0 * priorScore / (old?.weight ?? 1) } ?? [:]
-        if let previous, language == .english {
-            let predecessor = Completions.key(previous)
-            contexts[predecessor, default: 0] += increment
-            if contexts.count > 6, let weakest = contexts.min(by: { $0.value < $1.value }) {
-                contexts.removeValue(forKey: weakest.key)
-            }
+        let increment = typed ? 0.3 : (intentionalCase ? 1.5 : 1.0)
+        let factor = priorScore / (old?.weight ?? 1)
+        var contexts = old?.predecessors?.mapValues { $0 * factor } ?? [:]
+        var pairs = old?.pairs?.mapValues { $0 * factor } ?? [:]
+        if regional == nil, let previous, Self.eligible(previous) {
+            let context = Context(previous, earlier: earlier.flatMap { Self.eligible($0) ? $0 : nil }, joined: joined)
+            contexts[context.last, default: 0] += increment
+            if let pair = context.pair { pairs[pair, default: 0] += increment }
         }
-        if choices.count >= 256,
-           let weakest = choices.indices.min(by: { choices[$0].score(at: time) < choices[$1].score(at: time) }) {
-            choices.remove(at: weakest)
+        if choices.count >= 4096 {
+            // Prefer established words over single, unconfirmed typing runs.
+            func value(_ item: Choice) -> Double {
+                item.score(at: time) * (item.picked == false && (item.typedCount ?? 0) < 2 ? 0.25 : 1)
+            }
+            if let weakest = choices.indices.min(by: { value(choices[$0]) < value(choices[$1]) }) {
+                choices.remove(at: weakest)
+            }
         }
         // Bound persisted counts before adding. A damaged Int.max would
         // otherwise overflow before the saturation check can run.
@@ -85,14 +115,43 @@ struct LearnedWords: Codable {
         choices.append(Choice(word: word, language: (regional?.rawValue ?? language.rawValue), weight: priorScore + increment, lastPicked: time,
                               typedCount: min(255, previousCount + (typed ? 1 : 0)), picked: hasPick,
                               personalCase: intentionalCase ? word : old?.personalCase,
-                              predecessors: contexts.isEmpty ? nil : contexts))
+                              predecessors: contexts.isEmpty ? nil : contexts, pairs: pairs.isEmpty ? nil : pairs))
+        if previous != nil {
+            bound(\.predecessors, limit: 8192, time: time)
+            bound(\.pairs, limit: 4096, time: time)
+        }
+    }
+
+    private static func eligible(_ word: String) -> Bool {
+        guard !word.isEmpty, word.unicodeScalars.count <= 48 else { return false }
+        return word.allSatisfy(EnglishToken.part) || Completions.knownBurmese(word)
+    }
+
+    private mutating func bound(_ path: WritableKeyPath<Choice, [String: Double]?>, limit: Int, time: Date) {
+        let count = choices.reduce(0) { $0 + ($1[keyPath: path]?.count ?? 0) }
+        guard count > limit else { return }
+        var entries = [(index: Int, key: String, score: Double)]()
+        for i in choices.indices {
+            guard let links = choices[i][keyPath: path] else { continue }
+            let factor = choices[i].score(at: time) / choices[i].weight
+            for (key, weight) in links { entries.append((i, key, weight * factor)) }
+        }
+        // Evict in batches so a full table does not require sorting on every write.
+        for entry in entries.sorted(by: { $0.score < $1.score }).prefix(count - limit + limit / 32) {
+            choices[entry.index][keyPath: path]?.removeValue(forKey: entry.key)
+        }
     }
 
     mutating func forget(_ word: String, language: Language, regional: RegionalLanguage? = nil) {
         let key = Completions.key(word)
         choices.removeAll { $0.language == (regional?.rawValue ?? language.rawValue) && Completions.key($0.word) == key }
-        if language == .english {
-            for index in choices.indices { choices[index].predecessors?.removeValue(forKey: key) }
+        guard regional == nil else { return }
+        for index in choices.indices {
+            choices[index].predecessors?.removeValue(forKey: key)
+            choices[index].predecessors?.removeValue(forKey: "+" + key)
+            choices[index].pairs = choices[index].pairs?.filter { link, _ in
+                !link.split(separator: " ").contains { $0 == key || $0 == "+" + key }
+            }
         }
     }
 }
@@ -153,24 +212,30 @@ final class LearnedWordStore: @unchecked Sendable {
         defaults.removeObject(forKey: legacyKey)
     }
 
-    func ranked(for language: Language) async -> [String] {
-        await ranking(for: language).words
-    }
-
-    func ranking(for language: Language, regional: RegionalLanguage? = nil, previous: String? = nil) async -> LearnedWords.Ranking {
+    func snapshot() async -> LearnedWords {
         await withCheckedContinuation { continuation in
             Self.queue.async {
-                let result = self.withStorage(fallback: LearnedWords.Ranking()) {
-                    try self.load(from: $0).ranking(for: language, regional: regional, previous: previous)
-                }
+                let result = self.withStorage(fallback: LearnedWords()) { try self.load(from: $0) }
                 continuation.resume(returning: result)
             }
         }
     }
 
+    func ranked(for language: Language) async -> [String] {
+        await ranking(for: language).words
+    }
+
+    func ranking(for language: Language, regional: RegionalLanguage? = nil,
+                 previous: String? = nil) async -> LearnedWords.Ranking {
+        await snapshot().ranking(for: language, regional: regional, previous: previous)
+    }
+
     func record(_ word: String, language: Language, regional: RegionalLanguage? = nil, previous: String? = nil,
-                typed: Bool = false, intentionalCase: Bool = false) {
-        update { $0.record(word, language: language, regional: regional, previous: previous, typed: typed, intentionalCase: intentionalCase) }
+                earlier: String? = nil, joined: Bool = false, typed: Bool = false, intentionalCase: Bool = false) {
+        update {
+            $0.record(word, language: language, regional: regional, previous: previous, earlier: earlier,
+                      joined: joined, typed: typed, intentionalCase: intentionalCase)
+        }
     }
 
     typealias Completion = @MainActor @Sendable (Bool) -> Void

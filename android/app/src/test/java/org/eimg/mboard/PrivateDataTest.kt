@@ -1401,7 +1401,7 @@ class PrivateDataTest {
         }
     }
 
-    @Test fun learningRequiresOptInAndBothEraseActionsPersist() {
+    @Test fun learningDefaultsOnRespectsOptOutAndBothEraseActionsPersist() {
         val prefs = Prefs(app)
         fun entries(forget: String? = null, clear: Boolean = false, expectedSuccess: Boolean = true): List<String> {
             var words: List<String>? = null
@@ -1410,6 +1410,8 @@ class PrivateDataTest {
             return words!!
         }
         val file = app.noBackupFilesDir.resolve("personal-words")
+        assertTrue(prefs.learn)
+        prefs.set("learn", false)
         assertFalse(prefs.learn)
         WordStore.record(app, "Example", null, true, false)
         assertTrue(entries().isEmpty())

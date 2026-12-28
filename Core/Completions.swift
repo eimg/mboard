@@ -264,17 +264,29 @@ struct DeferredEnglishSpace {
 
 /// Owns only a contiguous run of verified key insertions. A separator stages
 /// the word until the next input so deleting it immediately cancels learning.
-struct EnglishTypingHistory {
+struct TypingHistory {
     struct Entry {
         let word: String
         let previous: String?
         let intentionalCase: Bool
+        var earlier: String?
+        var joined = false
+        var language: Language {
+            word.unicodeScalars.first.map(Language.isBurmeseWordScalar) == true ? .burmese : .english
+        }
     }
     private var anchor: HostContext?
-    private var current: Entry?
+    private(set) var current: Entry?
+    func entry(at context: HostContext) -> Entry? { anchor == context ? current : nil }
     private var picked = false
     private var separator: Character?
     var awaitsSettlement: Bool { current != nil && separator != nil && separator != "." && separator != ":" && !picked }
+
+    mutating func completed(at context: HostContext) -> Entry? {
+        guard anchor == context, !picked else { return nil }
+        picked = true
+        return current
+    }
 
     mutating func settled(at context: HostContext) -> Entry? {
         guard anchor == context, awaitsSettlement else { return nil }
@@ -294,11 +306,41 @@ struct EnglishTypingHistory {
     mutating func accepted(_ word: String, from before: HostContext, to after: HostContext, asNextWord: Bool = false) -> String? {
         observe(before)
         let previous = asNextWord ? current?.word : current?.previous
-        current = Entry(word: word, previous: previous, intentionalCase: false)
+        let earlier = asNextWord ? current?.previous : current?.earlier
+        let joined = asNextWord ? before.before?.last != " " && after.before?.hasSuffix(" " + word) != true
+                                : current?.joined == true
+        current = Entry(word: word, previous: previous, intentionalCase: false, earlier: earlier, joined: joined)
         picked = true
         separator = nil
         anchor = after
         return previous
+    }
+
+    // Composition can reorder scalars. Only keep a run started here when the
+    // visible change accounts for exactly the owned keys (plus a mark placeholder).
+    mutating func composed(_ key: String, from before: HostContext, to after: HostContext) {
+        observe(before)
+        let starts = picked || separator != nil || current == nil
+        let old = starts ? "" : current?.word ?? ""
+        guard before.document != nil, before.document == after.document,
+              before.selection?.isEmpty != false, before.after?.isEmpty != false,
+              after.selection?.isEmpty != false, after.after?.isEmpty != false,
+              let left = before.before, let result = after.before, left.hasSuffix(old),
+              !starts || picked || left.isEmpty || left.last?.isWhitespace == true,
+              result.utf8.starts(with: left.dropLast(old.count).utf8) else { self = Self(); return }
+        let text = String(result.unicodeScalars.dropFirst(left.unicodeScalars.count - old.unicodeScalars.count))
+        let expected = (old + key).unicodeScalars.filter { $0.value != 0x200C }
+        guard expected.count <= 48, expected.allSatisfy(Language.isBurmeseWordScalar),
+              text.unicodeScalars.filter({ $0.value != 0x200C }).sorted() == expected.sorted() else {
+            self = Self()
+            return
+        }
+        let joined = starts ? left.last != " " && picked : current?.joined == true
+        current = Entry(word: text, previous: starts ? current?.word : current?.previous,
+                        intentionalCase: false, earlier: starts ? current?.previous : current?.earlier, joined: joined)
+        separator = nil
+        picked = false
+        anchor = after
     }
 
     mutating func deleted(from before: HostContext, to after: HostContext) {
@@ -309,7 +351,7 @@ struct EnglishTypingHistory {
         anchor = after
         if separator != nil { separator = nil; return }
         let shorter = String(entry.word.dropLast())
-        current = shorter.isEmpty ? nil : Entry(word: shorter, previous: entry.previous, intentionalCase: entry.intentionalCase)
+        current = shorter.isEmpty ? nil : Entry(word: shorter, previous: entry.previous, intentionalCase: entry.intentionalCase, earlier: entry.earlier, joined: entry.joined)
         picked = false
     }
 
@@ -323,6 +365,7 @@ struct EnglishTypingHistory {
             && (picked || Language.english.needsWordSpace(before: String(key), at: before))
         guard text.count == 1 || startsAfterSpace else { self = Self(); return nil }
         if startsAfterSpace { separator = " " }
+        let earlier = current?.previous
         let boundary = separator
         let previous = boundary == " " ? current?.word : nil
         var completed: Entry?
@@ -337,10 +380,12 @@ struct EnglishTypingHistory {
             guard let token = EnglishToken(before: after.before ?? "", after: after.after ?? ""),
                   token.right.isEmpty, token.left == word else { self = Self(); return completed }
             current = Entry(word: word, previous: current?.previous ?? previous,
-                            intentionalCase: current?.intentionalCase ?? !automaticInitial)
+                            intentionalCase: current?.intentionalCase ?? !automaticInitial,
+                            earlier: current?.earlier ?? (previous == nil ? nil : earlier))
             picked = false
-        } else if let entry = current, let last = entry.word.last, EnglishToken.isLetter(last),
-                  key.isWhitespace || ".,!?;:".contains(key) {
+        } else if let entry = current, let last = entry.word.last,
+                  EnglishToken.isLetter(last) || entry.language == .burmese,
+                  key.isWhitespace || ".,!?;:၊။".contains(key) {
             separator = key
         } else { self = Self() }
         return completed
@@ -541,6 +586,10 @@ enum Completions {
     static func isEverydayEnglish(_ word: String) -> Bool { everydayEnglish.contains(key(word)) }
 
     private static let conversationalWords = Set(bundledWords("conversational"))
+    static func knownBurmese(_ word: String) -> Bool {
+        conversationalWords.contains(word) || BurmeseWordList.shared.contains(word)
+    }
+
     private static let burmeseRanked = Dictionary(grouping: bundledWords("BurmeseRanked")) {
         $0.unicodeScalars.first!
     }

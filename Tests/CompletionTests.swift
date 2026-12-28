@@ -118,15 +118,85 @@ final class CompletionTests: XCTestCase {
         }
     }
 
+    func testPersonalContinuationsSurviveReloadAndForgetEveryPosition() throws {
+        var history = LearnedWords()
+        for _ in 0..<8 {
+            history.record("Department", language: .english, previous: "Technology", earlier: "Information")
+        }
+        for _ in 0..<3 {
+            history.record("Technology", language: .english, previous: "Fairway", typed: true, intentionalCase: true)
+        }
+        history.record("Page", language: .english, previous: "Technology", earlier: "Fairway")
+        history.record("မှာ", language: .burmese, previous: "Page", earlier: "Technology")
+        history.record("meeting", language: .english, previous: "ဒီနေ့")
+        history.record("သွားမယ်", language: .burmese, previous: "ကျောင်း", joined: true)
+        history = try JSONDecoder().decode(LearnedWords.self, from: JSONEncoder().encode(history))
+        func predict(_ last: String, _ prior: String? = nil, joined: Bool = false) -> [String] {
+            history.ranking(for: .english, previous: last, earlier: prior, joined: joined, prediction: true).words
+        }
+        XCTAssertEqual(predict("fairway"), ["Technology"])
+        XCTAssertEqual(predict("Technology", "FAIRWAY").first, "Page")
+        XCTAssertEqual(predict("Technology").first, "Department")
+        XCTAssertEqual(predict("Page"), ["မှာ"])
+        XCTAssertEqual(predict("ဒီနေ့"), ["meeting"])
+        XCTAssertEqual(predict("ကျောင်း", joined: true), ["သွားမယ်"])
+        XCTAssertTrue(predict("ကျောင်း").isEmpty)
+        history.forget("Fairway", language: .english)
+        XCTAssertEqual(predict("Technology", "Fairway").first, "Department")
+        history.forget("Page", language: .english)
+        XCTAssertTrue(predict("Page", "Technology").isEmpty)
+        XCTAssertFalse(String(decoding: try JSONEncoder().encode(history), as: UTF8.self).lowercased().contains("page"))
+    }
+
+    func testBurmeseRunsAndMixedPredictionsOnlyLearnVerifiedBoundaries() throws {
+        let document = UUID()
+        func at(_ left: String) -> HostContext { HostContext(document: document, before: left, after: "", selection: nil) }
+        var tracker = TypingHistory()
+        _ = tracker.accepted("Page", from: at("Pa"), to: at("Page"))
+        _ = tracker.inserted(" ", from: at("Page"), to: at("Page "))
+        tracker.composed("က", from: at("Page "), to: at("Page က"))
+        tracker.composed("ု", from: at("Page က"), to: at("Page ကု"))
+        tracker.composed("ိ", from: at("Page ကု"), to: at("Page ကို"))
+        _ = tracker.inserted(" ", from: at("Page ကို"), to: at("Page ကို "))
+        let run = try XCTUnwrap(tracker.settled(at: at("Page ကို ")))
+        XCTAssertEqual(run.word, "ကို")
+        XCTAssertEqual(run.previous, "Page")
+        XCTAssertFalse(run.joined)
+        var words = LearnedWords()
+        for _ in 0..<3 {
+            words.record(run.word, language: run.language, previous: run.previous, typed: true)
+            words.record("ကျောင်းကျောင်းကျောင်း", language: .burmese, typed: true)
+        }
+        XCTAssertEqual(words.ranked(for: .burmese), ["ကို"])
+        func predict(_ word: String, spaced: Bool = false) -> [String] {
+            NextWordContext.personal(in: words, after: word, earlier: nil,
+                spaced: spaced, shift: false, allCaps: false).map(\.suffix)
+        }
+        XCTAssertEqual(predict("Page"), [" ကို"])
+        XCTAssertEqual(predict("Page", spaced: true), ["ကို"])
+        words.record("meeting", language: .english, previous: "ဒီနေ့")
+        XCTAssertEqual(predict("ဒီနေ့"), [" meeting"])
+        _ = tracker.accepted("ကျောင်း", from: at("ကျ"), to: at("ကျောင်း"))
+        tracker.composed("သ", from: at("ကျောင်း"), to: at("ကျောင်းသ"))
+        let prior = tracker.accepted("သွားမယ်", from: at("ကျောင်းသ"), to: at("ကျောင်းသွားမယ်"))
+        XCTAssertEqual(prior, "ကျောင်း")
+        XCTAssertEqual(tracker.current?.joined, true)
+        words.record("သွားမယ်", language: .burmese, previous: prior, joined: true)
+        XCTAssertEqual(predict("ကျောင်း"), ["သွားမယ်"])
+        tracker.composed("က", from: at("outside"), to: at("outsideက"))
+        XCTAssertNil(tracker.current)
+    }
+
     func testNextWordPicksLearnOnlyKeyboardOwnedPredecessors() {
         let document = UUID()
         func at(_ left: String) -> HostContext { HostContext(document: document, before: left, after: nil, selection: nil) }
-        var history = EnglishTypingHistory()
+        var history = TypingHistory()
         _ = history.inserted("a", from: at(""), to: at("a"))
         _ = history.inserted(" ", from: at("a"), to: at("a "))
         XCTAssertEqual(history.settled(at: at("a "))?.word, "a")
         XCTAssertEqual(history.accepted("lot", from: at("a "), to: at("a lot"), asNextWord: true), "a")
         XCTAssertEqual(history.accepted("of", from: at("a lot"), to: at("a lot of"), asNextWord: true), "lot")
+        XCTAssertEqual(history.current?.earlier, "a")
         XCTAssertNil(history.accepted("for", from: at("thank you "), to: at("thank you for"), asNextWord: true))
         XCTAssertNil(history.finish())
     }
@@ -276,9 +346,9 @@ final class CompletionTests: XCTestCase {
     func testLearningTracksOwnedKeysBoundariesAndUndo() {
         let doc = UUID()
         func context(_ text: String) -> HostContext { HostContext(document: doc, before: text, after: "", selection: nil) }
-        var tracker = EnglishTypingHistory()
+        var tracker = TypingHistory()
         var buffer = "pasted "
-        var entries = [EnglishTypingHistory.Entry]()
+        var entries = [TypingHistory.Entry]()
         func type(_ keys: String) {
             for key in keys {
                 let before = context(buffer)

@@ -10,7 +10,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "Dictionary/eng_sentences_CC0.tsv.bz2"
 SHA256 = "c2e2edd063a31cbbc8e416a4858225e934bbb0afff485031821e59f230ccf1ca"
-OUTPUT = ROOT / "Core/Resources/EnglishNextWords.tsv"
+OUTPUTS = (ROOT / "Core/Resources/EnglishNextWords.tsv",
+           ROOT / "android/app/src/main/assets/language/EnglishNextWords.tsv")
 WORD = re.compile(r"([A-Za-z]+(?:'[A-Za-z]+)*)([.,?!:;]?)")
 
 
@@ -47,6 +48,11 @@ using usually very visit wait walk want was wasn't watch water way ways we we'll
 week weekend weeks well went were weren't what what's when where whether which while who
 whole why will wish with without won't word words work working works world would wouldn't
 write year years yes yesterday yet you you'd you'll you're you've young your yourself
+account address answer appointment available book booking building busy business class classes
+client company contact customer date delivery details email event feedback file friday link
+location monday online order page payment photos post project report saturday schedule share
+shop sunday support technology thursday training tuesday update video wednesday welcome website
+window zoom
 """.split())
 
 
@@ -75,7 +81,9 @@ def build():
     rows = []
     for context, following in sorted(counts.items()):
         ranked = sorted(following, key=lambda word: (-following[word], word))
-        words = [word for word in ranked if following[word] >= 5 and word in VOCABULARY][:3]
+        # Two preceding words give a more specific but less frequent context.
+        minimum = 4 if " " in context else 5
+        words = [word for word in ranked if following[word] >= minimum and word in VOCABULARY][:3]
         if words:
             rows.append("\t".join([context, *words]) + "\n")
     return "".join(rows).encode("utf-8")
@@ -86,8 +94,9 @@ if __name__ == "__main__":
     parser.add_argument("--check", action="store_true", help="verify the bundled table")
     args = parser.parse_args()
     data = build()
-    if args.check:
-        if OUTPUT.read_bytes() != data:
-            parser.exit(1, "Bundled English next-word table differs. Regenerate and review it.\n")
-    else:
-        OUTPUT.write_bytes(data)
+    for output in OUTPUTS:
+        if args.check:
+            if output.read_bytes() != data:
+                parser.exit(1, f"{output} differs. Regenerate and review the English next-word table.\n")
+        else:
+            output.write_bytes(data)

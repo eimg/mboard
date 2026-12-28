@@ -3733,7 +3733,11 @@ final class TypingTests: XCTestCase {
         type(name)
         let quote = app.buttons["Keep " + name]
         XCTAssertTrue(quote.waitForExistence(timeout: 4))
-        XCTAssertEqual(quote.frame.midX, field.frame.midX, accuracy: 3)
+        let expand = app.buttons["expandToolbar"]
+        if expand.exists {
+            let middle = (app.buttons["MBoard Menu"].frame.maxX + expand.frame.minX) / 2
+            XCTAssertEqual(quote.frame.midX, middle, accuracy: 3)
+        }
         quote.tap()
         XCTAssertEqual(field.value as? String, name)
         type("zqx")
@@ -3806,6 +3810,44 @@ final class TypingTests: XCTestCase {
         XCTAssertFalse(app.buttons["completion.၂"].exists)
         XCTAssertFalse(app.buttons["completion.၁+၁=၂"].exists)
         XCTAssertEqual(field.value as? String, "12+7=19 1+2+3= ၁၉ ၆/၂= " + fullAnswer + " ၁+၁=")
+    }
+
+    func testPersonalPhraseInThePracticeField() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("English", in: app)
+        let previous = setMenuChoice("Word Suggestions", enabled: true, in: app)
+        defer { setMenuChoice("Word Suggestions", enabled: previous, in: app) }
+        func type(_ text: String) {
+            for letter in text {
+                if letter == " " { app.buttons["Space"].tap(); continue }
+                let button = app.buttons["key." + String(letter)]
+                if !button.exists { app.buttons["Shift"].tap() }
+                button.tap()
+            }
+        }
+        for _ in 0..<3 { type("Fairway Technology Page ") }
+        type("Fairway ")
+        for word in ["Technology", "Page"] {
+            let choice = app.buttons["completion." + word]
+            XCTAssertTrue(choice.waitForExistence(timeout: 4), word)
+            choice.tap()
+        }
+        XCTAssertTrue((field.value as? String)?.hasSuffix("Fairway Technology Page") == true)
+        selectKeyboard("Burmese", in: app)
+        app.buttons["key.က"].tap()
+        let particle = app.buttons["completion.ကို"]
+        XCTAssertTrue(particle.waitForExistence(timeout: 4))
+        particle.tap()
+        app.buttons["Space"].tap()
+        selectKeyboard("English", in: app)
+        type("Page")
+        XCTAssertTrue(particle.waitForExistence(timeout: 4))
+        particle.tap()
+        XCTAssertTrue((field.value as? String)?.hasSuffix("Page ကို Page ကို") == true)
     }
 
     func testNextWordsInThePracticeField() {

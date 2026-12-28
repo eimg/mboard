@@ -4,6 +4,8 @@ The current answers cover org.eimg.mboard 0.8.0 (27). The earlier 0.4.2 (11) dec
 
 ## Release review
 
+For the next update, verify default-on local learning and upgrades with an explicit opt-out. Check that English, Burmese and mixed-language associations stay on device and that Forget and Clear remove them. Publish the updated [privacy text](web/privacy.html) with the change.
+
 For 0.8.6 (29), review the selected relationship and preview sent by Quick Reply, relationship changes and Regenerate. Check BYOK key transmission for testing, saved model refresh, quota checks and inference. Review billing, retention and sharing with each supported provider against the [privacy policy](web/privacy.html). Keep keys and invitations out of public examples.
 
 For 0.8.5 (28), check the direct toolbar shortcuts against the [Pro disclosure](web/privacy.html). In Pro Mode, Translate sends the verified draft, Voice Instruction starts recording, and Refine waits for a style selection. Opening Language Tools alone keeps the draft local.

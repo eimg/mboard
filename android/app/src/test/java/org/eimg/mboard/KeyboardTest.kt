@@ -1982,6 +1982,39 @@ class KeyboardTest {
         assertEquals(listOf("Helcanary"), learnedWords())
     }
 
+    @Test fun personalPredictionsChainAcrossTypedAndAcceptedWords() = withLearning {
+        prefs.myanmar = false
+        val field = start()
+        fun type(text: String) {
+            for (letter in text) tap(if (letter == ' ') "Space" else letter.toString())
+        }
+        repeat(3) { type(if (it == 0) "Fairway technology page " else "fairway technology page ") }
+        type("fairway ")
+        awaitSuggestion("technology")
+        tap("technology")
+        awaitSuggestion("page")
+        tap("page")
+        assertTrue(field.text.endsWith("fairway technology page"))
+    }
+
+    @Test fun personalPredictionsLearnMixedTypingAndIgnoreAnImmediatelyDeletedPick() = withLearning {
+        prefs.myanmar = false
+        val field = start()
+        tap("H", "e", "l")
+        awaitSuggestion("Hello")
+        tap("Hello", "Delete")
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(750, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertTrue(learnedWords().isEmpty())
+        tap("Space", "p", "a", "g", "e", "Switch to Burmese", "က", "ု", "ိ", "Space")
+        assertTrue(field.text.endsWith("page ကို "))
+        tap("Switch to English", "P", "a", "g", "e", "Switch to Burmese", "က", "ိ", "ု", "Space")
+        assertTrue("ကို" in learnedWords())
+        tap("Switch to English", "P", "a", "g", "e", "Space")
+        awaitSuggestion("ကို")
+        tap("ကို")
+        assertTrue(field.text.endsWith("Page ကို"))
+    }
+
     @Test fun selectedSuggestionSeparatesTheNextAlternateExactlyOnce() {
         prefs.myanmar = false
         prefs.set("alternates", 2)

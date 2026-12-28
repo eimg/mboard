@@ -82,7 +82,7 @@ The builder checks every priority against the shipped vocabulary. Five MBoard pr
 
 At a word end the keyboard checks up to 40 scalars of adjacent text. It prefers the longest prefix that can be completed and tries progressively shorter suffixes for unspaced text. For example, အိၣ်တ can continue an existing compound. In ကညီတ the final တ can start a fresh suggestion. Mark sequences must match exactly. iOS appends the missing scalars and Android verifies and replaces the matching prefix as a unit. Changing keyboards discards stale suggestions.
 
-The keyboard keeps only the most recent extra dictionary in its cache. Accepted completions can move up within their language under the existing learning controls. One accepted choice can affect the order on either platform. Android Word learning starts off. The keyboards never learn an arbitrary passage as a new regional word. Clear Learned Words includes these choices.
+The keyboard keeps only the most recent extra dictionary in its cache. Accepted completions can move up within their language under the existing learning controls. One accepted choice can affect the order on either platform. Suggestions and on-device learning default to on. Android keeps an explicit opt-out. The keyboards never learn an arbitrary passage as a new regional word. Clear Learned Words includes these choices.
 
 ### Offline sanity check
 

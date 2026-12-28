@@ -317,11 +317,11 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         if (onlinePhrase) closePanel() else anchored = null
     }
 
-    private fun clearInteractions(keepSpeech: Boolean = false, keepUndo: Boolean = false) {
+    private fun clearInteractions(keepSpeech: Boolean = false, keepUndo: Boolean = false, preserveWords: Boolean = false) {
         expandedToolbar = false
         if (!keepSpeech) closePanel()
         surface?.cancelTouch()
-        writing?.clear()
+        writing?.clear(preserveWords = preserveWords)
         spaces.clear()
         if (!keepUndo) edits.forget()
         previousTap = null
@@ -1267,7 +1267,8 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             }
             Command.ENTER -> {
                 lowerIAt = null
-                writing?.clear()
+                writing?.finishLine()
+                if (editor.epoch != epoch) return
                 edits.forget()
                 if (!session.finish() || !editor.usable) return
                 sendReturn()
@@ -1367,6 +1368,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             (prefs.alternates == 2 || my && prefs.alternates == 1)
         session.type(value, prefs.correctAA && rules.prose, at?.left.orEmpty(), mayReviseWa = canRevise,
             allowDigits = my && layer == Layer.LETTERS && rules.prose && at?.collapsed == true)
+        if (my && at != null && editor.epoch == epoch) writing?.composed(at, value, spaced)
         if (canRevise && editor.epoch == epoch) {
             // Verify the actual delta, including reordered Burmese and an inserted gap.
             // A filtered tap can leave a pre-existing identical suffix at the caret.
@@ -1397,7 +1399,8 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             destination == currentLanguage || destination !in languages) return
         if (!session.finish()) return
         detachSpeech()
-        clearInteractions(keepSpeech = listening != null || pendingPhrase != null)
+        clearInteractions(keepSpeech = listening != null || pendingPhrase != null,
+            preserveWords = session.regional == null && destination.regional == null)
         my = destination.my
         session.regional = destination.regional
         if (rules.prose) prefs.saveLayout(destination)

@@ -59,9 +59,30 @@ class LexiconTest {
         assertEquals(" you", deferred.first().input)
     }
 
+    @Test fun personalContextsPrioritizeTheWholePhraseAndRememberSpacing() {
+        repeat(8) { history.learn("Department", "Technology", 30, earlier = "Information") }
+        history.learn("Page", "Technology", 30, earlier = "Fairway")
+        history.learn("ကို", "Page", 30, earlier = "Technology")
+        history.learn("meeting", "ဒီနေ့", 30)
+        history.learn("သွားမယ်", "ကျောင်း", 30, joined = true)
+        assertEquals("Page", query("Fairway Technology ").first())
+        assertEquals("Department", query("Technology ").first())
+        assertEquals("ကို", query("Technology Page ").first())
+        assertEquals("meeting", query("ဒီနေ့ ", true).first())
+        val joined = dictionary.lookup(at("ကျောင်း"), true, Shift.OFF, history, 30,
+            owned = WordContext("ကျောင်း")).first()
+        assertEquals(Offer.NEXT, joined.kind)
+        assertEquals("သွားမယ်", joined.input)
+        assertFalse("သွားမယ်" in query("ကျောင်း ", true))
+        history.forget("Fairway")
+        assertEquals("Department", query("Fairway Technology ").first())
+        history.forget("Page")
+        assertFalse("ကို" in query("Technology Page "))
+    }
+
     @Test fun burmeseContinuationsUseKnownPhrasesAndConfirmedChoices() {
         val rows = File("src/main/assets/language/BurmeseNextWords.tsv").readLines().map { it.split('\t') }
-        assertEquals(28, rows.map { it.first() }.distinct().size)
+        assertEquals(rows.size, rows.map { it.first() }.distinct().size)
         for (row in rows) {
             assertTrue(row.all { it in dictionary.common })
             assertEquals(row.drop(1), query(row.first() + " ", true))
@@ -233,10 +254,10 @@ class LexiconTest {
         assertEquals(history.names, restored.names)
         restored.forget("MyWord")
         assertEquals(listOf("MyOther"), restored.names)
-        for (i in 0..300) {
-            restored.learn("name" + ('a' + i / 26) + ('a' + i % 26), null, 31, explicit = true)
+        for (i in 0..4096) {
+            restored.learn("name" + ('a' + i / 676) + ('a' + i / 26 % 26) + ('a' + i % 26), null, 31, explicit = true)
         }
-        assertEquals(256, restored.names.size)
+        assertEquals(4096, restored.names.size)
         restored.clear()
         assertTrue(restored.names.isEmpty())
     }
