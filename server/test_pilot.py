@@ -278,6 +278,35 @@ class PrivatePilot(unittest.TestCase):
             with self.assertRaises(ValueError):
                 pilot.quick_replies(json.dumps(invalid), "fixture")
 
+    def test_full_minute_with_maximum_draft_and_overflow(self):
+        audio = bytes(60 * 32000)
+        draft = "က" + "🙂" * 9999
+
+        def request(clip, text):
+            body = dict(op="intent", cloud=True, draft=text, audio=base64.b64encode(clip).decode())
+            return self.post(json.dumps(body).encode()).status_code
+
+        # Silence exercises the signed upload without invoking either model.
+        self.assertEqual(request(audio, draft), 200)
+        self.assertEqual(request(audio + bytes(2), draft), 400)
+        self.assertEqual(request(audio[:-1], draft), 400)
+        self.assertEqual(request(audio, draft + "a"), 400)
+        self.state.client.post.assert_not_awaited()
+        # A large rewrite needs room for the entire output, with a larger
+        # hold when provider usage is missing. No draft may be truncated.
+        self.state.routes = {(pilot.MODEL, "digitalocean")}
+        self.state.fresh = time.monotonic() + 60
+        self.state.client.post.return_value = SimpleNamespace(
+            raise_for_status=lambda: None,
+            json=lambda: {"choices": [{"finish_reason": "stop", "message": {"content": draft}}]},
+        )
+        rewrite = dict(op="style", style="Proofread", draft=draft)
+        self.assertEqual(self.post(json.dumps(rewrite).encode()).json()["text"], draft)
+        self.assertGreater(self.state.client.post.await_args.kwargs["json"]["max_tokens"], 4096)
+        self.assertGreater(self.db.execute("SELECT amount FROM budget").fetchone()[0], pilot.WRITING_HOLD)
+        with self.assertRaises(ValueError):
+            pilot.validated_text(draft + "a", "fixture")
+
     def test_writing_preference_is_scoped_to_the_final_user_message(self):
         self.state.routes = {(pilot.MODEL, "digitalocean")}
         self.state.fresh = time.monotonic() + 60

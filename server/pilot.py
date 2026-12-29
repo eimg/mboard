@@ -29,7 +29,10 @@ import refine
 import speech
 from enrollment import PAUSED, RECOVERY_SEATS, Access, Activation, Grant, digest
 from settings import CONFIG
-from voice_schema import MODEL, SPEECH_MODEL, SYSTEM, TASKS, TRANSLATIONS, REQUEST, KeyTest, Payload, PersonalRequest
+from voice_schema import (
+    MAX_DRAFT, MAX_PCM, MODEL, SPEECH_MODEL, SYSTEM, TASKS, TRANSLATIONS, REQUEST,
+    KeyTest, Payload, PersonalRequest,
+)
 
 ROOT = byok.ROUTER
 HOST = CONFIG.host
@@ -79,7 +82,7 @@ CLIENT_MINUTE, CLIENT_DAY, CLIENT_USD_MICROS = (
     CONFIG.client_per_day,
     CONFIG.client_daily_micros,
 )
-MAX_BODY = 1_400_000
+MAX_BODY = 2_800_000  # Full Base64 audio, JSON-escaped draft and BYOK envelope.
 ACTIVATION_UPLOAD_SECONDS, VOICE_UPLOAD_SECONDS = (
     CONFIG.activation_upload_seconds,
     CONFIG.voice_upload_seconds,
@@ -330,7 +333,7 @@ class NoProviderCookies(CookieJar):
 
 def provider_client(transport=None):
     return httpx.AsyncClient(
-        timeout=18, trust_env=False, follow_redirects=False, cookies=NoProviderCookies(),
+        timeout=45, trust_env=False, follow_redirects=False, cookies=NoProviderCookies(),
         limits=httpx.Limits(keepalive_expiry=45), transport=transport,
     )
 
@@ -452,7 +455,7 @@ async def key_quota(state, personal):
     return quota
 
 
-async def invoke(state, body, authorized, personal=None):
+async def invoke(state, body, authorized, personal=None, *, pcm_bytes=0):
     audio = body["model"] == SPEECH_MODEL
     credential = personal.key if personal else state.key
     if personal and personal.providerPolicy:
@@ -468,7 +471,12 @@ async def invoke(state, body, authorized, personal=None):
             body.pop("reasoning", None)
     elif not audio:
         pref["max_price"] = {"prompt": 0.16, "completion": 0.65, "request": 0}
-    reserve = VOICE_HOLD if audio else WRITING_HOLD
+    # Keep the original holds for short requests. Reserve extra for the
+    # longer recording or a larger writing completion until costs settle.
+    if audio:
+        reserve = VOICE_HOLD * (2 if pcm_bytes > 30 * 32_000 else 1)
+    else:
+        reserve = WRITING_HOLD * (2 if body["max_tokens"] > 4096 else 1)
     kid = await authorized()
     if not personal:
         reservation = state.ledger.reserve(reserve, kid)
@@ -497,7 +505,7 @@ async def invoke(state, body, authorized, personal=None):
     return validated_text(text, credential)
 
 
-def validated_text(text, credential, *, limit=5000):
+def validated_text(text, credential, *, limit=MAX_DRAFT):
     if (
         not isinstance(text, str)
         or len(text) > limit
@@ -552,13 +560,17 @@ async def write(state, data, raw, authorized, personal=None):
             temperature = 0.15
         if data.op == "style" and data.preference:
             messages[0]["content"] += PREFERENCE_RULES
+        # Allow full-length rewrites without increasing the Quick Reply budget.
+        tokens = 1500
+        if data.style not in REPLY_SENDERS:
+            tokens = min(12_000, max(tokens, 2 * len(data.draft)))
         text = await invoke(
             state,
             {
                 "model": MODEL,
                 "messages": messages,
                 "temperature": temperature,
-                "max_tokens": 1500,
+                "max_tokens": tokens,
                 "reasoning": {"enabled": False},
             },
             authorized, personal,
@@ -577,7 +589,7 @@ def validate(data: Payload):
         if not data.cloud or data.style or (data.op == "dictate" and data.draft):
             raise ValueError()
         pcm = base64.b64decode(data.audio, validate=True)
-        if not 3200 <= len(pcm) <= 960000 or len(pcm) % 2:
+        if not 3200 <= len(pcm) <= MAX_PCM or len(pcm) % 2:
             raise ValueError()
         return pcm
     if data.audio:
@@ -879,7 +891,7 @@ async def handle(request: Request):
                 raw = await invoke(
                     state,
                     {"model": SPEECH_MODEL, "language": "my", "input_audio": speech.wav_data(pcm)},
-                    authorized, personal,
+                    authorized, personal, pcm_bytes=len(pcm),
                 )
                 await authorized()
                 out.update(raw=raw, speechMS=round((time.monotonic() - t) * 1000))

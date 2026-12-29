@@ -54,7 +54,7 @@ async def run():
     short = payload("dictate", 320000)
     intent = payload("intent", 320000)
     refine = payload("style", 0)
-    maximum = payload("dictate", 960000)
+    maximum = payload("dictate", pilot.MAX_PCM)
     parts = [short, short, short, intent, refine]
     calls = 0
 
@@ -99,7 +99,7 @@ async def run():
         burst = Counter(await asyncio.gather(*(request(i, maximum) for i in range(100))))
         slots = state.inflight
         print(
-            "100 simultaneous 30s payloads:",
+            "100 simultaneous 60s payloads:",
             burst,
             slots.peak,
             slots.peak_queue,

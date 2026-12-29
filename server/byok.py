@@ -196,7 +196,7 @@ def gemini_body(body, audio):
         contents = [{"role": "model" if m["role"] == "assistant" else "user",
                      "parts": [{"text": m["content"]}]} for m in body["messages"][1:]]
     return {"systemInstruction": {"parts": [{"text": instruction}]}, "contents": contents,
-            "generationConfig": {"maxOutputTokens": 4096, "temperature": body.get("temperature", 0)}}
+            "generationConfig": {"maxOutputTokens": max(4096, body.get("max_tokens", 0)), "temperature": body.get("temperature", 0)}}
 
 
 async def invoke(state, body, authorized, profile, audio):
@@ -229,7 +229,7 @@ async def invoke(state, body, authorized, profile, audio):
         return checked(result)["text"]
     payload = {"model": model, "messages": body["messages"]}
     if profile.provider == "OpenAI":
-        payload.update(max_completion_tokens=4096, store=False)
+        payload.update(max_completion_tokens=max(4096, body["max_tokens"]), store=False)
     else:
         payload.update(max_tokens=body["max_tokens"], temperature=body["temperature"])
         if profile.provider == "OpenRouter":

@@ -41,6 +41,14 @@ For Personal, wrap the existing `/v1/voice` payload in an object with `op` set t
 
 Signed Managed status returns `quota.percent` based on both request count and spending including holds, `resetAt` in Unix seconds and a separate `shared` flag covering daily, monthly and applicable cohort limits. Actual operations must still fit their reservation. Only OpenRouter status uses GET `/api/v1/key` with the supplied inference key. Only numeric key limits, usage, normalized effective remaining USD and reset information are returned. Other providers return an empty quota object. No account balance is inferred. A 424 indicates an unusable key. Run `python -B -m unittest test_pilot.PersonalPilot` for offline proof, isolation, replay, quota and redaction checks.
 
+## Pro request limits
+
+Both platforms use mono 16 kHz PCM16. A single phrase or instruction can last 60 seconds (1,920,000 bytes). Continuous dictation still sends segments of at most 30 seconds. Allow 2,800,000 bytes at the proxy and worker for Base64, a JSON-escaped draft and an optional BYOK envelope. Keep the proxy body deadline above the 45-second worker upload deadline and allow time for queueing and processing. Activation retains its separate 52,000-byte and 10-second worker limits.
+
+Drafts and individual results allow 10,000 Unicode code points. Quick Reply retains its three 500-code-point limits. Longer writing tasks can use up to 12,000 output tokens, subject to model and time limits. The worker doubles its spending reservation for audio over 30 seconds or a writing budget over 4,096 tokens. Reported costs replace those holds. Deploy the matching worker and proxy before the new clients.
+
+The example allows 40 processing starts per rolling minute, 1,200 per UTC day and a Managed allowance of USD 1 per installation per UTC day. Recovery, unlocked Android and shared spending ceilings still apply.
+
 ## Android authorization
 
 Four-certificate chains with an expired intermediate require a positive verdict from [Google's Android Key Attestation verifier v0.4](https://github.com/android/keyattestation/releases/tag/v0.4) and its factory provisioning classification. The helper uses the current time, pinned server root, revocation list, challenge and strict app identity. The backend checks the leaf lifetime, certificate signatures, attested key and proof before invoking Java. Ordinary chains continue through the existing verifier. Missing or busy helpers and timeouts deny enrollment with a temporary service error.

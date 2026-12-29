@@ -12,9 +12,9 @@ daily_micros = 5000000
 # Zero disables the separate unlocked Android grant.
 unlocked_daily_micros = 0
 monthly_micros = 50000000
-client_daily_micros = 250000
-client_per_minute = 20
-client_per_day = 300
+client_daily_micros = 1000000
+client_per_minute = 40
+client_per_day = 1200
 
 # Single-worker capacity and upload limits for the synthetic tests.
 signed_per_minute = 60
@@ -27,4 +27,4 @@ activations_per_peer_minute = 120
 activation_uploads = 24
 activation_uploads_per_peer = 8
 activation_upload_seconds = 10
-voice_upload_seconds = 25
+voice_upload_seconds = 45

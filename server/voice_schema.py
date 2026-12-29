@@ -3,6 +3,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
+MAX_DRAFT = 10_000
+MAX_PCM = 60 * 16_000 * 2  # Mono signed 16-bit PCM.
 SPEECH_MODEL = "elevenlabs/scribe-v3"
 MODEL = "deepseek/deepseek-v4.1-flash-1214"
 TRANSLATIONS = {
@@ -41,8 +43,8 @@ TASKS = {
 class Payload(BaseModel):
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
     op: Literal["status", "dictate", "intent", "style"]
-    audio: str = Field(default="", max_length=1280000)
-    draft: str = Field(default="", max_length=5000)
+    audio: str = Field(default="", max_length=4 * ((MAX_PCM + 2) // 3))
+    draft: str = Field(default="", max_length=MAX_DRAFT)
     style: str = ""
     # Clients count 300 written units. Bound raw input separately for stacks and combining marks.
     preference: str = Field(default="", max_length=3000, repr=False)
