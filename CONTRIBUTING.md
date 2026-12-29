@@ -19,6 +19,10 @@ For Android, follow the [Android build and test guide](android/README.md#build) 
 5. For a device build or archive, install CocoaPods (tested with 1.17.0) and run `Scripts/prepare-handwriting.sh` from the root. Repeat after a lockfile or toolchain change. The script builds pinned device libraries separately. The app embeds one extension-safe MBoardInk framework. Check both executables with `otool -L` for the same `@rpath/MBoardInk.framework/MBoardInk` reference. Keep using `MBoard.xcodeproj`. Simulator builds skip these libraries.
 6. For your own iPhone or iPad, select your development team under **Signing & Capabilities** for the **MBoard**, **Keyboard** and **VoiceActivity** targets. Use a unique app bundle identifier and give the extension the same prefix, for example `org.example.mboard` and `org.example.mboard.keyboard`. Register the same two App Groups in `Shared/MBoard.entitlements` and `App/MBoard.entitlements`. Use an App Attest distribution profile for the Release app. Set the preferences group in `Core/KeyboardPreferences.swift` and the dictation group in `Core/DictationBridge.swift`. To test with your own signed MSpeech build, configure it to use the same dictation group. Select your paired device and run the app.
 
+### Check email and website suggestions
+
+Run `swift test --filter CompletionTests` for address validation, ranking and typed input checks. Run `MBoardUITests/TypingTests/testMicrophoneAvailabilityAcrossTextFields` with MBoard enabled on a simulator to exercise email and URL completion, handwriting and numeric restrictions. Use synthetic addresses only.
+
 ### Check Burmese handwriting
 
 The menu and editing flow checks that a stroke disables Return, removing it restores Return, and two taps insert two newlines without leaving handwriting. It also checks that holding Backspace clears multiple spaces and releasing it preserves the next input. On device, hold through multiple strokes into the draft and release, then check cancellation by dragging off the button. Select text while holding Backspace. Confirm the selection survives the repeat and a new tap erases it.

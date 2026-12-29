@@ -372,8 +372,9 @@ class Smoke : Instrumentation() {
         tap("Delete")
         checkText("amount", "-12.")
         field("email", "@")
-        for (key in "a@b.c") tap(key.toString())
-        checkText("email", "a@b.c")
+        for (key in "a@g") tap(key.toString())
+        tap("gmail.com")
+        checkText("email", "a@gmail.com")
         field("secret", "a")
         awaitResult("Password layout") {
             val ime = uiAutomation.windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
@@ -391,7 +392,7 @@ class Smoke : Instrumentation() {
         tap("Switch to Burmese")
         tap("ေ")
         tap("က")
-        checkText("private_field", "ေက")
+        checkText("private_field", "ကေ")
 
         fun checkSetup(name: String) {
             tap("Set up dictation")
@@ -407,6 +408,10 @@ class Smoke : Instrumentation() {
                 for (letter in "helo") tap(letter.toString())
                 correctHello("helo", "hello")
                 checkText(name, "hello")
+            } else {
+                for (key in "git") tap(key.toString())
+                tap("github.com")
+                checkText(name, "github.com")
             }
             checkSetup(name)
         }

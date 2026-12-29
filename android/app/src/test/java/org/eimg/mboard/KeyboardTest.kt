@@ -283,15 +283,15 @@ class KeyboardTest {
             tap("Close panel")
         }
         assertNoHandwriting()
-        for (type in listOf(InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
-                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI,
-                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PERSON_NAME,
-                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_POSTAL_ADDRESS)) {
-            start(type)
-            assertNoHandwriting()
+        start(InputType.TYPE_CLASS_NUMBER)
+        assertNoHandwriting()
+        for (variation in listOf(InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_URI,
+                InputType.TYPE_TEXT_VARIATION_PERSON_NAME, InputType.TYPE_TEXT_VARIATION_POSTAL_ADDRESS)) {
+            start(InputType.TYPE_CLASS_TEXT or variation)
+            tap("လက်ရေး", "Back to keyboard")
         }
         start(keepNote, options = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)
-        assertNoHandwriting()
+        tap("Keyboard tools", "လက်ရေး", "Back to keyboard")
     }
 
     @Test fun handwritingDownloadNeedsATapAndCannotReopenADismissedPanel() {
@@ -1219,7 +1219,7 @@ class KeyboardTest {
     @Test fun proWorkspacePastesLocallyAndPrivateFieldsKeepOfflineDictation() {
         val pro = online("unused")
         val offline = voice()
-        val field = start()
+        val field = start(keepNote)
         val clipboard = activity.getSystemService(ClipboardManager::class.java)
         clipboard.setPrimaryClip(ClipData.newPlainText("", "Hello မင်္ဂလာပါ"))
         tap("Language Tools, Pro online")
@@ -1287,7 +1287,7 @@ class KeyboardTest {
         assertEquals("ရန်ကုန်", field.text.toString())
     }
 
-    @Test fun dictationInSearchAndAddressFieldsDoesNotEnableTranslationOrSubmit() {
+    @Test fun dictationInSearchAndAddressFieldsRespectsToolEligibilityAndNeverSubmits() {
         val callbacks = voice()
         for ((variation, action) in listOf(
             (InputType.TYPE_TEXT_FLAG_AUTO_COMPLETE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) to EditorInfo.IME_ACTION_SEARCH,
@@ -1300,7 +1300,7 @@ class KeyboardTest {
                     override fun performEditorAction(actionCode: Int): Boolean = error("Unexpected submission")
                 }
             }
-            assertFalse(view.descendants().any { it.contentDescription == "Language Tools" })
+            assertEquals(action == EditorInfo.IME_ACTION_SEARCH, view.descendants().any { it.contentDescription == "Language Tools" })
             tap("Burmese dictation")
             callbacks.last()(VoiceUpdate.Result("ရန်ကုန်"))
             assertEquals("ရန်ကုန်", field.text.toString())
@@ -1347,7 +1347,8 @@ class KeyboardTest {
                 override fun performEditorAction(actionCode: Int): Boolean = error("Unexpected submission")
             }
         }
-        tap("က")
+        tap("ေ", "က")
+        assertEquals("ကေ", field.text.toString())
         assertEquals(0, reads)
         assertTrue(callbacks.isEmpty())
         assertFalse(view.descendants().any { it.contentDescription == "Saved Text" })
@@ -1357,7 +1358,7 @@ class KeyboardTest {
         assertTrue(reads > 0)
         assertTrue(field.text.toString().endsWith("ရန်ကုန်"))
         tap("Undo")
-        assertEquals("က", field.text.toString())
+        assertEquals("ကေ", field.text.toString())
         org.eimg.mboard.speech.Notebook(activity).use { assertTrue(it.list().isEmpty()) }
 
         tap("Burmese dictation")
@@ -2044,6 +2045,89 @@ class KeyboardTest {
             WordStore.saveShortcuts(prefs, emptyList())
             assertEquals(emptyList<String>(), learnedWords(clear = true))
         }
+    }
+
+    @Test fun addressPicksStaySeparateFromWordsAndRequireTheOriginalField() {
+        val email = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+        val url = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+        prefs.set("suggest", false)
+        val field = start(email)
+        tap("m", "e", "@", "g")
+        awaitSuggestion("gmail.com")
+        tap("gmail.com")
+        assertEquals("me@gmail.com", field.text.toString())
+        start(email)
+        tap("m", "e")
+        awaitSuggestion("me@gmail.com")
+        val old = view.descendants().single { it.contentDescription == "me@gmail.com" }
+        val secret = start(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        old.performClick()
+        assertEquals("", secret.text.toString())
+        val site = start(url, "https://git")
+        awaitSuggestion("github.com")
+        tap("github.com")
+        assertEquals("https://github.com", site.text.toString())
+        assertFalse(prefs.text("addressHistory", "")!!.contains("https://"))
+        val draft = start(text = "Mail me at someone@g")
+        awaitSuggestion("gmail.com")
+        tap("gmail.com")
+        assertEquals("Mail me at someone@gmail.com", draft.text.toString())
+        assertFalse(prefs.text("addressHistory", "")!!.contains("someone"))
+        start(email, "me")
+        awaitSuggestion("me@gmail.com")
+        assertTrue(view.descendants().single { it.contentDescription == "me@gmail.com" }.performLongClick())
+        assertFalse(prefs.text("addressHistory", "")!!.contains("me@"))
+        assertTrue(learnedWords(clear = true).isEmpty())
+        assertNull(prefs.text("addressHistory", null))
+    }
+
+    @Test fun addressHistoryOnlyLearnsVerifiedManualInputAndRespectsOptOut() {
+        val url = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+        val email = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+        fun type(text: String) {
+            for (ch in text) service.accept(Key(ch.toString()), null, false)
+        }
+        start(url)
+        type("https://news.example.org/path?token=private")
+        start(email, "pasted@example.or")
+        type("g")
+        start(url)
+        type("https://username:password@example.org/private")
+        start(email, options = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)
+        type("private@example.org")
+        val saved = prefs.text("addressHistory", "")!!
+        assertTrue(saved.endsWith("news.example.org"))
+        for (secret in listOf("path", "token", "pasted", "username", "password", "private"))
+            assertFalse(saved.contains(secret))
+        prefs.set("rememberAddresses", false)
+        start(email)
+        type("me@g")
+        awaitSuggestion("gmail.com")
+        tap("gmail.com")
+        val field = start(url, "news")
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(120, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertFalse(has("news.example.org"))
+        assertEquals("news", field.text.toString())
+        assertEquals(saved, prefs.text("addressHistory", ""))
+        prefs.set("addressSuggestions", false)
+        start(url, "git")
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(120, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertFalse(has("github.com"))
+    }
+
+    @Test fun privateAndContactCompletionsUseOnlyBundledWords() = withLearning {
+        prefs.myanmar = false
+        WordStore.saveShortcuts(prefs, listOf(Shortcut("hel", "secret")))
+        for (variation in listOf(0, InputType.TYPE_TEXT_VARIATION_PERSON_NAME, InputType.TYPE_TEXT_VARIATION_POSTAL_ADDRESS)) {
+            val field = start(InputType.TYPE_CLASS_TEXT or variation,
+                options = if (variation == 0) EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING else 0)
+            tap("h", "e", "l")
+            awaitSuggestion("hello")
+            assertFalse(view.descendants().any { it.contentDescription == "secret" })
+            tap("hello")
+            assertEquals("hello", field.text.toString())
+        }
+        assertTrue(learnedWords().isEmpty())
     }
 
     @Test fun noteAndSearchFlagsAllowDictionaryTapsWithoutPersonalEdits() = withLearning {

@@ -165,6 +165,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
 
     override fun onStartInput(info: EditorInfo, restarting: Boolean) {
         super.onStartInput(info, restarting)
+        writing?.finishAddress()
         quickPaste.watch(false)
         clearHidden()
         active = false
@@ -189,7 +190,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         }
         selectionStart = info.initialSelStart
         selectionEnd = info.initialSelEnd
-        session.begin(minOf(selectionStart, selectionEnd), rules.sensitive)
+        session.begin(minOf(selectionStart, selectionEnd), rules.sensitive && !rules.canSuggest)
         my = when (rules.field) {
             Field.PASSWORD, Field.EMAIL, Field.URL -> false
             else -> prefs.myanmar
@@ -246,15 +247,14 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             }
         }
         quickPaste.watch(rules.canInsertText && prefs.quickPaste)
-        writing = if (rules.canSuggest) Writing(this, prefs, editor, edits, session,
-            dictionaryOnly = rules.hostControlled, redraw = ::toolbar) else null
+        writing = if (rules.canSuggest || rules.addressField) Writing(this, prefs, editor, edits, session, rules, ::toolbar) else null
         surface?.let(::configureEmojiRow)
         autoShift()
         render(true)
     }
 
     private fun configureEmojiRow(board: Keys) {
-        if (!prefs.emojiRow || !rules.canSuggest) return board.setEmojiRow(null)
+        if (!prefs.emojiRow || !rules.canUseTools) return board.setEmojiRow(null)
         val epoch = editor.epoch
         fun current() = active && surface === board && editor.epoch == epoch && editor.usable &&
             !board.showingPanel && ink == null
@@ -331,6 +331,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
     }
 
     private fun closeField(hiding: Boolean = false): Boolean {
+        writing?.finishAddress()
         savedAudio.busy(this, false)
         quickPaste.watch(false)
         if (!hiding) clearHidden()
@@ -620,9 +621,9 @@ internal class Keyboard : InputMethodService(), TouchTarget {
 
     private fun allowed(action: ToolbarAction) = when (action) {
         ToolbarAction.SAVED -> rules.canInsertText
-        ToolbarAction.INK -> rules.canSuggest
+        ToolbarAction.INK -> rules.canDictate
         ToolbarAction.TRANSLATE, ToolbarAction.TRANSLATE_NOW, ToolbarAction.READ_ALOUD,
-        ToolbarAction.REFINE, ToolbarAction.INSTRUCTION, ToolbarAction.SUGGEST_REPLIES -> rules.assist
+        ToolbarAction.REFINE, ToolbarAction.INSTRUCTION, ToolbarAction.SUGGEST_REPLIES -> rules.canUseTools
         ToolbarAction.EMOJI -> !rules.sensitive && rules.canInsertText
         else -> true
     }
@@ -654,7 +655,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
     private fun tools() {
         if (!active) return
         with(showPanel(Tray(this, "MBoard", ::dismiss), keepUndo = true) ?: return) {
-            if (rules.assist) option(R.drawable.ic_language, getString(R.string.translate_title),
+            if (rules.canUseTools) option(R.drawable.ic_language, getString(R.string.translate_title),
                 "ပြော၊ ဘာသာပြန်၊ နားထောင်") { openWorkspace() }
             if (rules.canInsertText) option(R.drawable.ic_saved_text, "Saved Text", "သိမ်းထားသောစာများ") { savedText() }
             if (allowed(ToolbarAction.INK)) option(R.drawable.ic_handwriting, getString(R.string.handwriting_title), action = ::handwriting)
@@ -744,7 +745,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
 
     private fun confirmClearWords() {
         val confirm = panel("Clear learned words?") ?: return
-        confirm.message("Remove learned words for all languages? Your shortcuts and recent emoji will be kept.")
+        confirm.message("Remove learned words for all languages, remembered emails and websites? Your shortcuts and recent emoji will be kept.")
         confirm.button("Cancel") { tools() }
         confirm.button("Clear") {
             confirm.buttons.removeAllViews()
@@ -787,15 +788,15 @@ internal class Keyboard : InputMethodService(), TouchTarget {
 
     /** Copied text and the current draft share one panel. Only a verified draft can be replaced. */
     private fun openWorkspace(opening: WorkspacePanel.Opening = WorkspacePanel.Opening.PREVIEW) {
-        if (!active || !rules.assist || !session.finish()) return
-        if (!active || !rules.assist || !editor.usable) return
+        if (!active || !rules.canUseTools || !session.finish()) return
+        if (!active || !rules.canUseTools || !editor.usable) return
         val epoch = editor.epoch
         val start = selectionStart
         val end = selectionEnd
         // Bind one-tap actions to the text at the tap. A host can replace the
         // same number of characters before the first frame without moving the caret.
         val initial = if (opening == WorkspacePanel.Opening.PREVIEW) null else editor.read(64)
-        if (!active || !rules.assist || editor.epoch != epoch || !editor.usable ||
+        if (!active || !rules.canUseTools || editor.epoch != epoch || !editor.usable ||
             start != selectionStart || end != selectionEnd) return
         val empty = initial != null && initial.atEnd && initial.position == 0 && initial.left.isEmpty()
         val action = if (initial == null) WorkspacePanel.Opening.PREVIEW else opening
@@ -803,7 +804,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         val proSession = prefs.proSession
         var at = initial
         lateinit var panel: WorkspacePanel
-        fun current() = active && tray === panel && editor.epoch == epoch && editor.usable && rules.assist &&
+        fun current() = active && tray === panel && editor.epoch == epoch && editor.usable && rules.canUseTools &&
             anchored === at
         fun edit(before: Int, value: String, draftEdit: Boolean) {
             val caret = at
@@ -895,7 +896,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         toolbar()
     }
 
-    private fun proAllowed() = rules.assist && prefs.proEnabled && voiceAllowed()
+    private fun proAllowed() = rules.canUseTools && prefs.proEnabled && voiceAllowed()
 
     private fun dictate(offline: Boolean = false) {
         if (!active || !rules.canDictate || !session.finish() || !editor.usable) return
@@ -987,7 +988,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
 
     private fun applyReviewed(at: Window, before: Int, text: String, automatic: Boolean = false,
         dictation: Boolean = false, draftEdit: Boolean = false) {
-        val allowed = if (dictation) voiceAllowed() else active && rules.assist
+        val allowed = if (dictation) voiceAllowed() else active && rules.canUseTools
         if (!allowed || anchored !== at) return
         // Consume once before calling the host. Never retry uncertain edits.
         main.removeCallbacks(expirePhrase)
@@ -1131,7 +1132,13 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             }
             val share = if (wideSuggestions) (if (showUndo) 2f else 3f) / order.size else 1f
             for (option in order) {
-                tools += Tool(option.title, weight = share, offer = option.kind) {
+                val forget = if (option.remembered) Tool.Hold("Forget this suggestion") {
+                    if (active) {
+                        writing?.forgetAddress(option)
+                        render()
+                    }
+                } else null
+                tools += Tool(option.title, weight = share, offer = option.kind, hold = forget) {
                     if (active && writing?.accept(option, my) == true) {
                         quickPaste.dismiss()
                         lowerIAt = null
@@ -1258,6 +1265,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             }
             Command.ENTER -> {
                 lowerIAt = null
+                writing?.finishAddress()
                 writing?.finishLine()
                 if (editor.epoch != epoch) return
                 edits.forget()
@@ -1290,6 +1298,10 @@ internal class Keyboard : InputMethodService(), TouchTarget {
     private fun input(value: String, key: Key, last: Tap?, now: Long, tap: Boolean) {
         edits.forget()
         val epoch = editor.epoch
+        if (rules.addressField && value.all { it.code < 128 }) {
+            writing?.addressKey(value)
+            return
+        }
         val snapshot = editor.snapshot(160)
         val at = snapshot?.window
         // A null read can also mean that another field replaced the caller.
@@ -1359,6 +1371,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             (prefs.alternates == 2 || my && prefs.alternates == 1)
         session.type(value, prefs.correctAA && rules.prose, at?.left.orEmpty(), mayReviseWa = canRevise,
             allowDigits = my && layer == Layer.LETTERS && rules.prose && at?.collapsed == true)
+        if (rules.sensitive && editor.epoch == epoch) writing?.privateKey(value)
         if (my && at != null && editor.epoch == epoch) writing?.composed(at, value, spaced)
         if (canRevise && editor.epoch == epoch) {
             // Verify the actual delta, including reordered Burmese and an inserted gap.

@@ -3,6 +3,48 @@ import XCTest
 @testable import MBoardCore
 
 final class CompletionTests: XCTestCase {
+    func testAddressRankingAndPrivacyBoundaries() throws {
+        var history = AddressHistory()
+        for value in ["me@example.org", "me@example.org", "me@example.net", "test.example.org",
+                      "a@b@secret.org", "test.example.org?key=abc", "user:password@example.org",
+                      "test.example.org/path", "test.example.org#fragment"] {
+            history.record(value)
+        }
+        XCTAssertEqual(history.ranked, ["me@example.org", "test.example.org", "me@example.net"])
+        func choices(_ text: String, _ field: AddressField) -> [AddressQuery.Pick] {
+            AddressQuery(before: text, field: field)?.matches(history) ?? []
+        }
+        XCTAssertEqual(choices("me", .email).first?.title, "me@example.org")
+        XCTAssertEqual(choices("you@", .email).first?.title, "example.org")
+        XCTAssertEqual(choices("https://test.", .url).first?.suffix, "example.org")
+        XCTAssertEqual(choices("see www.git", .prose).first?.suffix, "hub.com")
+        XCTAssertEqual(choices("mail someone@g", .prose).first?.suffix, "mail.com")
+        XCTAssertTrue(choices("me", .prose).isEmpty)
+        XCTAssertTrue(choices("https://test.", .prose).isEmpty)
+        XCTAssertTrue(choices("https://host.com/?q=foo@g", .prose).isEmpty)
+        history.forget("me@example.org")
+        XCTAssertEqual(choices("me", .email).first?.title, "me@example.net")
+    }
+
+    func testAddressRunRejectsPastesAndOnlyRetainsTheHost() {
+        let id = UUID()
+        func context(_ text: String) -> HostContext {
+            HostContext(document: id, before: text, after: nil, selection: nil)
+        }
+        var run = AddressRun()
+        _ = run.append("m", field: .email, from: context("pasted@example.co"), to: context("pasted@example.com"))
+        XCTAssertNil(run.finish())
+        var text = ""
+        var saved = [String]()
+        for key in "https://news.example.org/private?token=hidden" {
+            let before = context(text)
+            text.append(key)
+            if let host = run.append(String(key), field: .url, from: before, to: context(text)) { saved.append(host) }
+        }
+        XCTAssertEqual(saved, ["news.example.org"])
+        XCTAssertNil(run.finish())
+    }
+
     func testSuggestionReplay() throws {
         // The same cases ship with the standalone Android test project.
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
@@ -585,11 +627,14 @@ final class CompletionTests: XCTestCase {
             try? FileManager.default.removeItem(at: file)
         }
         let store = LearnedWordStore(defaults: defaults, file: file)
+        store.recordAddress("test@example.org")
         store.record("he’ll", language: .english)
         store.record("ကျောင်းသား", language: .burmese)
         let ranked = await store.ranked(for: .english)
         XCTAssertEqual(ranked, ["he’ll"])
         let reopened = LearnedWordStore(defaults: defaults, file: file)
+        let addresses = await reopened.snapshot().addresses
+        XCTAssertEqual(addresses?.ranked, ["test@example.org"])
         let persisted = await reopened.ranked(for: .burmese)
         XCTAssertEqual(persisted, ["ကျောင်းသား"])
         reopened.forget("HE'LL", language: .english)
@@ -598,6 +643,8 @@ final class CompletionTests: XCTestCase {
         let retained = await reopened.ranked(for: .burmese)
         XCTAssertEqual(retained, ["ကျောင်းသား"])
         reopened.clear()
+        let afterClear = await store.snapshot()
+        XCTAssertNil(afterClear.addresses)
         let cleared = await store.ranked(for: .burmese)
         XCTAssertTrue(cleared.isEmpty)
         let fresh = await LearnedWordStore(defaults: defaults, file: file).ranked(for: .english)

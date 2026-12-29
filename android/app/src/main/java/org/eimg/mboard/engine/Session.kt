@@ -35,6 +35,7 @@ internal class Session(private val editor: Editor) {
     private var preceding = ""
     private val pendingEnds = mutableSetOf<Int>()
     val composing get() = text.isNotEmpty()
+    val expectedCaret get() = if (start < 0) -1 else start + markedText.length
     val segment get() = text
     val previousSegmentLength get() = prior.length
 

@@ -26,8 +26,8 @@ internal fun fieldRules(type: Int, options: Int): FieldRules {
         }
         else -> Field.LITERAL
     }
-    // Names, postal addresses and host-managed completion fields stay out
-    // of personalization, replacement and translation. Dictation is user-initiated.
+    // Host-managed prose still allows explicit tools. Names and postal
+    // addresses also exclude translation and online processing.
     val hostControlled = type and (TYPE_TEXT_FLAG_NO_SUGGESTIONS or TYPE_TEXT_FLAG_AUTO_COMPLETE) != 0
     val nameOrAddress = variation == TYPE_TEXT_VARIATION_PERSON_NAME || variation == TYPE_TEXT_VARIATION_POSTAL_ADDRESS
     val restricted = type and TYPE_MASK_CLASS != TYPE_CLASS_TEXT || kind == Field.PASSWORD ||
@@ -196,7 +196,8 @@ internal class AndroidEditor(private val connection: () -> InputConnection?, pri
     fun snapshot(radius: Int) = if (readable) inspect(radius) else null
     override fun read(radius: Int) = snapshot(radius)?.window
 
-    // Private text allows explicit dictation only. URL and email also allow Saved Text.
+    // Private text permits a verified edit on an explicit tap. Address fields
+    // also use this bounded read for completions, never for whole-draft tools.
     override fun readForExplicitEdit(radius: Int) = if (explicitEditReadable) inspect(radius)?.window else null
 
     private fun inspect(radius: Int): Snapshot? {

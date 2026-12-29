@@ -7,13 +7,16 @@ import org.eimg.mboard.engine.*
 import org.eimg.mboard.engine.VerifiedEdits.Result.*
 import org.eimg.mboard.ui.Prefs
 
-/** Only constructed for an eligible prose input. Retain no content beyond this field. */
+/** Only constructed for eligible text input. Retain no content beyond this field. */
 internal class Writing(
     private val context: Context, private val prefs: Prefs, private val editor: AndroidEditor,
     private val edits: VerifiedEdits, private val session: Session,
-    private val dictionaryOnly: Boolean, private val redraw: () -> Unit
+    private val rules: FieldRules, private val redraw: () -> Unit
 ) {
     private val main = Handler(Looper.getMainLooper())
+    private val dictionaryOnly = !rules.assist
+    private val addresses = Addresses(prefs, rules.field)
+    private var privateToken = ""
     private val saved = if (dictionaryOnly) emptyList() else WordStore.shortcuts(prefs)
     @Volatile private var revision = 0L
     private var deferred: Window? = null
@@ -69,6 +72,7 @@ internal class Writing(
     private val learningEnabled get() = !dictionaryOnly && prefs.learn
 
     fun cursorChanged(position: Int) {
+        if (rules.sensitive && privateToken.isNotEmpty() && position != privateEnd) privateToken = ""
         if (dismissedAt?.position != position) dismissedAt = null
         // An acknowledgement at the expected caret is normal. Moving away and
         // back must not revive pending spacing or a spelling choice.
@@ -91,6 +95,8 @@ internal class Writing(
 
     fun clear(forDelete: Boolean = false, preserveWords: Boolean = false) {
         settle(cancel = forDelete)
+        privateToken = ""
+        addresses.cancel()
         deleting = forDelete
         invalidate(keepLabels = forDelete && prefs.suggest)
         deferred = null
@@ -103,17 +109,56 @@ internal class Writing(
         expanded = false
     }
 
+    private var privateEnd = -1
+
+    // Build private lookups only from this keyboard's current run. No background editor reads.
+    fun privateKey(value: String) {
+        if (!prefs.suggest) return
+        val segment = session.segment
+        val replaced = if (segment.isEmpty()) 0 else session.previousSegmentLength
+        privateToken = when {
+            segment.isNotEmpty() -> privateToken.dropLast(replaced) + segment
+            value.all(Lexicon::part) -> privateToken + value
+            else -> ""
+        }.takeLast(48)
+        privateEnd = session.expectedCaret
+    }
+
+    fun addressKey(value: String) {
+        val before = if (prefs.addressSuggestions && prefs.rememberAddresses) editor.readForExplicitEdit(320) else null
+        if (editor.epoch != epoch) return
+        session.commitLiteral(value)
+        if (before != null && editor.epoch == epoch) addresses.inserted(before, value, editor.readForExplicitEdit(320))
+        else addresses.cancel()
+    }
+
+    private val epoch = editor.epoch
+
+    fun finishAddress() = addresses.finish()
+
+    fun forgetAddress(pick: Candidate) {
+        if (pick.remembered && pick in offers && rules.addressField && prefs.rememberAddresses) {
+            addresses.forget(pick.title)
+            invalidate()
+        }
+    }
+
     fun request(my: Boolean, shift: Shift, letters: Boolean) {
         // Leave the row in place during debounce, but revoke every old tap immediately.
-        invalidate(keepLabels = prefs.suggest)
-        if (!prefs.suggest) return
+        invalidate(keepLabels = prefs.suggest && !rules.addressField && !rules.sensitive)
+        if (!prefs.addressSuggestions && (rules.addressField || !prefs.suggest)) return
+        if (!prefs.suggest && (rules.sensitive || rules.nameOrAddress)) return
         val id = revision
         // Held Delete repeats every 68 ms. Wait through repeats and their
         // selection callbacks so intermediate prefixes never flash on screen.
         val delay = if (deleting) 150L else 60L
         main.postDelayed({
             deleting = false
-            val at = editor.read(320)
+            val at = when {
+                rules.addressField -> editor.readForExplicitEdit(320)
+                rules.sensitive -> Window(epoch, privateToken.length, privateToken, "")
+                else -> editor.read(320)
+            }
             if (revision != id) return@postDelayed
             if (dismissedAt?.matches(at) == true) return@postDelayed
             dismissedAt = null
@@ -125,9 +170,16 @@ internal class Writing(
                 }
                 return@postDelayed
             }
+            val matches = if (rules.sensitive || rules.nameOrAddress) null else addresses.matches(at)
+            if (matches != null || !prefs.suggest) {
+                offers = matches.orEmpty()
+                shownAt = at
+                redraw()
+                return@postDelayed
+            }
             WordStore.lookup(context, at, my, shift, saved, pendingSpace(at),
                 allowHistory = !dictionaryOnly, regional = session.regional, owned = ownedWord(at), valid = { revision == id }) { list ->
-                offers = list.filter { letters || it.kind != Offer.NEXT }
+                offers = list.filter { (letters || it.kind != Offer.NEXT) && (!rules.sensitive || it.kind == Offer.WORD) }
                 shownAt = at
                 redraw()
             }
@@ -145,7 +197,26 @@ internal class Writing(
 
     fun accept(candidate: Candidate, my: Boolean): Boolean {
         val at = shownAt ?: return false
-        if (candidate !in offers || !prefs.suggest || !at.matches(editor.read(320))) return false
+        if (candidate !in offers || editor.epoch != epoch) return false
+        if (candidate.kind == Offer.ADDRESS) {
+            if (!prefs.addressSuggestions || candidate.remembered && !prefs.rememberAddresses ||
+                !session.finish() || editor.epoch != epoch) return false
+            val result = edits.apply(at, 0, candidate.input, explicitText = true, remember = false)
+            if (result != VERIFIED || editor.epoch != epoch) return false
+            addresses.accepted(at, candidate)
+            clear()
+            return true
+        }
+        if (!prefs.suggest) return false
+        if (rules.sensitive) {
+            if (privateToken.isEmpty() || privateToken != at.left || !session.finish()) return false
+            val actual = editor.readForExplicitEdit(96) ?: return false
+            if (actual.epoch != epoch || !actual.collapsed || actual.position != privateEnd ||
+                !actual.left.endsWith(privateToken) || actual.right.firstOrNull()?.isWhitespace() == false) return false
+            clear()
+            return edits.apply(actual, candidate.before, candidate.input, explicitText = true, remember = false) == VERIFIED
+        }
+        if (!at.matches(editor.read(320))) return false
         val wasShortcut = offers.any { it.kind == Offer.SHORTCUT }
         val next = candidate.kind == Offer.NEXT
         val word = if (candidate.keep) candidate.input else candidate.title
@@ -196,6 +267,13 @@ internal class Writing(
         deferred = null
         expanded = false
         if (dictionaryOnly) return false
+        if (value == "@" || Addresses.inAddress(at.left)) {
+            typed = ""
+            owned = null
+            previous = null
+            insertedGap = false
+            return false
+        }
         if (value == " " && prefs.autoReplace && !literal) {
             val shortcut = Shortcuts.replacements(at, saved).singleOrNull()
             if (shortcut != null) {

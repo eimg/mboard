@@ -4,10 +4,10 @@ import java.math.BigDecimal
 import java.math.MathContext
 import java.math.RoundingMode
 
-internal enum class Offer { WORD, KEEP, NEXT, SHORTCUT, CALC }
+internal enum class Offer { WORD, KEEP, NEXT, SHORTCUT, CALC, ADDRESS }
 internal class Candidate(
     val title: String, val input: String = title,
-    val before: Int = 0, val after: Int = 0, val kind: Offer = Offer.WORD
+    val before: Int = 0, val after: Int = 0, val kind: Offer = Offer.WORD, val remembered: Boolean = false
 ) {
     val keep get() = kind == Offer.KEEP
     companion object {

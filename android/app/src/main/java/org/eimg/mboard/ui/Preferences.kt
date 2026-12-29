@@ -325,6 +325,21 @@ class Learning : MBoardActivity() {
             }
             item(label("စာလုံးအကြံပြုမှုကို ဖွင့်ထားမှသာ မှတ်သားပေးပါမည်။ ရွေးထားသော စာလုံးများ၊ ရိုက်ထားသော အင်္ဂလိပ်စာလုံးများနှင့် အဘိဓာန်တွင်ပါသော မြန်မာစာလုံးများကို ရှေ့စာလုံး နှစ်လုံးအထိ တွဲ၍ ဤစက်တွင်သာ မှတ်သားပါမည်။ ပိတ်လိုက်လျှင် မှတ်သားထားသော စာလုံးများကို မသုံးတော့ပါ။",
                 14f, colors.muted).apply { setLineSpacing(dp(6).toFloat(), 1f) })
+            preferenceGroup("Email & Websites") {
+                item(settingSwitch("Email & URL Suggestions", prefs.addressSuggestions) {
+                    prefs.set("addressSuggestions", it)
+                }, 0)
+                item(settingSwitch("Remember Emails & Websites", prefs.rememberAddresses) {
+                    prefs.set("rememberAddresses", it)
+                }, 0)
+                item(settingRow("Clear Saved Addresses & Websites", icon = R.drawable.ic_trash) {
+                    AlertDialog.Builder(this@Learning).setTitle("Clear remembered emails and websites?")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Clear") { _, _ ->
+                            prefs.data.edit().remove(org.eimg.mboard.editor.Addresses.KEY).apply()
+                        }.show()
+                }, 0)
+            }
             preferenceGroup("Emoji") {
                 item(settingSwitch("နောက်ဆုံးသုံးထားသော Emoji များကို မှတ်ထားရန်",
                     prefs.flag("rememberEmoji", true)) { prefs.set("rememberEmoji", it) }, 0)

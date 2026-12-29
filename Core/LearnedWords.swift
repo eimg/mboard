@@ -21,6 +21,7 @@ struct LearnedWords: Codable {
     }
 
     private var choices = [Choice]()
+    var addresses: AddressHistory?
 
     struct Ranking {
         var words = [String]()
@@ -207,7 +208,15 @@ final class LearnedWordStore: @unchecked Sendable {
 
     private func save(_ words: LearnedWords, to url: URL) throws {
         let data = try JSONEncoder().encode(words)
+        #if os(iOS)
+        var destination = url
+        try data.write(to: destination, options: [.atomic, .completeFileProtection])
+        var attributes = URLResourceValues()
+        attributes.isExcludedFromBackup = true
+        try destination.setResourceValues(attributes)
+        #else
         try data.write(to: url, options: .atomic)
+        #endif
         decoded = (data, words)
         defaults.removeObject(forKey: legacyKey)
     }
@@ -242,6 +251,20 @@ final class LearnedWordStore: @unchecked Sendable {
 
     func forget(_ word: String, language: Language, regional: RegionalLanguage? = nil, completion: Completion? = nil) {
         update(completion: completion) { $0.forget(word, language: language, regional: regional) }
+    }
+
+    func recordAddress(_ value: String) {
+        update {
+            if $0.addresses == nil { $0.addresses = AddressHistory() }
+            $0.addresses?.record(value)
+        }
+    }
+
+    func removeAddress(_ value: String?, completion: @escaping Completion) {
+        update(completion: completion) {
+            if let value { $0.addresses?.forget(value) }
+            else { $0.addresses = nil }
+        }
     }
 
     func clear(completion: Completion? = nil) {

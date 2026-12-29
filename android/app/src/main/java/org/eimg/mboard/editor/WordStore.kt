@@ -107,7 +107,8 @@ internal object WordStore {
                         words.clear()
                         unreadable = false
                     }
-                    deleted
+                    val addressesCleared = Prefs(app).data.edit().remove(Addresses.KEY).commit()
+                    deleted && addressesCleared
                 }
                 unreadable -> false
                 forget != null -> {

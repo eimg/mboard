@@ -76,10 +76,12 @@
 		B1900000000000000000000A /* GuideTextView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B19000000000000000000009 /* GuideTextView.swift */; };
 		B1900000000000000000000B /* GuideTextView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B19000000000000000000009 /* GuideTextView.swift */; };
 		B18000000000000000000001 /* TextReplacements.swift in Sources */ = {isa = PBXBuildFile; fileRef = B18000000000000000000002 /* TextReplacements.swift */; };
+		B9AC00000000000000000001 /* AddressSuggestions.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9AC00000000000000000002 /* AddressSuggestions.swift */; };
 		B24000000000000000000001 /* ArithmeticSuggestion.swift in Sources */ = {isa = PBXBuildFile; fileRef = B24000000000000000000002 /* ArithmeticSuggestion.swift */; };
 		B3D100000000000000000001 /* DictationBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3D100000000000000000002 /* DictationBridge.swift */; };
 		C0F498E225F98B4C00CFA851 /* TranslationBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76ECC690DBB9F13988E9C847 /* TranslationBridge.swift */; };
 		B18000000000000000000003 /* TextReplacements.swift in Sources */ = {isa = PBXBuildFile; fileRef = B18000000000000000000002 /* TextReplacements.swift */; };
+		B9AC00000000000000000003 /* AddressSuggestions.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9AC00000000000000000002 /* AddressSuggestions.swift */; };
 		B24000000000000000000003 /* ArithmeticSuggestion.swift in Sources */ = {isa = PBXBuildFile; fileRef = B24000000000000000000002 /* ArithmeticSuggestion.swift */; };
 		B3D100000000000000000003 /* DictationBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3D100000000000000000002 /* DictationBridge.swift */; };
 		B88844A35137077259C7338C /* TranslationBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76ECC690DBB9F13988E9C847 /* TranslationBridge.swift */; };
@@ -338,6 +340,7 @@
 		B19000000000000000000009 /* GuideTextView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuideTextView.swift; sourceTree = "<group>"; };
 		B19000000000000000000006 /* MBoard.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Shared/MBoard.entitlements; sourceTree = "<group>"; };
 		B18000000000000000000002 /* TextReplacements.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextReplacements.swift; sourceTree = "<group>"; };
+		B9AC00000000000000000002 /* AddressSuggestions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddressSuggestions.swift; sourceTree = "<group>"; };
 		B24000000000000000000002 /* ArithmeticSuggestion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArithmeticSuggestion.swift; sourceTree = "<group>"; };
 		B3D100000000000000000002 /* DictationBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationBridge.swift; sourceTree = "<group>"; };
 		76ECC690DBB9F13988E9C847 /* TranslationBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranslationBridge.swift; sourceTree = "<group>"; };
@@ -625,6 +628,7 @@
 				B23000000000000000000003 /* NextWords.swift */,
 				23018F244F02631D0297641F /* Completions.swift */,
 				B18000000000000000000002 /* TextReplacements.swift */,
+				B9AC00000000000000000002 /* AddressSuggestions.swift */,
 				B24000000000000000000002 /* ArithmeticSuggestion.swift */,
 				B3D100000000000000000002 /* DictationBridge.swift */,
 				76ECC690DBB9F13988E9C847 /* TranslationBridge.swift */,
@@ -1055,6 +1059,7 @@
 				B23000000000000000000001 /* NextWords.swift in Sources */,
 				B16000000000000000000006 /* Completions.swift in Sources */,
 				B18000000000000000000003 /* TextReplacements.swift in Sources */,
+				B9AC00000000000000000003 /* AddressSuggestions.swift in Sources */,
 				B24000000000000000000003 /* ArithmeticSuggestion.swift in Sources */,
 				B3D100000000000000000003 /* DictationBridge.swift in Sources */,
 				D31C00000000000000000000 /* TranslationModel.swift in Sources */,
@@ -1176,6 +1181,7 @@
 				B23000000000000000000002 /* NextWords.swift in Sources */,
 				777F90BAD79D19F37AB68DC8 /* Completions.swift in Sources */,
 				B18000000000000000000001 /* TextReplacements.swift in Sources */,
+				B9AC00000000000000000001 /* AddressSuggestions.swift in Sources */,
 				B24000000000000000000001 /* ArithmeticSuggestion.swift in Sources */,
 				B3D100000000000000000001 /* DictationBridge.swift in Sources */,
 				D31B00000000000000000000 /* TranslationModel.swift in Sources */,

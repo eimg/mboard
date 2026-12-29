@@ -38,7 +38,7 @@ class PersonalWords : MBoardActivity() {
             note("မမှတ်ထားလိုသော စာလုံးကို နှိပ်ပြီး ဖျက်နိုင်ပါသည်။")
             item(action("စာလုံးအားလုံး ဖျက်ရန်") {
                 AlertDialog.Builder(this@PersonalWords).setTitle("မှတ်သားထားသော စာလုံးအားလုံးကို ဖျက်မလား။")
-                    .setMessage("ကိုယ်ပိုင်အဘိဓာန်မှ အတိုကောက်များကို မဖျက်ပါ။")
+                    .setMessage("မှတ်ထားသော အီးမေးလ်နှင့် ဝက်ဘ်ဆိုက်များပါ ဖျက်ပါမည်။ အတိုကောက်များကို မဖျက်ပါ။")
                     .setPositiveButton("ဖျက်မည်") { _, _ -> load(clear = true) }
                     .setNegativeButton("မဖျက်ပါ", null).show()
             })

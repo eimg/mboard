@@ -1137,6 +1137,25 @@ final class TypingTests: XCTestCase {
                 hello.tap()
                 XCTAssertEqual((app.textViews["practice"].value as? String)?.lowercased(), "hello")
                 setMenuChoice("Word Suggestions", enabled: previous, in: app)
+            } else if type == .emailAddress || type == .URL {
+                selectKeyboard("English", in: app)
+                for letter in (type == .emailAddress ? "me@g" : "git") {
+                    app.buttons["key." + String(letter)].tap()
+                }
+                let choice = app.buttons[type == .emailAddress ? "completion.gmail.com" : "completion.github.com"]
+                XCTAssertTrue(choice.waitForExistence(timeout: 4))
+                choice.tap()
+                XCTAssertEqual(app.textViews["practice"].value as? String, type == .emailAddress ? "me@gmail.com" : "github.com")
+                if type == .emailAddress {
+                    for _ in "@gmail.com" { app.buttons["Delete"].firstMatch.tap() }
+                    let saved = app.buttons["completion.me@gmail.com"]
+                    XCTAssertTrue(saved.waitForExistence(timeout: 4))
+                    saved.press(forDuration: 1)
+                    visibleMenuItem("Forget This Suggestion", in: app).tap()
+                    XCTAssertTrue(saved.waitForNonExistence(timeout: 3))
+                }
+                menuChoice("လက်ရေး", in: app).tap()
+                XCTAssertTrue(app.buttons["inkBack"].waitForExistence(timeout: 3))
             } else {
                 XCTAssertFalse(app.buttons["toolbarHandwriting"].exists)
             }

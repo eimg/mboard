@@ -20,19 +20,22 @@ class PolicyTest {
         assertFalse(digest.contentEquals(ProClient.binding(token, point)))
     }
 
-    @Test fun hostManagedTextAllowsDictionaryOnlyOutsidePrivateAndContactFields() {
+    @Test fun privateAndContactFieldsAllowOnlyLocalInputAndBundledSuggestions() {
         for (variation in listOf(TYPE_TEXT_VARIATION_PERSON_NAME, TYPE_TEXT_VARIATION_POSTAL_ADDRESS,
             TYPE_TEXT_VARIATION_EMAIL_ADDRESS, TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS, TYPE_TEXT_VARIATION_URI,
             TYPE_TEXT_FLAG_NO_SUGGESTIONS, TYPE_TEXT_FLAG_AUTO_COMPLETE)) {
             val rules = fieldRules(TYPE_CLASS_TEXT or variation, 0)
             assertFalse(rules.assist)
+            assertEquals(rules.field == org.eimg.mboard.engine.Field.PROSE, rules.canSuggest)
             assertEquals(variation == TYPE_TEXT_FLAG_NO_SUGGESTIONS || variation == TYPE_TEXT_FLAG_AUTO_COMPLETE,
-                rules.canSuggest)
+                rules.canUseTools)
             assertTrue(rules.canDictate)
             val privateText = fieldRules(TYPE_CLASS_TEXT or variation, IME_FLAG_NO_PERSONALIZED_LEARNING)
             assertTrue(privateText.canDictate)
             assertFalse(privateText.assist)
-            assertFalse(privateText.canSuggest)
+            assertEquals(rules.canSuggest, privateText.canSuggest)
+            assertFalse(privateText.canUseTools)
+            assertFalse(privateText.addressField)
             assertFalse(privateText.prose)
         }
         assertTrue(fieldRules(TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_SHORT_MESSAGE, 0).assist)
