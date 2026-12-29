@@ -452,13 +452,19 @@ class ReviewTest {
         assertEquals(listOf(long), inserted)
     }
 
-    @Test fun dismissingShortcutMenuReturnsToTypingWithoutSubmitting() {
-        begin(online = true, opening = WorkspacePanel.Opening.TRANSLATE)
-        shadowOf(android.os.Looper.getMainLooper()).idle()
-        val menu = checkNotNull(ToolMenu.latest)
-        menu.dismiss()
-        assertEquals(1, closes)
-        assertTrue(pro.styles.isEmpty() && routes.isEmpty())
+    @Test fun translationShortcutPreviewsAndRetargetsTheOriginalUntilConfirmed() {
+        val original = field.text.toString()
+        begin(opening = WorkspacePanel.Opening.TRANSLATE)
+        assertEquals(listOf(original), sources)
+        respond()
+        assertTrue(shows(translated))
+        choose("Translate to မြန်မာ, choose language", "Japanese")
+        assertEquals(listOf(original, original), sources)
+        respond(text = "ありがとう")
+        assertEquals(original, field.text.toString())
+        assertTrue(calls.isEmpty())
+        button("Apply changes").performClick()
+        assertEquals("ありがとう", field.text.toString())
     }
 
     @Test fun namedSourceTranslatesToAnotherForeignLanguage() {
@@ -469,7 +475,7 @@ class ReviewTest {
         assertEquals(Direction(false, "ja", from = "th"), routes.single())
         respond(text = "ありがとう")
         assertTrue(shows("ありがとう"))
-        assertTrue(shows("TH"))
+        assertTrue(shows("JA"))
         assertEquals(Direction(false), Languages.preferred(activity))
 
         // Identifying a Latin-script source must also work when English is the target.
@@ -479,7 +485,7 @@ class ReviewTest {
         val french = routes.last()!!.resolveSource { "fr" }
         assertEquals(Direction(false, "en", from = "fr"), french)
         respond(text = "Thank you.", route = french)
-        assertTrue(shows("Thank you.") && shows("FR"))
+        assertTrue(shows("Thank you.") && shows("EN"))
     }
 
     @Test fun proKeepsTheTranslatedLanguageAndRetriesOnlyTheChosenStyle() {
@@ -492,15 +498,13 @@ class ReviewTest {
         settle { shows("Thank you.") }
         assertEquals(translated to "English", pro.styles.single())
         assertTrue("Urdu is also available offline", "ur" in Languages.choices)
-        var target = "မြန်မာ"
         for ((language, reply) in listOf("Hindi" to "धन्यवाद", "Urdu" to "شکریہ")) {
             pro.reply(reply)
-            choose("Translate to $target, choose language", language)
+            choose("Translate to English, choose language", language)
             settle { shows(reply) }
-            assertEquals("Thank you." to language, pro.styles.last())
+            assertEquals(translated to language, pro.styles.last())
             button("Undo").performClick()
             settle { shows("Thank you.") }
-            target = language
         }
         pro.fail(503)
         choose("Refine", "Natural")
@@ -540,7 +544,7 @@ class ReviewTest {
         assertEquals(1, routes.size)
         assertTrue(pro.styles.isEmpty() && pro.captures.isEmpty())
         // Undo can bring back a language that only the other mode supports.
-        choose("Translate to English, choose language", "Swedish")
+        choose("Translate to မြန်မာ, choose language", "Swedish")
         assertEquals("sv", routes.last()?.language)
         button("Stop translation").performClick()
         choose("More", "Clear Preview")
@@ -550,7 +554,7 @@ class ReviewTest {
         pro.reply("Thanks.")
         translate()
         settle { shows("Thanks.") }
-        assertEquals(translated to "English", pro.styles.single())
+        assertEquals("Thank you." to "မြန်မာ", pro.styles.single())
         pro.fail(0)
         translate()
         settle { button("Pro Mode").isEnabled }

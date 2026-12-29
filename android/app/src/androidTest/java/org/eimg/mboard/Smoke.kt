@@ -111,12 +111,11 @@ class Smoke : Instrumentation() {
         }
     }
 
-    private fun tap(key: String, longPress: Boolean = false, popup: Boolean = false) {
+    private fun tap(key: String, longPress: Boolean = false) {
         awaitResult("Missing key $key") {
-            // ListPopupWindow is a separate accessibility window attached to the IME.
-            val roots = uiAutomation.windows.asSequence()
-                .filter { popup || it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
-                .mapNotNull { it.root }
+            val root = uiAutomation.windows.firstOrNull {
+                it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD
+            }?.root ?: return@awaitResult false
             // Before API 30 KeyCap includes the state in the spoken name.
             // These steps use Space in English and turn on an inactive Shift.
             val description = if (android.os.Build.VERSION.SDK_INT >= 30) key else when (key) {
@@ -124,7 +123,7 @@ class Smoke : Instrumentation() {
                 "Shift" -> "Shift, Off"
                 else -> key
             }
-            roots.flatMap { it.findAccessibilityNodeInfosByText(key) }.firstOrNull {
+            root.findAccessibilityNodeInfosByText(key).firstOrNull {
                 it.packageName == targetContext.packageName && it.isEnabled && (if (longPress) it.isLongClickable else it.isClickable) &&
                     (it.contentDescription?.toString() == description || it.text?.toString() == key)
             }?.let {
@@ -1209,7 +1208,7 @@ class Smoke : Instrumentation() {
                     tap("Close panel")
                     tap("Translate")
                     expect("Thank you.")
-                    tap("မြန်မာ", popup = true)
+                    tap("Apply changes")
                     expect("ကျေးဇူးတင်ပါတယ်။")
                     tap("Undo")
                     expect("Thank you.")

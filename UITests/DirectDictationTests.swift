@@ -572,16 +572,21 @@ final class DirectTranslationTests: XCTestCase {
             }
             XCTAssertTrue(requests.isEmpty)
             panel.begin(field, opening: action)
-            if action == .translate {
-                await Task.yield()
-                XCTAssertTrue(requests.isEmpty)
-                try chooseLanguage("my", in: panel)
-            }
             for _ in 0..<80 where requests.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
             XCTAssertEqual(requests.count, 1)
             XCTAssertEqual(requests.first?.preference, action == .refine ? "refine" : "translate")
             XCTAssertEqual(requests.first?.draft, field.source)
             XCTAssertEqual(requests.first?.style, action == .refine ? "Proofread" : "မြန်မာ")
+            if action == .translate {
+                XCTAssertTrue(applied.isEmpty)
+                try chooseLanguage("th", in: panel)
+                for _ in 0..<80 where requests.count < 2 { try await Task.sleep(for: .milliseconds(10)) }
+                XCTAssertEqual(requests.last?.draft, field.source)
+                XCTAssertEqual(requests.last?.style, "Thai")
+                XCTAssertTrue(applied.isEmpty)
+                let apply = descendants(panel).first { $0.accessibilityIdentifier == "proInsert" }
+                try XCTUnwrap(apply as? UIButton).sendActions(for: .touchUpInside)
+            }
             XCTAssertEqual(applied, ["Revised"])
         }
     }
@@ -601,7 +606,7 @@ final class DirectTranslationTests: XCTestCase {
 
     @MainActor func testShortcutReviewBoundaries() async throws {
         let short = String(repeating: "ကျောင်း", count: 200)
-        for (original, result, complete, automatic) in [
+        for (original, result, complete, oneTap) in [
             (short, "OK", true, true), (short + "!", "OK", true, false),
             ("Hello", short, true, true), ("Hello", short + "!", true, false),
             ("Hello", "OK", false, false), ("Hello", "Hello", true, false)
@@ -615,13 +620,17 @@ final class DirectTranslationTests: XCTestCase {
             panel.insertText = { _ in XCTFail("Never insert over a draft") }
             panel.process = { _ in ProReply(text: result) }
             panel.begin(TranslationField(anchor: anchor, canReplace: complete), opening: .translate)
-            try chooseLanguage("en", in: panel)
             let preview = try XCTUnwrap(descendants(panel).first { $0.accessibilityIdentifier == "proPreview" } as? UILabel)
             for _ in 0..<80 where applied.isEmpty && preview.accessibilityIdentifier != "translationPreview" {
                 try await Task.sleep(for: .milliseconds(10))
             }
-            XCTAssertEqual(applied, automatic ? [result] : [])
-            if !automatic { XCTAssertEqual(preview.text, result) }
+            XCTAssertTrue(applied.isEmpty)
+            XCTAssertEqual(preview.text, result)
+            if oneTap {
+                let checkmark = descendants(panel).first { $0.accessibilityIdentifier == "proInsert" }
+                try XCTUnwrap(checkmark as? UIButton).sendActions(for: .touchUpInside)
+                XCTAssertEqual(applied, [result])
+            }
             if result == short + "!" {
                 // A subsequent short edit belongs to the workspace, even though
                 // the original and the new result both fit the shortcut limit.
@@ -1600,8 +1609,8 @@ extension DirectDictationTests {
         XCTAssertEqual(requests.last?.draft, reply)
         XCTAssertEqual(requests.last?.style, "English")
         XCTAssertEqual(preview.text, "Arriving tomorrow.")
-        let reverse = picker.accessibilityValue
-        XCTAssertTrue(reverse?.hasPrefix("English to ") == true)
+        let translatedDirection = picker.accessibilityValue
+        XCTAssertTrue(translatedDirection?.hasSuffix(" to English") == true)
         XCTAssertTrue(refine.isEnabled)
         XCTAssertNil(find(panel, "replaceTranslation"))
         XCTAssertTrue(confirmed.isEmpty)
@@ -1609,7 +1618,8 @@ extension DirectDictationTests {
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertEqual(requests.last?.draft, "Arriving tomorrow.")
         XCTAssertEqual(preview.text, "Coming soon.")
-        XCTAssertEqual(picker.accessibilityValue, reverse)
+        let reverse = picker.accessibilityValue
+        XCTAssertTrue(reverse?.hasPrefix("English to ") == true)
         try refineDraft("Shorter")
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertEqual(preview.text, "Coming soon.")
@@ -1622,7 +1632,7 @@ extension DirectDictationTests {
         XCTAssertEqual(preview.text, "Coming soon.")
         undo.sendActions(for: .touchUpInside)
         XCTAssertEqual(preview.text, "Arriving tomorrow.")
-        XCTAssertEqual(picker.accessibilityValue, reverse)
+        XCTAssertEqual(picker.accessibilityValue, translatedDirection)
         undo.sendActions(for: .touchUpInside)
         XCTAssertEqual(preview.text, reply)
         XCTAssertEqual(picker.accessibilityValue, beforeDirection)

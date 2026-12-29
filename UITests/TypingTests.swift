@@ -4352,13 +4352,13 @@ final class TypingTests: XCTestCase {
         if app.buttons["expandToolbar"].exists { app.buttons["expandToolbar"].tap() }
         direct.tap()
         let english = app.buttons["language.en"]
-        XCTAssertTrue(english.waitForExistence(timeout: 5), app.debugDescription)
-        XCTAssertEqual(field.value as? String, source)
-        // Tap the clear area beside the menu, outside its language rows.
-        func dismissMenu() {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: 0.70)).tap()
+        if ProcessInfo.processInfo.environment["MBOARD_TEST_TRANSLATION_DIRECTORY"] != nil {
+            XCTAssertTrue(app.staticTexts["translationPreview"].waitForExistence(timeout: 15))
         }
-        dismissMenu()
+        XCTAssertTrue(app.buttons["cancelTranslation"].waitForExistence(timeout: 5))
+        XCTAssertFalse(english.exists)
+        XCTAssertEqual(field.value as? String, source)
+        app.buttons["cancelTranslation"].tap()
         XCTAssertTrue(app.buttons["key.က"].waitForExistence(timeout: 4), app.debugDescription)
         XCTAssertEqual(field.value as? String, source)
         if app.buttons["expandToolbar"].exists { app.buttons["expandToolbar"].tap() }
@@ -4371,7 +4371,7 @@ final class TypingTests: XCTestCase {
         waitForDraft(in: app)
         app.buttons["translationLanguage"].tap()
         XCTAssertTrue(english.waitForExistence(timeout: 4))
-        dismissMenu()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: 0.70)).tap()
         XCTAssertEqual(app.staticTexts["proPreview"].label, source)
         app.buttons["cancelTranslation"].tap()
         XCTAssertEqual(field.value as? String, source)
@@ -4420,7 +4420,7 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue(app.buttons["workspaceListen"].isHittable)
         XCTAssertTrue(app.buttons["proCopy"].isHittable)
         XCTAssertTrue(app.buttons["workspaceUndo"].isEnabled)
-        XCTAssertTrue((picker.value as? String)?.hasPrefix("English to ") == true)
+        XCTAssertTrue((picker.value as? String)?.hasSuffix(" to English") == true)
         XCTAssertFalse(app.buttons["replaceTranslation"].exists)
         let apply = app.buttons["proInsert"]
         restoreOriginalDraft(in: app)
@@ -4429,17 +4429,17 @@ final class TypingTests: XCTestCase {
         XCTAssertEqual(field.value as? String, original)
         app.buttons["workspaceUndo"].tap()
         XCTAssertEqual(preview.label, output)
-        XCTAssertTrue((picker.value as? String)?.hasPrefix("English to ") == true)
+        XCTAssertTrue((picker.value as? String)?.hasSuffix(" to English") == true)
         apply.tap()
         let undo = app.buttons["speechPreview"]
-        XCTAssertTrue(undo.waitForExistence(timeout: 5))
+        XCTAssertTrue(undo.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertEqual(field.value as? String, output)
         XCTAssertEqual(undo.label, "Undo")
         XCTAssertFalse(app.buttons["အောက်တွင်ထည့်သွင်းလိုက်ပါပြီ"].exists)
         undo.tap()
         XCTAssertEqual(field.value as? String, original)
 
-        // The direct toolbar action applies the same short translation without review.
+        // The shortcut translates immediately but waits for the same explicit checkmark.
         showTranslationButton()
         let direct = app.buttons["toolbarTranslateNow"]
         let customize = !direct.exists
@@ -4449,9 +4449,10 @@ final class TypingTests: XCTestCase {
             app.buttons["Close toolbar editor"].tap()
         }
         direct.tap()
-        XCTAssertTrue(app.buttons["language.en"].waitForExistence(timeout: 4))
+        XCTAssertTrue(preview.waitForExistence(timeout: 12))
+        XCTAssertEqual(preview.label, output)
         XCTAssertEqual(field.value as? String, original)
-        app.buttons["language.en"].tap()
+        apply.tap()
         XCTAssertTrue(undo.waitForExistence(timeout: 12))
         XCTAssertEqual(field.value as? String, output)
         undo.tap()

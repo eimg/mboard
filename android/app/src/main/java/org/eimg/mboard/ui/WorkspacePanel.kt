@@ -76,12 +76,14 @@ internal class WorkspacePanel(
     private var openedEmpty = false
     private var directPlayback = false
     private var fieldReadable = true
+    private data class TranslationPreview(val original: String, val language: String)
+
     private data class Preview(
         val text: String = "", val source: WorkspaceDraft? = null, val transcript: String = "",
         val input: String = "my", val target: String = "en",
         /** The script alone cannot name the language. Offline translation identifies it. */
         val guessed: Boolean = false,
-        val translated: Boolean = false, val credit: Boolean = false, val caution: String? = null
+        val translation: TranslationPreview? = null, val credit: Boolean = false, val caution: String? = null
     )
     private enum class Row { EDIT, APPLY, WORK, LISTEN }
     private enum class Actions { EMPTY, DRAFT, PENDING }
@@ -111,6 +113,8 @@ internal class WorkspacePanel(
     private val history = ArrayDeque<Preview>()
     private var inspecting = false
     private var locked = false
+    private var applying = false
+    private val translationText get() = state.translation?.original ?: state.text
     private var row = Row.EDIT
     private var actions = Actions.EMPTY
     private var progress: String? = null
@@ -329,7 +333,7 @@ internal class WorkspacePanel(
 
     private fun startShortcut(opening: Opening) {
         when (opening) {
-            Opening.TRANSLATE -> openTargetMenu()
+            Opening.TRANSLATE -> translate()
             Opening.READ_ALOUD -> listen(autoplay = true, shortcut = true)
             Opening.REFINE -> if (online) showStyles(shortcut = true)
             Opening.SUGGEST_REPLIES -> if (online) refine(QUICK_REPLY, shortcut = true)
@@ -368,6 +372,8 @@ internal class WorkspacePanel(
 
     /** The keyboard tried the edit once and could not confirm it. Never offer it again. */
     fun rejected(message: String) {
+        applying = false
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_AUTO
         if (live) lock(message)
     }
 
@@ -429,6 +435,11 @@ internal class WorkspacePanel(
 
     // ---- Preview ----
 
+    private fun Preview.edited(): Preview {
+        val language = translation?.language ?: return directed()
+        return copy(input = language, target = input, translation = null).supported()
+    }
+
     private fun Preview.directed(): Preview {
         val burmese = text.none { it.isLetter() } || (text.any { it.isMyanmarWord() } && !Passage.toBurmese(text))
         val script = SystemReading.detect(text)?.let { if (online && it.startsWith("zh")) "zh-Hans" else it.substringBefore('-') }
@@ -439,12 +450,12 @@ internal class WorkspacePanel(
             else -> "en"
         }
         return copy(input = if (burmese) "my" else script ?: "en", target = if (burmese) outgoing else "my",
-            guessed = !burmese && script == null, translated = false)
+            guessed = !burmese && script == null, translation = null)
     }
 
     private fun replace(next: Preview) {
         if (next != state) {
-            history.addLast(state)
+            history.addLast(state.translation?.let { state.copy(target = it.language) } ?: state)
             if (history.size > 10) history.removeFirst()
         }
         state = next
@@ -554,48 +565,36 @@ internal class WorkspacePanel(
     }
 
     private fun submitDraft(replace: Boolean) {
-        val text = state.text
+        // Keep progress or review visible until the editor confirms this single edit.
         locked = true
-        row = Row.EDIT
-        render()
-        if (replace) {
-            val applying = revision
-            main.postDelayed({
-                if (live && revision == applying && host.current()) render("စာထည့်နေသည်…")
-            }, 300)
-        }
-        host.apply(text, replace)
+        applying = true
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        host.apply(state.text, replace)
     }
+
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean =
+        applying || super.dispatchTouchEvent(event)
 
     // ---- Languages and refinement ----
 
-    private fun menu(anchor: View, items: List<ToolMenu.Item>, shortcut: Boolean = false) {
-        if (!shortcut) tapFeedback()
+    private fun menu(anchor: View, items: List<ToolMenu.Item>) {
+        tapFeedback()
         popup?.dismiss()
         // A card menu can outlive the preview that opened it.
         val opened = revision
         popup = ToolMenu(anchor, palette).also { card ->
-            card.show(items, live = { live && popup === card && opened == revision },
-                cancel = { if (shortcut) leave() }) { it.run?.invoke() }
+            card.show(items, live = { live && popup === card && opened == revision }) { it.run?.invoke() }
         }
     }
 
-    private fun openTargetMenu() {
-        // The language button joins the action row after draft capture.
-        val opened = revision
-        main.post {
-            if (opened == revision && editable) languageMenu(shortcut = true)
-        }
-    }
-
-    private fun languageMenu(shortcut: Boolean = false) {
+    private fun languageMenu() {
         if (!editable || state.text.isBlank()) return
         val others = if (online) PRO_MORE.keys else Languages.choices.filterNot { it in PRO_MAIN }
         fun language(code: String, source: Boolean) = ToolMenu.Item(
             Languages.name(code),
             selected = code == if (source) state.input.takeUnless { state.guessed } else state.target,
             enabled = source || online || state.guessed || code != state.input,
-            run = { choose(code, source, shortcut) },
+            run = { choose(code, source) },
         )
         val extras = others.map { language(it, source = false) }
         val items = PRO_MAIN.keys.map { language(it, source = false) } + ToolMenu.Item(
@@ -608,10 +607,10 @@ internal class WorkspacePanel(
                 children = sources,
             ))
         }
-        menu(language, items, shortcut)
+        menu(language, items)
     }
 
-    private fun choose(code: String, source: Boolean, shortcut: Boolean) {
+    private fun choose(code: String, source: Boolean) {
         if (!editable) return
         state = when {
             !source -> state.copy(target = code)
@@ -619,8 +618,7 @@ internal class WorkspacePanel(
                 target = if (state.target != code) state.target else if (code == "my") "en" else "my")
         }
         render()
-        if (!source) translate(shortcut)
-        else if (shortcut) openTargetMenu()
+        if (!source) translate()
     }
 
     private fun openMore() {
@@ -724,7 +722,7 @@ internal class WorkspacePanel(
             if (!host.verified()) return changed()
             if (!host.proAllowed()) return endPro()
             val next = state.copy(text = reply, credit = false, caution = null)
-            replace(if (state.translated) next else next.directed())
+            replace(next.edited())
             if (shortcut) {
                 if (state.source == null && canInsert) return commit()
                 if (applyShortEdit()) return
@@ -812,11 +810,11 @@ internal class WorkspacePanel(
         hiddenViews.clear()
     }
 
-    private fun translate(shortcut: Boolean = false) {
+    private fun translate() {
         if (!editable || state.text.isBlank()) return
         tapFeedback()
-        if (online) return refine(PRO_STYLES.getValue(state.target), shortcut)
-        try { ReadingLimit.DRAFT.validate(state.text) } catch (e: Passage.Problem) {
+        if (online) return refine(PRO_STYLES.getValue(state.target))
+        try { ReadingLimit.DRAFT.validate(translationText) } catch (e: Passage.Problem) {
             return render(if (e.oversized) ReadingLimit.DRAFT.message else e.explanation)
         }
         translateOffline(when {
@@ -824,14 +822,14 @@ internal class WorkspacePanel(
             state.input == "my" -> Direction(false, state.target)
             state.guessed -> Direction(false, state.target, from = Direction.AUTOMATIC)
             else -> Direction(false, state.target, from = state.input)
-        }, shortcut = shortcut)
+        })
     }
 
-    private fun translateOffline(route: Direction?, remember: Boolean = true, shortcut: Boolean = false) {
+    private fun translateOffline(route: Direction?, remember: Boolean = true) {
         host.freeMemory()
         work(TRANSLATING)
         val token = stage
-        val request = host.translator.request(context, state.text, route) { update ->
+        val request = host.translator.request(context, translationText, route) { update ->
             if (!live || token != stage) return@request
             when (update) {
                 is Status.Reading -> {
@@ -853,7 +851,7 @@ internal class WorkspacePanel(
                     val credit = (update.direction ?: route)?.extra == true
                     if (remember && from == "my" && to != "my") Languages.remember(context, Direction(false, to))
                     translated(result, from, to, credit,
-                        if (update.review.uncertain || update.review.retried) update.review.explanation() else null, shortcut)
+                        if (update.review.uncertain || update.review.retried) update.review.explanation() else null)
                 }
             }
         }
@@ -861,17 +859,15 @@ internal class WorkspacePanel(
     }
 
     private fun translated(text: String, from: String, to: String, credit: Boolean = false,
-                           caution: String? = null, shortcut: Boolean = false) {
+                           caution: String? = null) {
         if (text.isBlank()) return abort("ဘာသာပြန်၍ မရပါ။ ပြန်စမ်းပါ။")
         stage++
         job = null
         progress = null
         row = Row.EDIT
         if (from == to) return render(UNCHANGED)
-        val back = from.takeIf { !online || it in PRO_STYLES } ?: if (to == "my") "en" else "my"
-        replace(state.copy(text = text, input = to, target = back, guessed = false, translated = true,
-            credit = credit, caution = caution))
-        if (shortcut && applyShortEdit()) return
+        replace(state.copy(text = text, input = from, target = to, guessed = false,
+            translation = TranslationPreview(translationText, to), credit = credit, caution = caution))
         render()
         preview.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_FOCUSED)
     }
@@ -1080,9 +1076,9 @@ internal class WorkspacePanel(
 
     private fun refine(style: String, shortcut: Boolean = false) {
         if (!online || !editable || state.text.isBlank()) return
-        if (!state.text.fitsPro()) return render(PRO_LIMIT)
         val target = PRO_STYLES.entries.firstOrNull { it.value == style }?.key
-        val draft = state.text
+        val draft = if (target == null) state.text else translationText
+        if (!draft.fitsPro()) return render(PRO_LIMIT)
         steps = emptyList()
         row = if (target == null) Row.EDIT else Row.WORK
         val message = when {
@@ -1107,8 +1103,8 @@ internal class WorkspacePanel(
                 target != null -> {
                     if (state.input == "my" && target != "my")
                         Languages.remember(context, Direction(false, if (target in CHINESE_SCRIPTS) "zh" else target))
-                    if (state.input == target) refined(text, state.transcript, shortcut)
-                    else translated(text, state.input, target, shortcut = shortcut)
+                    if (state.input == target) refined(text, state.transcript, shortcut = false)
+                    else translated(text, state.input, target)
                 }
                 else -> refined(text, state.transcript, shortcut)
             }
@@ -1122,7 +1118,7 @@ internal class WorkspacePanel(
             return render(UNCHANGED)
         }
         val next = state.copy(text = text, transcript = transcript)
-        replace(if (state.translated) next else next.directed())
+        replace(next.edited())
         if (shortcut && applyShortEdit()) return
         render()
     }
@@ -1234,7 +1230,7 @@ internal class WorkspacePanel(
 
     private val spokenLanguage: String? get() = when {
         chosenVoice != null -> chosenVoice.takeUnless { it == "my" }
-        state.translated && !inspecting && state.input != "my" -> state.input
+        state.translation != null && !inspecting -> state.translation?.language?.takeUnless { it == "my" }
         else -> SystemReading.detect(shown)
     }
 
@@ -1258,7 +1254,7 @@ internal class WorkspacePanel(
     private fun playPause() {
         val player = voice ?: return
         if (player.playing) player.toggle()
-        else player.play(shown, spokenLanguage, translation = state.translated && !inspecting, limit = previewLimit)
+        else player.play(shown, spokenLanguage, translation = state.translation != null && !inspecting, limit = previewLimit)
     }
 
     private fun playback(message: String, playing: Boolean) {

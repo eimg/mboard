@@ -1669,12 +1669,12 @@ class KeyboardTest {
         assertEquals(1, pro.uploads)
         field.text.replace(0, field.length(), "Original")
         tap("Translate, Pro online")
-        assertEquals(1, pro.uploads)
+        settle { has("Apply changes") }
+        assertEquals(2, pro.uploads)
         assertEquals("Original", field.text.toString())
-        assertTrue(org.eimg.mboard.ui.ToolMenu.latest?.choose("Thai") == true)
+        assertEquals("Original" to "မြန်မာ", pro.refinement)
+        tap("Apply changes")
         checkReplacement(field)
-        assertEquals("Original", pro.refinement?.first)
-        assertEquals("Thai", pro.refinement?.second)
         start()
         // Quick Paste offers the earlier clip. Revealing Translate must leave it untouched.
         tap("Show toolbar", "Translate, Pro online")
@@ -1728,7 +1728,7 @@ class KeyboardTest {
     @Test fun translateShortcutReviewsLongUncertainAndReconstructedDrafts() {
         ToolbarAction.save(prefs, false, listOf(ToolbarAction.TRANSLATE_NOW))
         val short = "ကျောင်း".repeat(200)
-        fun check(original: String, result: String, automatic: Boolean = false,
+        fun check(original: String, result: String, oneTap: Boolean = false,
                   uncertain: Boolean = false, clipped: Boolean = false) {
             var needsReview = uncertain
             service.createTranslator = {
@@ -1745,10 +1745,10 @@ class KeyboardTest {
             }
             tap("Translate")
             assertEquals(original, field.text.toString())
-            val language = if (original == "Hello") "မြန်မာ" else "English"
-            assertTrue(org.eimg.mboard.ui.ToolMenu.latest?.choose(language) == true)
-            shadowOf(android.os.Looper.getMainLooper()).idleFor(150, java.util.concurrent.TimeUnit.MILLISECONDS)
-            if (automatic) {
+            assertTrue(has("Apply changes"))
+            if (oneTap) {
+                tap("Apply changes")
+                shadowOf(android.os.Looper.getMainLooper()).idleFor(150, java.util.concurrent.TimeUnit.MILLISECONDS)
                 assertEquals(result, field.text.toString())
                 tap("Undo")
             } else {
@@ -1768,9 +1768,9 @@ class KeyboardTest {
             }
             assertEquals(original, field.text.toString())
         }
-        check(short, "School", automatic = true)
+        check(short, "School", oneTap = true)
         check(short + "!", "School")
-        check("Hello", short, automatic = true)
+        check("Hello", short, oneTap = true)
         check("Hello", short + "!")
         check("ကျောင်း", "School", uncertain = true)
         check("ကျောင်း", "School", clipped = true)

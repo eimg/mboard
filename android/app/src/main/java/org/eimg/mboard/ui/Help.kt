@@ -234,9 +234,9 @@ class Help : MBoardActivity() {
         step("Draft ကို ဖွင့်ရန်",
             "စာမရွေးဘဲ စာအဆုံးတွင် တို့ပြီး Language Tools ကို ဖွင့်ပါ။ စာကူးထည့်ရန် Paste ကို နှိပ်ပါ။ မိုက်ကို နှိပ်ပြီး ပြောလျှင် Draft တွင် စာထပ်ဖြည့်ပေးပါမည်။ မူရင်းစာ မပြောင်းသေးပါ။")
         step("စာတိုများကို အမြန်ပြင်ရန်",
-            "ကီးဘုတ်အပေါ်တန်းမှ Translate၊ Refine သို့မဟုတ် Voice Instruction ကို တိုက်ရိုက်သုံးလျှင် မူရင်းစာနှင့် ရလဒ် နှစ်ခုလုံး စာလုံးရေ ၂၀၀ စီ မကျော်ဘဲ စာအပြည့်အစုံကို စစ်ဆေးနိုင်ပါက အလိုအလျောက် အစားထိုးပေးပါသည်။ အရင်စစ်ကြည့်လိုလျှင် Language Tools ကို ဖွင့်ပြီးမှ သုံးပါ။")
+            "ကီးဘုတ်အပေါ်တန်းမှ Refine သို့မဟုတ် Voice Instruction ကို တိုက်ရိုက်သုံးလျှင် မူရင်းစာနှင့် ရလဒ် နှစ်ခုလုံး စာလုံးရေ ၂၀၀ စီ မကျော်ဘဲ စာအပြည့်အစုံကို စစ်ဆေးနိုင်ပါက အလိုအလျောက် အစားထိုးပေးပါသည်။ အရင်စစ်ကြည့်လိုလျှင် Language Tools ကို ဖွင့်ပြီးမှ သုံးပါ။")
         step("ဘာသာပြန်ရန်",
-            "Translate ကို တို့ပြီး ဘာသာစကား ရွေးလိုက်သည်နှင့် ဘာသာပြန်ပေးပါသည်။ Translate နှင့် Refine သုံးရန် စာရိုက်ကွက်ထဲတွင် စာအရင်ရိုက်ပါ သို့မဟုတ် ကူးထည့်ပါ။ Language Tools တွင် ဘယ်ဘက်မှ ဘာသာစကား ရွေးပါ။ ပြထားသော ဘာသာစကားအတိုင်း ပြန်လိုလျှင် အပြာရောင် ဘာသာပြန်ပုံကို နှိပ်ပါ။")
+            "Translate နှင့် Refine သုံးရန် စာရိုက်ကွက်ထဲတွင် စာရိုက်ပါ သို့မဟုတ် ကူးထည့်ပါ။ Translate ကို တို့လျှင် ဘာသာပြန်ချက်ကို အရင်ပြပါသည်။ ဘယ်ဘက်ရှိ ဘာသာစကားကို ပြောင်းလျှင် မူရင်းစာကို ပြန်လည်ဘာသာပြန်ပေးပါသည်။ စာရိုက်ကွက်ထဲ ထည့်ရန် ✓ ကို တို့ပါ။")
         step("Offline သို့မဟုတ် Pro",
             "Offline Mode တွင် မြန်မာ ↔ အင်္ဂလိပ် ဘာသာပြန်ရန် MBoard → Offline Tools → Translation မှ မော်ဒယ် (266 MB) ကို ရယူပါ။ Pro Mode တွင် အင်တာနက်သုံးပြီး မော်ဒယ် ရယူစရာ မလိုပါ။ Offline ပြောင်းရန် Pro Mode ကို တို့ပါ။")
         step("Pro ဖြင့် စာပြင်ရန်",
@@ -293,7 +293,7 @@ class Help : MBoardActivity() {
             "BYOK registers your public signing key without an Invite Code or hardware verification. When you turn on Use BYOK, your inference key is encrypted with Android Keystore outside backups. MBoard receives it over signed HTTPS for validation, quota checks and each online operation. MBoard forwards it in memory to the provider you choose (OpenRouter, Hugging Face, OpenAI or Google Gemini). Your key pays for usage. Opening enabled Pro settings checks usage and available limits. Opening BYOK refreshes the model list with your saved key even if BYOK is off. Replace or remove the key in BYOK. Removal does not revoke it at the provider.")
         step("What Pro sends",
             "Opening Language Tools does not record or send text. The microphone and ∞ send audio through MBoard to your selected voice model (Free Pro uses ElevenLabs Scribe). Continuous mode sends clips as you speak. " +
-                "Voice Instruction also sends the transcript and active draft for writing. Refine and Translate send the draft and your choice. Suggest Replies sends the full draft or preview and any selected relationship for three suggestions. Paste & Suggest sends the copied message. Changing the relationship or regenerating sends the message again. " +
+                "Voice Instruction also sends the transcript and active draft for writing. Refine sends the draft and chosen style. The Translate shortcut sends the draft and suggested language immediately. Changing the language sends the original text again. Suggest Replies sends the full draft or preview and any selected relationship for three suggestions. Paste & Suggest sends the copied message. Changing the relationship or regenerating sends the message again. " +
                 "Writing Preferences are saved on this device. Each Pro Suggest Replies, Refine or Translate request includes only that tool’s saved preference, if any. " +
                 "These writing requests go through MBoard to the selected text model. Free Pro uses DeepSeek V4.1 Flash on DigitalOcean or Fireworks AI. Providers may process requests outside Singapore. " +
                 "Paste and Restore Original Draft run on your device. Check the preview before requesting an online edit.")

@@ -25,20 +25,6 @@ private final class WorkspaceModeSwitch: UIControl {
     override var isHighlighted: Bool { didSet { alpha = isHighlighted ? 0.5 : 1 } }
 }
 
-private final class TargetMenuButton: UIButton {
-    var onDismiss: (() -> Void)?
-
-    override func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
-                                         willEndFor configuration: UIContextMenuConfiguration,
-                                         animator: UIContextMenuInteractionAnimating?) {
-        super.contextMenuInteraction(interaction, willEndFor: configuration, animator: animator)
-        guard let onDismiss else { return }
-        self.onDismiss = nil
-        if let animator { animator.addCompletion(onDismiss) }
-        else { DispatchQueue.main.async(execute: onDismiss) }
-    }
-}
-
 final class WorkspacePanel: KeyboardToolPanel {
     private let undoButton = UIButton(type: .system)
     private let pasteRequest = PreviewPaste()
@@ -54,7 +40,7 @@ final class WorkspacePanel: KeyboardToolPanel {
     private var previewViewport: CGSize = .zero
     private let refine = UIButton(type: .system), more = UIButton(type: .system), copyButton = UIButton(type: .system)
     private let continuous = UIButton(type: .system)
-    private let translate = UIButton(type: .system), languages = TargetMenuButton(type: .system)
+    private let translate = UIButton(type: .system), languages = UIButton(type: .system)
     private let speaker = UIButton(type: .system)
     // UIKit can keep a presented menu alive after the preview has changed.
     private var menuRevision = UUID()
@@ -95,7 +81,6 @@ final class WorkspacePanel: KeyboardToolPanel {
     enum Opening { case preview, translate, readAloud, refine, instruction, suggestReplies }
     private var workspaceViews = [UIView]()
     private var choicePage: UIView?
-    private var targetShortcut: UUID?
     private var pendingStyle: String?
     private(set) var loadingDraft = false
     private var pendingPaste: (items: [NSItemProvider], change: Int)?
@@ -148,7 +133,7 @@ final class WorkspacePanel: KeyboardToolPanel {
         let pasted: Bool
         let transcript: String
         let input, target: TranslationTarget
-        let translated: Bool
+        let translation: TranslationPreview?
     }
     private var history = [Snapshot]()
     private var replyRelationship = ReplyRelationship.auto
@@ -158,8 +143,13 @@ final class WorkspacePanel: KeyboardToolPanel {
     }
     private var source: TranslationField?
     // Translation supplies the exact language, even for short ambiguous replies.
-    private var translated = false
-    private var playbackLanguage: TranslationTarget? { translated && !inspecting ? input : nil }
+    private struct TranslationPreview {
+        let original: String
+        let language: TranslationTarget
+    }
+    private var translation: TranslationPreview?
+    private var translationText: String { translation?.original ?? draft }
+    private var playbackLanguage: TranslationTarget? { inspecting ? nil : translation?.language }
     private var transcript = "", inspecting = false, retired = false
     private var job: Task<Void, Never>?, feedback: Task<Void, Never>?
     private let current: () -> Bool
@@ -492,7 +482,7 @@ final class WorkspacePanel: KeyboardToolPanel {
 
     private func startShortcut(_ opening: Opening) {
         switch opening {
-        case .translate: openTargetMenu()
+        case .translate: translateDraft()
         case .readAloud: read(draft, language: playbackLanguage, autoplay: true, shortcut: true)
         case .refine: if online { showStyles(shortcut: true) }
         case .suggestReplies: if online { run("style", style: Self.quickReply, shortcut: true) }
@@ -561,6 +551,13 @@ final class WorkspacePanel: KeyboardToolPanel {
         dismiss()
     }
 
+    // Leave the current progress or preview visible until the host verifies the edit.
+    func holdForFieldEdit() {
+        timeout?.invalidate()
+        isUserInteractionEnabled = false
+        accessibilityElementsHidden = true
+    }
+
     func retire() {
         retired = true
         readDraft = nil
@@ -573,6 +570,7 @@ final class WorkspacePanel: KeyboardToolPanel {
         local?.tearDown()
         local = nil
         captured = nil
+        translation = nil
         clearStage()
         dismissApply()
         phrase = UUID()
@@ -731,7 +729,7 @@ final class WorkspacePanel: KeyboardToolPanel {
         if !empty, idle || listening, let units = limit.count(content), units >= limit.units * 9 / 10 {
             count.text = units.formatted() + " / " + limit.units.formatted()
         }
-        preview.accessibilityIdentifier = translated && !inspecting ? "translationPreview" : "proPreview"
+        preview.accessibilityIdentifier = translation != nil && !inspecting ? "translationPreview" : "proPreview"
         updatePreview(liveText.isEmpty ? content : liveText)
         showStatus(message)
         meter.isHidden = mode == nil || UIAccessibility.isReduceMotionEnabled
@@ -914,7 +912,7 @@ final class WorkspacePanel: KeyboardToolPanel {
         transcript = last.transcript
         input = last.input
         target = last.target
-        translated = last.translated
+        translation = last.translation
         limitTarget()
         render()
     }
@@ -1039,7 +1037,7 @@ final class WorkspacePanel: KeyboardToolPanel {
 
     private func rememberDraft() {
         history.append(Snapshot(draft: draft, source: source, pasted: pasted, transcript: transcript,
-                                input: input, target: target, translated: translated))
+                                input: input, target: translation?.language ?? target, translation: translation))
         if history.count > 10 { history.removeFirst() }
     }
 
@@ -1047,7 +1045,12 @@ final class WorkspacePanel: KeyboardToolPanel {
         if !draft.utf8.elementsEqual(text.utf8) { rememberDraft() }
         if let raw { transcript = raw }
         draft = text
-        if !preserveLanguage { detectDirection() }
+        if preserveLanguage, let language = translation?.language {
+            target = input
+            input = language
+            translation = nil
+            limitTarget()
+        } else { detectDirection() }
     }
 
     @objc private func keepListening() { record("continuous") }
@@ -1279,12 +1282,13 @@ final class WorkspacePanel: KeyboardToolPanel {
 
     private func run(_ op: String, audio: Data? = nil, style: String? = nil, shortcut: Bool = false) {
         guard online, stage == nil else { return }
-        guard op == "dictate" || draft.unicodeScalars.count <= ProConnection.maximumScalars else { render("Pro accepts up to 10,000 characters."); return }
         guard valid, job == nil, (mode == nil || mode == "continuous"), !inspecting else { render("Text changed. Reopen Language Tools."); return }
         let destination = op == "style" ? Self.proTargets.first(where: { $0.value == style })?.key : nil
+        let requestText = destination == nil ? draft : translationText
+        guard op == "dictate" || requestText.unicodeScalars.count <= ProConnection.maximumScalars else { render("Pro accepts up to 10,000 characters."); return }
         let tool: WritingTool = style == Self.quickReply ? .reply : destination == nil ? .refine : .translate
         // Keep the deployed service's operation name for Voice Instruction.
-        let request = ProRequest(op: op == "instruction" ? "intent" : op, audio: audio.map(SpeechLevels.recognitionPCM), draft: op == "dictate" ? nil : draft,
+        let request = ProRequest(op: op == "instruction" ? "intent" : op, audio: audio.map(SpeechLevels.recognitionPCM), draft: op == "dictate" ? nil : requestText,
                                  style: style == Self.quickReply ? replyRelationship.style : style,
                                  preference: op == "style" ? writingPreference(tool) : nil,
                                  cloud: audio != nil ? true : nil)
@@ -1333,7 +1337,7 @@ final class WorkspacePanel: KeyboardToolPanel {
                     return
                 }
                 if let destination {
-                    acceptTranslation(result, language: destination, shortcut: shortcut)
+                    acceptTranslation(result, language: destination)
                     return
                 }
                 if refining && result == draft {
@@ -1341,7 +1345,7 @@ final class WorkspacePanel: KeyboardToolPanel {
                     render("စာအပြောင်းအလဲ မရှိပါ။")
                     return
                 }
-                updateDraft(result, raw: reply.raw, preserveLanguage: op != "dictate" && translated)
+                updateDraft(result, raw: reply.raw, preserveLanguage: op != "dictate" && translation != nil)
                 if shortcut && applyShortEdit() { return }
                 drain()
             } catch {
@@ -1376,7 +1380,7 @@ extension WorkspacePanel {
     }()
 
     private func detectDirection() {
-        translated = false
+        translation = nil
         let preferred = TranslationTarget.preferred(online: online)
         input = CopiedTextLanguage.detect(draft, hint: preferred) ?? CopiedTextLanguage.burmese
         target = input == CopiedTextLanguage.burmese
@@ -1388,27 +1392,6 @@ extension WorkspacePanel {
     private func limitTarget() {
         let unsupported = online ? Self.proTargets[target] == nil : target == input || target == .urdu
         if unsupported { target = input == CopiedTextLanguage.burmese ? .english : CopiedTextLanguage.burmese }
-    }
-
-    // Only the initial menu can authorize a shortcut edit.
-    private func openTargetMenu() {
-        guard valid, idle, !inspecting, !draft.isEmpty else { return }
-        targetShortcut = menuRevision
-        updateLanguages()
-        let revision = menuRevision
-        languages.onDismiss = { [weak self] in
-            guard let self, valid, revision == menuRevision else { return }
-            dismiss()
-        }
-        guard #available(iOS 17.4, *) else {
-            showStatus("ဘာသာစကား ရွေးပါ။")
-            return
-        }
-        DispatchQueue.main.async { [weak self] in
-            guard let self, valid, revision == menuRevision, window != nil else { return }
-            layoutIfNeeded()
-            languages.performPrimaryAction()
-        }
     }
 
     private func updateLanguages() {
@@ -1423,7 +1406,6 @@ extension WorkspacePanel {
         languages.accessibilityValue = "\(name(input)) to \(title)"
         translate.accessibilityLabel = translating ? "Stop translation" : "Translate to \(title)" + (online ? " online" : "")
         guard languages.isEnabled else { languages.menu = nil; return }
-        let shortcut = targetShortcut == menuRevision
         let main = CopiedTextLanguage.main
         let more = online ? CopiedTextLanguage.proMore : CopiedTextLanguage.additionalLanguages(in: catalog)
         func items(source: Bool) -> [UIMenuElement] {
@@ -1444,11 +1426,7 @@ extension WorkspacePanel {
                         target = value
                     }
                     render()
-                    if source {
-                        if shortcut { openTargetMenu() }
-                    } else {
-                        startTranslation(shortcut: shortcut)
-                    }
+                    if !source { translateDraft() }
                 }
                 action.accessibilityIdentifier = code
                 return action
@@ -1620,7 +1598,7 @@ extension WorkspacePanel {
                 replyRelationship = value
                 run("style", style: Self.quickReply, shortcut: shortcut)
             case .reply(let text):
-                updateDraft(text, preserveLanguage: translated)
+                updateDraft(text, preserveLanguage: translation != nil)
                 if shortcut {
                     if pasted && canInsert, let insertText { insertText(text); return }
                     if applyShortEdit() { return }
@@ -1676,32 +1654,28 @@ extension WorkspacePanel {
         UIAccessibility.post(notification: .screenChanged, argument: picker.heading)
     }
 
-    @objc private func translateDraft() { startTranslation(shortcut: false) }
-
-    private func startTranslation(shortcut: Bool) {
+    @objc private func translateDraft() {
         if translating {
             if translatingOnline { abort(nil) } else { goBack() }
             return
         }
         guard idle, valid, !inspecting, !draft.isEmpty else { return }
         if online {
-            guard let style = Self.proTargets[target], draft.unicodeScalars.count <= ProConnection.maximumScalars else {
+            guard let style = Self.proTargets[target], translationText.unicodeScalars.count <= ProConnection.maximumScalars else {
                 render("Pro accepts up to 10,000 characters.")
                 return
             }
-            run("style", style: style, shortcut: shortcut)
+            run("style", style: style)
             return
         }
-        guard !TranslationDraft.oversized(draft) else { render(ReadingLimit.draft.message); return }
+        guard !TranslationDraft.oversized(translationText) else { render(ReadingLimit.draft.message); return }
         let current = stageGuard()
         let player = ReadAloud(host: self)
         voice = player
-        var automatic = shortcut
         let ui = WorkspaceTranslationUI(target: target,
             back: { [weak self] in if current() { self?.goBack() } },
             asking: { [weak self] asking in
                 guard let self, current(), translationPrompt != asking else { return }
-                if asking { automatic = false }
                 translationPrompt = asking
                 translationFooterBottom?.constant = asking ? controlsHeight : 0
                 controls.isHidden = asking
@@ -1711,13 +1685,13 @@ extension WorkspacePanel {
             complete: { [weak self] text, language in
                 guard let self, current() else { return }
                 clearStage()
-                acceptTranslation(text, language: language, shortcut: automatic && language == target)
+                acceptTranslation(text, language: language)
             })
-        presentStage(WorkspaceTranslation(text: draft, from: input, ui: ui, voice: player,
+        presentStage(WorkspaceTranslation(text: translationText, from: input, ui: ui, voice: player,
             fullAccess: fullAccess, current: current, prepare: prepareSpeech))
     }
 
-    private func acceptTranslation(_ text: String, language: TranslationTarget, shortcut: Bool) {
+    private func acceptTranslation(_ text: String, language: TranslationTarget) {
         guard valid else { return }
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             render("Translation unavailable.")
@@ -1728,12 +1702,9 @@ extension WorkspacePanel {
         if online && previous == CopiedTextLanguage.burmese && language != previous {
             UserDefaults.standard.set(language.rawValue, forKey: TranslationTarget.lastUsedKey)
         }
+        translation = TranslationPreview(original: translationText, language: language)
         draft = text
-        translated = true
-        input = language
-        let reverse = previous != language && (!online || Self.proTargets[previous] != nil)
-        target = reverse ? previous : (language == CopiedTextLanguage.burmese ? .english : CopiedTextLanguage.burmese)
-        if shortcut && applyShortEdit() { return }
+        target = language
         render()
         UIAccessibility.post(notification: .screenChanged, argument: preview)
     }

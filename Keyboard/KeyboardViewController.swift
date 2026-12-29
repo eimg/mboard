@@ -280,7 +280,7 @@ final class KeyboardViewController: UIInputViewController {
             }
         }
     }
-    private var translationPanel: UIStackView?
+    private var translationPanel: UIView?
     private var reviewGrowth: CGFloat = 0
     private var reviewTop: NSLayoutConstraint?
     private var reviewStartHeight: CGFloat?
@@ -1353,11 +1353,10 @@ final class KeyboardViewController: UIInputViewController {
         }
         panel.onContext = { anchor.matchesWorkspace($0) }
         panel.stillEmpty = { [weak self] in empty && self?.fieldIsEmpty == true }
-        panel.applyField = { [weak self] text, source, action in
-            guard let self, current(), source.anchor == anchor,
+        panel.applyField = { [weak self, weak panel] text, source, action in
+            guard let self, let panel, current(), source.anchor == anchor,
                   action == .append || source.canReplace else { return }
-            closeTool()
-            applyFieldEdit(text, action: action, field: source, requiresAccess: access)
+            applyFieldEdit(text, action: action, field: source, requiresAccess: access, workspace: panel)
         }
         panel.insertText = { [weak self] text in
             guard let self, current(), anchor.selection?.isEmpty != false, self.observesCurrentCaret else { return }
@@ -3958,9 +3957,18 @@ private extension KeyboardViewController {
         applyFieldEdit(translated, action: action, field: field, requiresAccess: !local)
     }
 
-    private func applyFieldEdit(_ translated: String, action: TranslationAction, field: TranslationField, requiresAccess: Bool) {
+    private func applyFieldEdit(_ translated: String, action: TranslationAction, field: TranslationField,
+                                requiresAccess: Bool, workspace: WorkspacePanel? = nil) {
         let current = field.anchor
-        guard translationEligible, editHost.context == current else { return }
+        guard toolPanel === workspace, translationContextEligible, editHost.context == current else { return }
+        if let workspace {
+            // Hand off the same visible panel only after the preflight checks pass.
+            workspace.holdForFieldEdit()
+            toolPanel = nil
+            toolDocument = nil
+            translationPanel = workspace
+            translationExpanded = true
+        }
         clearRecentTap()
         editUndo.clear()
         automaticReplacement = AutomaticTextReplacement()
@@ -3977,13 +3985,15 @@ private extension KeyboardViewController {
                 applied = await field.appendTranslation(translated, in: editHost, eligible: eligible)
             } else {
                 applied = await field.replace(with: translated, in: editHost, eligible: eligible)
-                if applied {
-                    editUndo.recordFieldTranslation(translated, source: field.source, document: current.document, to: editHost.context)
-                }
             }
             guard !Task.isCancelled else { return }
+            let end = editHost.context
             translationCaretTask = nil
             if applied {
+                // Undo becomes eligible only after the caret task and panel have finished.
+                if action == .replace {
+                    editUndo.recordFieldTranslation(translated, source: field.source, document: current.document, to: end)
+                }
                 playKeyFeedback()
                 didType()
                 if action == .append {
@@ -4035,6 +4045,7 @@ private extension KeyboardViewController {
 
     func removeTranslationPanel() {
         guard let panel = translationPanel else { return }
+        (panel as? WorkspacePanel)?.retire()
         panel.removeFromSuperview()
         translationPanel = nil
         reviewTop = nil
