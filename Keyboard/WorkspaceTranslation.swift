@@ -49,6 +49,14 @@ struct WorkspaceTranslationUI {
     let complete: (String, TranslationTarget) -> Void
 }
 
+// Foundation supplies two extra description lines for Progress. The keyboard
+// already supplies the status, so reserve the compact footer for the bar alone.
+private struct TranslationBar: ProgressViewStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        ProgressView(value: configuration.fractionCompleted).progressViewStyle(.linear)
+    }
+}
+
 /// Keep translationTask mounted below the draft. Only a question takes over
 /// the action row; otherwise the capsule and its Stop button stay in place.
 struct WorkspaceTranslationFooter: View {
@@ -89,7 +97,7 @@ struct WorkspaceTranslationFooter: View {
             } else {
                 HStack(spacing: 8) {
                     if let progress {
-                        ProgressView(progress).progressViewStyle(.linear).frame(maxWidth: 86)
+                        ProgressView(progress).progressViewStyle(TranslationBar()).frame(maxWidth: 86)
                     } else { ProgressView().controlSize(.small) }
                     Text(verbatim: message).lineLimit(1).minimumScaleFactor(0.75)
                         .accessibilityIdentifier("translationProgress")

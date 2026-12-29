@@ -104,11 +104,11 @@ internal class SavedText(context: Context) {
 
 @SuppressLint("ViewConstructor")
 internal class SavedTextTray(context: Context, private val edits: VerifiedEdits, private val current: () -> Boolean,
-    close: () -> Unit) : Tray(context, "Saved Text", close) {
+    private val edited: () -> Unit, close: () -> Unit) : Tray(context, "Saved Text", close) {
     var historyChanged: (() -> Unit)? = null
     private val undo = context.iconButton(R.drawable.ic_undo, "Undo saved text") {
         if (current() && edits.canUndo) {
-            edits.undo()
+            if (edits.undo() == VerifiedEdits.Result.VERIFIED && current()) edited()
             refreshTitle()
         }
     }.apply {
@@ -119,6 +119,7 @@ internal class SavedTextTray(context: Context, private val edits: VerifiedEdits,
 
     fun insert(text: String): Boolean {
         val sent = current() && edits.insertExplicitText(text, current)
+        if (sent && current()) edited()
         refreshTitle()
         return sent
     }

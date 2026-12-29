@@ -70,7 +70,7 @@ Keyboard setup actions go directly to the relevant manager. On iOS with Full Acc
 
 ## Reviewing changes
 
-Translation updates the same preview. The speaker and capsule use the output language. Changing languages translates the original text again. Refine and Voice Instruction work on the visible result. Once you edit it, that version becomes the source for the next translation. Undo steps through changes with their language settings, including the empty preview within the ten-step history. A verified Insert or Replace offers a single Undo on the main keyboard. Add Below has no Undo.
+Translation updates the same preview. The speaker and capsule use the output language. Changing languages translates the original text again. Refine and Voice Instruction work on the visible result. Once you edit it, that version becomes the source for the next translation. Undo steps through changes with their language settings, including the empty preview within the ten-step history. A verified Insert or Replace offers a single Undo on the main keyboard. After you apply a result or undo it, word suggestions stay out of the way until you type, move the cursor, change the selection or switch fields. Add Below has no Undo.
 
 The checkmark inserts an independent preview directly. It replaces a verified short draft directly when the original and result each fit the 200-unit limit. Longer or uncertain edits open **Back**, **Add Below** and **Replace** in the bottom row. Back resumes editing without changing the preview or the field.
 

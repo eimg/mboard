@@ -1657,6 +1657,10 @@ final class TypingTests: XCTestCase {
             XCTAssertEqual(field.value as? String, draft + external)
             undo.tap()
             XCTAssertEqual(field.value as? String, draft)
+            XCTAssertTrue(saved.waitForExistence(timeout: 3))
+            XCTAssertFalse(completion.waitForExistence(timeout: 0.6))
+            app.buttons.matching(NSPredicate(format: "identifier =[c] %@", "key.l")).firstMatch.tap()
+            XCTAssertTrue(completion.waitForExistence(timeout: 4))
         }
         #else
         throw XCTSkip("Use synthetic clipboard data on the simulator.")
@@ -2732,7 +2736,7 @@ final class TypingTests: XCTestCase {
         let field = app.textViews["practice"]
         field.tap()
         selectKeyboard("English", in: app)
-        let oldSuggestions = setMenuChoice("Word Suggestions", enabled: false, in: app)
+        let oldSuggestions = setMenuChoice("Word Suggestions", enabled: true, in: app)
         defer {
             peer.clear()
             setMenuChoice("Word Suggestions", enabled: oldSuggestions, in: app)
@@ -2741,10 +2745,6 @@ final class TypingTests: XCTestCase {
         let session = UUID()
         try peer.publish(.init(session: session, phase: .ready, preview: "", expires: Date().addingTimeInterval(14)))
         let letter = app.buttons.matching(NSPredicate(format: "identifier IN %@", ["key.a", "key.A"])).firstMatch
-        letter.tap()
-        app.buttons["Space"].tap()
-        let prefix = field.value as? String ?? ""
-        XCTAssertFalse(prefix.isEmpty)
         let mic = app.buttons["speechMic"]
         func finishPhrase(_ text: String) throws {
             try peer.publish(.init(session: session, phase: .ready, preview: "", expires: Date().addingTimeInterval(14)))
@@ -2758,13 +2758,27 @@ final class TypingTests: XCTestCase {
                                    preview: "", expires: Date().addingTimeInterval(14)))
         }
         let undo = app.buttons["Undo"]
-        try finishPhrase("မြန်မာစာ")
+        // A deterministic companion result exercises both sides of Undo even
+        // when the simulator denies cross-app Paste.
+        for key in ["h", "e", "l"] {
+            app.buttons.matching(NSPredicate(format: "identifier =[c] %@", "key." + key)).firstMatch.tap()
+        }
+        let completion = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'completion.'")).firstMatch
+        XCTAssertTrue(completion.waitForExistence(timeout: 4))
+        let original = try XCTUnwrap(field.value as? String)
+        try finishPhrase("l")
         XCTAssertTrue(undo.waitForExistence(timeout: 5))
-        XCTAssertEqual(field.value as? String, prefix + "မြန်မာစာ")
+        XCTAssertEqual(field.value as? String, original + "l")
         XCTAssertTrue(undo.isEnabled)
         undo.tap()
-        XCTAssertEqual(field.value as? String, prefix)
+        XCTAssertEqual(field.value as? String, original)
         XCTAssertFalse(undo.exists)
+        XCTAssertTrue(app.buttons["toolbarTranslate"].waitForExistence(timeout: 3))
+        XCTAssertFalse(completion.waitForExistence(timeout: 0.6))
+        app.buttons["key.l"].tap()
+        XCTAssertTrue(completion.waitForExistence(timeout: 4))
+        app.buttons["Space"].tap()
+        let prefix = try XCTUnwrap(field.value as? String)
 
         try finishPhrase("ပထမ")
         XCTAssertTrue(undo.waitForExistence(timeout: 5))
@@ -4439,8 +4453,11 @@ final class TypingTests: XCTestCase {
         undo.tap()
         XCTAssertEqual(field.value as? String, original)
 
+        // Undo restores the tools even when the original draft can produce suggestions.
+        XCTAssertTrue(button.waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["expandToolbar"].waitForExistence(timeout: 0.6))
+
         // The shortcut translates immediately but waits for the same explicit checkmark.
-        showTranslationButton()
         let direct = app.buttons["toolbarTranslateNow"]
         let customize = !direct.exists
         if customize {
@@ -4618,7 +4635,7 @@ final class TypingTests: XCTestCase {
         undo.tap()
         XCTAssertEqual(field.value as? String, original)
         XCTAssertFalse(undo.exists)
-        let longResult = String(repeating: "A longer translation wraps onto several lines. ", count: 10) + "Last sentence."
+        let longResult = String(repeating: "A longer translation wraps onto several lines. ", count: 18) + "Last sentence."
         try await preview(longResult, addBelow: true)
         XCTAssertEqual(text.label, longResult)
         XCTAssertGreaterThan(text.frame.height, actions.minY - text.frame.minY)

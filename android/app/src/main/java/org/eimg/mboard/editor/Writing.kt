@@ -143,6 +143,18 @@ internal class Writing(
         }
     }
 
+    private fun suggestionWindow() = when {
+        rules.addressField -> editor.readForExplicitEdit(320)
+        rules.sensitive -> Window(epoch, privateToken.length, privateToken, "")
+        else -> editor.read(320)
+    }
+
+    // Bind dismissal to the result of this edit, never to the old candidate row.
+    fun afterExplicitEdit() {
+        invalidate()
+        dismissedAt = if (prefs.addressSuggestions || prefs.suggest && rules.canSuggest) suggestionWindow() else null
+    }
+
     fun request(my: Boolean, shift: Shift, letters: Boolean) {
         // Leave the row in place during debounce, but revoke every old tap immediately.
         invalidate(keepLabels = prefs.suggest && !rules.addressField && !rules.sensitive)
@@ -154,11 +166,7 @@ internal class Writing(
         val delay = if (deleting) 150L else 60L
         main.postDelayed({
             deleting = false
-            val at = when {
-                rules.addressField -> editor.readForExplicitEdit(320)
-                rules.sensitive -> Window(epoch, privateToken.length, privateToken, "")
-                else -> editor.read(320)
-            }
+            val at = suggestionWindow()
             if (revision != id) return@postDelayed
             if (dismissedAt?.matches(at) == true) return@postDelayed
             dismissedAt = null

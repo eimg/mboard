@@ -701,7 +701,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         lateinit var panel: SavedTextTray
         fun current() = active && tray === panel && editor.epoch == epoch && rules.canInsertText
         panel = showPanel(SavedTextTray(this, VerifiedEdits(editor),
-            { current() && editor.usable }, ::dismiss)) ?: return
+            { current() && editor.usable }, { writing?.afterExplicitEdit() }, ::dismiss)) ?: return
         savedTextPanel(panel, recentClips, ::current) { id ->
             closePanel()
             startActivity(Intent(this, SavedTextActivity::class.java).putExtra("edit", id)
@@ -1017,6 +1017,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
                 if (tray !== panel) return@DraftReplacement
                 replacement = null
                 if (result == VerifiedEdits.Result.VERIFIED) {
+                    writing?.afterExplicitEdit()
                     feedback(false)
                     dismiss()
                 } else panel.rejected(if (result == STALE) FIELD_CHANGED else CHECK_FIELD)
@@ -1032,6 +1033,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         if (editor.epoch != at.epoch) return
         when (result) {
             VerifiedEdits.Result.VERIFIED -> {
+                writing?.afterExplicitEdit()
                 if (!automatic) feedback(false)
                 dismiss()
             }
@@ -1072,7 +1074,8 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         feedback(false)
         val inserted = edits.insertExplicitText(text, ::current)
         if (!current()) return
-        if (!inserted) surface?.announceForAccessibility("Couldn’t confirm paste. Check your text.")
+        if (inserted) writing?.afterExplicitEdit()
+        else surface?.announceForAccessibility("Couldn’t confirm paste. Check your text.")
         autoShift()
         render()
     }
@@ -1401,8 +1404,10 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         if (!active || !session.finish()) return
         previousTap = null
         spaces.clear()
+        val explicitEdit = !edits.onDelete
         if (edits.undo() == VerifiedEdits.Result.VERIFIED) {
             writing?.afterUndo()
+            if (explicitEdit) writing?.afterExplicitEdit()
         } else {
             surface?.cancelTouch()
             writing?.clear()

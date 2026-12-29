@@ -1750,6 +1750,9 @@ class KeyboardTest {
                 tap("Apply changes")
                 shadowOf(android.os.Looper.getMainLooper()).idleFor(150, java.util.concurrent.TimeUnit.MILLISECONDS)
                 assertEquals(result, field.text.toString())
+                learnedWords() // Flush any prediction scheduled by the replacement.
+                assertTrue(has("Undo"))
+                assertFalse(has("Hello"))
                 tap("Undo")
             } else {
                 assertTrue(has("Apply changes"))
@@ -1774,6 +1777,17 @@ class KeyboardTest {
         check("Hello", short + "!")
         check("ကျောင်း", "School", uncertain = true)
         check("ကျောင်း", "School", clipped = true)
+
+        // Both the result and the restored word normally offer Hello.
+        prefs.myanmar = false
+        check("Hel", "Hell", oneTap = true)
+        service.onUpdateSelection(4, 4, 3, 3, -1, -1)
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(200, java.util.concurrent.TimeUnit.MILLISECONDS)
+        learnedWords()
+        assertTrue(has("Translate"))
+        assertFalse(has("Hello"))
+        tap("l")
+        awaitSuggestion("Hello")
     }
 
     @Test fun workspaceOpensEmptyAndOffersNoEditFromInsideTheText() {
@@ -3188,7 +3202,13 @@ class KeyboardTest {
         assertEquals("Hel", field.text.toString())
         tap("Quick Paste")
         assertEquals("Helsecond", field.text.toString())
-        tap("Undo", "l")
+        tap("Undo")
+        service.onUpdateSelection(9, 9, 3, 3, -1, -1)
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(200, java.util.concurrent.TimeUnit.MILLISECONDS)
+        learnedWords()
+        assertTrue(has("Language Tools"))
+        assertFalse(has("Hello"))
+        tap("l")
         awaitSuggestion("Hello")
         clipboard.setPrimaryClip(ClipData.newPlainText("blank", " "))
         tap("Quick Paste")

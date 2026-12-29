@@ -443,6 +443,9 @@ final class KeyboardViewController: UIInputViewController {
     }
     private var suggestionRequest: SuggestionRequest?
     private var dismissedSuggestionsAt: HostContext?
+    // UIKit can expose only the first letter after a sentence boundary, then
+    // report an empty field when that letter is deleted. Never infer draft text.
+    private var clippedDraftCaret: HostContext?
     private var lookup: Task<Void, Never>?
     private var cachedEnglishCompletions: EnglishWordCompletions?
     private var englishCompletions: EnglishWordCompletions {
@@ -1046,6 +1049,7 @@ final class KeyboardViewController: UIInputViewController {
     override func viewWillDisappear(_ animated: Bool) {
         finishAddress()
         super.viewWillDisappear(animated)
+        clippedDraftCaret = nil
         cancelOfflineHold()
         stopPasteMonitor()
         clearQuickPaste()
@@ -1320,6 +1324,12 @@ final class KeyboardViewController: UIInputViewController {
         guard finishComposition() else { return }
         var anchor = editHost.context
         let empty = fieldIsEmpty
+        let unreadable = empty && clippedDraftCaret?.matchesWorkspace(anchor) == true
+        let caretHint = "စာထဲမှာ တစ်ချက်တို့ပြီး ပြန်စမ်းပါ။"
+        if unreadable && opening != .preview {
+            showTranslationNotice(caretHint, duration: 2)
+            return
+        }
         if empty && (opening == .refine || opening == .translate) {
             showTranslationNotice("စာရိုက်ပါ သို့မဟုတ် ကူးထည့်ပါ။", duration: 2)
             return
@@ -1339,7 +1349,7 @@ final class KeyboardViewController: UIInputViewController {
             return (!online || !self.textDocumentProxy.personalContact) && (!microphone || (self.permitsDictation && self.directVoiceEnabled))
         }
         let panel = WorkspacePanel(online: online, fullAccess: access, microphone: microphone,
-                                   canInsert: anchor.selection?.isEmpty != false && observesCurrentCaret,
+                                   canInsert: !unreadable && anchor.selection?.isEmpty != false && observesCurrentCaret,
                                    onlineDotTint: theme.palette.onlineDotTint,
                                    proEnabled: { ProConnection.enabled && ProConnection.sessionID == session },
                                    current: current, close: { [weak self] in self?.closeTool() })
@@ -1368,12 +1378,12 @@ final class KeyboardViewController: UIInputViewController {
             }
             editUndo.recordSavedText(text, from: anchor, to: result, wasEmpty: wasEmpty)
             playKeyFeedback()
-            didType()
+            didType(explicitEdit: true)
             refreshDictation()
         }
         guard scan else {
             presentTool(panel, document: document)
-            panel.begin(nil, opening: empty || opening == .suggestReplies ? opening : .preview)
+            panel.begin(nil, notice: unreadable ? caretHint : nil, opening: empty || opening == .suggestReplies ? opening : .preview)
             return
         }
         panel.readDraft = { [weak self, weak panel] action in
@@ -1472,14 +1482,15 @@ final class KeyboardViewController: UIInputViewController {
             guard current(), let panel = toolPanel as? SavedTextPanel else { return }
             savedTextUndo.recordSavedText(text, from: before, to: after, wasEmpty: wasEmpty)
             panel.undoID = savedTextUndo.available(at: after, eligible: true)
-            didType()
+            didType(explicitEdit: true)
         }, close: { [weak self] in self?.closeTool() })
         owner = panel
         panel.undoInsertion = { [weak self] id in
             guard let self, current() else { return }
-            if savedTextUndo.undo(id, in: editHost, eligible: true) { playKeyFeedback() }
+            let removed = savedTextUndo.undo(id, in: editHost, eligible: true)
+            if removed { playKeyFeedback() }
             clearSavedTextUndo()
-            didType()
+            didType(explicitEdit: removed)
         }
         presentTool(panel, document: document)
     }
@@ -2548,14 +2559,14 @@ final class KeyboardViewController: UIInputViewController {
                 before: (edit.context.before ?? "") + " ", after: edit.context.after ?? "") else { return }
         }
         confirmPick()
-        let prior = learnsWords ? suggestionContext : nil
+        let prior = suggestionContext
         editor.type(value, correctingAA: usesBurmeseComposition && correctsAA, mayReviseWa: mayReviseWa,
                     regional: regional, in: editHost)
-        if let prior {
+        if learnsWords {
             persist(typingHistory.settled(at: prior))
             typingHistory.composed(value, from: prior, to: suggestionContext)
         }
-        didType()
+        didType(key: (value, prior))
     }
 
     @objc private func holdGlobe(_ gesture: UILongPressGestureRecognizer) {
@@ -2794,7 +2805,7 @@ final class KeyboardViewController: UIInputViewController {
         let insertion = addSpace ? " " + value : value
         guard let edit = capitalizePronoun(before: insertion, at: context) else { return }
         insertAndObserve(insertion, at: edit.context, originalSpelling: edit.original)
-        didType()
+        didType(key: (insertion, edit.context))
     }
 
     private var learnsEnglish: Bool { learnsWords && language == .english }
@@ -2871,11 +2882,21 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
 
-    private func didType() {
+    private func didType(explicitEdit: Bool = false, key: (String, HostContext)? = nil) {
         dismissQuickPaste()
         let raw = HostContext(textDocumentProxy)
-        trackSpeechContext(raw, typed: true)
         let context = editor.contextForSuggestions(raw)
+        // Keep the toolbar through Undo, panel dismissal and late host callbacks.
+        if explicitEdit { clearSuggestions() }
+        dismissedSuggestionsAt = explicitEdit ? context : nil
+        clippedDraftCaret = nil
+        if let (value, prior) = key, prior.document == raw.document, prior.selection?.isEmpty != false,
+           prior.before?.last?.isPunctuation == true, prior.after?.isEmpty != false, permitsLocalTextActions {
+            // The synchronous proxy can still show the entire sentence.
+            // Check for the shortened window only when the next Delete arrives.
+            clippedDraftCaret = HostContext(document: prior.document, before: value, after: nil, selection: nil)
+        }
+        trackSpeechContext(raw, typed: true)
         automaticReplacement.observe(context)
         updateReturnAvailability()
         manualShiftContext = nil
@@ -2921,7 +2942,9 @@ final class KeyboardViewController: UIInputViewController {
         let before = editHost.context
         let lastChoice = caseChoice
         caseChoice = nil
+        let lostPrefix = clippedDraftCaret?.matchesWorkspace(before) == true
         editor.backspace(in: editHost)
+        clippedDraftCaret = lostPrefix ? HostContext(document: before.document, before: nil, after: nil, selection: nil) : nil
         updateReturnAvailability()
         caseChoice = lastChoice?.afterBackspace(from: before, in: editHost)
         if learnsEnglish { typingHistory.deleted(from: before, to: editHost.context) }
@@ -3189,7 +3212,7 @@ final class KeyboardViewController: UIInputViewController {
             textDocumentProxy.insertText(text)
             editUndo.recordPaste(text, from: before, to: editHost.context, wasEmpty: wasEmpty)
             playKeyFeedback()
-            didType()
+            didType(explicitEdit: true)
             refreshDictation()
         }
     }
@@ -3382,14 +3405,20 @@ final class KeyboardViewController: UIInputViewController {
 
     private func updateSuggestions(at observedContext: HostContext? = nil, force: Bool = false) {
         defer { updateToolbarLayout() }
-        if translationCaretTask == nil, let field = textDocumentProxy.addressField, !textDocumentProxy.personalContact, toolPanel == nil,
+        guard translationCaretTask == nil else { return }
+        let field = textDocumentProxy.addressField
+        if let dismissedSuggestionsAt {
+            if field != nil, dismissedSuggestionsAt.matchesWorkspace(observedContext ?? suggestionContext) { return }
+            self.dismissedSuggestionsAt = nil
+        }
+        if let field, !textDocumentProxy.personalContact, toolPanel == nil,
            translationPanel == nil, speechPreview.isHidden, quickPaste == nil, emojiPicker == nil, !isMovingCursor {
             let context = observedContext ?? suggestionContext
             if let query = AddressQuery(before: context.before ?? "", field: field) {
                 typingHistory = TypingHistory()
                 deferredSpace = DeferredEnglishSpace()
                 guard addressSuggestions, context.document != nil, context.selection?.isEmpty != false,
-                      context.after?.first?.isWhitespace != false, dismissedSuggestionsAt != context else {
+                      context.after?.first?.isWhitespace != false else {
                     clearSuggestions()
                     return
                 }
@@ -3397,17 +3426,11 @@ final class KeyboardViewController: UIInputViewController {
                 return
             }
         }
-        guard textDocumentProxy.permitsPersonalSuggestions else {
-            dismissedSuggestionsAt = nil
+        guard field == .prose else {
             typingHistory = TypingHistory()
             deferredSpace = DeferredEnglishSpace()
             clearSuggestions()
             return
-        }
-        guard translationCaretTask == nil else { return }
-        if let dismissedSuggestionsAt {
-            guard !dismissedSuggestionsAt.matchesWorkspace(observedContext ?? suggestionContext) else { return }
-            self.dismissedSuggestionsAt = nil
         }
         guard toolPanel == nil, translationPanel == nil,
               speechPreview.isHidden, quickPaste == nil, wordSuggestions, emojiPicker == nil, !isMovingCursor else {
@@ -3633,6 +3656,11 @@ final class KeyboardViewController: UIInputViewController {
         // existing caret (including an empty field), without changing its context.
         if isSearchingEmoji, !isInsertingEmoji { closeEmoji() }
         let context = HostContext(textDocumentProxy)
+        if let clippedDraftCaret, !clippedDraftCaret.matchesWorkspace(context),
+           clippedDraftCaret.document != context.document || context.selection?.isEmpty == false ||
+           context.after?.isEmpty == false || clippedDraftCaret.before == nil {
+            self.clippedDraftCaret = nil
+        }
         if context.document != fieldDocument { finishAddress() }
         if translationCaretTask != nil, context.document != fieldDocument { clearTranslation() }
         observeSpeechField(context)
@@ -3995,7 +4023,7 @@ private extension KeyboardViewController {
                     editUndo.recordFieldTranslation(translated, source: field.source, document: current.document, to: end)
                 }
                 playKeyFeedback()
-                didType()
+                didType(explicitEdit: true)
                 if action == .append {
                     showTranslationNotice("အောက်တွင်ထည့်သွင်းလိုက်ပါပြီ")
                 } else {
@@ -4602,7 +4630,7 @@ private extension KeyboardViewController {
         textDocumentProxy.insertText(text)
         editUndo.record(text, from: before, to: HostContext(textDocumentProxy), wasEmpty: wasEmpty,
                              shortcutSession: shortcutSession)
-        didType()
+        didType(explicitEdit: true)
     }
 
     func undoKeyboardEdit(_ id: UUID) {
@@ -4616,7 +4644,7 @@ private extension KeyboardViewController {
             typingHistory = TypingHistory()
             playKeyFeedback()
         }
-        didType()
+        didType(explicitEdit: removed)
         refreshDictation()
     }
 
