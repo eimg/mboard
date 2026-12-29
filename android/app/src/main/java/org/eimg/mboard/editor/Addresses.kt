@@ -89,7 +89,9 @@ internal class Addresses(private val prefs: Prefs, private val field: Field) {
         }
         return choices.asSequence().filter { it.length > prefix.length && it.startsWith(prefix, true) }
             .distinctBy { it.lowercase() }.take(3).map {
-                Candidate(it, it.drop(prefix.length), kind = Offer.ADDRESS, remembered = it in known)
+                // A domain offered after @ is not a saved website, even if the names match.
+                val canForget = !email || '@' in it
+                Candidate(it, it.drop(prefix.length), kind = Offer.ADDRESS, remembered = canForget && it in known)
             }.toList()
     }
 

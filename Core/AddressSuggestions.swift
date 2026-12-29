@@ -105,8 +105,10 @@ struct AddressQuery: Equatable {
         var picks: [Pick] = []
         for choice in choices where choice.count > prefix.count && choice.lowercased().hasPrefix(prefix.lowercased()) {
             guard seen.insert(choice.lowercased()).inserted else { continue }
+            // A mailbox domain may also be a saved website. Never delete that unrelated entry.
+            let canForget = !mail || choice.contains("@")
             picks.append(Pick(title: choice, suffix: String(choice.dropFirst(prefix.count)),
-                              remembered: known.contains(choice) ? choice : nil))
+                              remembered: canForget && known.contains(choice) ? choice : nil))
             if picks.count == 3 { break }
         }
         return picks

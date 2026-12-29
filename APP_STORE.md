@@ -6,19 +6,26 @@
 | App Store Connect | https://appstoreconnect.apple.com/apps/6839504034/distribution |
 | Bundle ID | com.eimg.mboard |
 | Subtitle | Voice Typing & Translation |
-| Public version | [0.8.5 (43)](https://apps.apple.com/mm/app/id6839504034), Ready for Sale in App Store Connect |
-| Draft | [0.8.6 (44)](https://appstoreconnect.apple.com/apps/6839504034/distribution/ios/version/inflight), Prepare for Submission |
+| Last recorded public version | [0.8.5 (43)](https://apps.apple.com/mm/app/id6839504034), Ready for Sale in App Store Connect |
+| Last recorded draft | [0.8.6 (44)](https://appstoreconnect.apple.com/apps/6839504034/distribution/ios/version/inflight), Prepare for Submission |
+| Local candidate | 0.8.7 (45) · In preparation |
 | Support | https://github.com/eimg/mboard/blob/main/SUPPORT.md |
 | Privacy policy | https://github.com/eimg/mboard/blob/main/PRIVACY.md |
 | App Privacy | [Published responses](https://appstoreconnect.apple.com/apps/6839504034/distribution/privacy), updated December 24, 2026. No tracking. |
 
 Follow the [store copy guide](CONTRIBUTING.md#store-copy) when revising the listing or review notes.
 
-## Draft · 0.8.6 (44)
+## Local candidate · 0.8.7 (45)
+
+The unsigned Release build reports 0.8.7 (45) for the app, keyboard and Live Activity. All 263 Swift package tests passed with the four local voice packs. Simulator checks covered threaded WebKit capture, offline speech, recording recovery, the 12 reference translations, preview and Undo, Pro invitation fallback and writing preferences. Pro tests used local replies.
+
+Check upgrades from builds 43 and 44, including learned-word opt-outs, keyboard shortcuts, Pro access and saved recordings. Verify the [matching service](server/README.md) and invitation fallback before review. Recheck the archive privacy report, device behavior and distribution signing before upload.
+
+## Previous draft · 0.8.6 (44)
 
 The signed archive contains 0.8.6 (44) for the app, keyboard and Live Activity. Apple processed build 44 as valid and it is attached to the draft. All 257 Swift package tests passed with the four local voice packs. Simulator checks covered Quick Reply, Burmese text at larger sizes, BYOK setup, draft recovery, WebKit capture, offline recognition and interrupted recordings. On the iPhone simulator, the original BF16 model and the unpacked `translation-v1` release both matched all 12 [reference translations](UITests/reference.jsonl) and passed the separate memory recovery, retry and input-limit checks.
 
-The maintainer completed device testing. The matching [Pro service](server/README.md) is deployed. The draft keeps the published description and replaces only screenshot 02 in each [gallery](#086-store-gallery). All eight checksums matched. The version has not been sent for review.
+The maintainer completed device testing. The matching [Pro service](server/README.md) is deployed. The draft keeps the published description and replaces only screenshot 02 in each gallery. All eight checksums matched. The version has not been sent for review.
 
 ## Released · 0.8.5 (43)
 
@@ -98,9 +105,17 @@ Built-in MSpeech Lite lets you take voice notes and turn speech into text. MBoar
 
 Download handwriting, translation and Read Aloud voices as needed for offline use.
 
+## What’s New in 0.8.7
+
+- Get English and Burmese suggestions based on words you often use together.
+- Complete email addresses and websites with a tap.
+- Preview a translation and switch languages without changing your original draft.
+- Add Suggest Replies to the toolbar and set writing preferences for each Pro tool.
+- Dictate for up to a minute at a time with MBoard Pro.
+
 ## What’s New in 0.8.6
 
-- Use Suggest Replies in MBoard Pro for three options tailored to who you’re writing to.
+- Choose from three Quick Reply suggestions in MBoard Pro, tailored to who you’re writing to.
 - Ask Voice Instruction to write a caption, make a list or compose a poem.
 - Use your own API key in MBoard Pro and choose your voice and writing models.
 - Translate into Urdu with MBoard Pro.
@@ -161,19 +176,19 @@ Copy a message, open the MBoard logo menu and tap Read in Burmese. Check the det
 
 Shift and Delete are wider. Key vibrations now default to Gentle. Choose Normal in Keyboard Preferences under Haptic Strength for the previous feel.
 
-## App Review notes for 0.8.6
+## App Review notes for 0.8.7
 
 Include a working fallback code in the private App Review field.
 
 > Enable MBoard with Full Access and connect to the internet. In MBoard → Pro, tap Enable Pro, enter the code above if prompted and allow microphone access for dictation. No personal API key is needed.
 >
-> In the empty practice field, open Language Tools and paste “Are you free tomorrow?” Tap More → Suggest Replies. Choose a reply and tap the checkmark. Nothing is sent to the recipient.
+> Type “Are you free tomorrow?” in the practice field. Open Language Tools → More → Suggest Replies. Choose a reply to preview it, then tap the checkmark to replace the draft. Nothing is sent to the recipient.
 >
 > Free Pro uses OpenRouter. Background audio supports user-started continuous notes and shortcut dictation with Live Activity.
 
-## 0.8.6 store gallery
+## 0.8.7 store gallery
 
-Use four opaque portrait PNGs each for [iPhone](docs/images/iphone/) (1320 × 2868) and [13-inch iPad](docs/images/ipad/) (2064 × 2752). Replace only the second image in each set. Build 44 shows the More button in Language Tools. Keep the typing, MSpeech Lite and keyboard picker images from the published gallery.
+Use four opaque portrait PNGs each for [iPhone](docs/images/iphone/) (1320 × 2868) and [13-inch iPad](docs/images/ipad/) (2064 × 2752). Replace only the second image in each set. Build 45 shows EN beside the English result. Choosing a different target translates the original again. Keep the typing, MSpeech Lite and keyboard picker images from the published gallery.
 
 The release folder numbers images in upload order. The source filenames stay stable for existing links.
 

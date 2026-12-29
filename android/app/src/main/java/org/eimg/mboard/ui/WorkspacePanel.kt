@@ -865,7 +865,9 @@ internal class WorkspacePanel(
         job = null
         progress = null
         row = Row.EDIT
-        if (from == to) return render(UNCHANGED)
+        // Offline detection can resolve to the requested language. Pro infers
+        // its own source, so even a matching local guess is still a translation.
+        if (from == to && (!online || text == state.text)) return render(UNCHANGED)
         replace(state.copy(text = text, input = from, target = to, guessed = false,
             translation = TranslationPreview(translationText, to), credit = credit, caution = caution))
         render()
@@ -1103,8 +1105,7 @@ internal class WorkspacePanel(
                 target != null -> {
                     if (state.input == "my" && target != "my")
                         Languages.remember(context, Direction(false, if (target in CHINESE_SCRIPTS) "zh" else target))
-                    if (state.input == target) refined(text, state.transcript, shortcut = false)
-                    else translated(text, state.input, target)
+                    translated(text, state.input, target)
                 }
                 else -> refined(text, state.transcript, shortcut)
             }

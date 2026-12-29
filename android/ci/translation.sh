@@ -8,12 +8,12 @@ cd "$(dirname "$0")/.."
 }
 archive=${1:?Path to the MBoard-English-Myanmar.zip release pack}
 suite=${2:-translation}
-[[ "$suite" = translation || "$suite" = review || "$suite" = japanese ]] || exit 2
+[[ "$suite" = translation || "$suite" = review || "$suite" = storeTranslation || "$suite" = japanese ]] || exit 2
 echo "9b504f46fc1b0661011b07fa09179a60c609f0940944e1a57a40d15393ff166d  $archive" | sha256sum -c -
 adb install -r -t app/build/outputs/apk/debug/app-debug.apk
 adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 selectIme=false
-if [[ $suite = review ]]; then
+if [[ $suite = review || $suite = storeTranslation ]]; then
     # Disposable test profile only. Clears the test app and selects its IME.
     adb shell pm clear org.eimg.mboard
     adb shell settings put secure show_ime_with_hard_keyboard 1

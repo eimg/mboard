@@ -951,7 +951,7 @@ class Smoke : Instrumentation() {
                 checkOriginalAudio()
                 return@runCatching
             }
-            if (suite == "review" || suite == "japanese") {
+            if (suite == "review" || suite == "japanese" || suite == "storeTranslation") {
                 val root = targetContext.noBackupFilesDir.resolve("translator")
                 check(!root.exists()) { "Requires a new disposable test profile" }
                 installed = org.eimg.mboard.translation.ModelPack(root).also { pack ->
@@ -1108,6 +1108,14 @@ class Smoke : Instrumentation() {
                 publicSpeechSample()
                 return@runCatching
             }
+            if (suite == "storeTranslation") {
+                Prefs(targetContext).apply {
+                    dismissProOffer()
+                    set("systemColors", false)
+                    val screen = targetContext.resources.configuration
+                    heightPercent = if (screen.smallestScreenWidthDp >= 600 && screen.screenHeightDp > screen.screenWidthDp) 100 else 110
+                }
+            }
             if (suite == "smoke" || suite == "store") {
                 Prefs(targetContext).apply {
                     for (language in RegionalLanguage.entries) set(language.code, true)
@@ -1157,8 +1165,8 @@ class Smoke : Instrumentation() {
                             InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
                         activity.field.setText("one two\nabc xyz")
                     }
-                    if (suite == "store") {
-                        activity.field.setText("မင်္ဂလာပါ။ Hello, Myanmar!")
+                    if (suite == "store" || suite == "storeTranslation") {
+                        activity.field.setText(if (suite == "store") "မင်္ဂလာပါ။ Hello, Myanmar!" else "နေကောင်းလား။")
                         activity.field.setSelection(activity.field.length())
                     }
                     if (suite == "review") {
@@ -1183,7 +1191,7 @@ class Smoke : Instrumentation() {
                         actual == value
                     }
                 }
-                if (suite == "store") {
+                if (suite == "store" || suite == "storeTranslation") {
                     fun capture(name: String) {
                         uiAutomation.waitForIdle(500, 5000)
                         val image = checkNotNull(uiAutomation.takeScreenshot())
@@ -1192,6 +1200,17 @@ class Smoke : Instrumentation() {
                                 check(image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
                             }
                         } finally { image.recycle() }
+                    }
+                    if (suite == "storeTranslation") {
+                        tap("Language Tools")
+                        tap("Translate to English")
+                        awaitResult("English preview") {
+                            uiAutomation.windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+                                ?.root?.findAccessibilityNodeInfosByText("Apply changes")?.isNotEmpty() == true
+                        }
+                        expect("နေကောင်းလား။")
+                        capture("02-translation")
+                        return@runCatching
                     }
                     awaitResult("Emoji Row") {
                         uiAutomation.windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD &&

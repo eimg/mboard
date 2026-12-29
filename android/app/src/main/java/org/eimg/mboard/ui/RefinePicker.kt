@@ -12,7 +12,9 @@ import androidx.viewpager.widget.ViewPager
 import org.eimg.mboard.R
 
 /** The draft stays mounted, with its scroll position intact, behind this temporary page. */
-internal class RefinePicker(context: Context, shortcut: Boolean = false) : LinearLayout(context) {
+internal class RefinePicker(context: Context, shortcut: Boolean) : LinearLayout(context) {
+    constructor(context: Context) : this(context, shortcut = false)
+
     var choose: (String?) -> Unit = {}
     private val pager = ViewPager(context)
     private val title = context.column()

@@ -22,6 +22,12 @@ final class CompletionTests: XCTestCase {
         XCTAssertTrue(choices("me", .prose).isEmpty)
         XCTAssertTrue(choices("https://test.", .prose).isEmpty)
         XCTAssertTrue(choices("https://host.com/?q=foo@g", .prose).isEmpty)
+        history.record("example.org")
+        let domain = try XCTUnwrap(choices("you@ex", .email).first)
+        XCTAssertEqual(domain.title, "example.org")
+        XCTAssertNil(domain.remembered)
+        XCTAssertEqual(choices("ex", .url).first?.remembered, "example.org")
+        XCTAssertEqual(choices("me", .email).first?.remembered, "me@example.org")
         history.forget("me@example.org")
         XCTAssertEqual(choices("me", .email).first?.title, "me@example.net")
     }

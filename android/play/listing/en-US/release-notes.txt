@@ -1,4 +1,5 @@
-• Use Suggest Replies in MBoard Pro for three options tailored to who you’re writing to.
-• Ask Voice Instruction to write a caption, make a list or compose a poem.
-• Use your own API key in MBoard Pro and choose your voice and writing models.
-• Translate into Urdu with MBoard Pro.
+• Get English and Burmese suggestions based on words you often use together.
+• Complete email addresses and websites with a tap.
+• Preview a translation and switch languages without changing your original draft.
+• Add Suggest Replies to the toolbar and set writing preferences for each Pro tool.
+• Dictate for up to a minute at a time with MBoard Pro.

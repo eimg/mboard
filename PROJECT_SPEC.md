@@ -4,7 +4,7 @@ This document covers iOS and iPadOS. See the [Android specification](android/AND
 
 MBoard is a native offline Burmese and English keyboard with optional Shan, Mon, S’gaw Karen, Eastern Pwo Karen, Western Pwo Karen, Ta’ang and Pa’O layouts for iPhone and iPad running iOS or iPadOS 16 or later. The containing app provides keyboard setup, a practice field, Keyboard Preferences, offline MSpeech Lite voice notes and shared Help & Info. The UIKit keyboard extension handles typing in apps that permit third-party keyboards.
 
-This specification covers iOS and iPadOS 0.8.6. The [changelog](CHANGELOG.md) records which changes are unreleased, submitted or available on the App Store.
+This specification covers iOS and iPadOS 0.8.7. The [changelog](CHANGELOG.md) records which changes are unreleased, submitted or available on the App Store.
 
 [One keyboard workspace for Offline and Pro](docs/keyboard-workspace.md) describes the shared voice typing, translation and playback controls.
 
@@ -141,7 +141,7 @@ Keyboard controllers can overlap while switching apps. Only the matching extensi
 
 Email & URL Suggestions and Remember Emails & Websites default on independently of Word Suggestions. Offer up to three tap-only suffixes. Keep the typed prefix, scheme and subdomain intact. Never submit the field or add a space. Recheck the field, caret and text on tap. In dedicated email fields, offer remembered mailboxes after two matching characters and domain choices after a valid local part and @. In URL fields, offer matching hostnames. Ordinary prose can offer bundled domains after a local part and @, http://, https:// or www. Keep personal addresses out of ordinary predictions.
 
-Keep up to 128 complete ASCII email addresses and hostnames locally, ranked by frequency then recency. Remember verified typing from an empty dedicated field or an explicit choice. Never import pasted or prefilled addresses, contacts or browser history. Exclude credentials, paths, query strings and fragments. Disable remembering to stop using and adding personal choices while keeping bundled domains. Hold a personal suggestion to forget it. Offer a separate confirmed clear and include addresses in Clear Learned Words.
+Keep up to 128 complete ASCII email addresses and hostnames locally, ranked by frequency then recency. Remember verified typing from an empty dedicated field or an explicit choice. Never import pasted or prefilled addresses, contacts or browser history. Exclude credentials, paths, query strings and fragments. Disable remembering to stop using and adding personal choices while keeping bundled domains. Hold a complete saved mailbox or hostname to forget it. A domain after @ never offers to forget a website with the same name. Offer a separate confirmed clear and include addresses in Clear Learned Words.
 
 ## Offline suggestions
 

@@ -526,6 +526,15 @@ class ReviewTest {
         settle { shows("စာအပြောင်းအလဲ မရှိပါ။") }
         button("Undo").performClick()
         assertTrue("An unchanged reply is not an Undo step", shows("Thank you."))
+
+        // Selecting the locally detected source language is still a translation.
+        pro.reply("ကျေးဇူးပါ။")
+        choose("Translate to English, choose language", "မြန်မာ")
+        settle { shows("ကျေးဇူးပါ။") }
+        pro.reply("ありがとう")
+        choose("Translate to မြန်မာ, choose language", "Japanese")
+        settle { shows("ありがとう") }
+        assertEquals(translated to "Japanese", pro.styles.last())
         assertTrue(routes.isEmpty())
         assertEquals(translated, field.text.toString())
     }

@@ -1,20 +1,26 @@
 # Changelog
 
-## 0.8.6 · iOS build 44 · Android build 29 · Unreleased
+## 0.8.7 · iOS build 45 · Android build 30 · In preparation
 
-- Turn on **MBoard Pro** and tap **Enable Pro**. When free registration is open, you can start without an Invite Code. If you haven’t used Pro yet, look for **Try MBoard Pro** below the practice field after setup or an update.
-- If Android cannot verify your device for free Pro, you can request an **Invite Code** directly from setup. **BYOK** works without hardware verification on Android, iPhone and iPad.
-- Toolbar **Translate**, **Refine** and **Voice Instruction** can now replace a verified draft automatically when both the original and result are at most 200 written units each. Open **Language Tools** first to review changes before applying them.
-- Pro accepts drafts up to 10,000 Unicode code points and records single phrases and voice instructions for up to 60 seconds. Continuous dictation still works in 30-second segments.
-- In **Language Tools → More**, choose **Suggest Replies** in Pro for three suggestions. Tap **Auto** to choose who you’re replying to. Choose a reply to preview it, then tap the checkmark. Add the optional toolbar shortcut to reply to a draft or use **Paste & Suggest** in an empty field. More also contains View Transcript, Restore Original Draft and Clear Preview.
+- English and Burmese suggestions now learn the words and phrases you use together on this device. Existing learning opt-outs are preserved.
+- Complete email addresses and websites with a tap. Manage saved addresses separately from learned words. Hold a saved address or hostname to forget it.
+- **Translate** previews the result before changing the field. Pick a different language to translate the original again. Tap **✓** to apply a short edit or review options for a longer draft.
+- **Quick Reply** is now **Suggest Replies**. Add it to the toolbar or use **Language Tools → More** to preview a reply before inserting it. **Pro → Writing Preferences** lets you set separate instructions for replies, Refine and Translate.
+- Toolbar **Refine** and **Voice Instruction** can apply a verified edit directly when both texts fit within 200 written units. Open Language Tools first to preview every edit. Toolbar shortcuts stay available after insertion and Undo.
+- Pro accepts drafts up to 10,000 Unicode code points and single phrases and voice instructions up to 60 seconds. Continuous dictation uses 30-second segments.
+- Supported devices can activate free Pro without an Invite Code when registration is open. Android offers an invitation request if verification fails. Using your own API key no longer requires hardware verification.
+- On Android, use handwriting in Google Keep and other text fields that manage their own suggestions.
+
+## 0.8.6 · iOS build 44 · Android build 29 · Store drafts
+
+- In **Language Tools → More**, choose **Quick Reply** in Pro for three suggestions. Tap **Auto** to choose who you’re replying to. Review a suggestion before tapping it to insert it. More also contains View Transcript, Restore Original Draft and Clear Preview.
 - **MBoard → Pro** shows your remaining allowance. With **BYOK**, you can use your own OpenRouter, Hugging Face, OpenAI or Google Gemini key and choose voice and writing models. Your provider’s billing and data policies apply.
-- **Pro → Writing Preferences** lets you set separate instructions for Suggest Replies, Refine and Translate. Only the matching instruction goes with each Pro request.
 - Pro translation adds **Urdu**. Voice Instruction can also write captions, lists and poems.
 - On iPhone and iPad, Language Tools keeps verified long drafts open, dictation handles more microphone sample rates, and a slow Pro request gets five seconds before the offline suggestion appears.
 - On Android, searching and editing long notes is faster. Playback stops when headphones disconnect, and controls fit better around system bars.
 - Both keyboards check the field more carefully before applying edits or Undo. MSpeech Lite preserves more interrupted recordings for retry.
 
-## 0.8.5 · iOS build 43 · Android build 28 · Store drafts
+## 0.8.5 · iOS build 43 · Android build 28 · Released
 
 - **Language Tools** brings translation, pasted text, dictation and playback into one preview. Tap the checkmark to review changes before applying them. Use **Undo** to step back or **Restore original draft** to start over.
 - Hold a toolbar shortcut to add **Translate**, **Read Aloud** or **Voice Instruction**. In Pro, the new **Refine** wand offers 18 styles across two pages. Choose a style to send the draft. Back returns to the preview without sending it.

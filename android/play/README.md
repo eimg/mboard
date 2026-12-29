@@ -1,6 +1,12 @@
 # MBoard for Android · Google Play
 
-### Android 0.8.6 · Production draft, build 29
+### Android 0.8.7 · Local candidate, build 30
+
+All 485 host tests passed, including 458 recorded typing sequences. App and probe lint, APK checks and the unsigned release bundle’s R8 mapping and JNI checks passed. A disposable emulator passed typing, suggestions, external editor, BYOK setup, offline speech and translation review checks.
+
+Check the [upgrade and device flows](../DEVICE_CHECKLIST.md), the matching [Pro service](../../server/README.md), invitation fallback and [Data safety worksheet](DATA-SAFETY.md) before submission. The new release notes and gallery are prepared locally.
+
+### Android 0.8.6 · Previous production draft, build 29
 
 All 467 Android host tests passed, including 458 recorded typing sequences. Debug, release and probe lint passed, along with APK checks and verification of the release bundle’s R8 mapping and JNI names. An Android 15 emulator passed typing, BYOK setup and Language Tools smoke checks. The unsigned release APK and bundle match across 45 assets, 14 native libraries and both baseline profiles.
 
@@ -87,11 +93,11 @@ Open [the visual preview](preview.html). The public support contact is **eimg@fa
 
 Use the [feature graphic](art/feature.png) in the separate Play artwork slot. The 0.8.0 graphic shows four keys for voice typing, translation, Read Aloud and handwriting. The four screenshots show Burmese typing, offline translation in Language Tools, a right-aligned English keyboard and the language menu. Keep the screenshots in that order for both locales. See [Google Play’s preview asset guidance](https://support.google.com/googleplay/android-developer/answer/9866151?hl=en).
 
-The 0.8.6 set keeps 01, 03 and 04 from build 28. The practice field shows Emoji Row and the keyboard toolbar. Screenshot 02 from build 29 shows the More button in Language Tools and the offline translation of နေကောင်းလား။ into English. The English keyboard uses Night tide, Number Row and 80% width aligned right. The picker shows Ta’ang and Pa’O alongside Burmese, English, Shan, Mon and S’gaw Karen. The 10-inch set uses landscape throughout.
+The 0.8.7 set keeps 01, 03 and 04 from build 28. The practice field shows Emoji Row and the keyboard toolbar. Screenshot 02 from build 30 shows EN beside the offline translation of နေကောင်းလား။ into English. The English keyboard uses Night tide, Number Row and 80% width aligned right. The picker shows Ta’ang and Pa’O alongside Burmese, English, Shan, Mon and S’gaw Karen. The 10-inch set uses landscape throughout.
 
 ### Refresh Play screenshots
 
-Use a disposable emulator with invented data and an empty clipboard. Set `ANDROID_SERIAL`, enable airplane mode and use the Android demo status bar. The phone is 1080 × 1920 at 420 dpi, the smaller tablet 1440 × 2560 at 350 dpi and the larger tablet 2560 × 1440 at 268 dpi. For 02 on the smaller tablet, use 340 dpi to leave room below the Themes row. Select a display without a camera cutout. From `android/`, build the debug and instrumentation APKs, then run the following for each size. This clears MBoard data, enables its keyboard and saves two full-screen captures in the debug cache.
+Use a disposable emulator with invented data and an empty clipboard. Set `ANDROID_SERIAL`, disable any simulated camera cutout, enable airplane mode and set the Android demo status bar to 9:41. The phone is 1080 × 1920 at 420 dpi, the smaller tablet 1440 × 2560 at 350 dpi and the larger tablet 2560 × 1440 at 268 dpi. For 02 on the smaller tablet, use 340 dpi to leave room below the Themes row. From `android/`, build the debug and instrumentation APKs, then run the following for each size. This clears MBoard data, enables its keyboard and saves two full-screen captures in the debug cache.
 
 ```sh
 output="$(mktemp -d)"
@@ -102,7 +108,14 @@ adb exec-out run-as org.eimg.mboard cat cache/04-languages.png > "$output/04-lan
 
 Inspect the captures before replacing changed examples. For 01 and 04, use the seven layouts above with only MBoard enabled on the emulator. If the default list scrolls, turn off the two Pwo layouts in language settings, return to the practice field and hold the globe to retake 04. Check that Ta’ang and Pa’O are both visible.
 
-For 02, turn off Emoji Row, enter နေကောင်းလား။ and translate to English in Language Tools with the model installed. Wait for the offline result. For 03, use the English setup above, type “Good morning! How are” and tap Space for the next word suggestion.
+For 02, use the verified [English test archive](../README.md#verify-translation). This separate opt-in run clears MBoard data again, installs the model in the disposable profile, translates နေကောင်းလား။ and captures the preview before applying it. Check for EN beside the English result and the original Burmese question in the field.
+
+```sh
+bash ci/translation.sh /path/to/MBoard-English-Myanmar.zip storeTranslation
+adb exec-out run-as org.eimg.mboard cat cache/02-translation.png > "$output/02-translation.png"
+```
+
+For 03, use the English setup above, type “Good morning! How are” and tap Space for the next word suggestion.
 
 | Keyboard height | 01 and 04 | 02 | 03 |
 | --- | --- | --- | --- |

@@ -1,6 +1,6 @@
 # MBoard Android product specification
 
-Version 0.8.6 · org.eimg.mboard · Android 8+ (API 26) · target 36 · arm64-v8a and x86_64
+Version 0.8.7 · org.eimg.mboard · Android 8+ (API 26) · target 36 · arm64-v8a and x86_64
 
 The launcher works independently of IME activation. Android controls enablement and selection. The IME service requires BIND_INPUT_METHOD. The only runtime permission is RECORD_AUDIO. AndroidX Core also declares a local signature permission for private broadcast receivers. INTERNET and ACCESS_NETWORK_STATE support model downloads, ML Kit and optional MBoard Pro. ML Kit may contact Google for SDK updates, usage and diagnostics. There are no accounts or input logs. Only user-initiated continuous notes use the private microphone foreground service. Clipboard history defaults on and can be disabled in Keyboard Preferences. Typing and standard dictation work offline. Only initialize ML Kit for requested translation and handwriting features. A document provider, browser or share recipient can handle data only through the corresponding user action. Use synthetic data for tests.
 
@@ -93,7 +93,7 @@ Read bounded prose windows with absolute UTF-16 offsets. If input restarts durin
 
 Email & URL Suggestions and Remember Emails & Websites default on independently of Word Suggestions. Offer up to three tap-only suffixes. Keep the typed prefix, scheme and subdomain intact. Never submit the field or add a space. Recheck the field, caret and text on tap. In dedicated email fields, offer remembered mailboxes after two matching characters and domain choices after a valid local part and @. In URL fields, offer matching hostnames. Ordinary prose can offer bundled domains after a local part and @, http://, https:// or www. Keep personal addresses out of ordinary predictions.
 
-Keep up to 128 complete ASCII email addresses and hostnames locally, ranked by frequency then recency. Remember verified typing from an empty dedicated field or an explicit choice. Never import pasted or prefilled addresses, contacts or browser history. Exclude credentials, paths, query strings and fragments. Disable remembering to stop using and adding personal choices while keeping bundled domains. Hold a personal suggestion to forget it. Offer a separate confirmed clear and include addresses in Clear Learned Words.
+Keep up to 128 complete ASCII email addresses and hostnames locally, ranked by frequency then recency. Remember verified typing from an empty dedicated field or an explicit choice. Never import pasted or prefilled addresses, contacts or browser history. Exclude credentials, paths, query strings and fragments. Disable remembering to stop using and adding personal choices while keeping bundled domains. Hold a complete saved mailbox or hostname to forget it. A domain after @ never offers to forget a website with the same name. Offer a separate confirmed clear and include addresses in Clear Learned Words.
 
 Private fields never use or update address history and never request address completions.
 
@@ -271,7 +271,7 @@ Open the same secure screen from **MBoard → သိမ်းထားသော�
 
 ## Translation
 
-In Language Tools, identify ambiguous sources locally on Translate, including when the target is English or another foreign language. An explicit source choice overrides detection. After translation, show the result language in the capsule. Translate the original again on a target change. Restore the source and language settings with Undo. A new edit uses the visible result and starts a new source.
+In Language Tools, identify ambiguous sources locally on Translate, including when the target is English or another foreign language. An explicit source choice overrides detection. After translation, show the result language in the capsule. Translate the original again on a target change, even after a Pro target matches the locally inferred source language. Restore the source and language settings with Undo. A new edit uses the visible result and starts a new source.
 
 The optional Freococo MyanmarTranslator 210M Pro model covers English and Burmese, offline in either direction. A missing model offers **Set up in MBoard** in the keyboard. The app and MSpeech note screen share **Download Model (266 MB)**, progress in MB and percent, Pause, Resume Download, Cancel Download and retry. Only an explicit action starts a download. Download the pinned tokenizer and 10-bit weights from the translation-v1 GitHub release over HTTPS. Partial downloads remain in private storage across interruptions or process death. Validate range responses, restart when the server ignores Range, and require exact byte counts and SHA-256 hashes for both files before expanding the weights in chunks. Check the expanded SHA-256 before publishing the complete 424 MB directory. Accept either verified weight digest on disk. After an interrupted install, remove the full download only after verifying the installed files. Keep a paused repair if verification fails. Keep installed models through upgrades without prompting. Removing the model preserves notes. No document picker, archive or manual import is required or offered.
 

@@ -18,7 +18,7 @@ pdf = Canvas(str(output), pagesize=(W, H), pageCompression=True)
 pdf.setTitle("MBoard for Android | Visual review")
 pdf.setAuthor("MBoard")
 pdf.setCreator("MBoard Android visual review")
-pdf.setSubject("Keyboard, voice notes and offline translation in MBoard 0.8.6")
+pdf.setSubject("Keyboard, voice notes and offline translation in MBoard 0.8.7")
 page = 0
 seen = set()
 
@@ -105,7 +105,7 @@ def keys(title, name, intro, action, expectation):
     finish()
 
 
-start("Android   /   0.8.6", "Burmese and English")
+start("Android   /   0.8.7", "Burmese and English")
 paragraph("A visual guide to the MBoard keyboard, voice notes and offline translator.", 112, size=17, lead=22)
 view("Myanmar", 166, 392, 339)
 label("Open a section", 541, 18, bold=True)
@@ -147,7 +147,7 @@ start("Typing", "Keyboard tools")
 paragraph("Open the logo menu to translate, resize the keyboard or choose Saved Text.", 112)
 view("Tools", 156, 392, 228)
 label("Saved Text", 417, 19, bold=True)
-paragraph("Tap Manage to write a reply or Paste to save to review copied text. Tap a saved card to insert it. Hold to preview.", 445)
+paragraph("Tap Manage to write a reply or Paste to review copied text before saving. Tap a saved card to insert it. Hold to preview.", 445)
 view("EmptySavedText", 495, 392, 220)
 finish()
 phone("Preferences", "Colors and photos", "Themes",
