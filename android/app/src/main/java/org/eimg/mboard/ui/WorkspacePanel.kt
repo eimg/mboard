@@ -229,7 +229,7 @@ internal class WorkspacePanel(
             setColorFilter(palette.muted)
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         }, context.dp(14), context.dp(14))
-        setOnClickListener { showTargets(shortcut = false) }
+        setOnClickListener { languageMenu() }
     }
     private val translate = context.iconButton(R.drawable.ic_translate, "Translate") {
         if (translating) {
@@ -329,7 +329,7 @@ internal class WorkspacePanel(
 
     private fun startShortcut(opening: Opening) {
         when (opening) {
-            Opening.TRANSLATE -> showTargets(shortcut = true)
+            Opening.TRANSLATE -> openTargetMenu()
             Opening.READ_ALOUD -> listen(autoplay = true, shortcut = true)
             Opening.REFINE -> if (online) showStyles(shortcut = true)
             Opening.SUGGEST_REPLIES -> if (online) refine(QUICK_REPLY, shortcut = true)
@@ -557,81 +557,70 @@ internal class WorkspacePanel(
         val text = state.text
         locked = true
         row = Row.EDIT
-        progress = if (replace) "Replacing text…" else null
         render()
-        progress = null
+        if (replace) {
+            val applying = revision
+            main.postDelayed({
+                if (live && revision == applying && host.current()) render("စာထည့်နေသည်…")
+            }, 300)
+        }
         host.apply(text, replace)
     }
 
     // ---- Languages and refinement ----
 
-    private fun menu(anchor: View, items: List<ToolMenu.Item>) {
-        tapFeedback()
+    private fun menu(anchor: View, items: List<ToolMenu.Item>, shortcut: Boolean = false) {
+        if (!shortcut) tapFeedback()
         popup?.dismiss()
         // A card menu can outlive the preview that opened it.
         val opened = revision
         popup = ToolMenu(anchor, palette).also { card ->
-            card.show(items, live = { live && popup === card && opened == revision }) { it.run?.invoke() }
+            card.show(items, live = { live && popup === card && opened == revision },
+                cancel = { if (shortcut) leave() }) { it.run?.invoke() }
         }
     }
 
-    private fun showTargets(shortcut: Boolean) {
-        if (choicePage != null || !editable || state.text.isBlank()) return
-        val others = if (online) PRO_MORE.keys else Languages.choices.filterNot { it in PRO_MAIN }
-        val grid = context.column().apply {
-            gravity = Gravity.CENTER
-            setPadding(context.dp(10), 0, context.dp(10), context.dp(6))
-        }
-        showChoicePage("Translate to", shortcut, grid)
+    private fun openTargetMenu() {
+        // The language button joins the action row after draft capture.
         val opened = revision
-        fun current() = opened == revision && editable
-        fun enabled(code: String) = online || state.guessed || code != state.input
-        fun select(code: String) {
-            if (!current() || !enabled(code)) return
-            state = state.copy(target = code)
-            render()
-            translate(shortcut)
+        main.post {
+            if (opened == revision && editable) languageMenu(shortcut = true)
         }
-        fun key(title: String, primary: Boolean = false, tap: () -> Unit) =
-            context.action(title, primary, tap).apply {
-                contentDescription = title
-                minimumHeight = context.dp(44)
-                setPadding(context.dp(3), context.dp(4), context.dp(3), context.dp(4))
-                setLineSpacing(context.dp(3).toFloat(), 1f)
-            }
-        val targets = PRO_MAIN.keys.map { code ->
-            key(Languages.name(code), code == state.target) { select(code) }.apply { available(enabled(code)) }
+    }
+
+    private fun languageMenu(shortcut: Boolean = false) {
+        if (!editable || state.text.isBlank()) return
+        val others = if (online) PRO_MORE.keys else Languages.choices.filterNot { it in PRO_MAIN }
+        fun language(code: String, source: Boolean) = ToolMenu.Item(
+            Languages.name(code),
+            selected = code == if (source) state.input.takeUnless { state.guessed } else state.target,
+            enabled = source || online || state.guessed || code != state.input,
+            run = { choose(code, source, shortcut) },
+        )
+        val extras = others.map { language(it, source = false) }
+        val items = PRO_MAIN.keys.map { language(it, source = false) } + ToolMenu.Item(
+            "More Languages", selected = extras.any { it.selected }, children = extras
+        ) + if (online) emptyList() else {
+            val sources = (PRO_MAIN.keys + others).map { language(it, source = true) }
+            listOf(ToolMenu.Item(
+                if (state.guessed) "From (automatic)" else "From ${Languages.name(state.input)}",
+                selected = sources.any { it.selected },
+                children = sources,
+            ))
         }
-        val extra = state.target in others
-        val more = key(if (extra) Languages.name(state.target) + " ▾" else "More ▾", extra) {}
-        more.contentDescription = "More Languages"
-        more.available(others.isNotEmpty())
-        more.setOnClickListener {
-            if (current()) menu(more, others.map { code ->
-                ToolMenu.Item(Languages.name(code), selected = code == state.target, enabled = enabled(code)) { select(code) }
-            })
+        menu(language, items, shortcut)
+    }
+
+    private fun choose(code: String, source: Boolean, shortcut: Boolean) {
+        if (!editable) return
+        state = when {
+            !source -> state.copy(target = code)
+            else -> state.copy(input = code, guessed = false,
+                target = if (state.target != code) state.target else if (code == "my") "en" else "my")
         }
-        for (keys in (targets + more).chunked(3)) {
-            val row = context.row()
-            keys.forEachIndexed { index, button -> row.weighted(button, gap = if (index == 0) 0 else 6, height = -1) }
-            grid.item(row, 5)
-        }
-        if (!online) {
-            val from = key(if (state.guessed) "From (automatic) ▾" else "From ${Languages.name(state.input)} ▾") {}
-            from.setOnClickListener {
-                if (current()) menu(from, (PRO_MAIN.keys + others).map { code ->
-                    ToolMenu.Item(Languages.name(code), selected = !state.guessed && code == state.input) {
-                        if (current()) {
-                            state = state.copy(input = code, guessed = false,
-                                target = if (state.target != code) state.target else if (code == "my") "en" else "my")
-                            render()
-                            showTargets(shortcut)
-                        }
-                    }
-                })
-            }
-            grid.item(from, 5)
-        }
+        render()
+        if (!source) translate(shortcut)
+        else if (shortcut) openTargetMenu()
     }
 
     private fun openMore() {
@@ -695,8 +684,6 @@ internal class WorkspacePanel(
 
     private fun showPaste(opening: Opening, notice: String? = null) {
         val (title, hint, action) = when (opening) {
-            Opening.REFINE -> Triple("Refine", "Paste text, then choose a style.", "Paste")
-            Opening.TRANSLATE -> Triple("Translate", "Paste text, then choose a language.", "Paste")
             Opening.READ_ALOUD -> Triple("Read Aloud", "Paste the text you want to hear.", "Paste & Listen")
             Opening.SUGGEST_REPLIES -> Triple(ToolbarAction.SUGGEST_REPLIES.title,
                 "Paste a message to get three reply suggestions online.", "Paste & Suggest")

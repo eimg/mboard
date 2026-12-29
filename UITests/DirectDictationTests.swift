@@ -240,6 +240,13 @@ final class DirectDictationTests: XCTestCase {
     (button.menu?.children.compactMap { $0 as? UIMenu } ?? []).flatMap { $0.children.compactMap { $0 as? UIAction } }
 }
 
+@MainActor private func chooseLanguage(_ id: String, in panel: WorkspacePanel) throws {
+    let picker = try XCTUnwrap(descendants(panel).first { $0.accessibilityIdentifier == "translationLanguage" } as? UIButton)
+    let target = try XCTUnwrap(picker.menu?.children.compactMap { $0 as? UIAction }
+        .first { $0.identifier.rawValue == "language." + id })
+    picker.sendAction(target)
+}
+
 final class DirectTranslationTests: XCTestCase {
     @MainActor func testSuggestRepliesRequiresAChoiceAndKeepsTheOriginal() async throws {
         let panel = WorkspacePanel(online: true, fullAccess: true, microphone: true, canInsert: true,
@@ -568,8 +575,7 @@ final class DirectTranslationTests: XCTestCase {
             if action == .translate {
                 await Task.yield()
                 XCTAssertTrue(requests.isEmpty)
-                let target = descendants(panel).first { $0.accessibilityIdentifier == "language.my" }
-                try XCTUnwrap(target as? UIButton).sendActions(for: .touchUpInside)
+                try chooseLanguage("my", in: panel)
             }
             for _ in 0..<80 where requests.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
             XCTAssertEqual(requests.count, 1)
@@ -580,46 +586,17 @@ final class DirectTranslationTests: XCTestCase {
         }
     }
 
-    @MainActor func testEmptyShortcutPasteWaitsForChoiceAndOnlyInsertsIntoAnEmptyField() async throws {
-        for action in [WorkspacePanel.Opening.refine, .translate, .readAloud] {
-            var closed = false, reads = 0
-            let panel = WorkspacePanel(online: true, fullAccess: true, microphone: false, canInsert: true,
-                                       proEnabled: { true }, current: { true }, close: { closed = true })
-            defer { panel.retire() }
-            func key(_ id: String) -> UIButton? {
-                descendants(panel).first { $0.accessibilityIdentifier == id } as? UIButton
-            }
-            panel.frame = CGRect(x: 0, y: 0, width: 320, height: 218)
-            var requests = [ProRequest](), inserted = [String]()
-            panel.shortcutPasteItems = {
-                reads += 1
-                return [NSItemProvider(object: "Good morning" as NSString)]
-            }
-            panel.stillEmpty = { action == .translate }
-            panel.insertText = { inserted.append($0) }
-            panel.applyField = { _, _, _ in XCTFail("Paste cannot replace a field") }
-            panel.process = { request in requests.append(request); return ProReply(text: "Result") }
-            panel.begin(nil, opening: action)
-            XCTAssertEqual(reads, 0)
-            let paste = try XCTUnwrap(key("shortcutPaste"))
-            if action == .readAloud {
-                XCTAssertEqual(paste.configuration?.title, "Paste & Listen")
-                try XCTUnwrap(key("shortcutClose")).sendActions(for: .touchUpInside)
-                XCTAssertTrue(closed)
-                XCTAssertEqual(reads, 0)
-                continue
-            }
-            paste.sendActions(for: .touchUpInside)
-            let id = action == .translate ? "language.th" : "refine.Natural"
-            for _ in 0..<80 where key(id) == nil { try await Task.sleep(for: .milliseconds(10)) }
-            XCTAssertEqual(reads, 1)
-            XCTAssertTrue(requests.isEmpty)
-            try XCTUnwrap(key(id)).sendActions(for: .touchUpInside)
-            for _ in 0..<80 where requests.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
-            XCTAssertEqual(requests.first?.draft, "Good morning")
-            XCTAssertEqual(requests.first?.style, action == .translate ? "Thai" : "Natural")
-            XCTAssertEqual(inserted, action == .translate ? ["Result"] : [])
-        }
+    @MainActor func testReadAloudShortcutWaitsForPasteAndClosesToTyping() throws {
+        var closed = false
+        let panel = WorkspacePanel(online: false, fullAccess: true, microphone: false, canInsert: true,
+                                   proEnabled: { false }, current: { true }, close: { closed = true })
+        defer { panel.retire() }
+        panel.shortcutPasteItems = { XCTFail("No clipboard reads on open"); return [] }
+        panel.begin(nil, opening: .readAloud)
+        let keys = descendants(panel).compactMap { $0 as? UIButton }
+        XCTAssertNotNil(keys.first { $0.accessibilityIdentifier == "shortcutPaste" })
+        try XCTUnwrap(keys.first { $0.accessibilityIdentifier == "shortcutClose" }).sendActions(for: .touchUpInside)
+        XCTAssertTrue(closed)
     }
 
     @MainActor func testShortcutReviewBoundaries() async throws {
@@ -638,8 +615,7 @@ final class DirectTranslationTests: XCTestCase {
             panel.insertText = { _ in XCTFail("Never insert over a draft") }
             panel.process = { _ in ProReply(text: result) }
             panel.begin(TranslationField(anchor: anchor, canReplace: complete), opening: .translate)
-            let target = descendants(panel).first { $0.accessibilityIdentifier == "language.en" }
-            try XCTUnwrap(target as? UIButton).sendActions(for: .touchUpInside)
+            try chooseLanguage("en", in: panel)
             let preview = try XCTUnwrap(descendants(panel).first { $0.accessibilityIdentifier == "proPreview" } as? UILabel)
             for _ in 0..<80 where applied.isEmpty && preview.accessibilityIdentifier != "translationPreview" {
                 try await Task.sleep(for: .milliseconds(10))
@@ -714,9 +690,8 @@ final class DirectTranslationTests: XCTestCase {
         refine.sendActions(for: .touchUpInside)
         let oldStyle = try styleButton("Polite", in: panel)
         try button("refineBack").sendActions(for: .touchUpInside)
-        picker.sendActions(for: .touchUpInside)
-        let oldTarget = try button("language.th")
-        try button("targetBack").sendActions(for: .touchUpInside)
+        let oldTarget = try XCTUnwrap(picker.menu?.children.compactMap { $0 as? UIAction }
+            .first { $0.identifier.rawValue == "language.th" })
         let preview = try XCTUnwrap(descendants(panel).first { $0.accessibilityIdentifier == "proPreview" } as? UILabel)
         var edits = 0
         panel.process = { _ in
@@ -729,7 +704,7 @@ final class DirectTranslationTests: XCTestCase {
         for _ in 0..<80 where preview.text != "New message" { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertEqual(preview.text, "New message")
         let direction = picker.accessibilityValue
-        oldTarget.sendActions(for: .touchUpInside)
+        picker.sendAction(oldTarget)
         XCTAssertEqual(picker.accessibilityValue, direction)
         oldStyle.sendActions(for: .touchUpInside)
         XCTAssertTrue(refine.isEnabled)
@@ -1611,16 +1586,16 @@ extension DirectDictationTests {
                        dictate.convert(dictate.bounds, to: panel).midY, accuracy: 1)
         let beforePicking = requests.count
         let beforeDirection = picker.accessibilityValue
-        picker.sendActions(for: .touchUpInside)
-        panel.layoutIfNeeded()
-        let targets = try ["my", "en", "th", "ja", "ko"].map { try XCTUnwrap(find(panel, "language." + $0)) }
-        XCTAssertTrue(targets.allSatisfy { $0.bounds.height >= 44 })
-        let extra = try XCTUnwrap(descendants(panel).first { $0.accessibilityLabel == "More Languages" } as? UIButton)
-        let extras = try XCTUnwrap(extra.menu).children.compactMap { ($0 as? UIAction)?.identifier.rawValue }
+        let menu = try XCTUnwrap(picker.menu)
+        XCTAssertTrue(picker.showsMenuAsPrimaryAction)
+        let targets = menu.children.compactMap { $0 as? UIAction }
+        XCTAssertEqual(targets.map { $0.identifier.rawValue }, ["my", "en", "th", "ja", "ko"].map { "language." + $0 })
+        let languagesMenu = try XCTUnwrap(menu.children.compactMap { $0 as? UIMenu }.first { $0.title == "More Languages" })
+        let extras = languagesMenu.children.compactMap { $0 as? UIAction }.map(\.identifier.rawValue)
         XCTAssertTrue(extras.contains("language.zh-Hans"))
         XCTAssertTrue(extras.contains("language.hi"))
         XCTAssertEqual(requests.count, beforePicking)
-        targets[1].sendActions(for: .touchUpInside)
+        picker.sendAction(targets[1])
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertEqual(requests.last?.draft, reply)
         XCTAssertEqual(requests.last?.style, "English")

@@ -2391,8 +2391,8 @@ final class TypingTests: XCTestCase {
         }
         checkPro()
         app.buttons["toolbarRefine"].tap()
-        XCTAssertTrue(app.buttons["shortcutPaste"].waitForExistence(timeout: 3))
-        app.buttons["shortcutClose"].tap()
+        XCTAssertTrue(app.buttons["speechPreview"].waitForExistence(timeout: 1))
+        XCTAssertTrue(app.buttons["key.က"].isHittable)
         XCTAssertTrue(translate.waitForExistence(timeout: 4))
         // A drag away cancels before recording starts.
         mic.press(forDuration: 0.8, thenDragTo: field)
@@ -4332,29 +4332,37 @@ final class TypingTests: XCTestCase {
     func testTranslateShortcutClosesToTypingAndPickerReturnsToPreview() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        let source = "ကျောင်းသို့ သွားကြမယ်။"
+        let source = "က"
         app.launchArguments = ["-lastMBoardTab", "keyboard"]
-        app.launchEnvironment["MBOARD_TRANSLATION_FIXTURE"] = source
         app.launch()
         let field = app.textViews["practice"]
         field.tap()
         selectKeyboard("Burmese", in: app)
         let tools = app.buttons["toolbarTranslate"]
         let direct = app.buttons["toolbarTranslateNow"]
-        let customize = !direct.exists
-        if customize {
+        if !direct.exists {
             tools.press(forDuration: 0.8)
             app.buttons["toolbarChoice.translateNow"].tap()
             app.buttons["Close toolbar editor"].tap()
         }
         direct.tap()
-        XCTAssertTrue(app.buttons["language.en"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["speechPreview"].waitForExistence(timeout: 1))
+        app.buttons["key.က"].tap()
         XCTAssertEqual(field.value as? String, source)
-        let exit = app.buttons["targetBack"]
-        XCTAssertEqual(exit.label, "Close")
-        exit.tap()
-        XCTAssertTrue(app.buttons["key.က"].waitForExistence(timeout: 4))
-        if customize {
+        if app.buttons["expandToolbar"].exists { app.buttons["expandToolbar"].tap() }
+        direct.tap()
+        let english = app.buttons["language.en"]
+        XCTAssertTrue(english.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(field.value as? String, source)
+        // Tap the clear area beside the menu, outside its language rows.
+        func dismissMenu() {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: 0.70)).tap()
+        }
+        dismissMenu()
+        XCTAssertTrue(app.buttons["key.က"].waitForExistence(timeout: 4), app.debugDescription)
+        XCTAssertEqual(field.value as? String, source)
+        if app.buttons["expandToolbar"].exists { app.buttons["expandToolbar"].tap() }
+        if !tools.exists {
             direct.press(forDuration: 0.8)
             app.buttons["toolbarChoice.translate"].tap()
             app.buttons["Close toolbar editor"].tap()
@@ -4362,8 +4370,8 @@ final class TypingTests: XCTestCase {
         tools.tap()
         waitForDraft(in: app)
         app.buttons["translationLanguage"].tap()
-        XCTAssertEqual(exit.label, "Back to Language Tools")
-        exit.tap()
+        XCTAssertTrue(english.waitForExistence(timeout: 4))
+        dismissMenu()
         XCTAssertEqual(app.staticTexts["proPreview"].label, source)
         app.buttons["cancelTranslation"].tap()
         XCTAssertEqual(field.value as? String, source)
@@ -4398,8 +4406,9 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue(picker.waitForExistence(timeout: 6))
         XCTAssertFalse(app.buttons["proInsert"].exists)
         picker.tap()
-        app.buttons["sourceLanguage"].tap()
+        visibleMenuItem("From ", in: app).tap()
         visibleMenuItem("မြန်မာ", in: app).tap()
+        picker.tap()
         XCTAssertFalse(app.staticTexts["translationPreview"].exists)
         app.buttons["language.en"].tap()
         let preview = app.staticTexts["translationPreview"]

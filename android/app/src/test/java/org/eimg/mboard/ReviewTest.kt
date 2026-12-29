@@ -127,10 +127,6 @@ class ReviewTest {
 
     private fun choose(anchor: String, title: String) {
         button(anchor).performClick()
-        if (anchor.endsWith("choose language")) {
-            find(title)?.let { it.performClick(); return }
-            button("More Languages").performClick()
-        }
         if (anchor == "Refine") {
             shadowOf(android.os.Looper.getMainLooper()).idle()
             find(title)?.let { it.performClick(); return }
@@ -456,24 +452,13 @@ class ReviewTest {
         assertEquals(listOf(long), inserted)
     }
 
-    @Test fun emptyShortcutRequiresPasteThenChoiceAndKeepsTheFieldIndependent() {
-        activity.copyPrivate("Incoming")
-        begin(draft = false, opening = WorkspacePanel.Opening.TRANSLATE)
-        assertTrue(routes.isEmpty())
-        button("Paste").performClick()
-        assertTrue(routes.isEmpty())
-        button("Thai").performClick()
-        assertEquals(listOf("Incoming"), sources)
-        respond(text = "Result")
-        assertEquals(listOf("Result"), inserted)
-        assertTrue(calls.isEmpty())
-        panel.dispose()
-        begin(online = true, draft = false, opening = WorkspacePanel.Opening.REFINE)
-        button("Paste").performClick()
-        assertTrue(pro.styles.isEmpty())
-        button("Close panel").performClick()
+    @Test fun dismissingShortcutMenuReturnsToTypingWithoutSubmitting() {
+        begin(online = true, opening = WorkspacePanel.Opening.TRANSLATE)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        val menu = checkNotNull(ToolMenu.latest)
+        menu.dismiss()
         assertEquals(1, closes)
-        assertTrue(pro.styles.isEmpty())
+        assertTrue(pro.styles.isEmpty() && routes.isEmpty())
     }
 
     @Test fun namedSourceTranslatesToAnotherForeignLanguage() {

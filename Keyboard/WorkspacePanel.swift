@@ -25,6 +25,20 @@ private final class WorkspaceModeSwitch: UIControl {
     override var isHighlighted: Bool { didSet { alpha = isHighlighted ? 0.5 : 1 } }
 }
 
+private final class TargetMenuButton: UIButton {
+    var onDismiss: (() -> Void)?
+
+    override func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
+                                         willEndFor configuration: UIContextMenuConfiguration,
+                                         animator: UIContextMenuInteractionAnimating?) {
+        super.contextMenuInteraction(interaction, willEndFor: configuration, animator: animator)
+        guard let onDismiss else { return }
+        self.onDismiss = nil
+        if let animator { animator.addCompletion(onDismiss) }
+        else { DispatchQueue.main.async(execute: onDismiss) }
+    }
+}
+
 final class WorkspacePanel: KeyboardToolPanel {
     private let undoButton = UIButton(type: .system)
     private let pasteRequest = PreviewPaste()
@@ -40,7 +54,7 @@ final class WorkspacePanel: KeyboardToolPanel {
     private var previewViewport: CGSize = .zero
     private let refine = UIButton(type: .system), more = UIButton(type: .system), copyButton = UIButton(type: .system)
     private let continuous = UIButton(type: .system)
-    private let translate = UIButton(type: .system), languages = UIButton(type: .system)
+    private let translate = UIButton(type: .system), languages = TargetMenuButton(type: .system)
     private let speaker = UIButton(type: .system)
     // UIKit can keep a presented menu alive after the preview has changed.
     private var menuRevision = UUID()
@@ -81,7 +95,7 @@ final class WorkspacePanel: KeyboardToolPanel {
     enum Opening { case preview, translate, readAloud, refine, instruction, suggestReplies }
     private var workspaceViews = [UIView]()
     private var choicePage: UIView?
-    private var refreshTargets: (() -> Void)?
+    private var targetShortcut: UUID?
     private var pendingStyle: String?
     private(set) var loadingDraft = false
     private var pendingPaste: (items: [NSItemProvider], change: Int)?
@@ -215,7 +229,8 @@ final class WorkspacePanel: KeyboardToolPanel {
         languages.configuration = .plain()
         languages.accessibilityIdentifier = "translationLanguage"
         languages.accessibilityLabel = "Choose language"
-        languages.addAction(UIAction { [weak self] _ in self?.showTargets(shortcut: false) }, for: .touchUpInside)
+        languages.showsMenuAsPrimaryAction = true
+        languages.preferredMenuElementOrder = .fixed
         languageTitle.font = .systemFont(ofSize: 16, weight: .medium)
         languageTitle.adjustsFontSizeToFitWidth = true
         languageTitle.minimumScaleFactor = 0.68
@@ -470,14 +485,14 @@ final class WorkspacePanel: KeyboardToolPanel {
             } else {
                 startShortcut(opening)
             }
-        } else if fullAccess && (notice == nil || opening == .suggestReplies) {
+        } else if fullAccess && (opening == .suggestReplies || (opening == .readAloud && notice == nil)) {
             showPaste(opening)
         }
     }
 
     private func startShortcut(_ opening: Opening) {
         switch opening {
-        case .translate: showTargets(shortcut: true)
+        case .translate: openTargetMenu()
         case .readAloud: read(draft, language: playbackLanguage, autoplay: true, shortcut: true)
         case .refine: if online { showStyles(shortcut: true) }
         case .suggestReplies: if online { run("style", style: Self.quickReply, shortcut: true) }
@@ -491,7 +506,10 @@ final class WorkspacePanel: KeyboardToolPanel {
             let available = await TranslationLanguages.load()
             guard let self, !Task.isCancelled, valid else { return }
             catalog = available
-            refreshTargets?()
+            updateLanguages()
+            if let menu = languages.menu {
+                languages.contextMenuInteraction?.updateVisibleMenu { _ in menu }
+            }
         }
     }
 
@@ -1372,6 +1390,27 @@ extension WorkspacePanel {
         if unsupported { target = input == CopiedTextLanguage.burmese ? .english : CopiedTextLanguage.burmese }
     }
 
+    // Only the initial menu can authorize a shortcut edit.
+    private func openTargetMenu() {
+        guard valid, idle, !inspecting, !draft.isEmpty else { return }
+        targetShortcut = menuRevision
+        updateLanguages()
+        let revision = menuRevision
+        languages.onDismiss = { [weak self] in
+            guard let self, valid, revision == menuRevision else { return }
+            dismiss()
+        }
+        guard #available(iOS 17.4, *) else {
+            showStatus("ဘာသာစကား ရွေးပါ။")
+            return
+        }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, valid, revision == menuRevision, window != nil else { return }
+            layoutIfNeeded()
+            languages.performPrimaryAction()
+        }
+    }
+
     private func updateLanguages() {
         let my = CopiedTextLanguage.burmese
         let name: (TranslationTarget) -> String = { $0 == my ? "မြန်မာ" : $0.name }
@@ -1383,19 +1422,62 @@ extension WorkspacePanel {
         }
         languages.accessibilityValue = "\(name(input)) to \(title)"
         translate.accessibilityLabel = translating ? "Stop translation" : "Translate to \(title)" + (online ? " online" : "")
+        guard languages.isEnabled else { languages.menu = nil; return }
+        let shortcut = targetShortcut == menuRevision
+        let main = CopiedTextLanguage.main
+        let more = online ? CopiedTextLanguage.proMore : CopiedTextLanguage.additionalLanguages(in: catalog)
+        func items(source: Bool) -> [UIMenuElement] {
+            func option(_ value: TranslationTarget) -> UIAction {
+                let selected = value == (source ? input : target)
+                let supported = (online && Self.proTargets[value] != nil) || value == my
+                    || catalog.primary.contains(value) || catalog.more.contains(value)
+                let disabled = !supported || (!source && !online && value == input)
+                let code = (source ? "source." : "language.") + value.rawValue
+                let action = UIAction(title: name(value), identifier: .init(code),
+                                      attributes: disabled ? .disabled : [], state: selected ? .on : .off) { [weak self, menuRevision] _ in
+                    guard let self, self.menuRevision == menuRevision, valid, idle, !inspecting,
+                          !draft.isEmpty, !disabled else { return }
+                    if source {
+                        input = value
+                        if target == value { target = value == my ? .english : my }
+                    } else {
+                        target = value
+                    }
+                    render()
+                    if source {
+                        if shortcut { openTargetMenu() }
+                    } else {
+                        startTranslation(shortcut: shortcut)
+                    }
+                }
+                action.accessibilityIdentifier = code
+                return action
+            }
+            var elements: [UIMenuElement] = main.map(option)
+            if !more.isEmpty {
+                elements.append(UIMenu(title: "More Languages", children: more.map(option)))
+            }
+            return elements
+        }
+        var entries = items(source: false)
+        if !online {
+            let from = UIMenu(title: "From " + name(input), children: items(source: true))
+            entries.append(UIMenu(options: .displayInline, children: [from]))
+        }
+        languages.menu = UIMenu(children: entries)
     }
 
     // Keep the heading and exit visible above a scrollable keyboard page.
-    private func choiceLayout(_ heading: String, shortcut: Bool, exitID: String) -> (UIView, UILabel, UIScrollView) {
+    private func pasteLayout(_ heading: String) -> (UIView, UILabel, UIScrollView) {
         let page = UIView()
         page.accessibilityViewIsModal = true
         let back = UIButton(type: .system)
-        TranslationButton.installHeaderButton(back, image: shortcut ? "xmark" : "chevron.backward", in: page, leading: true)
-        back.accessibilityLabel = shortcut ? "Close" : "Back to Language Tools"
-        back.accessibilityIdentifier = exitID
+        TranslationButton.installHeaderButton(back, image: "xmark", in: page, leading: true)
+        back.accessibilityLabel = "Close"
+        back.accessibilityIdentifier = "shortcutClose"
         back.addAction(UIAction { [weak self, weak page] _ in
             guard let self, let page, choicePage === page else { return }
-            shortcut ? dismiss() : render()
+            dismiss()
         }, for: .touchUpInside)
         let title = UILabel()
         title.text = heading
@@ -1428,108 +1510,6 @@ extension WorkspacePanel {
             content.heightAnchor.constraint(greaterThanOrEqualTo: scroll.frameLayoutGuide.heightAnchor), fit
         ])
         return (page, title, scroll)
-    }
-
-    private func showTargets(shortcut: Bool) {
-        guard valid, idle, !inspecting, !draft.isEmpty, choicePage == nil else { return }
-        let (page, title, scroll) = choiceLayout("Translate to", shortcut: shortcut, exitID: "targetBack")
-        let grid = UIStackView()
-        grid.axis = .vertical
-        grid.spacing = 6
-        grid.translatesAutoresizingMaskIntoConstraints = false
-        scroll.addSubview(grid)
-        let content = scroll.contentLayoutGuide
-        NSLayoutConstraint.activate([
-            grid.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 10),
-            grid.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -10),
-            grid.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -20),
-            grid.topAnchor.constraint(greaterThanOrEqualTo: content.topAnchor, constant: 4),
-            grid.bottomAnchor.constraint(lessThanOrEqualTo: content.bottomAnchor, constant: -4),
-            grid.centerYAnchor.constraint(equalTo: content.centerYAnchor)
-        ])
-        let keys = (0..<6).map { _ in UIButton(type: .system) }
-        for start in [0, 3] {
-            let row = UIStackView(arrangedSubviews: Array(keys[start..<(start + 3)]))
-            row.distribution = .fillEqually
-            row.spacing = 6
-            grid.addArrangedSubview(row)
-        }
-        let from = UIButton(type: .system)
-        if !online { grid.addArrangedSubview(from) }
-        for key in keys + [from] {
-            key.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
-            key.titleLabel?.numberOfLines = 0
-        }
-        presentChoices(page)
-        // The system catalog can arrive while the picker is open. Keep the
-        // same controls under the finger and enable newly available languages.
-        refreshTargets = { [weak self, weak page] in
-            guard let self, let page, choicePage === page else { return }
-            let my = CopiedTextLanguage.burmese
-            func name(_ value: TranslationTarget) -> String { value == my ? "မြန်မာ" : value.name }
-            let main = CopiedTextLanguage.main
-            let more = online ? CopiedTextLanguage.proMore : CopiedTextLanguage.additionalLanguages(in: catalog)
-            func enabled(_ value: TranslationTarget, source: Bool) -> Bool {
-                online || ((source || value != input) &&
-                    (value == my || catalog.primary.contains(value) || catalog.more.contains(value)))
-            }
-            func action(_ value: TranslationTarget, source: Bool = false) -> UIAction {
-                let code = (source ? "source." : "language.") + value.rawValue
-                let allowed = enabled(value, source: source)
-                return UIAction(title: name(value), identifier: .init(code), attributes: allowed ? [] : .disabled,
-                                state: value == (source ? input : target) ? .on : .off) { [weak self, weak page] _ in
-                    guard let self, let page, choicePage === page, valid, idle, !inspecting, allowed else { return }
-                    if source {
-                        input = value
-                        if target == value { target = value == my ? .english : my }
-                        updateLanguages()
-                        refreshTargets?()
-                    } else {
-                        target = value
-                        render()
-                        startTranslation(shortcut: shortcut)
-                    }
-                }
-            }
-            func configure(_ key: UIButton, _ title: String, primary: Bool = false) {
-                var style = Self.glass(prominent: primary)
-                style.title = title
-                style.titleAlignment = .center
-                style.titleLineBreakMode = .byWordWrapping
-                style.contentInsets = .init(top: 5, leading: 3, bottom: 5, trailing: 3)
-                style.titleTextAttributesTransformer = .init { attributes in
-                    var result = attributes
-                    let font = UIFont.preferredFont(forTextStyle: .subheadline)
-                    result.font = font
-                    if MyanmarTypography.containsMyanmar(title) {
-                        result.paragraphStyle = MyanmarTypography.paragraph(font, alignment: .center)
-                    }
-                    return result
-                }
-                key.configuration = style
-            }
-            for (key, value) in zip(keys, main) {
-                configure(key, name(value), primary: value == target)
-                key.accessibilityIdentifier = "language." + value.rawValue
-                key.isEnabled = enabled(value, source: false)
-                key.addAction(action(value), for: .touchUpInside)
-            }
-            let extra = keys[5]
-            let selected = more.contains(target)
-            configure(extra, selected ? name(target) + " ▾" : "More ▾", primary: selected)
-            extra.accessibilityLabel = "More Languages"
-            extra.isEnabled = !more.isEmpty
-            extra.menu = UIMenu(children: more.map { action($0) })
-            extra.showsMenuAsPrimaryAction = true
-            if !online {
-                configure(from, "From " + name(input) + " ▾")
-                from.accessibilityIdentifier = "sourceLanguage"
-                from.menu = UIMenu(children: (main + more).map { action($0, source: true) })
-                from.showsMenuAsPrimaryAction = true
-            }
-        }
-        refreshTargets?()
-        UIAccessibility.post(notification: .screenChanged, argument: title)
     }
 
     // The deployed service still uses this style name.
@@ -1571,18 +1551,14 @@ extension WorkspacePanel {
     private func showPaste(_ opening: Opening, notice: String? = nil) {
         let heading: String, instruction: String, action: String
         switch opening {
-        case .refine:
-            (heading, instruction, action) = ("Refine", "Paste text, then choose a style.", "Paste")
-        case .translate:
-            (heading, instruction, action) = ("Translate", "Paste text, then choose a language.", "Paste")
         case .readAloud:
             (heading, instruction, action) = ("Read Aloud", "Paste the text you want to hear.", "Paste & Listen")
         case .suggestReplies:
             (heading, instruction, action) = (ToolbarAction.suggestReplies.details.title,
                 "Paste a message to get three reply suggestions online.", "Paste & Suggest")
-        case .preview, .instruction: return
+        case .preview, .instruction, .translate, .refine: return
         }
-        let (page, title, scroll) = choiceLayout(heading, shortcut: true, exitID: "shortcutClose")
+        let (page, title, scroll) = pasteLayout(heading)
         let hint = UILabel()
         hint.text = notice ?? instruction
         hint.numberOfLines = 0
@@ -1663,7 +1639,6 @@ extension WorkspacePanel {
     private func hideChoices() {
         guard let picker = choicePage else { return }
         picker.removeFromSuperview()
-        refreshTargets = nil
         choicePage = nil
         workspaceViews.forEach { $0.alpha = 1 }
         UIAccessibility.post(notification: .screenChanged, argument: picker is RefinePicker ? refine : more)

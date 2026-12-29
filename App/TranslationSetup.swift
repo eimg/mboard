@@ -255,7 +255,7 @@ struct ToolbarTranslationGuide: View {
             BurmeseGuideStep(heading: "စာတိုများကို အမြန်ပြင်ရန်",
                              detail: Text("ကီးဘုတ်အပေါ်တန်းမှ Translate၊ Refine သို့မဟုတ် Voice Instruction ကို တိုက်ရိုက်သုံးလျှင် မူရင်းစာနှင့် ရလဒ် နှစ်ခုလုံး စာလုံးရေ ၂၀၀ စီ မကျော်ဘဲ စာအပြည့်အစုံကို စစ်ဆေးနိုင်ပါက အလိုအလျောက် အစားထိုးပေးပါသည်။ အရင်စစ်ကြည့်လိုလျှင် Language Tools ကို ဖွင့်ပြီးမှ သုံးပါ။"))
             BurmeseGuideStep(heading: "ဘာသာပြန်ရန်",
-                             detail: Text("Translate ကို တို့ပြီး ဘာသာစကား ရွေးလိုက်သည်နှင့် ဘာသာပြန်ပေးပါသည်။ စာမရှိလျှင် Paste ကို အရင်နှိပ်ပါ။ Language Tools တွင် ဘယ်ဘက်မှ ဘာသာစကား ရွေးပါ။ ပြထားသော ဘာသာစကားအတိုင်း ပြန်လိုလျှင် အပြာရောင် ဘာသာပြန်ပုံကို နှိပ်ပါ။"))
+                             detail: Text("Translate ကို တို့ပြီး ဘာသာစကား ရွေးလိုက်သည်နှင့် ဘာသာပြန်ပေးပါသည်။ Translate နှင့် Refine သုံးရန် စာရိုက်ကွက်ထဲတွင် စာအရင်ရိုက်ပါ သို့မဟုတ် ကူးထည့်ပါ။ Language Tools တွင် ဘယ်ဘက်မှ ဘာသာစကား ရွေးပါ။ ပြထားသော ဘာသာစကားအတိုင်း ပြန်လိုလျှင် အပြာရောင် ဘာသာပြန်ပုံကို နှိပ်ပါ။"))
             BurmeseGuideStep(heading: "Offline သို့မဟုတ် Pro",
                              detail: Text("Offline Mode တွင် မြန်မာ ↔ အင်္ဂလိပ် ဘာသာပြန်ရန် MBoard → Offline Tools → Translation မှ မော်ဒယ် (266 MB) ကို ရယူပါ။ Pro Mode တွင် အင်တာနက်သုံးပြီး မော်ဒယ် ရယူစရာ မလိုပါ။ Offline ပြောင်းရန် Pro Mode ကို တို့ပါ။"))
             BurmeseGuideStep(heading: "Pro ဖြင့် စာပြင်ရန်",

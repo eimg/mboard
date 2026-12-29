@@ -1614,6 +1614,11 @@ class KeyboardTest {
 
     @Test fun workspaceShortcutsWaitForTheDraftAndIgnoreClosedPanels() {
         val pro = online("Revised")
+        val blank = start()
+        tap("Refine, Pro online")
+        assertFalse((view as Keys).showingPanel)
+        tap("က")
+        assertEquals("က", blank.text.toString())
         val field = start(text = "Original")
         activity.addContentView(view, android.widget.FrameLayout.LayoutParams(-1, -2))
         fun layoutStyles() {
@@ -1645,7 +1650,7 @@ class KeyboardTest {
         assertEquals(0, pro.uploads)
         tap("Proofread")
         fun checkReplacement(editor: EditText) {
-            settle { editor.selectionStart == 0 }
+            settle { editor.selectionStart == 0 || !(view as Keys).showingPanel }
             shadowOf(android.os.Looper.getMainLooper()).idleFor(100, java.util.concurrent.TimeUnit.MILLISECONDS)
             assertEquals("Revised", editor.text.toString())
             assertFalse((view as Keys).showingPanel)
@@ -1666,17 +1671,16 @@ class KeyboardTest {
         tap("Translate, Pro online")
         assertEquals(1, pro.uploads)
         assertEquals("Original", field.text.toString())
-        tap("Thai")
+        assertTrue(org.eimg.mboard.ui.ToolMenu.latest?.choose("Thai") == true)
         checkReplacement(field)
         assertEquals("Original", pro.refinement?.first)
         assertEquals("Thai", pro.refinement?.second)
         start()
         // Quick Paste offers the earlier clip. Revealing Translate must leave it untouched.
         tap("Show toolbar", "Translate, Pro online")
-        assertTrue((view as Keys).showingPanel)
-        assertEquals(2, pro.uploads)
-        tap("Close panel")
         assertFalse((view as Keys).showingPanel)
+        assertEquals(2, pro.uploads)
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(2100, java.util.concurrent.TimeUnit.MILLISECONDS)
         if (has("Show toolbar")) tap("Show toolbar")
         assertTrue(view.descendants().single { it.contentDescription == "Translate, Pro online" }.performLongClick())
         tap("Voice Instruction · Pro", "Close panel", "Voice Instruction, Pro online")
@@ -1741,7 +1745,8 @@ class KeyboardTest {
             }
             tap("Translate")
             assertEquals(original, field.text.toString())
-            tap(if (original == "Hello") "မြန်မာ" else "English")
+            val language = if (original == "Hello") "မြန်မာ" else "English"
+            assertTrue(org.eimg.mboard.ui.ToolMenu.latest?.choose(language) == true)
             shadowOf(android.os.Looper.getMainLooper()).idleFor(150, java.util.concurrent.TimeUnit.MILLISECONDS)
             if (automatic) {
                 assertEquals(result, field.text.toString())

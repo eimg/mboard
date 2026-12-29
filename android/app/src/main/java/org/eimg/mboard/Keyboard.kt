@@ -799,6 +799,10 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         if (!active || !rules.canUseTools || editor.epoch != epoch || !editor.usable ||
             start != selectionStart || end != selectionEnd) return
         val empty = initial != null && initial.atEnd && initial.position == 0 && initial.left.isEmpty()
+        if (empty && (opening == WorkspacePanel.Opening.REFINE || opening == WorkspacePanel.Opening.TRANSLATE)) {
+            showToolbarNotice("စာရိုက်ပါ သို့မဟုတ် ကူးထည့်ပါ။", duration = 2000)
+            return
+        }
         val action = if (initial == null) WorkspacePanel.Opening.PREVIEW else opening
         val online = proAllowed()
         val proSession = prefs.proSession
@@ -829,7 +833,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         panel = WorkspacePanel(this, online, ::dismiss, host, onlineDotColor = (surface?.palette ?: panelPalette).onlineDotColor)
         showPanel(panel) ?: return
         anchored = initial
-        panel.prepareForDraft(if (empty) WorkspacePanel.Opening.PREVIEW else action)
+        panel.prepareForDraft(action)
         // Post from the frame callback so the panel draws before any whole-field reads.
         Choreographer.getInstance().postFrameCallback {
             main.post {
@@ -872,7 +876,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         savedAudio.reader?.releaseReaderResources() ?: BurmeseVoice.releaseWarmVoice()
     }
 
-    private fun showToolbarNotice(message: String, setup: Boolean = false) {
+    private fun showToolbarNotice(message: String, setup: Boolean = false, duration: Long = 0) {
         closePanel()
         voiceNotice = label(message, 14f, surface?.palette?.ink ?: panelPalette.ink).apply {
             setPadding(dp(5), 0, dp(5), 0)
@@ -894,6 +898,15 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             }
         }
         toolbar()
+        if (duration > 0) {
+            val notice = voiceNotice
+            main.postDelayed({
+                if (active && voiceNotice === notice) {
+                    voiceNotice = null
+                    toolbar()
+                }
+            }, duration)
+        }
     }
 
     private fun proAllowed() = rules.canUseTools && prefs.proEnabled && voiceAllowed()

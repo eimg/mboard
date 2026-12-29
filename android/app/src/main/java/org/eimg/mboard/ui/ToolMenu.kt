@@ -34,6 +34,7 @@ internal class ToolMenu(private val anchor: View, private val palette: Palette) 
     private val pages = ArrayDeque<Pair<String?, List<Item>>>()
     private var rows = emptyList<Item>()
     private var alive: () -> Boolean = { true }
+    private var selected = false
     private var choose: (Item) -> Unit = {}
     private val location = IntArray(2)
     private val shade = ColorDrawable(0x40000000)
@@ -43,8 +44,9 @@ internal class ToolMenu(private val anchor: View, private val palette: Palette) 
     val showing get() = popup.isShowing
     val list: ListView? get() = popup.listView
 
-    fun show(items: List<Item>, live: () -> Boolean = { true }, pick: (Item) -> Unit) {
+    fun show(items: List<Item>, live: () -> Boolean = { true }, cancel: () -> Unit = {}, pick: (Item) -> Unit) {
         alive = live
+        selected = false
         choose = pick
         pages.clear()
         pages.addLast(null to items)
@@ -56,6 +58,7 @@ internal class ToolMenu(private val anchor: View, private val palette: Palette) 
         popup.setOnDismissListener {
             surface?.overlay?.remove(shade)
             if (latest === this) lastShown.clear()
+            if (!selected && alive()) cancel()
         }
         render()
         try {
@@ -98,6 +101,7 @@ internal class ToolMenu(private val anchor: View, private val palette: Palette) 
                 decorate()
             }
             else -> {
+                selected = true
                 dismiss()
                 if (alive()) choose(item)
             }

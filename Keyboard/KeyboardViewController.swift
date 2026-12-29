@@ -259,21 +259,24 @@ final class KeyboardViewController: UIInputViewController {
     private var stopReading = false
     private var installingLanguage = false
     private var reviewDeadline = Date.distantFuture
-    private var readingIndicator: Task<Void, Never>?
+    private var applyingFieldEdit = false
+    private var fieldIndicator: Task<Void, Never>?
     private var translationCaretTask: Task<Void, Never>? {
         didSet {
-            readingIndicator?.cancel()
-            readingIndicator = nil
+            fieldIndicator?.cancel()
+            fieldIndicator = nil
             if translationCaretTask != nil && translationPanel == nil && toolPanel == nil {
                 clearSuggestions()
                 updateToolbarLayout()
-                readingIndicator = Task { [weak self] in
-                    try? await Task.sleep(for: .milliseconds(400))
+                let applying = applyingFieldEdit
+                fieldIndicator = Task { [weak self] in
+                    try? await Task.sleep(for: .milliseconds(applying ? 300 : 400))
                     guard let self, !Task.isCancelled, self.translationPanel == nil else { return }
-                    self.showTranslationActivity(applying: false)
+                    self.showTranslationActivity(applying: applying)
                 }
-            } else if translationCaretTask == nil && translationRequest == nil {
-                removeTranslationPanel()
+            } else if translationCaretTask == nil {
+                applyingFieldEdit = false
+                if translationRequest == nil { removeTranslationPanel() }
             }
         }
     }
@@ -1317,6 +1320,10 @@ final class KeyboardViewController: UIInputViewController {
         guard finishComposition() else { return }
         var anchor = editHost.context
         let empty = fieldIsEmpty
+        if empty && (opening == .refine || opening == .translate) {
+            showTranslationNotice("စာရိုက်ပါ သို့မဟုတ် ကူးထည့်ပါ။", duration: 2)
+            return
+        }
         let scan = !empty && anchor.selection?.isEmpty != false
         guard let document = availableToolDocument, translationEligible, anchor.document == document,
               anchor.matchesWorkspace(editHost.context) else { return }
@@ -3674,7 +3681,7 @@ private extension KeyboardViewController {
         }) == NOTIFY_STATUS_OK { translationObserver = token }
     }
 
-    func showTranslationNotice(_ text: String) {
+    func showTranslationNotice(_ text: String, duration: TimeInterval = 4) {
         guard translationEligible else { return }
         translationNoticeTimer?.invalidate()
         inlineNotice = nil
@@ -3683,7 +3690,7 @@ private extension KeyboardViewController {
         translationNoticeAnchor = editHost.context
         refreshDictation()
         UIAccessibility.post(notification: .announcement, argument: text)
-        translationNoticeTimer = Timer.scheduledTimer(withTimeInterval: 4, repeats: false) { [weak self] _ in
+        translationNoticeTimer = Timer.scheduledTimer(withTimeInterval: duration, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.dismissTranslationNotice() }
         }
     }
@@ -3961,7 +3968,7 @@ private extension KeyboardViewController {
         doubleSpace = DoubleSpaceShortcut()
         caseChoice = nil
         typingHistory = TypingHistory()
-        showTranslationActivity(applying: true)
+        applyingFieldEdit = true
         translationCaretTask = Task { [weak self] in
             guard let self else { return }
             let eligible = { self.translationEligible && (!requiresAccess || self.hasFullAccess) }
@@ -3998,7 +4005,7 @@ private extension KeyboardViewController {
         let status = TranslationResultScroll()
         status.showActivity()
         status.label.accessibilityIdentifier = applying ? "translationApplying" : "translationReading"
-        status.result = applying ? "ဘာသာပြန်ချက် ထည့်နေသည်…" : "စာကို စစ်ဆေးနေသည်…"
+        status.result = applying ? "စာထည့်နေသည်…" : "စာကို စစ်ဆေးနေသည်…"
         let panel = UIStackView(arrangedSubviews: [status])
         panel.axis = .vertical
         panel.spacing = 4
