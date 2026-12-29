@@ -620,95 +620,115 @@ private extension WritingTool {
 }
 
 private struct WritingPreferencesView: View {
-    @ScaledMetric(relativeTo: .body) private var noteSpacing: CGFloat = 10
     @Environment(\.dismiss) private var dismiss
-    @State private var customized = Set<WritingTool>()
+    @FocusState private var focused: WritingTool?
+    @State private var saved: [WritingTool: String]
+    @State private var drafts: [WritingTool: String]
     @State private var confirmReset = false
     @State private var failed = false
-    private let store = WritingPreferences()
+    @ScaledMetric(relativeTo: .body) private var spacing: CGFloat = 20
+    private let store: WritingPreferences
+
+    init() {
+        let store = WritingPreferences()
+        self.store = store
+        let values = Dictionary(uniqueKeysWithValues: WritingTool.allCases.map { ($0, store.read($0) ?? "") })
+        _saved = State(initialValue: values)
+        _drafts = State(initialValue: values)
+    }
+
+    private var canSave: Bool {
+        drafts.values.allSatisfy(WritingTool.valid) && WritingTool.allCases.contains { tool in
+            let text = drafts[tool, default: ""]
+            let value = text.allSatisfy(\.isWhitespace) ? "" : text
+            return !value.utf8.elementsEqual(saved[tool, default: ""].utf8)
+        }
+    }
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    ForEach(WritingTool.allCases, id: \.self) { tool in
-                        NavigationLink {
-                            WritingPreferenceEditor(tool: tool, text: store.read(tool) ?? "")
-                        } label: {
-                            LabeledContent(tool.title, value: customized.contains(tool) ? "Custom" : "Default")
-                        }
-                        .accessibilityIdentifier("writing." + tool.rawValue)
-                    }
-                } header: {
+            ScrollView {
+                VStack(alignment: .leading, spacing: spacing) {
                     Text("ရေးဟန်သတ်မှတ်ထားရန်")
-                        .font(.body).foregroundStyle(.primary).textCase(nil)
-                        .burmeseLineSpacing().fixedSize(horizontal: false, vertical: true)
-                        .padding(.vertical, noteSpacing)
-                }
-                if !customized.isEmpty {
-                    Button("Reset All Preferences", role: .destructive) { confirmReset = true }
-                        .confirmationDialog("Reset all writing preferences?", isPresented: $confirmReset, titleVisibility: .visible) {
-                            Button("Reset All", role: .destructive) {
-                                do { try store.reset(); customized.removeAll() } catch { failed = true }
+                        .burmeseLineSpacing()
+                        .padding(.horizontal, 4)
+                    ForEach(WritingTool.allCases, id: \.self) { tool in
+                        editor(tool)
+                    }
+                    if saved.values.contains(where: { !$0.isEmpty }) {
+                        Button("Reset All Preferences", role: .destructive) { confirmReset = true }
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .confirmationDialog("Reset all writing preferences?", isPresented: $confirmReset, titleVisibility: .visible) {
+                                Button("Reset All", role: .destructive) {
+                                    do {
+                                        try store.reset()
+                                        focused = nil
+                                        saved = [:]
+                                        drafts = [:]
+                                    } catch { failed = true }
+                                }
                             }
-                        }
+                    }
+                }
+                .padding(20)
+                .frame(maxWidth: 760)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .background(Color(uiColor: .systemGroupedBackground))
+            .navigationTitle("Writing Preferences").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                SheetCloseItem(identifier: "closeWritingPreferences") { dismiss() }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        do { try store.save(drafts); dismiss() }
+                        catch { failed = true }
+                    }.disabled(!canSave).accessibilityIdentifier("saveWritingPreference")
                 }
             }
-            .onAppear { customized = Set(WritingTool.allCases.filter { store.read($0) != nil }) }
-            .navigationTitle("Writing Preferences").navigationBarTitleDisplayMode(.inline)
-            .toolbar { SheetCloseItem(identifier: "closeWritingPreferences") { dismiss() } }
-            .alert("Couldn’t reset writing preferences.", isPresented: $failed) { Button("OK") {} }
+            .alert("Couldn’t update writing preferences.", isPresented: $failed) { Button("OK") {} }
         }
     }
-}
 
-private struct WritingPreferenceEditor: View {
-    let tool: WritingTool
-    @State var text: String
-    @State private var failed = false
-    @Environment(\.dismiss) private var dismiss
-    @ScaledMetric private var height: CGFloat = 155
-
-    var body: some View {
+    private func editor(_ tool: WritingTool) -> some View {
+        let text = drafts[tool, default: ""]
         let count = WritingTool.count(text)
-        let canSave = (count ?? Int.max) <= WritingTool.limit
-        Form {
-            Section {
-                ZStack(alignment: .topLeading) {
-                    TextEditor(text: $text)
-                        .burmeseLineSpacing().frame(minHeight: height)
-                        .autocorrectionDisabled().textInputAutocapitalization(.never)
-                        .privacySensitive().accessibilityLabel(tool.title + " instructions")
-                        .accessibilityIdentifier("writingInstructions")
-                    if text.isEmpty {
-                        Text("ဥပမာ - \(tool.example)").burmeseLineSpacing().foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.horizontal, 5).padding(.vertical, 8)
-                            .allowsHitTesting(false)
-                    }
-                }
-            } footer: {
-                if let count {
+        let invalid = (count ?? Int.max) > WritingTool.limit
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(tool.title).font(.headline)
+                Spacer(minLength: 4)
+                if focused == tool, let count {
                     Text("\(count) / \(WritingTool.limit)")
-                        .foregroundStyle(canSave ? Color.secondary : Color.red)
-                } else {
-                    Text(text.utf8.contains(0) ? "Remove invalid characters." : "Text too long.")
-                        .foregroundStyle(.red)
+                        .font(.footnote.monospacedDigit())
+                        .foregroundStyle(invalid ? Color.red : Color.secondary)
+                }
+            }.padding(.horizontal, 4)
+            ZStack(alignment: .topLeading) {
+                TextField("", text: Binding(get: { drafts[tool] ?? "" }, set: { drafts[tool] = $0 }), axis: .vertical)
+                    .lineLimit(3...8).burmeseLineSpacing()
+                    .focused($focused, equals: tool)
+                    .autocorrectionDisabled().textInputAutocapitalization(.never)
+                    .privacySensitive().accessibilityLabel(tool.title + " instructions")
+                    .accessibilityIdentifier("writing." + tool.rawValue)
+                if text.isEmpty {
+                    Text("ဥပမာ - \(tool.example)").burmeseLineSpacing().foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .allowsHitTesting(false)
                 }
             }
-            if !text.isEmpty { Button("Clear", role: .destructive) { text = "" } }
-        }
-        .scrollDismissesKeyboard(.interactively)
-        .navigationTitle(tool.title).navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Save") {
-                    do { try WritingPreferences().save(text, for: tool); dismiss() }
-                    catch { failed = true }
-                }.disabled(!canSave).accessibilityIdentifier("saveWritingPreference")
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .padding(16)
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+            .overlay {
+                RoundedRectangle(cornerRadius: 16)
+                    .stroke(invalid ? Color.red : focused == tool ? Color.accentColor : .clear, lineWidth: 1.5)
+                    .allowsHitTesting(false)
+            }
+            if count == nil {
+                Text(text.utf8.contains(0) ? "Remove invalid characters." : "Text too long.")
+                    .font(.footnote).foregroundStyle(.red)
             }
         }
-        .alert("Couldn’t save this writing preference.", isPresented: $failed) { Button("OK") {} }
     }
 }
 

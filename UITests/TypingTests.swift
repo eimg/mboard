@@ -4773,29 +4773,39 @@ extension TypingTests {
         XCTAssertTrue(pro.waitForExistence(timeout: 10))
         pro.tap()
         let open = app.buttons["openWritingPreferences"]
-        if !open.isHittable { app.swipeUp() }
-        open.tap()
-        let reply = app.buttons["writing.reply"]
-        XCTAssertTrue(reply.waitForExistence(timeout: 5))
+        let reply = app.descendants(matching: .any)["writing.reply"].firstMatch
+        let refine = app.descendants(matching: .any)["writing.refine"].firstMatch
+        let translate = app.descendants(matching: .any)["writing.translate"].firstMatch
+        let save = app.buttons["saveWritingPreference"]
         let reset = app.buttons["Reset All Preferences"]
+        func show() {
+            if !open.isHittable { app.swipeUp() }
+            open.tap()
+            XCTAssertTrue(reply.waitForExistence(timeout: 5))
+        }
+        show()
         try XCTSkipIf(reset.exists, "Use a simulator without existing writing preferences.")
+        XCTAssertFalse(save.isEnabled)
+        XCTAssertTrue(refine.exists && translate.exists)
         reply.tap()
-        let field = app.textViews["writingInstructions"]
-        XCTAssertTrue(field.waitForExistence(timeout: 4))
-        field.tap()
         let instructions = "သင်္ကြန်ပွဲတော်\nသင်္ကြန်ပွဲတော်"
-        field.typeText(instructions)
+        reply.typeText(instructions)
         XCTAssertTrue(app.staticTexts["9 / 300"].waitForExistence(timeout: 3))
-        app.buttons["saveWritingPreference"].tap()
-        XCTAssertTrue(reset.waitForExistence(timeout: 4))
-        reply.tap()
-        XCTAssertTrue(field.waitForExistence(timeout: 4))
-        XCTAssertEqual(field.value as? String, instructions)
-        app.navigationBars.buttons.firstMatch.tap()
+        if !translate.isHittable { app.swipeUp() }
+        translate.tap()
+        translate.typeText("Conversational")
+        XCTAssertFalse(app.staticTexts["9 / 300"].exists)
+        save.tap()
+        XCTAssertTrue(reply.waitForNonExistence(timeout: 4))
+        show()
+        XCTAssertFalse(save.isEnabled)
+        XCTAssertEqual(reply.value as? String, instructions)
+        XCTAssertEqual(translate.value as? String, "Conversational")
         if !reset.isHittable { app.swipeUp() }
         reset.tap()
         app.buttons["Reset All"].tap()
         XCTAssertTrue(reset.waitForNonExistence(timeout: 4))
+        XCTAssertFalse(save.isEnabled)
     }
 
     func testProSetup() {

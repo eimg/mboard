@@ -154,8 +154,7 @@ class ReviewTest {
     }
 
     @Test fun suggestRepliesPreviewsBeforeInsertingIndependentText() {
-        WritingTool.REPLY.save(Prefs(activity), "Short replies")
-        WritingTool.REFINE.save(Prefs(activity), "Casual")
+        WritingTool.save(Prefs(activity), mapOf(WritingTool.REPLY to "Short replies", WritingTool.REFINE to "Casual"))
         begin(online = true)
         activity.copyPrivate("Free tonight?")
         button("Paste").performClick()
@@ -477,8 +476,7 @@ class ReviewTest {
     }
 
     @Test fun proKeepsTheTranslatedLanguageAndRetriesOnlyTheChosenStyle() {
-        WritingTool.TRANSLATE.save(Prefs(activity), "Spoken")
-        WritingTool.REFINE.save(Prefs(activity), "Polite")
+        WritingTool.save(Prefs(activity), mapOf(WritingTool.TRANSLATE to "Spoken", WritingTool.REFINE to "Polite"))
         field.setText(translated)
         field.setSelection(field.length())
         begin(online = true)

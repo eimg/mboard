@@ -15,7 +15,7 @@ import androidx.core.widget.doAfterTextChanged
 import org.eimg.mboard.R
 
 /** Keep Pro forms and pickers in secure, non-floating windows with their own IME insets. */
-internal fun ProSetup.proPage(title: String, body: View, searchBar: View? = null): Dialog {
+internal fun ProSetup.proPage(title: String, body: View, searchBar: View? = null, trailing: View? = null): Dialog {
     val page = androidx.activity.ComponentDialog(this, R.style.AppTheme)
     page.setTitle(title)
     val window = requireNotNull(page.window)
@@ -35,7 +35,8 @@ internal fun ProSetup.proPage(title: String, body: View, searchBar: View? = null
         item(row().apply {
             setPaddingRelative(dp(8), dp(6), dp(16), dp(6))
             addView(iconButton(R.drawable.ic_back, "Back", colors.ink) { page.cancel() }, dp(48), dp(48))
-            weighted(searchBar ?: label(title, 22f, colors.ink, true), gap = 8)
+            weighted(searchBar ?: label(title, if (trailing == null) 22f else 18f, colors.ink, true), gap = 8)
+            if (trailing != null) addView(trailing, -2, -2)
         }, 0)
         addView(body, LinearLayout.LayoutParams(-1, 0, 1f).apply { gravity = Gravity.CENTER_HORIZONTAL })
     }

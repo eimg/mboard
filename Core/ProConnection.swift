@@ -173,20 +173,33 @@ struct WritingPreferences {
         return value
     }
 
-    func save(_ text: String, for tool: WritingTool) throws {
-        guard WritingTool.valid(text) else { throw Failure.invalid }
-        var folder = try directory()
-        let file = folder.appendingPathComponent(tool.rawValue)
-        guard text.contains(where: { !$0.isWhitespace }) else { return try remove(file) }
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    // Stage the complete form before replacing the directory. The keyboard still
+    // reads the same per-tool files, including those saved by earlier versions.
+    func save(_ drafts: [WritingTool: String]) throws {
+        guard drafts.values.allSatisfy(WritingTool.valid) else { throw Failure.invalid }
+        let entries = drafts.filter { !$0.value.allSatisfy(\.isWhitespace) }
+        guard !entries.isEmpty else { return try reset() }
+        let files = FileManager.default
+        let folder = try directory()
+        var staging = folder.deletingLastPathComponent().appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try files.createDirectory(at: staging, withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: staging) }
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
-        try folder.setResourceValues(values)
-        #if os(iOS)
-        try Data(text.utf8).write(to: file, options: [.atomic, .completeFileProtection])
-        #else
-        try Data(text.utf8).write(to: file, options: .atomic)
-        #endif
+        try staging.setResourceValues(values)
+        for (tool, text) in entries {
+            let file = staging.appendingPathComponent(tool.rawValue)
+            #if os(iOS)
+            try Data(text.utf8).write(to: file, options: .completeFileProtection)
+            #else
+            try Data(text.utf8).write(to: file)
+            #endif
+        }
+        if files.fileExists(atPath: folder.path) {
+            _ = try files.replaceItemAt(folder, withItemAt: staging, options: .usingNewMetadataOnly)
+        } else {
+            try files.moveItem(at: staging, to: folder)
+        }
     }
 
     func reset() throws { try remove(directory()) }
