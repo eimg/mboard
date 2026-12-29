@@ -1160,6 +1160,19 @@ extension DirectDictationTests {
         try await Task.sleep(for: .milliseconds(180))
         XCTAssertEqual(results, ["Final"])
         XCTAssertFalse(voice.isOnline)
+
+        let full = expectation(description: "One full-minute upload")
+        voice.onPreviewChange = nil
+        voice.start(in: host, phrase: UUID()) { audio in
+            XCTAssertEqual(audio.count, 60 * 32_000)
+            full.fulfill()
+            return "Complete"
+        }
+        for _ in 0..<59 { mic.speech() }
+        XCTAssertFalse(mic.stopped)
+        mic.speech()
+        XCTAssertTrue(mic.stopped)
+        await fulfillment(of: [full], timeout: 3)
     }
 
     @MainActor func testOfflineRecoveryRequiresATapAndRejectsLateProText() async throws {
@@ -1212,35 +1225,35 @@ extension DirectDictationTests {
         }
     }
 
-    @MainActor func testProPreviewCoversThirtySecondsWithoutExceedingModelWindow() async {
+    @MainActor func testProPreviewCoversSixtySecondsWithoutExceedingModelWindow() async {
         let preview = DictationPreview()
         let seen = expectation(description: "Tail remains visible")
         var ranges = [Range<Int>]()
-        preview.start(snapshot: { Array(repeating: 0, count: 30 * 16_000) }, transcribe: { part, _ in
+        preview.start(snapshot: { Array(repeating: 0, count: 60 * 16_000) }, transcribe: { part, _ in
             XCTAssertLessThanOrEqual(part.mono.count, 15 * 16_000)
             let start = ranges.last?.upperBound ?? 0
             ranges.append(start..<(start + part.mono.count - part.skipStart - part.skipEnd))
             return [String(ranges.count)]
         }, show: { text in
-            XCTAssertEqual(text, "123")
+            XCTAssertEqual(text, "12345")
             seen.fulfill()
         })
         await fulfillment(of: [seen], timeout: 3)
         preview.stop()
-        XCTAssertEqual(ranges.last?.upperBound, 30 * 16_000)
+        XCTAssertEqual(ranges.last?.upperBound, 60 * 16_000)
         var frames = 0
-        let recovered = await DictationPreview.complete(Array(repeating: 0, count: 30 * 16_000)) { part, _ in
+        let recovered = await DictationPreview.complete(Array(repeating: 0, count: 60 * 16_000)) { part, _ in
             XCTAssertLessThanOrEqual(part.mono.count, 20 * 16_000)
             frames += part.mono.count - part.skipStart - part.skipEnd
-            return [part.skipStart == 0 ? "First" : "Last"]
+            return [part.skipStart == 0 ? "First" : (part.skipEnd == 0 ? "Last" : "Middle")]
         }
-        XCTAssertEqual(frames, 30 * 16_000)
-        XCTAssertEqual(recovered, "FirstLast")
+        XCTAssertEqual(frames, 60 * 16_000)
+        XCTAssertEqual(recovered, "FirstMiddleMiddleLast")
     }
 
     @MainActor func testAudioOnlyDictationAndRecoveryRespectTheLocalBurmeseDraftLimit() async throws {
-        let source = String(repeating: "က္က", count: 1666)
-        XCTAssertEqual(source.unicodeScalars.count, 4998)
+        let source = String(repeating: "က္က", count: 3333)
+        XCTAssertEqual(source.unicodeScalars.count, 9999)
         let mic = DictationCaptureFixture()
         let panel = WorkspacePanel(online: true, fullAccess: true, microphone: true, canInsert: true,
                                    proEnabled: { true }, current: { true }, capture: mic, close: {})
@@ -1278,9 +1291,9 @@ extension DirectDictationTests {
 
     @MainActor func testProDraft() async throws {
         let mic = DictationCaptureFixture()
-        let maximum = ProRequest(op: "intent", audio: Data(repeating: 255, count: 960_000),
-                                 draft: String(repeating: "က", count: 5000), cloud: true)
-        XCTAssertLessThanOrEqual(try ProConnection.encoded(maximum).count, 1_400_000)
+        let maximum = ProRequest(op: "intent", audio: Data(repeating: 255, count: 1_920_000),
+                                 draft: String(repeating: "က", count: 10_000), cloud: true)
+        XCTAssertLessThanOrEqual(try ProConnection.encoded(maximum).count, 2_800_000)
         let clipped = ProTestField()
         clipped.window = 6
         let original = clipped.context

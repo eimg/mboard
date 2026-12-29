@@ -446,7 +446,7 @@ class Smoke : Instrumentation() {
             "Public recording transcript differed from host reference"
         }
         // Feed the same fixture through a full-length Pro preview locally.
-        // Both halves need to reach the model, including words after 20 s.
+        // The full minute must reach the model across multiple windows.
         val max = org.eimg.mboard.engine.Phrase.PRO_SECONDS
         org.eimg.mboard.engine.Phrase(16000, max).use { phrase ->
             val clip = ShortArray(data.capacity())
@@ -456,13 +456,13 @@ class Smoke : Instrumentation() {
             val ready = java.util.concurrent.CountDownLatch(1)
             org.eimg.mboard.speech.SpeechPasses(targetContext, org.eimg.mboard.speech.SpeechStop(), max).use { passes ->
                 passes.preview(phrase) { words ->
-                    if (words.split("စစ်ကောင်စီ").size >= 3) ready.countDown()
+                    if (words.split("စစ်ကောင်စီ").size >= 5) ready.countDown()
                 }
                 check(ready.await(30, java.util.concurrent.TimeUnit.SECONDS)) { "Missing long Pro preview" }
             }
             val recovered = org.eimg.mboard.speech.SpeechPasses.recover(
                 targetContext, phrase.pcm16(), org.eimg.mboard.speech.SpeechStop())
-            check(recovered.split("စစ်ကောင်စီ").size >= 3) { "Missing long offline recovery" }
+            check(recovered.split("စစ်ကောင်စီ").size >= 5) { "Missing long offline recovery" }
         }
         // Recover real audio after a partial checkpoint, without requesting the microphone.
         org.eimg.mboard.speech.Notebook(targetContext).use { db ->

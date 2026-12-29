@@ -33,7 +33,7 @@ final class LocalDictation {
     typealias OnlineRecognition = @MainActor (Data) async throws -> String
     private var online: OnlineRecognition?
     var isOnline: Bool { online != nil }
-    private var durationLimit: TimeInterval { isOnline ? 30 : Self.maximumDuration }
+    private var durationLimit: TimeInterval { isOnline ? TimeInterval(ProConnection.phraseSeconds) : Self.maximumDuration }
     private var samples: [Float] = []
     private var voicedFrames = 0
     private var lastVoiceSampleIndex = 0
@@ -395,7 +395,7 @@ final class LocalDictation {
     #endif
 }
 
-/// One decoder at a time. A 30-second Pro clip exceeds the offline model's
+/// One decoder at a time. A 60-second Pro clip exceeds the offline model's
 /// input limit. Freeze 12 seconds at a time with one second of context on
 /// either side of the cut. This text never goes into the network request.
 @MainActor
@@ -418,18 +418,20 @@ final class DictationPreview {
         #if !targetEnvironment(simulator)
         guard os_proc_available_memory() > 12 * 1024 * 1024 else { return nil }
         #endif
-        let parts: [Utterance]
-        if samples.count > 20 * rate {
-            let middle = samples.count / 2
-            parts = [Utterance(mono: Array(samples[..<(middle + rate)]), sampleRate: Double(rate), skipEnd: rate),
-                     Utterance(mono: Array(samples[(middle - rate)...]), sampleRate: Double(rate), skipStart: rate)]
-        } else {
-            parts = [Utterance(mono: samples, sampleRate: Double(rate))]
-        }
+        // Balance windows to avoid a very short last pass. Each interior
+        // window can use 18 seconds plus one second of context at each end.
+        let width = 18 * rate
+        let passes = samples.count <= 20 * rate ? 1 : (samples.count + width - 1) / width
         var words = ""
-        for (index, part) in parts.enumerated() {
+        for index in 0..<passes {
             guard !Task.isCancelled else { return nil }
-            do { words += try await transcribe(part, index + 1 < parts.count).joined() }
+            let first = samples.count * index / passes
+            let last = samples.count * (index + 1) / passes
+            let leading = index == 0 ? 0 : rate
+            let trailing = index == passes - 1 ? 0 : rate
+            let mono = passes == 1 ? samples : Array(samples[(first - leading)..<(last + trailing)])
+            let part = Utterance(mono: mono, sampleRate: Double(rate), skipStart: leading, skipEnd: trailing)
+            do { words += try await transcribe(part, index + 1 < passes).joined() }
             catch let problem as SpeechProblem where problem.message == SpeechProblem.noTranscript.message { continue }
             catch { return nil }
         }

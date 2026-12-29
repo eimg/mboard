@@ -54,7 +54,8 @@ internal open class ProCapture(
     }
 
     private fun record(vad: Silero?): String? {
-        val previews = lazy { SpeechPasses(app, previewStop, Phrase.PRO_SECONDS) }
+        val seconds = if (continuous) Phrase.SEGMENT_SECONDS else Phrase.PRO_SECONDS
+        val previews = lazy { SpeechPasses(app, previewStop, seconds) }
         val mic = app.microphone()
         var scratch: ShortArray? = null
         try {
@@ -67,7 +68,7 @@ internal open class ProCapture(
             var lastMeter = 0L
             var lastRead = SystemClock.elapsedRealtime()
             while (!cancelled && !stopping) {
-                Phrase(rate, Phrase.PRO_SECONDS, vad).use { phrase ->
+                Phrase(rate, seconds, vad).use { phrase ->
                     while (!cancelled && !stopping && !phrase.finished) {
                         // Leave samples past the segment limit in AudioRecord for the next phrase.
                         val count = mic.read(data, 0, minOf(data.size, phrase.remainingSamples), AudioRecord.READ_NON_BLOCKING)

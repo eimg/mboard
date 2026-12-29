@@ -1344,17 +1344,19 @@ final class KeyboardViewController: UIInputViewController {
             guard let self, let panel, self.toolPanel === panel, self.translationCaretTask == nil else { return }
             guard current() else { self.closeTool(); return }
             let request = TranslationBridge.Request(id: UUID(), invoked: Date(), includesWholeField: true, supportsLongDrafts: true)
-            self.captureTranslation(request, via: nil, context: anchor) { [weak self, weak panel] reply, restored, fullyVisible in
+            let limit: ReadingLimit = online ? .pro : .draft
+            self.captureTranslation(request, via: nil, context: anchor, draftLimit: limit) { [weak self, weak panel] reply, restored, fullyVisible in
                 guard let self, let panel, self.toolPanel === panel else { return }
                 // All subsequent observations, insertions and edits use this
                 // one verified snapshot. Keep exact comparisons after opening.
                 if case .selected = reply { anchor = restored }
                 guard current() else { self.closeTool(); return }
                 if case .selected(let text) = reply {
-                    let verified = TranslationField(anchor: anchor, source: text, canReplace: fullyVisible, allowsLongDrafts: true)
+                    let verified = TranslationField(anchor: anchor, source: text, canReplace: fullyVisible,
+                                                    allowsLongDrafts: true, draftLimit: limit)
                     panel.begin(verified, opening: action)
                 } else if reply == .tooLong {
-                    panel.begin(nil, notice: ReadingLimit.draft.message)
+                    panel.begin(nil, notice: limit.message)
                 } else {
                     panel.begin(nil, notice: "Couldn’t read the full draft.", retryRead: true)
                 }
@@ -3631,6 +3633,7 @@ private extension KeyboardViewController {
     }
 
     func captureTranslation(_ request: TranslationBridge.Request, via bridge: TranslationBridge?, context: HostContext,
+                            draftLimit: ReadingLimit = .draft,
                             workspace: ((TranslationBridge.Reply, HostContext, Bool) -> Void)? = nil) {
         var anchor = context
         if editor.isMarked {
@@ -3647,7 +3650,7 @@ private extension KeyboardViewController {
         }
         if anchor.selection?.isEmpty != false, request.includesWholeField == true {
             stopReading = false
-            let field = TranslationField(anchor: anchor, allowsLongDrafts: request.allowsLongDrafts)
+            let field = TranslationField(anchor: anchor, allowsLongDrafts: request.allowsLongDrafts, draftLimit: draftLimit)
             translationCaretTask = Task { [weak self] in
                 guard let self else { bridge?.finish(request); return }
                 var fullyVisible = false
@@ -4530,7 +4533,7 @@ private extension KeyboardViewController {
                                                                  sessionID: onlineSession)
                         guard self?.onlinePhraseCurrent == true, !Task.isCancelled else { throw CancellationError() }
                         guard let text = reply.text else { throw SpeechProblem.noTranscript }
-                        guard text.unicodeScalars.count <= 5000 else { throw SpeechProblem("စာရှည်လွန်းပါတယ်။") }
+                        guard text.unicodeScalars.count <= ProConnection.maximumScalars else { throw SpeechProblem("စာရှည်လွန်းပါတယ်။") }
                         return text
                     }
                 } else {

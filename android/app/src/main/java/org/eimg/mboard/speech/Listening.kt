@@ -13,6 +13,7 @@ import android.os.SystemClock
 import org.eimg.mboard.engine.Phrase
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.FloatBuffer
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -177,27 +178,49 @@ internal class SpeechPasses(
     // Only the preview executor reads this cache. The capture thread can
     // advance to a new segment while an old preview is finishing.
     private var prefixSegment = -1L
-    private var prefix = ""
+    private val prefix = Prefix()
+
+    // Freeze 15 seconds at a time with one second of context on each
+    // side. Only the unfinished tail changes between previews.
+    private class Prefix {
+        private var offset = 0
+        private var text = ""
+
+        fun clear() {
+            offset = 0
+            text = ""
+        }
+
+        fun decode(samples: FloatBuffer, decoder: Freococo, stop: SpeechStop): String {
+            val rate = Phrase.HZ
+            while (samples.limit() - offset > 16 * rate) {
+                val start = maxOf(0, offset - rate)
+                val end = offset + 15 * rate
+                val part = samples.duplicate().apply { position(start); limit(end + rate) }.slice()
+                text += decoder.decode(part, stop, leading = offset - start, trailing = rate)
+                offset = end
+            }
+            val start = maxOf(0, offset - rate)
+            val tail = samples.duplicate().apply { position(start) }.slice()
+            return text + decoder.decode(tail, stop, leading = offset - start)
+        }
+    }
 
     fun preview(phrase: Phrase, segment: Long = 0, show: (String) -> Unit) {
         check(!busy && !ending)
-        val pro = phrase.limit == Phrase.PRO_SECONDS
         phrase.export(buffer)
         current = previews.submit {
             // A preview is optional. Give the complete recording its own attempt.
             try {
                 if (ending || stop.cancelled) return@submit
-                val text = if (pro && buffer.remaining() > 16 * Phrase.HZ) {
-                    // Share a second on either side of the cut. Keep both
-                    // windows within the decoder's 20-second input limit.
+                val text = if (phrase.limit <= Phrase.SECONDS) model.value.decode(buffer, stop)
+                else {
                     if (prefixSegment != segment) {
-                        val head = buffer.duplicate().apply { limit(16 * Phrase.HZ) }
-                        prefix = model.value.decode(head, stop, trailing = Phrase.HZ)
+                        prefix.clear()
                         prefixSegment = segment
                     }
-                    val tail = buffer.duplicate().apply { position(14 * Phrase.HZ) }.slice()
-                    prefix + model.value.decode(tail, stop, leading = Phrase.HZ)
-                } else model.value.decode(buffer, stop)
+                    prefix.decode(buffer, model.value, stop)
+                }
                 if (!ending && !stop.cancelled && text.isNotBlank()) show(text)
             } catch (_: Exception) {
                 // The final pass reports recognition errors to the user.
@@ -242,13 +265,7 @@ internal class SpeechPasses(
                 samples.flip()
                 return Freococo(app).use { decoder ->
                     if (count <= Phrase.HZ * Phrase.SECONDS) decoder.decode(samples, stop)
-                    else {
-                        val middle = count / 2
-                        val head = samples.duplicate().apply { limit(middle + Phrase.HZ) }
-                        val tail = samples.duplicate().apply { position(middle - Phrase.HZ) }.slice()
-                        decoder.decode(head, stop, trailing = Phrase.HZ) +
-                            decoder.decode(tail, stop, leading = Phrase.HZ)
-                    }
+                    else Prefix().decode(samples, decoder, stop)
                 }
             } finally {
                 samples.clear()

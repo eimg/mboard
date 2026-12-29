@@ -423,6 +423,19 @@ final class HostEditingTests: XCTestCase {
         XCTAssertEqual(host.deletions, 0)
     }
 
+    @MainActor func testProCaptureKeepsOfflineDraftBoundsIndependent() async {
+        let text = String(repeating: "က", count: 10_000)
+        let host = EditingHost(text)
+        host.limit = 12_000
+        for pro in [false, true] {
+            let field = TranslationField(anchor: host.context, allowsLongDrafts: true,
+                                         draftLimit: pro ? .pro : .draft)
+            let reply = await field.capture(in: host)
+            XCTAssertEqual(reply, pro ? .selected(text) : .tooLong)
+            XCTAssertEqual(host.left, text)
+        }
+    }
+
     @MainActor func testFullyVisibleLongToolbarReplacementAndUndo() async throws {
         for size in [241, 2_000] {
             let original = String(String(repeating: "မြန်မာစာ ရေးပါ ", count: 300).prefix(size))

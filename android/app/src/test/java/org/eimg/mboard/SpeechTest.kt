@@ -53,6 +53,15 @@ class SpeechTest {
                 assertTrue(p.finished)
                 assertFalse(p.ready)
             }
+            for (seconds in listOf(Phrase.PRO_SECONDS, Phrase.SEGMENT_SECONDS)) {
+                Phrase(rate, seconds).use { p ->
+                    repeat(seconds * 100 - 1) { p.push(voice, chunk) }
+                    assertFalse(p.finished)
+                    p.push(voice, chunk)
+                    assertTrue(p.finished)
+                    assertEquals(seconds * 32_000, p.pcm16().size)
+                }
+            }
             Phrase(rate, Phrase.PRO_SECONDS).use { p ->
                 repeat(595) {
                     p.push(quiet, chunk)
@@ -65,7 +74,7 @@ class SpeechTest {
                 }
                 assertTrue(p.ready)
                 assertTrue(p.samples < rate * 2)
-                assertEquals(rate * 30 - p.samples, p.remainingSamples)
+                assertEquals(rate * 60 - p.samples, p.remainingSamples)
                 repeat(169) { p.push(quiet, chunk) }
                 assertFalse(p.finished)
                 p.push(quiet, chunk)

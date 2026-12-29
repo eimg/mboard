@@ -11,6 +11,8 @@ struct ReadingLimit {
                             message: "စာလုံးရေ ၂၀၀၀ သို့မဟုတ် 32 KiB ထက် မကျော်ရပါ။")
     static let keyboard = Self(units: 5_000, bytes: 128 << 10,
                                message: "စာလုံးရေ ၅၀၀၀ သို့မဟုတ် 128 KiB ထက် မကျော်ရပါ။")
+    static let pro = Self(units: 10_000, bytes: 128 << 10,
+                          message: "စာလုံးရေ ၁၀၀၀၀ သို့မဟုတ် 128 KiB ထက် မကျော်ရပါ။")
     static let reader = Self(units: 10_000, bytes: 256 << 10,
                              message: "စာလုံးရေ ၁၀၀၀၀ သို့မဟုတ် 256 KiB ထက် မကျော်ရပါ။")
 

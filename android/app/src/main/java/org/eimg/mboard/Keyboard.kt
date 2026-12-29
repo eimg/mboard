@@ -847,13 +847,14 @@ internal class Keyboard : InputMethodService(), TouchTarget {
                 at = window
                 anchored = window
                 val text = whole?.let { it.left + it.right }.orEmpty()
+                val limit = if (online) ReadingLimit.PRO else ReadingLimit.KEYBOARD
                 val fits = try {
-                    text.isBlank() || ReadingLimit.KEYBOARD.validate(text) > 0
+                    text.isBlank() || limit.validate(text) > 0
                 } catch (_: Passage.Problem) { false }
                 val draft = if (text.isBlank() || !fits) null else
                     WorkspaceDraft(text, canReplace = review?.whole == true, canAppend = review != null)
                 val notice = when {
-                    !fits -> ReadingLimit.KEYBOARD.message
+                    !fits -> limit.message
                     draft != null -> if (review == null) "စာထည့်ရန် စာအဆုံးတွင် တစ်ချက်တို့ပါ။" else null
                     // A blank surrounding window can be a clipped draft. Only a complete
                     // field can authorize starting Voice Instruction with no source.

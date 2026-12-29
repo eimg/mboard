@@ -673,6 +673,19 @@ class ReviewTest {
         assertEquals(3, closes)
     }
 
+    @Test fun proPasteAndRefineAcceptTenThousandCodePoints() {
+        begin(online = true)
+        val draft = "a".repeat(9999) + "🙂"
+        activity.copyPrivate(draft)
+        button("Paste").performClick()
+        assertTrue(shows(draft))
+        pro.reply("Done")
+        choose("Refine", "Natural")
+        settle { shows("Done") }
+        assertEquals(draft to "Natural", pro.styles.single())
+        assertFalse((draft + "a").fitsPro())
+    }
+
     @Test fun longNoteCanBePastedWithoutRelaxingTranslatorLimits() {
         val note = "a".repeat(2001)
         activity.copyPrivate(note)

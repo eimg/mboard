@@ -85,6 +85,7 @@ final class WorkspacePanel: KeyboardToolPanel {
     private var pendingPaste: (items: [NSItemProvider], change: Int)?
     private var loadingIndicator: Task<Void, Never>?
     private(set) var online: Bool
+    private var previewLimit: ReadingLimit { online ? .pro : .keyboard }
     private let dismiss: () -> Void
     private var local: LocalDictation?
     private var captured: TranslationField?
@@ -690,7 +691,7 @@ final class WorkspacePanel: KeyboardToolPanel {
         let hint = !fullAccess ? "စာအရင်ရေးပါ။ စာကူးထည့်ရန် Allow Full Access ဖွင့်ပါ။" :
             microphone ? "မိုက်ကိုနှိပ်ပြီး ပြောပါ သို့မဟုတ် စာကူးထည့်ပါ။" : "စာကူးထည့်ပါ။"
         let content = loadingDraft ? "" : inspecting ? transcript : empty ? (message == nil ? hint : "") : draft
-        let limit: ReadingLimit = pasted || pending ? .keyboard : .draft
+        let limit: ReadingLimit = online ? .pro : (pasted || pending ? .keyboard : .draft)
         count.text = nil
         if !empty, idle || listening, let units = limit.count(content), units >= limit.units * 9 / 10 {
             count.text = units.formatted() + " / " + limit.units.formatted()
@@ -815,7 +816,7 @@ final class WorkspacePanel: KeyboardToolPanel {
                 render("No readable text to paste.")
                 return
             }
-            guard ReadingLimit.keyboard.count(text) != nil else { render(ReadingLimit.keyboard.message); return }
+            guard previewLimit.count(text) != nil else { render(previewLimit.message); return }
             setSource(text, field: nil)
         }
     }
@@ -952,7 +953,7 @@ final class WorkspacePanel: KeyboardToolPanel {
             local = nil
             mode = nil
             let result = joined(text)
-            guard ReadingLimit.keyboard.count(result) != nil else { render(ReadingLimit.keyboard.message); return }
+            guard previewLimit.count(result) != nil else { render(previewLimit.message); return }
             updateDraft(result)
             render()
         }
@@ -998,7 +999,7 @@ final class WorkspacePanel: KeyboardToolPanel {
         if mode == kind { finish(); return }
         guard idle, !inspecting, valid else { render("Text changed. Reopen Language Tools."); return }
         guard online else { if kind == "dictate" { recordOffline() }; return }
-        if kind == "instruction" && draft.unicodeScalars.count > 5000 { render("Pro accepts up to 5,000 characters."); return }
+        if kind == "instruction" && draft.unicodeScalars.count > ProConnection.maximumScalars { render("Pro accepts up to 10,000 characters."); return }
         totalBytes = 0
         levels = SpeechLevels()
         previewingInstruction = kind == "instruction"
@@ -1016,13 +1017,14 @@ final class WorkspacePanel: KeyboardToolPanel {
         }
         capture.onInterrupted = { [weak self] _ in guard self?.phrase == recording else { return }; self?.finish("Recording interrupted.") }
         capture.onFailed = { [weak self] _ in guard self?.phrase == recording else { return }; self?.finish("Check microphone permission in Settings.") }
+        let clipBytes = (kind == "continuous" ? 30 : ProConnection.phraseSeconds) * 32_000
         capture.onAudio = { [weak self] buffer, rms in
             guard let self, phrase == recording, mode == kind else { return }
             guard valid else { finish("Recording cancelled."); return }
             meter.image = waveform.image(phrase: phrase, rms: rms)
             var rest = buffer[...]
             while !rest.isEmpty && mode == kind {
-                let part = rest.prefix(960000 - pcm.count)
+                let part = rest.prefix(clipBytes - pcm.count)
                 pcm.append(part)
                 rest = rest.dropFirst(part.count)
                 totalBytes += part.count
@@ -1036,12 +1038,12 @@ final class WorkspacePanel: KeyboardToolPanel {
                 if kind == "continuous" {
                     // Prefer a 300 ms pause in the final six seconds to a forced cut.
                     let pause = pcm.count >= 24 * 32000 ? 9600 : endSilenceBytes
-                    if pcm.count == 960000 || (spoken >= 3840 && silence >= pause) {
+                    if pcm.count == clipBytes || (spoken >= 3840 && silence >= pause) {
                         enqueueSegment()
                     } else if spoken == 0 && pcm.count > 16000 {
                         pcm = Data(pcm.suffix(6400))
                     }
-                } else if pcm.count == 960000 || (spoken >= 3840 && silence >= endSilenceBytes) {
+                } else if pcm.count == clipBytes || (spoken >= 3840 && silence >= endSilenceBytes) {
                     finish()
                 } else if pcm.count >= 192000 && spoken < 3840 {
                     finish(SpeechProblem.insufficientSpeech.message)
@@ -1144,7 +1146,7 @@ final class WorkspacePanel: KeyboardToolPanel {
             guard valid, !recovered.isEmpty else { abort(failure); return }
             let words = recovered.joined(separator: " ")
             let result = joined(words)
-            guard ReadingLimit.keyboard.count(result) != nil else { abort(ReadingLimit.keyboard.message); return }
+            guard previewLimit.count(result) != nil else { abort(previewLimit.message); return }
             job = nil
             resetProPreview()
             updateDraft(result, raw: words)
@@ -1211,7 +1213,7 @@ final class WorkspacePanel: KeyboardToolPanel {
 
     private func run(_ op: String, audio: Data? = nil, style: String? = nil) {
         guard online, stage == nil else { return }
-        guard op == "dictate" || draft.unicodeScalars.count <= 5000 else { render("Pro accepts up to 5,000 characters."); return }
+        guard op == "dictate" || draft.unicodeScalars.count <= ProConnection.maximumScalars else { render("Pro accepts up to 10,000 characters."); return }
         guard valid, job == nil, (mode == nil || mode == "continuous"), !inspecting else { render("Text changed. Reopen Language Tools."); return }
         let destination = op == "style" ? Self.proTargets.first(where: { $0.value == style })?.key : nil
         let tool: WritingTool = style == Self.quickReply ? .reply : destination == nil ? .refine : .translate
@@ -1260,8 +1262,8 @@ final class WorkspacePanel: KeyboardToolPanel {
                 let result = op == "dictate" ? joined(text) : text
                 // A dictation request sends audio alone. Limit each reply, then
                 // count the combined local draft in the same units as Paste.
-                guard text.unicodeScalars.count <= 5000, ReadingLimit.keyboard.count(result) != nil else {
-                    abort(ReadingLimit.keyboard.message)
+                guard text.unicodeScalars.count <= ProConnection.maximumScalars, previewLimit.count(result) != nil else {
+                    abort(previewLimit.message)
                     return
                 }
                 if let destination {
@@ -1481,8 +1483,8 @@ extension WorkspacePanel {
         }
         guard idle, valid, !inspecting, !draft.isEmpty else { return }
         if online {
-            guard let style = Self.proTargets[target], draft.unicodeScalars.count <= 5000 else {
-                render("Pro accepts up to 5,000 characters.")
+            guard let style = Self.proTargets[target], draft.unicodeScalars.count <= ProConnection.maximumScalars else {
+                render("Pro accepts up to 10,000 characters.")
                 return
             }
             run("style", style: style)
@@ -1545,7 +1547,7 @@ extension WorkspacePanel {
             } else { player.language = language.rawValue }
         }
         voice = player
-        let limit: ReadingLimit = pasted || pending || language != nil ? .keyboard : .draft
+        let limit: ReadingLimit = online ? .pro : (pasted || pending || language != nil ? .keyboard : .draft)
         let current = stageGuard()
         let row = SpeechControls(text: text, voice: player, current: current, prepare: prepareSpeech,
                                  limit: limit, writable: fullAccess,

@@ -5,6 +5,7 @@ import org.eimg.mboard.translation.Passage
 internal enum class ReadingLimit(val units: Int, val bytes: Int, val message: String) {
     DRAFT(Passage.MAX_UNITS, Passage.MAX_BYTES, "စာလုံးရေ ၂၀၀၀ သို့မဟုတ် 32 KiB ထက် မကျော်ရပါ။"),
     KEYBOARD(5000, 128 * 1024, "စာလုံးရေ ၅၀၀၀ သို့မဟုတ် 128 KiB ထက် မကျော်ရပါ။"),
+    PRO(10_000, 128 * 1024, "စာလုံးရေ ၁၀၀၀၀ သို့မဟုတ် 128 KiB ထက် မကျော်ရပါ။"),
     READER(10000, 256 * 1024, "စာလုံးရေ ၁၀၀၀၀ သို့မဟုတ် 256 KiB ထက် မကျော်ရပါ။");
 
     fun validate(text: String) = Passage.validate(text, units, bytes)

@@ -436,8 +436,10 @@ internal class WorkspacePanel(
         row = Row.EDIT
     }
 
+    private val previewLimit get() = if (online) ReadingLimit.PRO else ReadingLimit.KEYBOARD
+
     private fun fits(text: String) = try {
-        ReadingLimit.KEYBOARD.validate(text)
+        previewLimit.validate(text)
         true
     } catch (_: Passage.Problem) { false }
 
@@ -446,7 +448,7 @@ internal class WorkspacePanel(
     private fun pasteText() {
         if (!editable && !(loadingDraft && live && host.current())) return
         var oversized = false
-        val value = context.explicitPaste(ReadingLimit.KEYBOARD.bytes) { oversized = true }
+        val value = context.explicitPaste(previewLimit.bytes) { oversized = true }
         // Use the clipboard item from the tap. Load the original first for Undo.
         if (loadingDraft) pendingPaste = { acceptPaste(value, oversized) }
         else acceptPaste(value, oversized)
@@ -455,9 +457,9 @@ internal class WorkspacePanel(
     private fun acceptPaste(value: String?, oversized: Boolean) {
         if (!editable) return
         when {
-            oversized -> render(ReadingLimit.KEYBOARD.message)
+            oversized -> render(previewLimit.message)
             value.isNullOrBlank() -> render("ကူးထားသောစာ မရှိပါ။")
-            !fits(value) -> render(ReadingLimit.KEYBOARD.message)
+            !fits(value) -> render(previewLimit.message)
             else -> {
                 // Copied text never carries permission to edit the reply underneath.
                 // Identical pasted text can come from a different sender.
@@ -733,7 +735,7 @@ internal class WorkspacePanel(
                     // A result can fit the translator's byte limit and still
                     // exceed the keyboard's written-unit limit.
                     val result = update.review.text
-                    if (result.isNotBlank() && !fits(result)) return@request abort(ReadingLimit.KEYBOARD.message)
+                    if (result.isNotBlank() && !fits(result)) return@request abort(previewLimit.message)
                     val from = when {
                         route == null -> update.direction?.language ?: "en"
                         route.from == Direction.AUTOMATIC -> update.direction?.from ?: "my"
@@ -918,7 +920,7 @@ internal class WorkspacePanel(
     private fun dictated(text: String, transcript: String?) {
         if (text.isEmpty()) return render(VoiceUpdate.Problem.NO_TRANSCRIPT)
         val value = joined(text)
-        if (!fits(value)) return abort(ReadingLimit.KEYBOARD.message)
+        if (!fits(value)) return abort(previewLimit.message)
         replace(state.copy(text = value, transcript = transcript ?: state.transcript).directed())
         render()
     }
@@ -957,7 +959,7 @@ internal class WorkspacePanel(
                 }
                 else -> {
                     val value = joined(text)
-                    if (!fits(value)) return@send abort(ReadingLimit.KEYBOARD.message)
+                    if (!fits(value)) return@send abort(previewLimit.message)
                     replace(state.copy(text = value, transcript = raw).directed())
                 }
             }
@@ -1003,7 +1005,7 @@ internal class WorkspacePanel(
     }
 
     private fun refined(text: String, transcript: String) {
-        if (!fits(text)) return abort(ReadingLimit.KEYBOARD.message)
+        if (!fits(text)) return abort(previewLimit.message)
         if (text == state.text) {
             state = state.copy(transcript = transcript)
             return render(UNCHANGED)
@@ -1074,7 +1076,7 @@ internal class WorkspacePanel(
             if (!host.proAllowed()) return@recover endPro()
             if (text.isBlank()) return@recover abort(VoiceUpdate.Problem.NO_TRANSCRIPT)
             val result = joined(text)
-            if (!fits(result)) return@recover abort(ReadingLimit.KEYBOARD.message)
+            if (!fits(result)) return@recover abort(previewLimit.message)
             cancelWork()
             replace(state.copy(text = result, transcript = text).directed())
             render(if (missing) "Offline · စာအချို့သာ ရရှိပါသည်။" else "Offline")
@@ -1143,7 +1145,7 @@ internal class WorkspacePanel(
     private fun playPause() {
         val player = voice ?: return
         if (player.playing) player.toggle()
-        else player.play(shown, spokenLanguage, translation = state.translated && !inspecting, limit = ReadingLimit.KEYBOARD)
+        else player.play(shown, spokenLanguage, translation = state.translated && !inspecting, limit = previewLimit)
     }
 
     private fun playback(message: String, playing: Boolean) {
@@ -1315,8 +1317,8 @@ internal class WorkspacePanel(
         retry.visibility = if (retryStyle == null) GONE else VISIBLE
         activity.visibility = if (text.isEmpty()) GONE else VISIBLE
 
-        val units = try { ReadingLimit.KEYBOARD.validate(shown) } catch (_: Passage.Problem) { 0 }
-        val limit = ReadingLimit.KEYBOARD.units
+        val units = try { previewLimit.validate(shown) } catch (_: Passage.Problem) { 0 }
+        val limit = previewLimit.units
         count.text = if (units >= limit * 9 / 10) String.format(Locale.US, "%,d / %,d", units, limit) else ""
 
         for ((key, button) in voiceButtons) {
@@ -1462,7 +1464,7 @@ internal class WorkspacePanel(
         val REPLY_RELATIONSHIPS = listOf(AUTO_REPLY, "Friend", "Partner", "Family", "Colleague", "Customer")
         const val REFINING = "စာပြင်နေသည်…"
         const val UNCHANGED = "စာအပြောင်းအလဲ မရှိပါ။"
-        const val PRO_LIMIT = "Pro တွင် စာလုံး ၅၀၀၀ အထိ အသုံးပြုနိုင်ပါသည်။"
+        const val PRO_LIMIT = "Pro တွင် စာလုံး ၁၀၀၀၀ အထိ အသုံးပြုနိုင်ပါသည်။"
         /** The main languages, in menu order, with the service's name for each. */
         val PRO_MAIN = linkedMapOf("my" to "မြန်မာ", "en" to "English", "th" to "Thai", "ja" to "Japanese", "ko" to "Korean")
         val PRO_MORE = linkedMapOf(

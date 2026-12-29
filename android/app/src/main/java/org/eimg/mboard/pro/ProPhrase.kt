@@ -55,7 +55,7 @@ internal fun Context.proError(failure: Throwable): ProError {
     return error
 }
 
-internal fun String.fitsPro() = codePointCount(0, length) <= 5000
+internal fun String.fitsPro() = codePointCount(0, length) <= 10_000
 
 /** One online phrase with the same contract as offline dictation. Only audio leaves the device. */
 internal class ProPhrase(

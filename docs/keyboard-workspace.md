@@ -91,7 +91,7 @@ The workspace opens in Pro Mode when Pro is on. Opening **Language Tools** itsel
 
 - Panel controls use the keyboard theme and the same rounded card menus as the globe picker. Submenus open in place with Back. TalkBack reads full language names.
 - On the main toolbar, show the dot only on the online mic. Keep “Pro online” in the accessibility labels for both the mic and Language Tools. Hold and release on the mic works as on iOS. TalkBack’s long-press action starts offline dictation directly.
-- Offline Translate accepts up to 2,000 written units. The preview holds up to 5,000 for listening, pasting and Pro.
+- Offline Translate accepts up to 2,000 written units. The preview holds up to 5,000 written units offline and 10,000 in Pro. Each Pro request can include up to 10,000 Unicode code points of draft text.
 - Add Below and Replace both offer a single Undo after a verified edit.
 - With the caret inside the text, show the complete field for listening and copying and hide edits. Moving the caret closes the session.
 - If a write cannot be confirmed, keep the result available to copy and turn off every other action except Close.

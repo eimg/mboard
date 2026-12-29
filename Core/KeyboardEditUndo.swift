@@ -137,8 +137,11 @@ struct TranslationField {
     let source: String
     let canReplace: Bool
     let allowsLongDrafts: Bool
+    let draftLimit: ReadingLimit
 
-    init(anchor: HostContext, source: String? = nil, canReplace: Bool = true, allowsLongDrafts: Bool = false) {
+    init(anchor: HostContext, source: String? = nil, canReplace: Bool = true,
+         allowsLongDrafts: Bool = false, draftLimit: ReadingLimit = .draft) {
+        self.draftLimit = draftLimit
         self.allowsLongDrafts = allowsLongDrafts
         self.anchor = anchor
         self.source = source ?? ((anchor.before ?? "") + (anchor.after ?? ""))
@@ -264,7 +267,7 @@ struct TranslationField {
         // A partial window may end before an asat. Enforce the byte cap
         // throughout the scan and check syllables on the complete draft.
         func oversized(_ text: String) -> Bool {
-            allowsLongDrafts ? text.utf8.count > TranslationBridge.draftByteLimit : TranslationBridge.reply(for: text) == .tooLong
+            allowsLongDrafts ? text.utf8.count > draftLimit.bytes : TranslationBridge.reply(for: text) == .tooLong
         }
         // When reading backwards from the end we already know a suffix.
         // Ignore orphaned vowel signs at its left edge until the base arrives.
@@ -275,7 +278,7 @@ struct TranslationField {
                 guard let first = character.unicodeScalars.first else { return false }
                 return (0x102B...0x103E).contains(first.value)
             }
-            return TranslationDraft.oversized(String(complete))
+            return draftLimit.count(String(complete)) == nil
         }
 
         // A user cancellation is cooperative. Finish validating the last move
@@ -399,7 +402,7 @@ struct TranslationField {
         }
         let end = host.context
         guard draft.utf8.starts(with: (prefix + right).utf8) else { return .noSelection }
-        if allowsLongDrafts && TranslationDraft.oversized(draft) {
+        if allowsLongDrafts && draftLimit.count(draft) == nil {
             await restore(prefix: prefix, traversed: draft, in: host)
             return .tooLong
         }
@@ -464,7 +467,7 @@ struct TranslationField {
         // A repeated prefix can also be the tail of a longer insertion. Check
         // both field boundaries before removing an apparent partial result.
         guard let visible = inserted.before, !visible.isEmpty else { return false }
-        let readback = TranslationField(anchor: inserted, allowsLongDrafts: true)
+        let readback = TranslationField(anchor: inserted, allowsLongDrafts: true, draftLimit: draftLimit)
         var fullyVisible = false
         guard case .selected(let actual) = await readback.capture(in: host, inspectedEnd: { fullyVisible = $0 }),
               active(host.context), eligible(), host.context == inserted else { return false }
