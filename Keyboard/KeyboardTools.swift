@@ -705,7 +705,7 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
 
 enum ToolbarAction: String, CaseIterable {
     // The persisted "translate" identifier opens Language Tools, including on older layouts.
-    case saved, hide, translate, refine, translateNow, readAloud, instruction, handwriting, emoji, themes, resize, labels
+    case saved, hide, translate, refine, translateNow, readAloud, instruction, suggestReplies, handwriting, emoji, themes, resize, labels
 
     static let compactWidth: CGFloat = 44
     static let edgeInset: CGFloat = 8
@@ -719,6 +719,7 @@ enum ToolbarAction: String, CaseIterable {
         case .translateNow: ("Translate", "translate", "toolbarTranslateNow")
         case .readAloud: ("Read Aloud", "speaker.wave.2", "toolbarReadAloud")
         case .instruction: ("Voice Instruction", "person.wave.2", "toolbarInstruction")
+        case .suggestReplies: ("Suggest Replies", "arrowshape.turn.up.left", "toolbarSuggestReplies")
         case .handwriting: (InkModel.title, "pencil.tip", "toolbarHandwriting")
         case .emoji: ("Emoji", "face.smiling", "toolbarEmoji")
         case .themes: ("Themes", "paintpalette", "toolbarThemes")
@@ -734,7 +735,7 @@ enum ToolbarAction: String, CaseIterable {
         return UIImage(systemName: details.symbol)
     }
 
-    var requiresPro: Bool { self == .refine || self == .instruction }
+    var requiresPro: Bool { self == .refine || self == .instruction || self == .suggestReplies }
     var choiceTitle: String { requiresPro ? details.title + " · Pro" : details.title }
     var needsProse: Bool { requiresPro || self == .translate || self == .translateNow || self == .readAloud || self == .handwriting }
 
@@ -854,6 +855,7 @@ final class ToolbarEditor: KeyboardToolPanel {
             choices[action] = button
             row.addArrangedSubview(button)
         }
+        while row.arrangedSubviews.count < 3 { row.addArrangedSubview(UIView()) }
         let reset = UIButton(type: .system)
         reset.setTitle("Reset to Default", for: .normal)
         reset.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
@@ -907,6 +909,7 @@ final class ToolbarEditor: KeyboardToolPanel {
             config.imagePadding = 5
             config.titleAlignment = .center
             config.contentInsets = .init(top: 6, leading: 3, bottom: 6, trailing: 3)
+            config.titleLineBreakMode = .byWordWrapping
             config.title = action.choiceTitle
             config.titleTextAttributesTransformer = .init { attributes in
                 var result = attributes

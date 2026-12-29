@@ -241,7 +241,7 @@ final class DirectDictationTests: XCTestCase {
 }
 
 final class DirectTranslationTests: XCTestCase {
-    @MainActor func testQuickReplyRequiresAChoiceAndKeepsTheOriginal() async throws {
+    @MainActor func testSuggestRepliesRequiresAChoiceAndKeepsTheOriginal() async throws {
         let panel = WorkspacePanel(online: true, fullAccess: true, microphone: true, canInsert: true,
                                    proEnabled: { true }, current: { true }, close: {})
         defer { panel.retire() }
@@ -321,10 +321,80 @@ final class DirectTranslationTests: XCTestCase {
                 try XCTUnwrap(button("reply.1")).sendActions(for: .touchUpInside)
             }
         }
+        XCTAssertTrue(inserted.isEmpty)
+        XCTAssertEqual(preview.text, choices[1])
+        try XCTUnwrap(button("proInsert")).sendActions(for: .touchUpInside)
         XCTAssertEqual(inserted, [choices[1]])
     }
 
-    @MainActor func testQuickReplyWithoutInsertionKeepsTheChoiceLocalAndUndoable() async throws {
+    @MainActor func testReplyShortcutRequiresExplicitPasteOrAWholeDraftAndAChoice() async throws {
+        for count in [0, 199, 200, 201] {
+            let panel = WorkspacePanel(online: true, fullAccess: true, microphone: false, canInsert: true,
+                                       proEnabled: { true }, current: { true }, close: {})
+            defer { panel.retire() }
+            panel.frame = CGRect(x: 0, y: 0, width: 320, height: 218)
+            func button(_ id: String) -> UIButton? {
+                descendants(panel).first { $0.accessibilityIdentifier == id } as? UIButton
+            }
+            var reads = 0, requests = [ProRequest](), inserted = [String](), replaced = [String]()
+            let message = count == 0 ? "Coming?" : String(repeating: "a", count: count)
+            let anchor = HostContext(document: UUID(), before: message, after: "", selection: nil)
+            panel.replyPasteItems = {
+                reads += 1
+                if reads == 1 { return [] }
+                return [NSItemProvider(object: message as NSString)]
+            }
+            panel.process = { request in
+                requests.append(request)
+                return ProReply(replies: ["Yes!", "No", "Later"])
+            }
+            panel.insertText = { inserted.append($0) }
+            panel.applyField = { value, source, action in
+                XCTAssertEqual(source.anchor, anchor)
+                XCTAssertEqual(action, .replace)
+                replaced.append(value)
+            }
+            panel.begin(count == 0 ? nil : TranslationField(anchor: anchor), opening: .suggestReplies)
+            XCTAssertEqual(reads, 0)
+            if count == 0 {
+                let stale = try XCTUnwrap(button("pasteAndSuggest"))
+                stale.sendActions(for: .touchUpInside)
+                stale.sendActions(for: .touchUpInside)
+                XCTAssertEqual(reads, 1)
+                XCTAssertTrue(requests.isEmpty)
+                try XCTUnwrap(button("pasteAndSuggest")).sendActions(for: .touchUpInside)
+            }
+            for _ in 0..<80 where button("reply.0") == nil { try await Task.sleep(for: .milliseconds(10)) }
+            try XCTUnwrap(button("replyRefresh")).sendActions(for: .touchUpInside)
+            for _ in 0..<80 where button("reply.0") == nil { try await Task.sleep(for: .milliseconds(10)) }
+            XCTAssertEqual(requests.compactMap { $0.draft }, [message, message])
+            XCTAssertEqual(reads, count == 0 ? 2 : 0)
+            XCTAssertTrue(inserted.isEmpty && replaced.isEmpty)
+            if count == 199 {
+                // Back ends the shortcut. More must preserve the field and require confirmation.
+                try XCTUnwrap(button("replyBack")).sendActions(for: .touchUpInside)
+                let more = try XCTUnwrap(button("workspaceMore"))
+                more.sendAction(try XCTUnwrap(actions(more).first { $0.identifier.rawValue == "quickReply" }))
+                for _ in 0..<80 where button("reply.0") == nil { try await Task.sleep(for: .milliseconds(10)) }
+                try XCTUnwrap(button("reply.0")).sendActions(for: .touchUpInside)
+                XCTAssertTrue(inserted.isEmpty && replaced.isEmpty)
+                try XCTUnwrap(button("proInsert")).sendActions(for: .touchUpInside)
+                try XCTUnwrap(button("workspaceBack")).sendActions(for: .touchUpInside)
+                try XCTUnwrap(button("workspaceUndo")).sendActions(for: .touchUpInside)
+                XCTAssertEqual((descendants(panel).first { $0.accessibilityIdentifier == "proPreview" } as? UILabel)?.text, message)
+                continue
+            }
+            try XCTUnwrap(button("reply.0")).sendActions(for: .touchUpInside)
+            XCTAssertEqual(inserted, count == 0 ? ["Yes!"] : [])
+            XCTAssertEqual(replaced, count == 200 ? ["Yes!"] : [])
+            if count > 200 {
+                try XCTUnwrap(button("proInsert")).sendActions(for: .touchUpInside)
+                XCTAssertNotNil(button("workspaceBack"))
+            }
+        }
+    }
+
+    @MainActor func testSuggestRepliesWithoutInsertionKeepsTheChoiceLocalAndUndoable() async throws {
         let panel = WorkspacePanel(online: true, fullAccess: true, microphone: true, canInsert: false,
                                    proEnabled: { true }, current: { true }, close: {})
         defer { panel.retire() }

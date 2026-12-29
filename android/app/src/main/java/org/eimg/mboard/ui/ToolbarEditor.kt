@@ -19,6 +19,7 @@ internal enum class ToolbarAction(val title: String, val icon: Int) {
     TRANSLATE_NOW("Translate", R.drawable.ic_translate),
     READ_ALOUD("Read Aloud", R.drawable.ic_read_aloud),
     INSTRUCTION("Voice Instruction", R.drawable.ic_speaking),
+    SUGGEST_REPLIES("Suggest Replies", R.drawable.ic_chat),
     INK("လက်ရေး", R.drawable.ic_handwriting),
     EMOJI("Emoji", R.drawable.ic_smile),
     EDIT("Text editing", R.drawable.ic_edit),
@@ -26,7 +27,7 @@ internal enum class ToolbarAction(val title: String, val icon: Int) {
     RESIZE("Resize keyboard", R.drawable.ic_keyboard),
     LABELS("Key label size", R.drawable.ic_label_size);
 
-    val requiresPro get() = this == REFINE || this == INSTRUCTION
+    val requiresPro get() = this == REFINE || this == INSTRUCTION || this == SUGGEST_REPLIES
 
     companion object {
         // One workspace replaced three shortcuts. Keep the position of the first one saved.

@@ -60,7 +60,7 @@ class ProSetupTest {
             val activity = it.get()
             activity.window.decorView.button("Writing Preferences").performClick()
             val page = getLatestDialog().window!!.decorView
-            page.button("Quick Reply").performClick()
+            page.button("Suggest Replies").performClick()
             val editor = getLatestDialog().window!!.decorView
             val field = editor.descendants().filterIsInstance<EditText>().single()
             assertEquals(5, WritingTool.count("ကျောင်း မြန်မာ။"))

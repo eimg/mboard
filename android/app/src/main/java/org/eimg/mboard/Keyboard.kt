@@ -621,7 +621,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
     private fun allowed(action: ToolbarAction) = when (action) {
         ToolbarAction.SAVED -> rules.canInsertText
         ToolbarAction.TRANSLATE, ToolbarAction.TRANSLATE_NOW, ToolbarAction.READ_ALOUD,
-        ToolbarAction.REFINE, ToolbarAction.INSTRUCTION, ToolbarAction.INK -> rules.assist
+        ToolbarAction.REFINE, ToolbarAction.INSTRUCTION, ToolbarAction.SUGGEST_REPLIES, ToolbarAction.INK -> rules.assist
         ToolbarAction.EMOJI -> !rules.sensitive && rules.canInsertText
         else -> true
     }
@@ -639,6 +639,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             ToolbarAction.TRANSLATE_NOW -> openWorkspace(WorkspacePanel.Opening.TRANSLATE)
             ToolbarAction.READ_ALOUD -> openWorkspace(WorkspacePanel.Opening.READ_ALOUD)
             ToolbarAction.REFINE -> if (proAllowed()) openWorkspace(WorkspacePanel.Opening.REFINE)
+            ToolbarAction.SUGGEST_REPLIES -> if (proAllowed()) openWorkspace(WorkspacePanel.Opening.SUGGEST_REPLIES)
             ToolbarAction.INSTRUCTION -> if (proAllowed()) openWorkspace(WorkspacePanel.Opening.INSTRUCTION)
             ToolbarAction.INK -> handwriting()
             ToolbarAction.EMOJI -> openEmoji()
@@ -796,7 +797,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         if (!active || !rules.assist || editor.epoch != epoch || !editor.usable ||
             start != selectionStart || end != selectionEnd) return
         if (initial != null && initial.atEnd && initial.position == 0 && initial.left.isEmpty() &&
-            opening != WorkspacePanel.Opening.INSTRUCTION) {
+            opening != WorkspacePanel.Opening.INSTRUCTION && opening != WorkspacePanel.Opening.SUGGEST_REPLIES) {
             showToolbarNotice("အရင်ဆုံး စာရိုက်ပါ။", duration = 2000)
             return
         }

@@ -41,9 +41,9 @@ class Help : MBoardActivity() {
                 step("MBoard Pro", "အင်တာနက်ဖြင့် အသံမှ စာပြောင်းခြင်း၊ ဘာသာပြန်ခြင်းနှင့် စာပြင်ခြင်းတို့ကို သုံးနိုင်ပါသည်။ Pro ကို ဖွင့်ပြီး Enable Pro ကို နှိပ်ပါ။ မိုက်ခရိုဖုန်းခွင့် လိုပါသည်။")
                 step("Invite Code", "Pro ကို အလိုအလျောက် ဖွင့်မရရင် Invite Code ထည့်ပြီး Enable Pro ကို နှိပ်ပါ။ Invite Code မရှိသေးရင် Request Invite Code ကို နှိပ်ပြီး အီးမေးလ် ပို့တောင်းနိုင်ပါတယ်။ ကိုယ်ပိုင် API Key ရှိရင် Invite Code မလိုဘဲ BYOK သုံးနိုင်ပါတယ်။")
                 step("BYOK · Bring Your Own Key", "ကိုယ်ပိုင် API Key သုံးရန် BYOK ကို တို့ပါ။ Provider ရွေး၍ Key ထည့်ပြီး Test Connection ကို နှိပ်ပါ။ ချိတ်ဆက်ပြီးလျှင် Voice Model နှင့် Text Model ရွေးပြီး Use BYOK ကို ဖွင့်ပါ။ နောက်တစ်ကြိမ်တွင် Model ပြောင်းလျှင် အလိုအလျောက် သိမ်းပါမည်။ ကုန်ကျငွေကို သင့် Provider က ကောက်ခံပါမည်။")
-                step(WRITING_PREFERENCES, "Quick Reply၊ Refine နှင့် Translate အတွက် ညွှန်ကြားချက် သီးခြားစီ ရေးထားနိုင်ပါသည်။ သက်ဆိုင်ရာ ညွှန်ကြားချက်ကိုသာ Draft နှင့်အတူ ပို့ပါသည်။ မူလအတိုင်း ပြန်သုံးရန် စာဖျက်ပြီး Save နှိပ်ပါ။")
+                step(WRITING_PREFERENCES, "Suggest Replies၊ Refine နှင့် Translate အတွက် ညွှန်ကြားချက် သီးခြားစီ ရေးထားနိုင်ပါသည်။ သက်ဆိုင်ရာ ညွှန်ကြားချက်ကိုသာ Draft နှင့်အတူ ပို့ပါသည်။ မူလအတိုင်း ပြန်သုံးရန် စာဖျက်ပြီး Save နှိပ်ပါ။")
                 step("လက်ကျန်", "Pro အောက်တွင် ယနေ့ လက်ကျန်ရာခိုင်နှုန်းကို ကြည့်ပါ။ BYOK သုံးလျှင် OpenRouter အတွက်သာ Key လက်ကျန်ကို သိနိုင်ပါသည်။ အကောင့်လက်ကျန်နှင့် ကွာနိုင်ပါသည်။")
-                step("ကိုယ်ရေးအချက်အလက်", "အသံကို Voice Model သို့ ပို့ပါသည်။ ဘာသာပြန်ရန်၊ စာပြင်ရန်၊ Quick Reply သုံးရန် သို့မဟုတ် အသံဖြင့် ညွှန်ကြားရန် ရွေးမှသာ Draft ကို Text Model သို့ ပို့ပါသည်။ အခမဲ့ Pro သုံးလျှင် Zero Data Retention လမ်းကြောင်းကိုသာ သုံးပါသည်။ BYOK ဖြင့် သုံးလျှင် ရွေးထားသော Provider ၏ မူဝါဒအရ အချက်အလက်များကို သိမ်းထားနိုင်ပါသည်။ MBoard ဆာဗာတွင် Key၊ အသံနှင့် စာကို မသိမ်းပါ။")
+                step("ကိုယ်ရေးအချက်အလက်", "အသံကို Voice Model သို့ ပို့ပါသည်။ ဘာသာပြန်ရန်၊ စာပြင်ရန်၊ Suggest Replies သုံးရန် သို့မဟုတ် အသံဖြင့် ညွှန်ကြားရန် ရွေးမှသာ Draft ကို Text Model သို့ ပို့ပါသည်။ အခမဲ့ Pro သုံးလျှင် Zero Data Retention လမ်းကြောင်းကိုသာ သုံးပါသည်။ BYOK ဖြင့် သုံးလျှင် ရွေးထားသော Provider ၏ မူဝါဒအရ အချက်အလက်များကို သိမ်းထားနိုင်ပါသည်။ MBoard ဆာဗာတွင် Key၊ အသံနှင့် စာကို မသိမ်းပါ။")
             }
             MODES -> page(MODES) { modesTips() }
             DICTATION -> page(DICTATION) { dictationTips() }
@@ -196,7 +196,7 @@ class Help : MBoardActivity() {
         step("Language Tools တွင် ပြောင်းရန်",
             "အသံဖမ်းခြင်း၊ ဖတ်ပြခြင်းနှင့် စာပြင်ခြင်း ပြီးလျှင် အပေါ်ဘက်ရှိ Pro Mode ကို တို့ပါ။ Draft နှင့် Undo မပျောက်ပါ။ Offline Mode ကို ထပ်တို့လျှင် Pro ပြန်ဖြစ်ပါမည်။ နောက်တစ်ကြိမ် ဖွင့်လျှင် အက်ပ်ရှိ Pro အပြင်အဆင်အတိုင်း သုံးပါမည်။")
         step("ဘယ်အချိန်မှာ စာပို့သလဲ",
-            "Language Tools ဖွင့်ရုံ၊ Paste လုပ်ရုံဖြင့် စာမပို့ပါ။ Pro Mode တွင် ဘာသာပြန်ရန်၊ စာပြင်ရန်၊ Quick Reply သုံးရန် သို့မဟုတ် အသံဖြင့် ညွှန်ကြားရန် ရွေးမှသာ Draft ကို ပို့ပါသည်။ အသံထွက်ဖတ်ပြခြင်းနှင့် MSpeech Lite မှတ်စုများကို စက်ထဲတွင်သာ လုပ်ဆောင်ပါသည်။")
+            "Language Tools ဖွင့်ရုံ၊ Paste လုပ်ရုံဖြင့် စာမပို့ပါ။ Pro Mode တွင် ဘာသာပြန်ရန်၊ စာပြင်ရန်၊ Suggest Replies သုံးရန် သို့မဟုတ် အသံဖြင့် ညွှန်ကြားရန် ရွေးမှသာ Draft ကို ပို့ပါသည်။ အသံထွက်ဖတ်ပြခြင်းနှင့် MSpeech Lite မှတ်စုများကို စက်ထဲတွင်သာ လုပ်ဆောင်ပါသည်။")
     }
 
     private fun LinearLayout.dictationTips() {
@@ -243,8 +243,10 @@ class Help : MBoardActivity() {
             "မှော်တုတ်ပုံကို တို့ပြီး စာရေးဟန်ကို ရွေးပါ။ စာတိုစေရန် Shorter ကို ရွေးပါ။ အသံဖြင့် ညွှန်ကြားလျှင် အသံနှင့် Draft ကို အွန်လိုင်းပို့ပါမည်။ ဆက်တိုက်ပြောရန် ∞ ကို နှိပ်ပါ။")
         step("နားထောင်ရန်",
             "မြင်နေရသော စာကို နားထောင်ရန် စပီကာပုံကို တို့ပါ။ အသံနှင့် ဖတ်နှုန်း ရွေးရန် ဖိထားပါ။ ဖတ်ပြရန် အင်တာနက် မသုံးပါ။")
-        step("Pro ဖြင့် အမြန်ပြန်ဖြေရန်",
-            "ဝင်လာသောစာကို ကူးပြီး Paste နှိပ်ပါ။ More (⋯) မှ Quick Reply ကို ရွေးလျှင် မြင်ရသောစာကို အွန်လိုင်းပို့ပြီး ပြန်စာ ၃ မျိုး ပြပေးပါမည်။ Auto ကို တို့ပြီး ဘယ်သူ့ကို ပြန်ရေးမလဲ ရွေးပြောင်းလျှင် စာနှင့် ရွေးချယ်မှုကို ပို့ပြီး ပြန်စာအသစ်များ ပြပေးပါမည်။ ကြိုက်သောစာကို တို့ပြီး စာရိုက်ကွက်ထဲ ထည့်ပါ။ အလိုအလျောက် မပို့ပါ။")
+        step("အပေါ်တန်းမှ ပြန်စာရွေးရန် (Pro)",
+            "Customize Toolbar မှ Suggest Replies ကို ထည့်ပါ။ ထိုခလုတ်ကို နှိပ်လျှင် စာရိုက်ကွက်ထဲရှိ စာကို အွန်လိုင်းပို့ပါသည်။ စာမရှိလျှင် ဝင်လာသောစာကို ကူးပြီး Paste & Suggest နှိပ်ပါ။ ပြန်စာရွေးလျှင် စာတိုကို အစားထိုးပေးပြီး စာရှည်ကို အရင်ပြပါသည်။")
+        step("Language Tools မှ ပြန်စာရွေးရန်",
+            "ကူးထားသောစာကို Paste နှိပ်၍ ထည့်ပါ။ More (⋯) မှ Suggest Replies ကို ရွေးလျှင် မြင်ရသောစာကို အွန်လိုင်းပို့ပြီး ပြန်စာ ၃ မျိုး ပြပေးပါမည်။ Auto ကို တို့ပြီး ဘယ်သူ့ကို ပြန်ရေးမလဲ ရွေးပြောင်းလျှင် စာနှင့် ရွေးချယ်မှုကို ပို့ပြီး ပြန်စာအသစ်များ ပြပေးပါမည်။ ပြန်စာတစ်ခုကို ရွေးပြီး စစ်ကြည့်ပါ။ ထည့်ရန် အမှန်ခြစ်ကို နှိပ်ပါ။ အလိုအလျောက် မပို့ပါ။")
         step("မူရင်းစာ ပြန်ယူရန်",
             "Draft ကို တစ်ဆင့်ချင်း ပြန်ပြင်ရန် Undo ကို နှိပ်ပါ။ အစက ရေးထားသောစာကို ပြန်ယူရန် More (⋯) မှ Restore Original Draft ကို ရွေးပါ။")
         step("စစ်ဆေးပြီး စာထည့်ရန်",
@@ -289,8 +291,8 @@ class Help : MBoardActivity() {
             "BYOK registers your public signing key without an Invite Code or hardware verification. When you turn on Use BYOK, your inference key is encrypted with Android Keystore outside backups. MBoard receives it over signed HTTPS for validation, quota checks and each online operation. MBoard forwards it in memory to the provider you choose (OpenRouter, Hugging Face, OpenAI or Google Gemini). Your key pays for usage. Opening enabled Pro settings checks usage and available limits. Opening BYOK refreshes the model list with your saved key even if BYOK is off. Replace or remove the key in BYOK. Removal does not revoke it at the provider.")
         step("What Pro sends",
             "Opening Language Tools does not record or send text. The microphone and ∞ send audio through MBoard to your selected voice model (Free Pro uses ElevenLabs Scribe). Continuous mode sends clips as you speak. " +
-                "Voice Instruction also sends the transcript and active draft for writing. Refine and Translate send the draft and your choice. Quick Reply, changing the relationship and Regenerate send the visible preview and any selected relationship for three suggestions. " +
-                "Writing Preferences are saved on this device. Each Pro Quick Reply, Refine or Translate request includes only that tool’s saved preference, if any. " +
+                "Voice Instruction also sends the transcript and active draft for writing. Refine and Translate send the draft and your choice. Suggest Replies sends the full draft or preview and any selected relationship for three suggestions. Paste & Suggest sends the copied message. Changing the relationship or regenerating sends the message again. " +
+                "Writing Preferences are saved on this device. Each Pro Suggest Replies, Refine or Translate request includes only that tool’s saved preference, if any. " +
                 "These writing requests go through MBoard to the selected text model. Free Pro uses DeepSeek V4.1 Flash on DigitalOcean or Fireworks AI. Providers may process requests outside Singapore. " +
                 "Paste and Restore Original Draft run on your device. Check the preview before requesting an online edit.")
         step("Pro privacy and controls",

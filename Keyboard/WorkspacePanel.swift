@@ -77,7 +77,7 @@ final class WorkspacePanel: KeyboardToolPanel {
     private let fullAccess: Bool, microphone: Bool, canInsert: Bool
     private var pro: Bool
     private let proEnabled: () -> Bool
-    enum Opening { case preview, translate, readAloud, refine, instruction }
+    enum Opening { case preview, translate, readAloud, refine, instruction, suggestReplies }
     private var workspaceViews = [UIView]()
     private var choicePage: UIView?
     private var pendingStyle: String?
@@ -97,6 +97,7 @@ final class WorkspacePanel: KeyboardToolPanel {
     var prepareSpeech: () async -> Void = {}
     var readDraft: ((Opening) -> Void)?
     var insertText: ((String) -> Void)?
+    var replyPasteItems: () -> [NSItemProvider] = { UIPasteboard.general.itemProviders }
     var stillEmpty: () -> Bool = { false }
     var applyField: ((String, TranslationField, TranslationAction) -> Void)?
 
@@ -461,12 +462,20 @@ final class WorkspacePanel: KeyboardToolPanel {
             if field != nil || (notice == nil && canInsert) { record("instruction", shortcut: true) }
             return
         }
+        if opening == .suggestReplies && online {
+            if draft.contains(where: { !$0.isWhitespace }) {
+                run("style", style: Self.quickReply, shortcut: true)
+            } else {
+                showReplyPaste()
+            }
+            return
+        }
         guard field != nil, !draft.isEmpty else { return }
         switch opening {
         case .translate: startTranslation(shortcut: true)
         case .readAloud: listen()
         case .refine: if let chosen { run("style", style: chosen, shortcut: true) }
-        case .preview, .instruction: break
+        case .preview, .instruction, .suggestReplies: break
         }
     }
 
@@ -811,15 +820,22 @@ final class WorkspacePanel: KeyboardToolPanel {
             pendingPaste = (itemProviders, UIPasteboard.general.changeCount)
             return
         }
+        guard choicePage == nil else { return }
+        loadPaste(itemProviders)
+    }
+
+    private func loadPaste(_ itemProviders: [NSItemProvider], suggest: Bool = false) {
         guard valid, idle, !inspecting else { return }
         pasteRequest.load(itemProviders) { [weak self] text in
             guard let self, valid, idle, !inspecting else { return }
             guard let text, !text.utf8.contains(0), text.contains(where: { !$0.isWhitespace }) else {
-                render("No readable text to paste.")
+                if suggest { hideChoices(); showReplyPaste("No readable text. Copy a message and try again.") }
+                else { render("No readable text to paste.") }
                 return
             }
             guard previewLimit.count(text) != nil else { render(previewLimit.message); return }
             setSource(text, field: nil)
+            if suggest { run("style", style: Self.quickReply, shortcut: true) }
         }
     }
 
@@ -1273,7 +1289,7 @@ final class WorkspacePanel: KeyboardToolPanel {
                         abort("ခဏနေမှ ပြန်ကြိုးစားပါ။")
                         return
                     }
-                    showReplies(values)
+                    showReplies(values, shortcut: shortcut)
                     return
                 }
                 guard let text = reply.text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -1399,6 +1415,7 @@ extension WorkspacePanel {
         languages.menu = UIMenu(children: entries)
     }
 
+    // The deployed service still uses this style name.
     private static let quickReply = "Quick Reply"
 
     private func draftTools() -> UIMenu {
@@ -1414,7 +1431,7 @@ extension WorkspacePanel {
         var groups: [UIMenu] = []
         if online && draft.contains(where: { !$0.isWhitespace }) {
             groups.append(UIMenu(options: .displayInline, children: [
-                item(Self.quickReply, "quickReply", "arrowshape.turn.up.left") { $0.run("style", style: Self.quickReply) }
+                item(ToolbarAction.suggestReplies.details.title, "quickReply", "arrowshape.turn.up.left") { $0.run("style", style: Self.quickReply) }
             ]))
         }
         var recovery: [UIAction] = []
@@ -1434,9 +1451,66 @@ extension WorkspacePanel {
         return UIMenu(children: groups)
     }
 
-    private func showReplies(_ values: [String]) {
+    private func showReplyPaste(_ notice: String? = nil) {
+        let page = UIScrollView()
+        page.accessibilityViewIsModal = true
+        let back = UIButton(type: .system)
+        TranslationButton.configureHeaderButton(back, image: "chevron.backward")
+        back.accessibilityLabel = "Back to Language Tools"
+        back.addAction(UIAction { [weak self, weak page] _ in
+            guard let self, let page, choicePage === page else { return }
+            render()
+        }, for: .touchUpInside)
+        let title = UILabel()
+        title.text = ToolbarAction.suggestReplies.details.title
+        title.font = .preferredFont(forTextStyle: .headline)
+        title.adjustsFontForContentSizeCategory = true
+        title.numberOfLines = 0
+        title.textAlignment = .center
+        let spacer = UIView()
+        let header = UIStackView(arrangedSubviews: [back, title, spacer])
+        let hint = UILabel()
+        hint.text = notice ?? "Copy a message, then paste it here to get three replies online with Pro."
+        hint.numberOfLines = 0
+        hint.textAlignment = .center
+        hint.textColor = .secondaryLabel
+        hint.font = .preferredFont(forTextStyle: .subheadline)
+        hint.adjustsFontForContentSizeCategory = true
+        var style = UIButton.Configuration.filled()
+        style.title = "Paste & Suggest"
+        style.titleLineBreakMode = .byWordWrapping
+        style.image = UIImage(systemName: "doc.on.clipboard")
+        style.imagePadding = 8
+        style.cornerStyle = .capsule
+        let paste = UIButton(configuration: style)
+        paste.accessibilityIdentifier = "pasteAndSuggest"
+        paste.addAction(UIAction { [weak self, weak page] _ in
+            guard let self, let page, choicePage === page, valid, fullAccess, online, idle else { return }
+            loadPaste(replyPasteItems(), suggest: true)
+        }, for: .touchUpInside)
+        let stack = UIStackView(arrangedSubviews: [header, hint, paste])
+        stack.axis = .vertical
+        stack.spacing = 14
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        page.addSubview(stack)
+        NSLayoutConstraint.activate([
+            back.widthAnchor.constraint(equalToConstant: 44),
+            back.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
+            spacer.widthAnchor.constraint(equalTo: back.widthAnchor),
+            paste.heightAnchor.constraint(greaterThanOrEqualToConstant: 48),
+            stack.widthAnchor.constraint(equalTo: page.frameLayoutGuide.widthAnchor, constant: -32),
+            stack.leadingAnchor.constraint(equalTo: page.contentLayoutGuide.leadingAnchor, constant: 16),
+            stack.trailingAnchor.constraint(equalTo: page.contentLayoutGuide.trailingAnchor, constant: -16),
+            stack.topAnchor.constraint(equalTo: page.contentLayoutGuide.topAnchor, constant: 6),
+            stack.bottomAnchor.constraint(equalTo: page.contentLayoutGuide.bottomAnchor, constant: -12)
+        ])
+        presentChoices(page)
+        UIAccessibility.post(notification: .screenChanged, argument: title)
+    }
+
+    private func showReplies(_ values: [String], shortcut: Bool) {
         render()
-        let picker = ReplyPicker(values, insert: canInsert, relationship: replyRelationship)
+        let picker = ReplyPicker(values, relationship: replyRelationship)
         picker.updateFonts(traitCollection)
         presentChoices(picker)
         picker.choose = { [weak self, weak picker] choice in
@@ -1444,14 +1518,17 @@ extension WorkspacePanel {
             hideChoices()
             switch choice {
             case .back: render()
-            case .regenerate: run("style", style: Self.quickReply)
+            case .regenerate: run("style", style: Self.quickReply, shortcut: shortcut)
             case .relationship(let value):
                 replyRelationship = value
-                run("style", style: Self.quickReply)
+                run("style", style: Self.quickReply, shortcut: shortcut)
             case .reply(let text):
-                // A suggestion is independent text. It can never replace the source draft.
-                if canInsert { insertText?(text) }
-                else { setSource(text, field: nil) }
+                updateDraft(text, preserveLanguage: translated)
+                if shortcut {
+                    if pasted && canInsert, let insertText { insertText(text); return }
+                    if applyShortcut() { return }
+                }
+                render()
             }
         }
         UIAccessibility.post(notification: .screenChanged, argument: picker.recipient)
@@ -1819,7 +1896,7 @@ private final class ReplyPicker: UIView {
     let recipient = UIButton(configuration: WorkspacePanel.glass())
     private var labels = [(label: UILabel, center: NSLayoutConstraint)]()
 
-    init(_ values: [String], insert: Bool, relationship: ReplyRelationship) {
+    init(_ values: [String], relationship: ReplyRelationship) {
         super.init(frame: .zero)
         accessibilityViewIsModal = true
         let back = UIButton(type: .system), refresh = UIButton(type: .system)
@@ -1841,7 +1918,7 @@ private final class ReplyPicker: UIView {
         back.addAction(UIAction { [weak self] _ in self?.choose?(.back) }, for: .touchUpInside)
         refresh.addAction(UIAction { [weak self] _ in self?.choose?(.regenerate) }, for: .touchUpInside)
         recipient.accessibilityIdentifier = "replyRelationship"
-        recipient.accessibilityLabel = "Quick Reply, replying to"
+        recipient.accessibilityLabel = "Suggest Replies, replying to"
         recipient.accessibilityValue = relationship.rawValue
         recipient.accessibilityHint = "Choose a relationship to regenerate replies"
         recipient.showsMenuAsPrimaryAction = true
@@ -1924,7 +2001,7 @@ private final class ReplyPicker: UIView {
             }
             button.accessibilityIdentifier = "reply.\(index)"
             button.accessibilityLabel = text
-            button.accessibilityHint = insert ? "Insert reply" : "Preview reply for copying"
+            button.accessibilityHint = "Choose this reply"
             button.addAction(UIAction { [weak self] _ in self?.choose?(.reply(text)) }, for: .touchUpInside)
             rows.addArrangedSubview(button)
             let label = UILabel()

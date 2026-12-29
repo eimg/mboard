@@ -14,7 +14,7 @@ In both Pro and Offline modes, toolbar dictation stops after about 1.7 seconds o
 
 The panel appears before MBoard reads the draft. Close remains available during loading. Opening **Language Tools** by itself only previews the draft.
 
-The default **Refine** wand opens a style picker in Pro. Choose a style to rewrite the draft, or tap Back to see the draft without sending it. Swipe left or tap the page dots for nine more styles. Hold any shortcut to customize the toolbar. **Translate** immediately uses the suggested language, sending the verified draft online in Pro Mode. **Read Aloud** starts playback. With an empty field, these shortcuts and Refine briefly suggest typing first. Open **Language Tools** to paste or dictate. **Voice Instruction** starts recording so you can describe an edit or ask for new text in an empty field. Refine and Voice Instruction stay dimmed offline.
+The default **Refine** wand opens a style picker in Pro. Choose a style to rewrite the draft, or tap Back to see the draft without sending it. Swipe left or tap the page dots for nine more styles. Hold any shortcut to customize the toolbar. **Translate** immediately uses the suggested language, sending the verified draft online in Pro Mode. **Read Aloud** starts playback. With an empty field, these shortcuts and Refine briefly suggest typing first. Open **Language Tools** to paste or dictate. **Voice Instruction** starts recording so you can describe an edit or ask for new text in an empty field. Refine, Voice Instruction and Suggest Replies stay dimmed offline.
 
 **For short messages**, use Translate, Refine or Voice Instruction directly from the toolbar. Leave the cursor at the end without selecting text. MBoard automatically replaces the whole draft when it can verify the original and both the draft and result are at most 200 written units each. Voice Instruction can also insert a short result into an empty field. Longer texts and drafts that cannot be safely replaced open for review. Check the result before sending. Tap **Undo** when available to restore the original. For a preview every time, open **Language Tools** first.
 
@@ -42,15 +42,17 @@ Swipe right to return. The dots below **Refine** show the current page and let y
 
 The wand is dimmed offline and when the preview is empty. Draft recovery is under **More (⋯)** in both modes.
 
-A shortcut waits for the field check. An unreadable draft or selection never starts a request or recording. Only Voice Instruction can start with a verified empty field. Pasting while a draft loads cancels the pending action. A later paste or dictation never triggers the shortcut.
+A shortcut waits for the field check. An unreadable draft or selection never starts a request or recording. In an empty field, Voice Instruction starts recording and Suggest Replies waits for Paste & Suggest. Pasting while a draft loads cancels the pending action. A later paste or dictation never triggers the shortcut.
 
-### Quick Reply
+### Suggest Replies
 
-In Pro Mode, paste a message or open a draft, then tap **More (⋯) → Quick Reply**. That tap sends the visible preview to the writing model. If you translated the message, Undo the translation first to get suggestions in the original language.
+Add **Suggest Replies** in **Customize Toolbar** for faster access. With an empty field, copy an incoming message and tap **Paste & Suggest** to send it to the writing model. Choose a reply to insert it. With text already in the field, the shortcut sends the whole draft. Choosing a reply replaces a verified short draft when both texts fit the 200-unit limit. Longer drafts and replies open for review.
+
+In Pro Mode, paste a message or open a draft, then tap **More (⋯) → Suggest Replies**. That tap sends the visible preview to the writing model. If you translated the message, Undo the translation first to get suggestions in the original language.
 
 Tap the person icon marked **Auto** to choose Friend, Partner, Family, Colleague or Customer. Changing the selection sends the preview and any selected relationship for new replies. Regenerate and Back keep the selection for this preview. Pasting again resets it to Auto.
 
-Review the three suggestions, including any details like times or prices. Tap one to insert it at the cursor, then edit or send it in your messaging app. MBoard never sends the message for you. If insertion is unavailable, the chosen reply opens in the preview for copying. Back keeps the original preview. Regenerate asks for three more replies using the same preview.
+Review the three suggestions, including any details like times or prices. In Language Tools, tap one to preview it. Undo restores the message. Tap the checkmark to insert an independent reply or choose Add below or Replace for an editable draft. MBoard never sends the message for you. If insertion is unavailable, the chosen reply opens in the preview for copying. Back keeps the original preview. Regenerate asks for three more replies using the same preview.
 
 ### Reviewing the draft
 
@@ -81,7 +83,7 @@ The checkmark inserts an independent preview directly. For changes to a verified
 
 The top toolbar keeps Close, Paste, Undo, Copy, the speaker, the wand and More in that order. **More → Restore Original Draft** becomes available after changing or clearing a captured draft or pasting over it. **Clear Preview** leaves the field alone. Undo can bring back the previous preview after either action. In Pro, use **View Transcript** when available and Back to return to the draft.
 
-An empty preview centers the available voice controls. Text adds the translation capsule, and the checkmark appears when an insertion or a change is ready to review. Stop stays where you tapped to record, even as text arrives. These controls use Liquid Glass on iOS 26 and later. Pro retains continuous capture and spoken instructions. Ordinary dictation sends only audio. Translation, Refine, Quick Reply, Regenerate and Voice Instruction can send the visible draft. Opening the panel, pasting, choosing a language and listening never send it.
+An empty preview centers the available voice controls. Text adds the translation capsule, and the checkmark appears when an insertion or a change is ready to review. Stop stays where you tapped to record, even as text arrives. These controls use Liquid Glass on iOS 26 and later. Pro retains continuous capture and spoken instructions. Ordinary dictation sends only audio. Translation, Refine, Suggest Replies, Regenerate and Voice Instruction can send the visible draft. Opening Language Tools, using ordinary Paste, choosing a language and listening stay local. Paste & Suggest sends the copied message.
 
 ## Session boundaries
 

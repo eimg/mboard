@@ -1,4 +1,4 @@
-• Choose from three Quick Reply suggestions in MBoard Pro, tailored to who you’re writing to.
+• Use Suggest Replies in MBoard Pro for three options tailored to who you’re writing to.
 • Ask Voice Instruction to write a caption, make a list or compose a poem.
 • Use your own API key in MBoard Pro and choose your voice and writing models.
 • Translate into Urdu with MBoard Pro.

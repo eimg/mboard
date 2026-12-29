@@ -99,7 +99,7 @@ class KeyboardTest {
             }
                 ?: error("Missing key $key")
             assertTrue(button.performClick())
-            if (key.removeSuffix(", Pro online") in listOf("Language Tools", "Refine", "Read Aloud", "Translate", "Voice Instruction")) {
+            if (key.removeSuffix(", Pro online") in listOf("Language Tools", "Refine", "Read Aloud", "Translate", "Voice Instruction", "Suggest Replies")) {
                 shadowOf(android.os.Looper.getMainLooper()).idleFor(32, java.util.concurrent.TimeUnit.MILLISECONDS)
             }
         }
@@ -1695,6 +1695,15 @@ class KeyboardTest {
         pro.speak()
         checkReplacement(existing)
         assertEquals("Original", pro.instructionDraft)
+
+        assertTrue(view.descendants().single { it.contentDescription == "Voice Instruction, Pro online" }.performLongClick())
+        pro.answer = { org.json.JSONObject().put("replies", org.json.JSONArray(listOf("Revised", "Later", "Maybe"))) }
+        tap("Suggest Replies · Pro", "Close panel", "Suggest Replies, Pro online")
+        settle { has("Regenerate replies") }
+        assertEquals("Original" to "Quick Reply", pro.refinement)
+        assertEquals("Original", existing.text.toString())
+        view.descendants().filterIsInstance<android.widget.Button>().single { it.text == "Revised" }.performClick()
+        checkReplacement(existing)
     }
 
     @Test fun translateShortcutReviewsLongUncertainAndReconstructedDrafts() {

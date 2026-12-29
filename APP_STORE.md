@@ -100,7 +100,7 @@ Download handwriting, translation and Read Aloud voices as needed for offline us
 
 ## What’s New in 0.8.6
 
-- Choose from three Quick Reply suggestions in MBoard Pro, tailored to who you’re writing to.
+- Use Suggest Replies in MBoard Pro for three options tailored to who you’re writing to.
 - Ask Voice Instruction to write a caption, make a list or compose a poem.
 - Use your own API key in MBoard Pro and choose your voice and writing models.
 - Translate into Urdu with MBoard Pro.
@@ -167,7 +167,7 @@ Include a working fallback code in the private App Review field.
 
 > Enable MBoard with Full Access and connect to the internet. In MBoard → Pro, tap Enable Pro, enter the code above if prompted and allow microphone access for dictation. No personal API key is needed.
 >
-> In the empty practice field, open Language Tools and paste “Are you free tomorrow?” Tap More → Quick Reply. Choose one of three suggestions to insert it. Nothing is sent to the recipient.
+> In the empty practice field, open Language Tools and paste “Are you free tomorrow?” Tap More → Suggest Replies. Choose a reply and tap the checkmark. Nothing is sent to the recipient.
 >
 > Free Pro uses OpenRouter. Background audio supports user-started continuous notes and shortcut dictation with Live Activity.
 

@@ -84,7 +84,7 @@ class ReviewTest {
     private val pro = Online()
 
     private fun begin(online: Boolean = false, draft: Boolean = true, canReplace: Boolean = true,
-                      canInsert: Boolean = true): WorkspacePanel {
+                      canInsert: Boolean = true, opening: WorkspacePanel.Opening = WorkspacePanel.Opening.PREVIEW): WorkspacePanel {
         val at = if (draft) editor.draft()!! else null
         val host = WorkspaceHost(
             microphone = { true }, proAllowed = { online }, current = { true }, verified = { verified }, insert = { inserted += it },
@@ -107,7 +107,7 @@ class ReviewTest {
             }, pro = pro.service)
         panel = WorkspacePanel(activity, online, { closes++ }, host)
         activity.addContentView(panel, android.widget.FrameLayout.LayoutParams(-1, -2, android.view.Gravity.BOTTOM))
-        panel.begin(at?.let { WorkspaceDraft(it.left, canReplace, true) }, canInsert = canInsert)
+        panel.begin(at?.let { WorkspaceDraft(it.left, canReplace, true) }, canInsert = canInsert, opening = opening)
         return panel
     }
 
@@ -153,7 +153,7 @@ class ReviewTest {
         fail("No reply")
     }
 
-    @Test fun quickReplyUsesOnlyThePreviewAndInsertsOneChosenReply() {
+    @Test fun suggestRepliesPreviewsBeforeInsertingIndependentText() {
         WritingTool.REPLY.save(Prefs(activity), "Short replies")
         WritingTool.REFINE.save(Prefs(activity), "Casual")
         begin(online = true)
@@ -164,17 +164,17 @@ class ReviewTest {
         assertTrue(pro.styles.isEmpty())
         button("More").performClick()
         val reopened = ToolMenu.latest!!
-        stale.choose("Quick Reply")
+        stale.choose("Suggest Replies")
         assertTrue(pro.styles.isEmpty())
         button("Undo").performClick()
-        reopened.choose("Quick Reply")
+        reopened.choose("Suggest Replies")
         assertTrue(pro.styles.isEmpty())
         button("Paste").performClick()
         val options = listOf("See you tonight!", "Next time?", "What’s the plan? 👀")
         repeat(5) {
             pro.replies += { org.json.JSONObject().put("replies", org.json.JSONArray(options)) }
         }
-        choose("More", "Quick Reply")
+        choose("More", "Suggest Replies")
         settle { find(options.last()) != null }
         assertTrue(inserted.isEmpty())
         val first = button(options.first())
@@ -184,28 +184,78 @@ class ReviewTest {
         button("Regenerate replies").performClick()
         settle { find("Replying to, Partner") != null && pro.styles.size == 3 }
         button("Back to Language Tools").performClick()
-        choose("More", "Quick Reply")
+        choose("More", "Suggest Replies")
         settle { find("Replying to, Partner") != null }
         button("Back to Language Tools").performClick()
         button("Paste").performClick()
-        choose("More", "Quick Reply")
+        choose("More", "Suggest Replies")
         settle { find("Replying to, Auto") != null }
         first.performClick()
         assertTrue(inserted.isEmpty())
         button(options.last()).performClick()
+        assertTrue(inserted.isEmpty() && shows(options.last()))
+        button("Insert").performClick()
         assertEquals(listOf(options.last()), inserted)
         assertEquals(List(5) { "Short replies" }, pro.preferences)
         assertEquals(List(5) { "Free tonight?" to if (it in 1..3) "Quick Reply: Partner" else "Quick Reply" }, pro.styles)
         assertTrue(calls.isEmpty() && pro.captures.isEmpty())
     }
 
-    @Test fun quickReplyWithoutInsertionKeepsTheChoiceLocalAndUndoable() {
+    @Test fun replyShortcutRequiresExplicitPasteAndAChoiceInAnEmptyField() {
+        activity.copyPrivate("First")
+        begin(online = true, draft = false, opening = WorkspacePanel.Opening.SUGGEST_REPLIES)
+        assertTrue(pro.styles.isEmpty())
+        activity.copyPrivate(" ")
+        val stale = button("Paste & Suggest")
+        stale.performClick()
+        activity.copyPrivate("Second")
+        stale.performClick()
+        assertTrue(pro.styles.isEmpty())
+        pro.replies += { org.json.JSONObject().put("replies", org.json.JSONArray(listOf("Yes!", "No", "Later"))) }
+        button("Paste & Suggest").performClick()
+        settle { find("Yes!") != null }
+        assertEquals(listOf("Second" to "Quick Reply"), pro.styles)
+        assertTrue(inserted.isEmpty())
+        button("Yes!").performClick()
+        assertEquals(listOf("Yes!"), inserted)
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test fun replyShortcutKeepsTheDraftThroughRegenerationAndReviewsLongText() {
+        for (length in listOf(201, 200)) {
+            val original = "a".repeat(length)
+            field.setText(original)
+            field.setSelection(length)
+            repeat(2) {
+                pro.replies += { org.json.JSONObject().put("replies", org.json.JSONArray(listOf("Yes!", "No", "Later"))) }
+            }
+            begin(online = true, opening = WorkspacePanel.Opening.SUGGEST_REPLIES)
+            settle { find("Yes!") != null }
+            choose("Replying to, Auto", "Partner")
+            settle { find("Replying to, Partner") != null }
+            assertEquals(original to "Quick Reply: Partner", pro.styles.last())
+            assertEquals(original, field.text.toString())
+            button("Yes!").performClick()
+            if (length > 200) {
+                assertTrue(calls.isEmpty() && shows("Yes!"))
+                button("Apply changes").performClick()
+                assertTrue(button("Replace").isEnabled)
+                panel.dispose()
+            } else {
+                assertEquals(listOf(VERIFIED), calls)
+                assertEquals("Yes!", field.text.toString())
+            }
+            assertTrue(inserted.isEmpty())
+        }
+    }
+
+    @Test fun suggestRepliesWithoutInsertionKeepsTheChoiceLocalAndUndoable() {
         begin(online = true, draft = false, canInsert = false)
         activity.copyPrivate("Free tonight?")
         button("Paste").performClick()
         val options = listOf("Yes!", "Next time?", "What time?")
         pro.replies += { org.json.JSONObject().put("replies", org.json.JSONArray(options)) }
-        choose("More", "Quick Reply")
+        choose("More", "Suggest Replies")
         settle { find(options.first()) != null }
         button(options.first()).performClick()
         assertTrue(shows(options.first()) && button("Copy").isEnabled)

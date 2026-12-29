@@ -1338,7 +1338,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         guard scan else {
             presentTool(panel, document: document)
-            panel.begin(nil, opening: anchor.selection?.isEmpty == false ? .preview : opening)
+            panel.begin(nil, opening: empty || opening == .suggestReplies ? opening : .preview)
             return
         }
         panel.readDraft = { [weak self, weak panel] action in
@@ -1357,9 +1357,10 @@ final class KeyboardViewController: UIInputViewController {
                                                     allowsLongDrafts: true, draftLimit: limit)
                     panel.begin(verified, opening: action)
                 } else if reply == .tooLong {
-                    panel.begin(nil, notice: limit.message)
+                    panel.begin(nil, notice: limit.message, opening: action == .suggestReplies ? action : .preview)
                 } else {
-                    panel.begin(nil, notice: "Couldn’t read the full draft.", retryRead: true)
+                    panel.begin(nil, notice: "Couldn’t read the full draft.",
+                                opening: action == .suggestReplies ? action : .preview, retryRead: true)
                 }
             }
         }
@@ -3167,6 +3168,7 @@ final class KeyboardViewController: UIInputViewController {
         case .translateNow: openWorkspace(.translate)
         case .readAloud: openWorkspace(.readAloud)
         case .refine: if workspaceOnline { openWorkspace(.refine) }
+        case .suggestReplies: if workspaceOnline { openWorkspace(.suggestReplies) }
         case .instruction: if workspaceOnline { openWorkspace(.instruction) }
         case .handwriting: openHandwriting()
         case .emoji: openEmoji()
@@ -4153,7 +4155,7 @@ private extension KeyboardViewController {
                 }] : nil
             }
             let mode = permitsLocalTextActions && workspaceOnline ? "Pro online" : nil
-            for action in [ToolbarAction.translate, .translateNow, .refine, .instruction] {
+            for action in [ToolbarAction.translate, .translateNow, .refine, .instruction, .suggestReplies] {
                 guard let button = actionButtons[action] else { continue }
                 if button.accessibilityValue != mode { button.accessibilityValue = mode }
                 // Leave the hold gesture and VoiceOver customization available offline.

@@ -65,7 +65,7 @@ internal class WorkspacePanel(
     context: Context, private var pro: Boolean, private val leave: () -> Unit, private val host: WorkspaceHost,
     onlineDotColor: Int = context.colors.onlineDotColor
 ) : Tray(context, "Language Tools", leave) {
-    enum class Opening { PREVIEW, TRANSLATE, READ_ALOUD, REFINE, INSTRUCTION }
+    enum class Opening { PREVIEW, TRANSLATE, READ_ALOUD, REFINE, INSTRUCTION, SUGGEST_REPLIES }
     private var choicePage: View? = null
     private val hiddenViews = mutableListOf<View>()
     private var pendingStyle: String? = null
@@ -318,6 +318,9 @@ internal class WorkspacePanel(
             Opening.TRANSLATE -> if (state.text.isNotBlank()) translate(shortcut = true)
             Opening.READ_ALOUD -> if (state.text.isNotBlank()) listen(autoplay = true)
             Opening.REFINE -> if (state.text.isNotBlank() && chosen != null) refine(chosen, shortcut = true)
+            Opening.SUGGEST_REPLIES -> if (online) {
+                if (draft == null) showReplyPaste() else refine(QUICK_REPLY, shortcut = true)
+            }
             Opening.INSTRUCTION -> if (canInsert && (draft != null || notice == null))
                 record(Voice.INSTRUCTION, shortcut = true)
         }
@@ -446,19 +449,23 @@ internal class WorkspacePanel(
 
     private fun joined(text: String) = if (state.text.isEmpty()) text else state.text + " " + text
 
-    private fun pasteText() {
+    private fun pasteText(suggest: Boolean = false) {
         if (!editable && !(loadingDraft && live && host.current())) return
         var oversized = false
         val value = context.explicitPaste(previewLimit.bytes) { oversized = true }
         // Use the clipboard item from the tap. Load the original first for Undo.
         if (loadingDraft) pendingPaste = { acceptPaste(value, oversized) }
-        else acceptPaste(value, oversized)
+        else acceptPaste(value, oversized, suggest)
     }
 
-    private fun acceptPaste(value: String?, oversized: Boolean) {
+    private fun acceptPaste(value: String?, oversized: Boolean, suggest: Boolean = false) {
         if (!editable) return
         when {
             oversized -> render(previewLimit.message)
+            value.isNullOrBlank() && suggest -> {
+                hideChoices()
+                showReplyPaste("No readable text. Copy a message and try again.")
+            }
             value.isNullOrBlank() -> render("ကူးထားသောစာ မရှိပါ။")
             !fits(value) -> render(previewLimit.message)
             else -> {
@@ -467,6 +474,7 @@ internal class WorkspacePanel(
                 replyRelationship = AUTO_REPLY
                 replace(Preview(value).directed())
                 render()
+                if (suggest) refine(QUICK_REPLY, shortcut = true)
             }
         }
     }
@@ -592,7 +600,7 @@ internal class WorkspacePanel(
         if (inspecting) return clearDraft()
         if (!editable) return
         menu(more, buildList {
-            if (online && state.text.isNotBlank()) add(ToolMenu.Item(QUICK_REPLY, icon = R.drawable.ic_chat) {
+            if (online && state.text.isNotBlank()) add(ToolMenu.Item(ToolbarAction.SUGGEST_REPLIES.title, icon = R.drawable.ic_chat) {
                 refine(QUICK_REPLY)
             })
             val hasTranscript = online && state.transcript.isNotEmpty()
@@ -624,7 +632,31 @@ internal class WorkspacePanel(
         }
     }
 
-    private fun showReplies(reply: JSONObject) {
+    private fun showReplyPaste(notice: String? = null) {
+        val page = context.column()
+        val bar = context.row()
+        bar.addView(context.iconButton(R.drawable.ic_back, "Back to Language Tools") {
+            if (choicePage === page && editable) render()
+        }, context.dp(48), -1)
+        bar.weighted(context.label(ToolbarAction.SUGGEST_REPLIES.title, 17f, palette.ink, true).apply {
+            gravity = Gravity.CENTER
+        }, height = -1)
+        bar.addView(View(context), context.dp(48), -1)
+        page.addView(bar, -1, context.dp(52))
+        val content = context.column().apply {
+            setPadding(context.dp(12), 0, context.dp(12), context.dp(12))
+            item(context.label(notice ?: "Copy a message, then paste it here to get three replies online with Pro.", 15f, palette.ink).apply {
+                gravity = Gravity.CENTER
+            })
+            item(context.action("Paste & Suggest", primary = true) {
+                if (choicePage === page && editable && online && host.proAllowed()) pasteText(suggest = true)
+            }, 14)
+        }
+        page.addView(android.widget.ScrollView(context).apply { addView(content) }, LayoutParams(-1, 0, 1f))
+        presentChoices(page)
+    }
+
+    private fun showReplies(reply: JSONObject, shortcut: Boolean) {
         val values = reply.optJSONArray("replies")
         if (values == null || values.length() != 3) return abort("ခဏနေမှ ပြန်ကြိုးစားပါ။")
         val options = List(3) { values.opt(it) as? String ?: "" }
@@ -639,19 +671,22 @@ internal class WorkspacePanel(
             hideChoices()
             if (relationship != null) {
                 replyRelationship = relationship
-                return refine(QUICK_REPLY)
+                return refine(QUICK_REPLY, shortcut)
             }
             if (reply == null) return render()
             if (!host.verified()) return changed()
             if (!host.proAllowed()) return endPro()
-            // If the editor rejects the write, keep the chosen reply available for Copy.
-            replace(Preview(reply).directed())
+            val next = state.copy(text = reply, credit = false, caution = null)
+            replace(if (state.translated) next else next.directed())
+            if (shortcut) {
+                if (state.source == null && canInsert) return commit()
+                if (applyShortcut()) return
+            }
             render()
-            if (canInsert) commit()
         }
         val bar = context.row()
         bar.addView(context.iconButton(R.drawable.ic_back, "Back to Language Tools") { choose() }, context.dp(48), -1)
-        bar.weighted(context.label(QUICK_REPLY, 17f, palette.ink, true).apply {
+        bar.weighted(context.label(ToolbarAction.SUGGEST_REPLIES.title, 17f, palette.ink, true).apply {
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
             maxLines = 1
             setAutoSizeTextTypeUniformWithConfiguration(10, 17, 1, TypedValue.COMPLEX_UNIT_SP)
@@ -1018,7 +1053,7 @@ internal class WorkspacePanel(
         val preference = tool.read(prefs)
         send(message, null, style, { refine(draft, requestStyle, preference) }) { reply ->
             row = Row.EDIT
-            if (style == QUICK_REPLY) return@send showReplies(reply)
+            if (style == QUICK_REPLY) return@send showReplies(reply, shortcut)
             val text = (reply.opt("text") as? String).orEmpty().trim()
             when {
                 text.isEmpty() || !fits(text) -> abort("ခဏနေမှ ပြန်ကြိုးစားပါ။")
@@ -1490,6 +1525,7 @@ internal class WorkspacePanel(
         const val IDLE_MS = 15 * 60_000L
         const val TRANSLATING = "ဘာသာပြန်နေသည်…"
         const val WAITING = "ခဏစောင့်ပါ..."
+        // The deployed service still uses this style name.
         const val QUICK_REPLY = "Quick Reply"
         const val AUTO_REPLY = "Auto"
         val REPLY_RELATIONSHIPS = listOf(AUTO_REPLY, "Friend", "Partner", "Family", "Colleague", "Customer")

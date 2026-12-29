@@ -11,7 +11,7 @@ import androidx.core.widget.doAfterTextChanged
 import org.eimg.mboard.translation.Passage
 
 internal enum class WritingTool(val title: String, val example: String) {
-    REPLY("Quick Reply", "အမြဲ ယဉ်ယဉ်ကျေးကျေး ပြန်ရေးပါ။"),
+    REPLY("Suggest Replies", "အမြဲ ယဉ်ယဉ်ကျေးကျေး ပြန်ရေးပါ။"),
     REFINE("Refine", "မူရင်းစာနဲ့ သိပ်မကွာအောင် ပြင်ပါ။"),
     TRANSLATE("Translate", "စကားပြောဟန်နဲ့ပဲ ဘာသာပြန်ပါ။");
 

@@ -6,9 +6,9 @@
 - If Android cannot verify your device for free Pro, you can request an **Invite Code** directly from setup. **BYOK** works without hardware verification on Android, iPhone and iPad.
 - Toolbar **Translate**, **Refine** and **Voice Instruction** can now replace a verified draft automatically when both the original and result are at most 200 written units each. Open **Language Tools** first to review changes before applying them.
 - Pro accepts drafts up to 10,000 Unicode code points and records single phrases and voice instructions for up to 60 seconds. Continuous dictation still works in 30-second segments.
-- In **Language Tools → More**, choose **Quick Reply** in Pro for three suggestions. Tap **Auto** to choose who you’re replying to. Review a suggestion before tapping it to insert it. More also contains View Transcript, Restore Original Draft and Clear Preview.
+- In **Language Tools → More**, choose **Suggest Replies** in Pro for three suggestions. Tap **Auto** to choose who you’re replying to. Choose a reply to preview it, then tap the checkmark. Add the optional toolbar shortcut to reply to a draft or use **Paste & Suggest** in an empty field. More also contains View Transcript, Restore Original Draft and Clear Preview.
 - **MBoard → Pro** shows your remaining allowance. With **BYOK**, you can use your own OpenRouter, Hugging Face, OpenAI or Google Gemini key and choose voice and writing models. Your provider’s billing and data policies apply.
-- **Pro → Writing Preferences** lets you set separate instructions for Quick Reply, Refine and Translate. Only the matching instruction goes with each Pro request.
+- **Pro → Writing Preferences** lets you set separate instructions for Suggest Replies, Refine and Translate. Only the matching instruction goes with each Pro request.
 - Pro translation adds **Urdu**. Voice Instruction can also write captions, lists and poems.
 - On iPhone and iPad, Language Tools keeps verified long drafts open, dictation handles more microphone sample rates, and a slow Pro request gets five seconds before the offline suggestion appears.
 - On Android, searching and editing long notes is faster. Playback stops when headphones disconnect, and controls fit better around system bars.
