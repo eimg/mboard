@@ -1452,10 +1452,10 @@ extension WorkspacePanel {
     }
 
     private func showReplyPaste(_ notice: String? = nil) {
-        let page = UIScrollView()
+        let page = UIView()
         page.accessibilityViewIsModal = true
         let back = UIButton(type: .system)
-        TranslationButton.configureHeaderButton(back, image: "chevron.backward")
+        TranslationButton.installHeaderButton(back, image: "chevron.backward", in: page, leading: true)
         back.accessibilityLabel = "Back to Language Tools"
         back.addAction(UIAction { [weak self, weak page] _ in
             guard let self, let page, choicePage === page else { return }
@@ -1465,47 +1465,76 @@ extension WorkspacePanel {
         title.text = ToolbarAction.suggestReplies.details.title
         title.font = .preferredFont(forTextStyle: .headline)
         title.adjustsFontForContentSizeCategory = true
-        title.numberOfLines = 0
+        title.adjustsFontSizeToFitWidth = true
+        title.textColor = .label
         title.textAlignment = .center
-        let spacer = UIView()
-        let header = UIStackView(arrangedSubviews: [back, title, spacer])
+        title.accessibilityTraits = .header
+        title.translatesAutoresizingMaskIntoConstraints = false
+        page.addSubview(title)
+
         let hint = UILabel()
-        hint.text = notice ?? "Copy a message, then paste it here to get three replies online with Pro."
+        hint.text = notice ?? "Paste a message to get three reply suggestions online."
         hint.numberOfLines = 0
         hint.textAlignment = .center
         hint.textColor = .secondaryLabel
-        hint.font = .preferredFont(forTextStyle: .subheadline)
+        hint.font = .preferredFont(forTextStyle: .body)
         hint.adjustsFontForContentSizeCategory = true
-        var style = UIButton.Configuration.filled()
+        hint.lineBreakStrategy = .standard
+        var style = Self.glass(prominent: true)
         style.title = "Paste & Suggest"
         style.titleLineBreakMode = .byWordWrapping
         style.image = UIImage(systemName: "doc.on.clipboard")
-        style.imagePadding = 8
-        style.cornerStyle = .capsule
+        style.preferredSymbolConfigurationForImage = .init(pointSize: 16, weight: .medium)
+        style.imagePadding = 7
+        style.contentInsets = .init(top: 8, leading: 18, bottom: 8, trailing: 18)
         let paste = UIButton(configuration: style)
         paste.accessibilityIdentifier = "pasteAndSuggest"
         paste.addAction(UIAction { [weak self, weak page] _ in
             guard let self, let page, choicePage === page, valid, fullAccess, online, idle else { return }
             loadPaste(replyPasteItems(), suggest: true)
         }, for: .touchUpInside)
-        let stack = UIStackView(arrangedSubviews: [header, hint, paste])
+
+        // Keep Back and the title fixed. Center the hint in the space above the
+        // action, letting the body scroll when the keyboard is short or text grows.
+        let scroll = UIScrollView()
+        scroll.contentInsetAdjustmentBehavior = .never
+        if #available(iOS 26, *) {
+            scroll.topEdgeEffect.isHidden = true
+            scroll.bottomEdgeEffect.isHidden = true
+        }
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        page.addSubview(scroll)
+        let above = UIView(), below = UIView()
+        let stack = UIStackView(arrangedSubviews: [above, hint, below, paste])
         stack.axis = .vertical
-        stack.spacing = 14
+        stack.alignment = .center
         stack.translatesAutoresizingMaskIntoConstraints = false
-        page.addSubview(stack)
+        scroll.addSubview(stack)
+        let content = scroll.contentLayoutGuide
+        let fit = content.heightAnchor.constraint(equalTo: scroll.frameLayoutGuide.heightAnchor)
+        fit.priority = .fittingSizeLevel
         NSLayoutConstraint.activate([
-            back.widthAnchor.constraint(equalToConstant: 44),
-            back.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
-            spacer.widthAnchor.constraint(equalTo: back.widthAnchor),
-            paste.heightAnchor.constraint(greaterThanOrEqualToConstant: 48),
-            stack.widthAnchor.constraint(equalTo: page.frameLayoutGuide.widthAnchor, constant: -32),
-            stack.leadingAnchor.constraint(equalTo: page.contentLayoutGuide.leadingAnchor, constant: 16),
-            stack.trailingAnchor.constraint(equalTo: page.contentLayoutGuide.trailingAnchor, constant: -16),
-            stack.topAnchor.constraint(equalTo: page.contentLayoutGuide.topAnchor, constant: 6),
-            stack.bottomAnchor.constraint(equalTo: page.contentLayoutGuide.bottomAnchor, constant: -12)
+            title.leadingAnchor.constraint(equalTo: back.trailingAnchor, constant: 6),
+            title.centerXAnchor.constraint(equalTo: page.centerXAnchor),
+            title.centerYAnchor.constraint(equalTo: back.centerYAnchor),
+            scroll.topAnchor.constraint(equalTo: back.bottomAnchor),
+            scroll.leadingAnchor.constraint(equalTo: page.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: page.trailingAnchor),
+            scroll.bottomAnchor.constraint(equalTo: page.bottomAnchor),
+            stack.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -40),
+            stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
+            stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -20),
+            stack.topAnchor.constraint(equalTo: content.topAnchor),
+            stack.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -16),
+            content.heightAnchor.constraint(greaterThanOrEqualTo: scroll.frameLayoutGuide.heightAnchor),
+            fit,
+            above.heightAnchor.constraint(equalTo: below.heightAnchor),
+            above.heightAnchor.constraint(greaterThanOrEqualToConstant: 12),
+            hint.widthAnchor.constraint(lessThanOrEqualToConstant: 310),
+            paste.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)
         ])
         presentChoices(page)
-        UIAccessibility.post(notification: .screenChanged, argument: title)
+        UIAccessibility.post(notification: .screenChanged, argument: notice == nil ? title : hint)
     }
 
     private func showReplies(_ values: [String], shortcut: Bool) {

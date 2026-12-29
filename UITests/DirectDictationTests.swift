@@ -337,7 +337,7 @@ final class DirectTranslationTests: XCTestCase {
                 descendants(panel).first { $0.accessibilityIdentifier == id } as? UIButton
             }
             var reads = 0, requests = [ProRequest](), inserted = [String](), replaced = [String]()
-            let message = count == 0 ? "Coming?" : String(repeating: "a", count: count)
+            let message = count == 0 ? "Coming?" : String(repeating: "ကျောင်း", count: count)
             let anchor = HostContext(document: UUID(), before: message, after: "", selection: nil)
             panel.replyPasteItems = {
                 reads += 1
@@ -357,7 +357,14 @@ final class DirectTranslationTests: XCTestCase {
             panel.begin(count == 0 ? nil : TranslationField(anchor: anchor), opening: .suggestReplies)
             XCTAssertEqual(reads, 0)
             if count == 0 {
+                panel.layoutIfNeeded()
                 let stale = try XCTUnwrap(button("pasteAndSuggest"))
+                let header = try XCTUnwrap(descendants(panel).first {
+                    $0 is UILabel && $0.accessibilityTraits.contains(.header) && $0.superview === panel.subviews.last
+                })
+                XCTAssertTrue(panel.bounds.contains(header.convert(header.bounds, to: panel)))
+                XCTAssertGreaterThanOrEqual(stale.bounds.height, 44)
+                XCTAssertLessThan(stale.bounds.width, panel.bounds.width * 0.9)
                 stale.sendActions(for: .touchUpInside)
                 stale.sendActions(for: .touchUpInside)
                 XCTAssertEqual(reads, 1)
