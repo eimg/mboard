@@ -265,6 +265,16 @@ class Launch(unittest.TestCase):
         codes.update(db, "revoke", new)
         self.assertFalse(api.state.access.lookup(api.kid))
 
+        # Public registration after revocation still requires a new hardware proof.
+        codes.update(db, "public-open")
+        challenge = api.check_registration("publicChallenge").json()
+        self.assertTrue(challenge["attest"])
+        root, proof = fixture(challenge["challenge"], api.point)
+        with patch.object(android, "ROOTS", [root]):
+            self.assertEqual(api.check_registration("publicActivate", **vars(proof)).status_code, 200)
+        codes.update(db, "public-revoke")
+        self.assertEqual(api.check_registration().status_code, 410)
+
     def test_unlocked_grant_and_shared_budget(self):
         api = test_pilot.PrivatePilot()
         api.setUp()

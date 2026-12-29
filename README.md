@@ -108,6 +108,8 @@ If MBoard is missing, tap **MBoard ကို မတွေ့ရင်** to open 
 
 Type in the practice field to finish the introduction. If MBoard has already reported that it opened, the app skips these steps. Any keyboard can complete practice. When you hide the keyboard, you may see a Full Access tip with **Open Settings** and **Not Now**. The tip can also appear when the app has no permission report. Check the switch in iOS Settings to verify its current value. Basic typing works either way. Open **ကီးဘုတ် ထည့်သွင်းနည်း** above **Help & Info** to review the instructions or return to **Keyboard Settings**.
 
+After setup, a one-time **Try MBoard Pro** card below practice opens the activation notice. Choose **Not Now** to dismiss the card permanently. Pro stays available in the header.
+
 Tap outside the practice field or drag the list to hide the keyboard. Open **Help & Info** below **ကီးဘုတ် ထည့်သွင်းနည်း** on the MBoard tab or from the MSpeech Lite ellipsis menu for the version, Typing Tips, support, privacy policy and credits. On iPhones running iOS 18 or later, **Help & Info** has separate Back Tap guides for dictation and translation. The MBoard gear opens preferences. The MSpeech Lite ellipsis opens the actions menu.
 
 ## Offline Tools
@@ -118,7 +120,7 @@ With Full Access, tap the keyboard setup action and open MBoard within five minu
 
 ## MBoard Pro on iOS
 
-Open **MBoard → Pro**. The bottom row opens **Pro Guide**. For invitation access, turn on **MBoard Pro** and enter your invitation code on first use.
+Open **MBoard → Pro**. The bottom row opens **Pro Guide**. Turn on **MBoard Pro**, review what gets sent and tap **Enable Pro**. If access is restricted, enter an **Invite Code** when prompted or choose **Use Your Own API Key**.
 
 In **Pro → Writing Preferences**, save separate instructions for Quick Reply, Refine and Translate. For example, ask Quick Reply to use ကျွန်မ or Translate to use conversational Burmese. Preferences are stored on your device. When you use a Pro tool, MBoard sends its matching preference with the draft to your writing model. Clear the text and tap **Save** to restore the default.
 

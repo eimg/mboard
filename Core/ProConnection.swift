@@ -222,6 +222,7 @@ struct ProReply: Decodable {
     var replies: [String]?
     var configured: Bool?
     var challenge: String?
+    var registered: Bool?
     var attest: Bool?
     var speechMS, writingMS: Int?
 }
@@ -237,7 +238,7 @@ enum ProConnection {
     static let maximumScalars = 10_000
     static let phraseSeconds = 60
     static let defaultHost = "mboard-pro.eimaung.com"
-    enum Failure: Error { case credential, modelUnavailable, rejectedKey, byokRegistration, enrollment, suspended, verification, invalidCode, busy, limited, unavailable, unsupported }
+    enum Failure: Error { case credential, modelUnavailable, rejectedKey, byokRegistration, enrollment, suspended, verification, inviteRequired, invalidCode, busy, limited, unavailable, unsupported }
 
     static func permitsSpeechRecovery(_ error: Error) -> Bool {
         if let network = error as? URLError { return network.code != .cancelled }
@@ -253,7 +254,8 @@ enum ProConnection {
         case Failure.modelUnavailable: return "ဤ Key ဖြင့် ရွေးထားသော Model ကို သုံး၍ မရပါ။ BYOK တွင် ပြန်စစ်ပါ။"
         case Failure.rejectedKey: return "Provider က API Key ကို လက်မခံပါ။ Key ကို ပြန်စစ်ပါ။"
         case Failure.byokRegistration: return "BYOK အတွက် ဤစက်ကို အတည်မပြုနိုင်ပါ။ API Key ကို မစစ်ရသေးပါ။"
-        case Failure.invalidCode: return "Invitation Code ကို ပြန်စစ်ပါ။"
+        case Failure.inviteRequired: return "လောလောဆယ် Pro ဖွင့်ရန် Invite Code လိုပါသည်။"
+        case Failure.invalidCode: return "Invite Code ကို ပြန်စစ်ပါ။"
         case Failure.enrollment: return "MBoard တွင် Pro ကို ပြန်ဖွင့်ပါ။"
         case Failure.suspended: return "ဤစက်တွင် Pro အသုံးပြုခွင့်ကို ရပ်ဆိုင်းထားပါသည်။"
         case Failure.verification: return "Pro ကို အတည်မပြုနိုင်ပါ။ ခဏနေမှ ပြန်စမ်းပါ။"
@@ -481,6 +483,11 @@ enum ProConnection {
     }
 
     static func decodeReply(_ status: Int?, _ data: Data, registration: Registration? = nil) throws -> ProReply {
+        if registration?.op == "publicChallenge" || registration?.op == "publicActivate" {
+            if status == 428 { throw Failure.inviteRequired }
+            if status == 422 { throw Failure.unsupported }
+            if status == 403 { throw Failure.verification }
+        }
         switch status {
         case 200:
             let reply = try JSONDecoder().decode(ProReply.self, from: data)

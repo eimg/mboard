@@ -27,11 +27,13 @@ class Practice : MBoardActivity() {
     companion object {
         internal const val MICROPHONE = "org.eimg.mboard.KEYBOARD_MICROPHONE"
         private const val REQUEST_AUDIO = 31
+        private const val OFFER_PRO = "keyboardSetupOfferPro"
     }
 
     private val prefs by lazy { Prefs(this) }
     private val setup = mutableIntStateOf(0)
     private lateinit var pro: Button
+    private lateinit var proOffer: View
     private lateinit var microphone: Switch
     private lateinit var allowMicrophone: Button
     private lateinit var theme: Button
@@ -92,6 +94,15 @@ class Practice : MBoardActivity() {
                 })
             }, 8)
             item(field, 0)
+            proOffer = material {
+                SetupProOffer { accepted ->
+                    prefs.set(OFFER_PRO, false)
+                    proOffer.visibility = View.GONE
+                    if (accepted) startActivity(Intent(this@Practice, ProSetup::class.java)
+                        .putExtra(ProSetup.FROM_SETUP, true))
+                }
+            }.apply { visibility = View.GONE }
+            item(proOffer, 16)
             microphone = settingSwitch(getString(R.string.mic_toggle), prefs.keyboardDictation) { enabled ->
                 if (!syncing) {
                     prefs.keyboardDictation = enabled
@@ -201,6 +212,7 @@ class Practice : MBoardActivity() {
 
     private fun updateProButton() {
         val enabled = prefs.proEnabled
+        if (enabled || prefs.personal) updateProOffer()
         pro.background = ripple(if (enabled) colors.accent else colors.card, 24)
         pro.setTextColor(if (enabled) colors.onAccent else colors.ink)
         ViewCompat.setStateDescription(pro, if (enabled) "On" else "Off")
@@ -222,6 +234,17 @@ class Practice : MBoardActivity() {
                 component.flattenToShortString()
         val enabled = imm.enabledInputMethodList.any { it.component == component }
         setup.intValue = if (selected) 2 else if (enabled) 1 else 0
+        // Only queue the offer for users starting setup. An already enabled
+        // keyboard on upgrade may temporarily have another IME selected.
+        if (!prefs.data.contains(OFFER_PRO)) prefs.set(OFFER_PRO, !enabled && !selected)
+        updateProOffer()
+    }
+
+    private fun updateProOffer() {
+        if (prefs.flag(OFFER_PRO) && (prefs.personal || prefs.proEnabled || prefs.managedEnrolled)) {
+            prefs.set(OFFER_PRO, false)
+        }
+        proOffer.visibility = if (setup.intValue == 2 && prefs.flag(OFFER_PRO)) View.VISIBLE else View.GONE
     }
 
     private fun open(type: Class<out MBoardActivity>) = startActivity(Intent(this, type))

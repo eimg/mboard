@@ -2096,12 +2096,28 @@ final class TypingTests: XCTestCase {
         app.buttons["key.က"].tap()
         XCTAssertEqual(field.value as? String, "က")
         XCTAssertTrue(start.waitForNonExistence(timeout: 5))
+        let offer = app.buttons["trySetupPro"]
+        XCTAssertFalse(offer.exists)
+        if fresh {
+            XCTAssertGreaterThanOrEqual(field.frame.minY, app.navigationBars.firstMatch.frame.maxY)
+        }
         app.tables.firstMatch.swipeDown()
         let request = app.buttons["setupFullAccess"]
         if fresh {
             XCTAssertTrue(request.waitForExistence(timeout: 4))
+            XCTAssertFalse(offer.exists)
             app.buttons["skipFullAccess"].tap()
             XCTAssertTrue(request.waitForNonExistence(timeout: 3))
+            XCTAssertTrue(offer.waitForExistence(timeout: 4))
+            offer.tap()
+            XCTAssertTrue(app.buttons["enablePro"].waitForExistence(timeout: 5))
+            XCTAssertFalse(app.textFields["proCode"].exists)
+            app.buttons["cancelPro"].tap()
+            XCTAssertTrue(app.buttons["cancelPro"].waitForNonExistence(timeout: 4))
+            XCTAssertEqual(app.switches["togglePro"].value as? String, "0")
+            app.navigationBars["MBoard Pro"].buttons.firstMatch.tap()
+            XCTAssertTrue(field.waitForExistence(timeout: 5))
+            XCTAssertFalse(offer.exists)
         }
         XCTAssertEqual(field.value as? String, "က")
         app.terminate()
@@ -2109,7 +2125,10 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 4))
         XCTAssertFalse(start.exists)
         XCTAssertFalse(settingsLink.exists)
-        if fresh { XCTAssertFalse(request.exists) }
+        if fresh {
+            XCTAssertFalse(request.exists)
+            XCTAssertFalse(offer.exists)
+        }
         if fresh && ProcessInfo.processInfo.environment["MBOARD_TEST_ACCESS_CHANGES"] == "1" {
             // Dismissal lasts only while access stays off. The extension has
             // to appear in each state before the app can know about the change.
@@ -2173,9 +2192,13 @@ final class TypingTests: XCTestCase {
             XCTAssertFalse(settingsLink.exists)
             app.buttons["skipFullAccess"].tap()
             XCTAssertTrue(request.waitForNonExistence(timeout: 3))
+            XCTAssertTrue(offer.waitForExistence(timeout: 4))
+            app.buttons["skipSetupPro"].tap()
+            XCTAssertTrue(offer.waitForNonExistence(timeout: 3))
             app.terminate()
             app.launch()
             XCTAssertTrue(field.waitForExistence(timeout: 4))
+            XCTAssertFalse(offer.exists)
             XCTAssertFalse(settingsLink.exists)
             XCTAssertFalse(start.exists)
             XCTAssertFalse(request.exists)
@@ -4753,8 +4776,6 @@ extension TypingTests {
         pro.tap()
         let toggle = app.switches["togglePro"].firstMatch
         let code = app.textFields["proCode"].firstMatch
-        let enable = app.buttons["enablePro"].firstMatch
-        let cancel = app.buttons["cancelPro"].firstMatch
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
         XCTAssertEqual(toggle.value as? String, "0")
         XCTAssertFalse(code.exists)
@@ -4798,9 +4819,29 @@ extension TypingTests {
         XCTAssertTrue(app.navigationBars["Offline & Pro"].waitForExistence(timeout: 4))
         app.buttons["closeModesGuide"].tap()
         app.buttons["closeProGuide"].tap()
-        if !toggle.isHittable { app.swipeDown() }
+    }
+
+    func testProInviteFallback() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-lastMBoardTab", "keyboard", "-pro.enrolled", "NO", "-TestBYOKSetup", "-TestInviteOnly"]
+        app.launch()
+        let pro = app.buttons["openPro"].firstMatch
+        XCTAssertTrue(pro.waitForExistence(timeout: 10))
+        pro.tap()
+        let toggle = app.switches["togglePro"].firstMatch
+        let code = app.textFields["proCode"].firstMatch
+        let enable = app.buttons["enablePro"].firstMatch
+        let cancel = app.buttons["cancelPro"].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
         XCTAssertEqual(toggle.value as? String, "0")
+        XCTAssertFalse(code.exists)
+        let personalKey = app.secureTextFields["personalKey"]
         toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        XCTAssertTrue(enable.waitForExistence(timeout: 5))
+        XCTAssertFalse(code.exists)
+        XCTAssertTrue(enable.isEnabled)
+        enable.tap()
         XCTAssertTrue(code.waitForExistence(timeout: 5))
         XCTAssertFalse(enable.isEnabled)
         // The extension can expose its controls without a system keyboard container.
@@ -4824,10 +4865,18 @@ extension TypingTests {
         XCTAssertTrue(code.waitForNonExistence(timeout: 4))
         XCTAssertEqual(toggle.value as? String, "0")
         toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        XCTAssertTrue(enable.waitForExistence(timeout: 4))
+        XCTAssertFalse(code.exists)
+        enable.tap()
         XCTAssertTrue(code.waitForExistence(timeout: 4))
         XCTAssertFalse(enable.isEnabled, "Discard the invitation when the sheet closes.")
-        cancel.tap()
-        XCTAssertTrue(code.waitForNonExistence(timeout: 4))
+        code.swipeUp()
+        waitForKeyboard(visible: false)
+        app.buttons["proFallbackBYOK"].tap()
+        XCTAssertTrue(personalKey.waitForExistence(timeout: 4))
+        app.buttons["closeBYOK"].tap()
+        XCTAssertTrue(personalKey.waitForNonExistence(timeout: 4))
+        XCTAssertEqual(toggle.value as? String, "0")
 
         // A registered, disabled installation starts on the same switch.
         app.launchArguments = ["-lastMBoardTab", "keyboard", "-pro.enrolled", "YES"]

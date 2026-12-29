@@ -80,6 +80,88 @@ class PrivatePilot(unittest.TestCase):
         body = dict(op=op, publicKey=base64.b64encode(self.point).decode(), **fields)
         return self.post(json.dumps(body).encode(), path="/v1/activate")
 
+    def test_public_invitation_lifecycle(self):
+        db = self.db
+        local = SimpleNamespace(client=SimpleNamespace(host="127.0.0.1"), app=pilot.app)
+
+        def public_stats():
+            return asyncio.run(pilot.stats(local))["public_access"]
+
+        self.assertEqual(public_stats(), {"state": "closed", "registrations": 0})
+        with db:
+            db.execute("UPDATE devices SET kid='manual'")
+            db.execute("INSERT INTO personal VALUES(?,?)", (self.kid, self.point))
+        self.assertEqual(self.check_registration("publicChallenge").status_code, 428)
+        codes.update(db, "public-open")
+        self.assertRaises(ValueError, codes.update, db, "public-open")
+        self.assertEqual(self.check_registration("publicChallenge", code="anything").status_code, 400)
+        challenge = self.check_registration("publicChallenge").json()
+        self.assertTrue(challenge["attest"])
+        code = self.state.access.public_code()
+        self.assertNotIn(code, str(challenge))
+        attempt = dict(challenge=challenge["challenge"], keyID="id", proof="proof")
+        with patch.object(enrollment, "attest", AsyncMock()) as proof:
+            activated = self.check_registration("publicActivate", **attempt)
+            proof.assert_awaited_once()
+        self.assertIn("quota", activated.json())
+        self.assertNotIn(code, activated.text)
+        self.assertEqual(db.execute("SELECT code FROM devices WHERE kid=?", (self.kid,)).fetchone(), (code,))
+        codes.update(db, "public-pause")
+        self.assertEqual(public_stats(), {"state": "paused", "registrations": 1})
+        self.assertTrue(self.check_registration("publicChallenge").json()["registered"])
+        self.assertEqual(self.check_registration().status_code, 200)
+        codes.update(db, "public-revoke")
+        self.assertEqual(self.check_registration().status_code, 410)
+        self.assertEqual(self.check_registration("publicChallenge").status_code, 428)
+        self.assertEqual(self.state.access.registration("manual")[0], 200)
+        self.assertIsNotNone(self.state.access.personal_key(self.kid))
+        self.assertEqual(public_stats(), {"state": "revoked", "registrations": 0})
+        self.assertRaises(ValueError, codes.update, db, "public-resume")
+        codes.update(db, "public-open")
+        self.assertNotEqual(code, self.state.access.public_code())
+        self.assertEqual(self.check_registration("publicActivate", **attempt).status_code, 422)
+        codes.update(db, "public-pause")
+        manual = enrollment.digest("MANUAL-TEST")
+        codes.update(db, "issue", manual)
+        token = self.check_registration("challenge", code="MANUAL-TEST").json()["challenge"]
+        with patch.object(enrollment, "attest", AsyncMock()):
+            restored = self.check_registration(
+                "activate", code="MANUAL-TEST", challenge=token, keyID="id", proof="proof"
+            )
+        self.assertEqual(restored.status_code, 200)
+        codes.update(db, "public-revoke")
+        self.assertEqual(self.check_registration().status_code, 200)
+
+    def test_public_enrollment_respects_existing_grants_and_inflight_changes(self):
+        db = self.db
+        codes.update(db, "public-open")
+        self.assertTrue(self.check_registration("publicChallenge").json()["registered"])
+        self.assertEqual(db.execute("SELECT code FROM devices").fetchone(), ("fixture",))
+        with db:
+            db.execute("DELETE FROM devices")
+        challenge = self.check_registration("publicChallenge").json()["challenge"]
+        self.assertEqual(self.check_registration("publicActivate", challenge=challenge).status_code, 422)
+        args = dict(keyID="id", proof="proof")
+        for action in ("pause", "manual"):
+            token = self.check_registration("publicChallenge").json()["challenge"]
+
+            async def during_proof(*_):
+                if action == "pause":
+                    codes.update(db, "public-pause")
+                else:
+                    with db:
+                        db.execute("INSERT INTO devices VALUES(?,?, 'fixture',0)", (self.kid, self.point))
+
+            with patch.object(enrollment, "attest", during_proof):
+                reply = self.check_registration("publicActivate", challenge=token, **args)
+            if action == "pause":
+                self.assertEqual(reply.status_code, 428)
+                self.assertEqual(self.check_registration("publicChallenge").status_code, 428)
+                codes.update(db, "public-resume")
+            else:
+                self.assertEqual(reply.status_code, 409)
+                self.assertEqual(db.execute("SELECT code FROM devices").fetchone(), ("fixture",))
+
     def test_bound_request(self):
         body = b'{"op":"status"}'
         headers = self.sign(body)

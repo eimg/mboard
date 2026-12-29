@@ -148,7 +148,7 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
     private let placeholder = UILabel()
     private lazy var practiceCell = makePracticeCell()
     private enum SetupRow {
-        case setup, tryKeyboard, setupHelp, practice, accessReminder, keyboardGuide
+        case setup, tryKeyboard, setupHelp, practice, accessReminder, proOffer, keyboardGuide
         case onDemandDictation, savedText, languages, savedAudio, offlineTools, themes, information
     }
 
@@ -324,8 +324,12 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
     private lazy var proButton = UIBarButtonItem(title: "Pro", style: .plain, target: self, action: #selector(openPro))
 
     @objc private func openPro() {
+        showPro(fromSetup: false)
+    }
+
+    private func showPro(fromSetup: Bool) {
         endTyping()
-        let screen = UIHostingController(rootView: ProSetup())
+        let screen = UIHostingController(rootView: ProSetup(fromSetup: fromSetup))
         screen.title = "MBoard Pro"
         navigationController?.pushViewController(screen, animated: true)
     }
@@ -356,6 +360,12 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
                 let latest = await Task.detached { KeyboardSetup.lastAppearance() }.value
                 guard let self, !Task.isCancelled else { return }
                 if let latest { activation = latest }
+                // Queue the card only during initial setup. An upgrade can
+                // already have an appearance report without a practice edit.
+                let defaults = UserDefaults.standard
+                if defaults.object(forKey: KeyboardSetup.offerPro) == nil {
+                    defaults.set(activation == nil && !practiced, forKey: KeyboardSetup.offerPro)
+                }
                 updateSetupSections()
                 if !editor.isFirstResponder && activation != nil { return }
             }
@@ -364,6 +374,11 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
 
     private func updateSetupSections() {
         var next = homeSections
+        let defaults = UserDefaults.standard
+        if defaults.bool(forKey: KeyboardSetup.offerPro),
+           ProConnection.enabled || ProConnection.personal || defaults.bool(forKey: "pro.enrolled") {
+            defaults.set(false, forKey: KeyboardSetup.offerPro)
+        }
         if activation == nil && !practiced {
             if UserDefaults.standard.bool(forKey: KeyboardSetup.visited) {
                 next.insert((nil, [.tryKeyboard]), at: 0)
@@ -371,9 +386,14 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
             } else {
                 next.insert((nil, [.setup]), at: 0)
             }
-        } else if shouldOfferFullAccess && !editor.isFirstResponder {
-            next.insert((nil, [.accessReminder]), at: 1)
+        } else if !editor.isFirstResponder {
+            if shouldOfferFullAccess {
+                next.insert((nil, [.accessReminder]), at: 1)
+            } else if defaults.bool(forKey: KeyboardSetup.offerPro) {
+                next.insert((nil, [.proOffer]), at: 1)
+            }
         }
+        let finishedSteps = sections.first?.rows != [.practice] && next.first?.rows == [.practice]
         let changes = next.map { $0.rows }.difference(from: sections.map { $0.rows })
         guard !changes.isEmpty else { return }
         // Keep the practice cell attached and preserve the selection as setup disappears.
@@ -389,6 +409,11 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
                     }
                 }
             }
+        }
+        if finishedSteps {
+            // The removed steps can leave the first typed line behind the navigation bar.
+            tableView.layoutIfNeeded()
+            tableView.setContentOffset(CGPoint(x: 0, y: -tableView.adjustedContentInset.top), animated: false)
         }
         revealPractice()
     }
@@ -407,6 +432,7 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
             setupCheck?.cancel()
             activation = nil
             practiced = false
+            UserDefaults.standard.set(true, forKey: KeyboardSetup.offerPro)
             updateSetupSections()
             tableView.scrollToRow(at: IndexPath(row: 0, section: 0), at: .top, animated: false)
             navigationController?.popViewController(animated: true)
@@ -498,6 +524,18 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
                             else { self?.openKeyboardGuide() }
                         }
                     }
+                }
+            }
+            .margins(.all, 0)
+            return cell
+        case .proOffer:
+            cell.selectionStyle = .none
+            cell.contentConfiguration = UIHostingConfiguration {
+                SetupProOffer { [weak self] accepted in
+                    guard let self else { return }
+                    UserDefaults.standard.set(false, forKey: KeyboardSetup.offerPro)
+                    updateSetupSections()
+                    if accepted { showPro(fromSetup: true) }
                 }
             }
             .margins(.all, 0)
@@ -612,7 +650,7 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         tableView.deselectRow(at: indexPath, animated: true)
         let row = sections[indexPath.section].rows[indexPath.row]
         switch row {
-        case .practice, .setup, .tryKeyboard, .accessReminder, .onDemandDictation: break
+        case .practice, .setup, .tryKeyboard, .accessReminder, .proOffer, .onDemandDictation: break
         case .setupHelp, .keyboardGuide:
             openKeyboardGuide()
         case .savedText:

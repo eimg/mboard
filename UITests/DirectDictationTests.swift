@@ -1101,6 +1101,14 @@ extension DirectDictationTests {
         let failures: [Int: ProConnection.Failure] = [
             401: .verification, 410: .enrollment, 423: .suspended, 402: .limited, 503: .busy, 424: .rejectedKey
         ]
+        for op in ["publicChallenge", "publicActivate"] {
+            let step = ProConnection.Registration(op: op, publicKey: Data([1]), code: nil)
+            let payload = try JSONDecoder().decode([String: String].self, from: ProConnection.encoded(step))
+            XCTAssertNil(payload["code"])
+            XCTAssertThrowsError(try ProConnection.decodeReply(428, Data(), registration: step)) {
+                XCTAssertEqual($0 as? ProConnection.Failure, .inviteRequired)
+            }
+        }
         for (op, status) in [("personalChallenge", 401), ("personalActivate", 422)] {
             let step = ProConnection.Registration(op: op, publicKey: Data([1]), code: nil)
             XCTAssertThrowsError(try ProConnection.decodeReply(status, Data(), registration: step)) {

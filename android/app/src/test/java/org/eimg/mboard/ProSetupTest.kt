@@ -639,6 +639,80 @@ class ProSetupTest {
         assertTrue(quotaDisplay(managed.put("shared", true), false).warning.isNotEmpty())
     }
 
+    @Test fun onboardingShortcutOpensOnlyTheLocalConfirmation() {
+        val intent = android.content.Intent(app, ProSetup::class.java).putExtra(ProSetup.FROM_SETUP, true)
+        Robolectric.buildActivity(ProSetup::class.java, intent).use {
+            val screen = it.get()
+            screen.makeClient = { error("No registration before confirmation") }
+            it.setup()
+            val prompt = getLatestAlertDialog()
+            assertTrue(prompt.isShowing)
+            assertFalse(prompt.window!!.decorView.descendants().any { it is EditText })
+            prompt.cancel()
+            assertFalse(screen.toggle.isChecked)
+            assertFalse(prefs.proEnabled)
+            assertNull(shadowOf(screen).lastRequestedPermission)
+        }
+    }
+
+    @Test fun automaticAccessWaitsForConsentAndRetriesWithoutAnInvite() {
+        shadowOf(app).grantPermissions(RECORD_AUDIO)
+        Robolectric.buildActivity(ProSetup::class.java).setup().use {
+            val screen = it.get()
+            var attempts = 0
+            screen.makeClient = {
+                object : ProClient() {
+                    override fun activatePublic(): JSONObject {
+                        if (++attempts == 1) throw ProError(503)
+                        return reply
+                    }
+                }
+            }
+            screen.toggle.performClick()
+            getLatestAlertDialog().cancel()
+            assertEquals(0, attempts)
+            assertFalse(prefs.proEnabled)
+            screen.toggle.performClick()
+            val prompt = getLatestAlertDialog()
+            val enable = prompt.getButton(AlertDialog.BUTTON_POSITIVE)
+            enable.performClick()
+            settle { enable.isEnabled }
+            assertFalse(prefs.proEnabled)
+            assertTrue(prompt.isShowing)
+            assertFalse(prompt.window!!.decorView.descendants().any { it is EditText })
+            enable.performClick()
+            settle { prefs.proEnabled }
+            assertEquals(2, attempts)
+            assertFalse(prompt.isShowing)
+        }
+    }
+
+    @Test fun recoveryAndByokRemainAvailableAfterFailedDeviceProof() {
+        Robolectric.buildActivity(ProSetup::class.java).setup().use {
+            val screen = it.get()
+            screen.makeClient = {
+                object : ProClient() {
+                    override fun activatePublic(): JSONObject = throw ProError(422)
+                }
+            }
+            screen.toggle.performClick()
+            val prompt = getLatestAlertDialog()
+            val enable = prompt.getButton(AlertDialog.BUTTON_POSITIVE)
+            enable.performClick()
+            settle { enable.isEnabled }
+            fun alternative(label: String) = getLatestAlertDialog().window!!.decorView.descendants()
+                .filterIsInstance<Button>().single { it.text == label && it.isShown }
+            alternative("Use Invite Code").performClick()
+            main.idle()
+            val codeSheet = getLatestAlertDialog()
+            alternative("Use Your Own API Key").performClick()
+            main.idle()
+            assertFalse(codeSheet.isShowing)
+            assertTrue(getLatestDialog().window!!.decorView.descendants().any { it is ProviderRow })
+            assertFalse(prefs.proEnabled || prefs.personal)
+        }
+    }
+
     @org.robolectric.annotation.Config(sdk = [26, 35])
     @Test fun registrationSurvivesPermissionDenialAndDisabling() {
         shadowOf(app).denyPermissions(RECORD_AUDIO)
@@ -647,6 +721,7 @@ class ProSetupTest {
             var checks = 0
             screen.makeClient = {
                 object : ProClient() {
+                    override fun activatePublic(): JSONObject = throw ProError(428)
                     override fun activate(code: String) = reply
                     override fun checkRegistration(resume: Boolean): JSONObject {
                         check(resume)
@@ -657,8 +732,15 @@ class ProSetupTest {
             }
             val toggle = screen.toggle
             toggle.performClick()
+            val prompt = getLatestAlertDialog()
+            assertFalse(prompt.window!!.decorView.descendants().any { it is EditText })
+            prompt.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            settle { getLatestAlertDialog() !== prompt }
             val sheet = getLatestAlertDialog()
             val invitation = sheet.window!!.decorView.descendants().filterIsInstance<EditText>().single()
+            invitation.requestFocus()
+            invitation.onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_DONE)
+            assertFalse(invitation.hasFocus())
             val input = invitation.onCreateInputConnection(android.view.inputmethod.EditorInfo())!!
             input.commitText("A".repeat(49), 1)
             assertTrue(invitation.text.isEmpty())

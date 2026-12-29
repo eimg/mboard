@@ -9,9 +9,25 @@ from enrollment import RECOVERY_SEATS, digest
 from settings import CONFIG
 
 
-def update(db, action, code, replacement=None):
+def update(db, action, code=None, replacement=None):
     with db:
         db.execute("BEGIN IMMEDIATE")
+        if action.startswith("public-"):
+            current = db.execute(
+                "SELECT code,state FROM public_invitation JOIN codes ON hash=code"
+            ).fetchone()
+            if action == "public-open":
+                if current and current[1] != "revoked":
+                    raise ValueError("Public invitation already exists. Resume it if paused.")
+                # No human-readable code to distribute, recover or embed.
+                code = digest(secrets.token_hex(16))
+                db.execute("INSERT INTO codes(hash,state) VALUES(?,'active')", (code,))
+                db.execute("INSERT OR REPLACE INTO public_invitation VALUES(1,?)", (code,))
+                return
+            if not current or action not in ("public-pause", "public-resume", "public-revoke"):
+                raise ValueError("No matching public invitation or action")
+            code = current[0]
+            action = action.removeprefix("public-")
         if action == "recovery":
             now = int(time.time())
             # Reserve a pilot seat at issue time, including paused invitations.
@@ -57,7 +73,9 @@ def update(db, action, code, replacement=None):
 
 if __name__ == "__main__":
     action = sys.argv[1]
-    if action == "recovery":
+    if action.startswith("public-"):
+        code = None
+    elif action == "recovery":
         if sys.stdout.isatty():
             sys.exit("Redirect the recovery invitation to a new protected file")
         invitation = "-".join(secrets.token_hex(4).upper() for _ in range(4))

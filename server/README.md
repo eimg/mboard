@@ -61,7 +61,7 @@ The existing `devices.paired` column records standard (0), approved development 
 
 Use recovery only after privately reviewing a support case. Run `codes.py recovery` with stdout redirected to a new owner-only file. The operator command generates a random 128-bit invitation and stores its digest. Never paste the invitation into command arguments, reports or logs. Deliver it privately to one recipient. The first successful claimant can use a custom client because this flow cannot establish app identity or platform. Ordinary invitations still require the usual checks.
 
-The recipient enters the code in the existing invitation field within 24 hours. Both activation steps require signed requests. The server requests no platform proof for this invitation and consumes it on successful activation under a write lock. One installation key can reconnect after the deadline. A new key needs a fresh invitation. A recovery grant cannot replace another grant, or qualify as a prior standard proof. Use `codes.py revoke` to withdraw access. Recovery codes cannot rotate or transfer. Pausing only prevents activation.
+The recipient enters the code in **Invite Code** within 24 hours. If automatic activation cannot verify the device, choose **Use Invite Code**. Both activation steps require signed requests. The server requests no platform proof for this invitation and consumes it on successful activation under a write lock. One installation key can reconnect after the deadline. A new key needs a fresh invitation. A recovery grant cannot replace another grant, or qualify as a prior standard proof. Use `codes.py revoke` to withdraw access. Recovery codes cannot rotate or transfer. Pausing only prevents activation.
 
 The pilot allows ten redemptions total, including reserved slots for pending codes. An unused code releases its reservation upon expiry or revocation. Consumed slots stay counted even after revocation. Paid requests also reserve against $0.10 per installation and $0.50 for the recovery group per UTC day. Actual provider costs replace estimated holds when reported. Status requests are free. Loopback `recovery` stats expose seats, pending and redeemed invitations, current registrations, daily spending, limits and aggregate events. Monitoring does not determine grant lifetime.
 
@@ -86,9 +86,26 @@ For an isolated deployment with these controls in place, a minimal worker comman
 
 The worker initializes the database on first start. Run the operator commands with the same configuration and database permissions. Supply invitation codes through standard input from a protected file. Use `codes.py issue`, `pause`, `resume`, `rotate` or `revoke`. Rotation reads the old and new codes on separate lines and transfers grants. Revocation removes the associated grants. Use `clients.py --help` for installation controls.
 
+### Automatic Pro access
+
+Deploy the worker first. Startup creates the public invitation table with no active invitation on a new deployment. The updated apps then ask for an Invite Code after confirmation until you open access. Older builds still need a manual code. Existing budgets, proof requirements, suspensions and BYOK registrations remain in force.
+
+Run these commands in the same environment as the other invitation controls. They take no code or other input.
+
+| Command | Effect |
+| --- | --- |
+| `codes.py public-open` | Create a fresh server-only invitation shared by iOS and Android. Only available initially or after revocation. |
+| `codes.py public-pause` | Require manual codes for new registrations. Existing automatic registrations still work. |
+| `codes.py public-resume` | Accept automatic registrations again under the same invitation. |
+| `codes.py public-revoke` | End automatic registrations and close automatic access. Affected devices need a manual code while closed. Manual grants and BYOK remain valid. |
+
+The loopback `/internal/stats` response includes `public_access.state` and `public_access.registrations`. The count covers current grants under this invitation. A revoked invitation cannot be resumed. Opening a new invitation allows a new opt-in and never restores deleted grants automatically.
+
+After local confirmation, signed `publicChallenge` and `publicActivate` requests to `/v1/activate` omit the code. The worker chooses the invitation, binds it to the one-time challenge and rechecks it under the write lock after verification. An existing grant returns `registered: true` at challenge time so the app can perform the signed check or resume below. HTTP 428 indicates manual enrollment is required. Use the existing `challenge` and `activate` operations only after the user enters and confirms their own code. Temporary failures permit retry. A device verification failure allows the user to enter a separately issued recovery invitation.
+
 ### Returning installations
 
-Deploy the worker before the updated mobile apps. No database migration or additional route is required. On `/v1/activate`, signed `check` and `resume` requests carry the installation public key and omit the code. Only a verified signature can receive 410 for missing or ended registration or 423 for a suspended installation. A 401 alone does not establish that the grant has ended. Existing voice and status requests still return a generic 401.
+Deploy the worker before the updated mobile apps. No manual database migration or additional route is required. On `/v1/activate`, signed `check` and `resume` requests carry the installation public key and omit the code. Only a verified signature can receive 410 for missing or ended registration or 423 for a suspended installation. A 401 alone does not establish that the grant has ended. Existing voice and status requests still return a generic 401.
 
 Use `check` to refresh settings and `resume` to turn Android Pro back on. For an unlocked grant, complete the returned challenge with a second signed `resume` and a fresh hardware proof. These operations never create or transfer grants, redeem invitations or make paid calls. Pausing a code still allows existing registrations to reconnect.
 

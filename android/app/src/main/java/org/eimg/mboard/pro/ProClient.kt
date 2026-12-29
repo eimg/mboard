@@ -20,8 +20,8 @@ import javax.net.ssl.HttpsURLConnection
 internal class ProError(val status: Int) : Exception() {
     val explanation get() = when (status) {
         401 -> "Pro ကို အတည်မပြုနိုင်ပါ။ ခဏနေမှ ပြန်စမ်းပါ။"
-        403 -> "Invitation Code ကို စစ်ဆေးပြီး ပြန်စမ်းပါ။"
-        410 -> "Pro ကို ပြန်ဖွင့်ရန် Invitation Code ထပ်ထည့်ပါ။"
+        403 -> "Invite Code ကို စစ်ဆေးပြီး ပြန်စမ်းပါ။"
+        410 -> "MBoard တွင် Pro ကို ပြန်ဖွင့်ပါ။"
         406 -> "ဤ Key ဖြင့် ရွေးထားသော Model ကို သုံး၍ မရပါ။ BYOK တွင် ပြန်စစ်ပါ။"
         424 -> "Provider က API Key ကို လက်မခံပါ။ Key ကို ပြန်စစ်ပါ။"
         400 -> "API Key နှင့် Model ရွေးချယ်မှုကို စစ်ဆေးပါ။"
@@ -95,12 +95,18 @@ internal open class ProClient(private val context: Context?) {
         return post("/v1/activate", request).also { check(!it.has("challenge") && !it.has("attest")) }
     }
 
-    open fun activate(code: String): JSONObject {
-        val request = JSONObject().put("op", "challenge").put("code", code.trim().uppercase())
+    open fun activate(code: String): JSONObject = enroll(code.trim().uppercase())
+
+    open fun activatePublic(): JSONObject = enroll(null)
+
+    private fun enroll(code: String?): JSONObject {
+        val request = JSONObject().put("op", if (code == null) "publicChallenge" else "challenge")
             .put("publicKey", encode(point))
+        if (code != null) request.put("code", code)
         val challenge = post("/v1/activate", request)
+        if (code == null && challenge.optBoolean("registered")) return checkRegistration(resume = true)
         prove(request, challenge)
-        return post("/v1/activate", request.put("op", "activate"))
+        return post("/v1/activate", request.put("op", if (code == null) "publicActivate" else "activate"))
     }
 
     private fun prove(request: JSONObject, challenge: JSONObject) {

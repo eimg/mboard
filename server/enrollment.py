@@ -42,13 +42,20 @@ def digest(code):
 
 class Activation(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    op: Literal["challenge", "activate", "check", "resume", "catalog", "personalChallenge", "personalActivate"]
+    op: Literal[
+        "challenge", "activate", "publicChallenge", "publicActivate",
+        "check", "resume", "catalog", "personalChallenge", "personalActivate",
+    ]
     publicKey: str = Field(max_length=88)
     code: str = Field(default="", max_length=48)
     challenge: str = Field(default="", max_length=64)
     keyID: str = Field(default="", max_length=64)
     androidChain: list[str] = Field(default_factory=list, max_length=8)
     proof: str = Field(default="", max_length=48000)
+
+    @property
+    def automatic(self):
+        return self.op in ("publicChallenge", "publicActivate")
 
     def public(self, kid):
         point = base64.b64decode(self.publicKey, validate=True)
@@ -93,6 +100,8 @@ class Access:
         CREATE TABLE IF NOT EXISTS codes(
             hash TEXT PRIMARY KEY, state TEXT NOT NULL CHECK(state IN ('active','paused','revoked')),
             expires INTEGER, capacity INTEGER);
+        CREATE TABLE IF NOT EXISTS public_invitation(
+            id INTEGER PRIMARY KEY CHECK(id=1), code TEXT NOT NULL REFERENCES codes(hash));
         CREATE TABLE IF NOT EXISTS devices(
             kid TEXT PRIMARY KEY, public BLOB NOT NULL, code TEXT NOT NULL, paired INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS recovery(
@@ -302,13 +311,36 @@ class Access:
             return 422, {}
         return 200, {}
 
+    def public_code(self):
+        row = self.db.execute(
+            "SELECT code FROM public_invitation JOIN codes ON hash=code WHERE state='active'"
+        ).fetchone()
+        return row[0] if row else None
+
     async def register(self, kid, data):
         point = base64.b64decode(data.publicKey, validate=True)
-        code = digest(data.code)
+        automatic = data.automatic
+        if automatic:
+            if "code" in data.model_fields_set:
+                return 400, {}
+            if self.suspended(kid):
+                return 423, {}
+            status, _ = self.registration(kid)
+            if status == 200 and data.op == "publicChallenge":
+                # Lost local settings must never move a manual or recovery grant.
+                # The client still needs the normal signed check / unlocked resume.
+                return 200, {"registered": True}
+            if status != 410:
+                return (409 if status == 200 else status), {}
+            code = self.public_code()
+            if not code:
+                return 428, {}
+        else:
+            code = digest(data.code)
         if not self.allowed(code, kid):
             return 403, {}
         recovery = self.recovery(code)
-        if data.op == "challenge":
+        if data.op in ("challenge", "publicChallenge"):
             if data.challenge or data.keyID or data.proof or data.androidChain:
                 return 400, {}
             # A fresh, signed challenge is required even on reactivation.
@@ -345,11 +377,20 @@ class Access:
             # Bind Apple's proof to the exact signing key and one-time server nonce.
             if not data.keyID or not data.proof:
                 return 403, {}
-            await attest(data, bytes.fromhex(data.challenge) + point)
+            try:
+                await attest(data, bytes.fromhex(data.challenge) + point)
+            except Exception:  # Reject unverified devices without exposing proof details.
+                return (422 if automatic else 403), {}
         if PAUSED.exists() or item[0] <= time.monotonic():
             return 403, {}
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
+            if automatic:
+                # Attestation can outlive a pause, revocation or concurrent enrollment.
+                if self.public_code() != code:
+                    return 428, {}
+                if self.registration(kid)[0] != 410:
+                    return 409, {}
             if not self.allowed(code, kid):
                 return 403, {}
             if recovery and recovery[0] is None:

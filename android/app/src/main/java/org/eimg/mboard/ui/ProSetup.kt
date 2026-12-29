@@ -27,6 +27,10 @@ import org.eimg.mboard.pro.request
 import org.eimg.mboard.speech.canRecord
 
 class ProSetup : MBoardActivity() {
+    companion object {
+        internal const val FROM_SETUP = "org.eimg.mboard.PRO_FROM_SETUP"
+    }
+
     private val prefs by lazy { Prefs(this) }
     internal var makeClient: () -> ProClient = { ProClient(this) }
     private var client: ProClient? = null
@@ -52,12 +56,6 @@ class ProSetup : MBoardActivity() {
         dialog?.dismiss()
         update()
     }
-
-    // Earlier versions only saved these model labels after a successful registration.
-    // This hint chooses the next screen. Only a signed server response enables Pro.
-    private var enrolled: Boolean
-        get() = prefs.flag("proEnrolled", (!prefs.personal && prefs.proEnabled) || prefs.data.contains("proVoice"))
-        set(value) = prefs.set("proEnrolled", value)
 
     private lateinit var voiceModel: TextView
     private lateinit var textModel: TextView
@@ -136,9 +134,13 @@ class ProSetup : MBoardActivity() {
             }
         }
         if (prefs.proEnabled) {
-            if (!prefs.personal) enrolled = true
+            if (!prefs.personal) prefs.managedEnrolled = true
             request(refresh = true)
-        } else update()
+        } else {
+            update()
+            if (state == null && intent.getBooleanExtra(FROM_SETUP, false) &&
+                !prefs.personal && !prefs.managedEnrolled) invitation()
+        }
     }
 
     private fun update(message: String = "", canRetry: Boolean = false) {
@@ -174,7 +176,7 @@ class ProSetup : MBoardActivity() {
             prefs.profileChanged(null, null, null)
         }
         if (!prefs.personal) return update()
-        val resume = !deleting && prefs.resumeInvitation && enrolled
+        val resume = !deleting && prefs.resumeInvitation && prefs.managedEnrolled
         prefs.personal = false
         snapshot = null
         if (resume) request() else update()
@@ -559,12 +561,12 @@ class ProSetup : MBoardActivity() {
         update()
         if (prefs.personal) {
             if (prefs.data.contains("personalVoice")) request() else byokDialog()
-        } else if (enrolled) request() else invitation()
+        } else if (prefs.managedEnrolled) request() else invitation()
     }
 
-    private fun invitation(message: String = "") {
+    private fun invitation(message: String = "", needsCode: Boolean = false) {
         val field = privateInput(48).apply {
-            hint = "Invitation Code"
+            hint = "Invite Code"
             setSingleLine()
             requireWholeEdits(48)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or
@@ -578,6 +580,10 @@ class ProSetup : MBoardActivity() {
                 true
             }
         }
+        val alternative = action(if (needsCode) "Use Your Own API Key" else "Use Invite Code") {
+            dialog?.dismiss()
+            if (needsCode) byokDialog() else invitation(needsCode = true)
+        }.apply { visibility = if (needsCode) View.VISIBLE else View.GONE }
         val notice = label(message, 15f).apply {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
@@ -585,8 +591,11 @@ class ProSetup : MBoardActivity() {
         val fields = column().apply {
             setPadding(dp(22), dp(8), dp(22), 0)
             isFocusableInTouchMode = true
-            item(label("Code၊ စက်၏ Public Key နှင့် အတည်ပြုချက်ကို MBoard သို့ ပို့ပါမည်။ Pro သုံးချိန်တွင် အသံနှင့် ရွေးချယ်ပို့သော စာကို MBoard မှတစ်ဆင့် ပြင်ပ AI ဝန်ဆောင်မှုများသို့ ပို့ပါမည်။", 14f, colors.muted))
-            item(field)
+            val intro = if (needsCode) "လောလောဆယ် Pro ဖွင့်ရန် Invite Code လိုပါသည်။ Invite Code၊ "
+                        else "Pro ကို အခမဲ့ သုံးနိုင်ပါသည်။ "
+            item(label(intro + "စက်၏ Public Key နှင့် အတည်ပြုချက်ကို MBoard သို့ ပို့ပါမည်။ Pro သုံးချိန်တွင် အသံနှင့် သင်ရွေးချယ်ပို့သော Draft ကို MBoard မှတစ်ဆင့် ပြင်ပ AI ဝန်ဆောင်မှုများသို့ ပို့ပါမည်။", 14f, colors.muted))
+            if (needsCode) item(field)
+            item(alternative)
             item(row().apply {
                 gravity = Gravity.CENTER_VERTICAL
                 addView(spinner, dp(22), dp(22))
@@ -598,44 +607,54 @@ class ProSetup : MBoardActivity() {
             .setNegativeButton("Cancel", null).setPositiveButton("Enable Pro", null).create()
         dialog = sheet
         sheet.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        sheet.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+        if (needsCode) sheet.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
         sheet.setOnDismissListener {
-            modelDialog?.dismiss()
             field.text.clear()
             if (dialog === sheet) dialog = null
         }
         sheet.show()
-        field.requestFocus()
+        if (needsCode) field.requestFocus()
         val submit = sheet.getButton(AlertDialog.BUTTON_POSITIVE)
         fun showStatus(text: String, busy: Boolean) {
             notice.text = text
             notice.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
             spinner.visibility = if (busy) View.VISIBLE else View.GONE
             field.isEnabled = !busy
+            alternative.isEnabled = !busy
             submit.isEnabled = !busy
             sheet.getButton(AlertDialog.BUTTON_NEGATIVE).isEnabled = !busy
             sheet.setCancelable(!busy)
         }
         showStatus(message, false)
         submit.setOnClickListener {
-            val code = field.text.toString().trim()
-            if (code.length < 6) return@setOnClickListener showStatus("Invitation Code ထည့်ပါ။", false)
+            val code = if (needsCode) field.text.toString().trim() else null
+            if (code != null && code.length < 6) return@setOnClickListener showStatus("Invite Code ထည့်ပါ။", false)
             showStatus("ချိတ်ဆက်နေပါသည်…", true)
-            request(code = code) { showStatus(it, false) }
+            request(enroll = { if (code == null) activatePublic() else activate(code) }) { error ->
+                if (!needsCode && error.status == 428) {
+                    sheet.dismiss()
+                    invitation(needsCode = true)
+                } else {
+                    if (!needsCode && error.status == 422) alternative.visibility = View.VISIBLE
+                    showStatus(error.explanation, false)
+                }
+            }
         }
     }
 
-    private fun request(refresh: Boolean = false, code: String? = null,
-                        failed: ((String) -> Unit)? = null) {
+    private fun request(refresh: Boolean = false, enroll: (ProClient.() -> JSONObject)? = null,
+                        failed: ((ProError) -> Unit)? = null) {
         val call = makeClient()
         client = call
         update()
         val started = prefs.proSession
         val personal = prefs.personal
         call.request(Handler(mainLooper), {
-            if (personal) {
-                personalStatus(credential.read(), activate = !refresh)
-            } else if (code != null) activate(code) else checkRegistration(resume = !refresh)
+            when {
+                personal -> personalStatus(credential.read(), activate = !refresh)
+                enroll != null -> enroll()
+                else -> checkRegistration(resume = !refresh)
+            }
         }) done@{ result ->
             if (isFinishing || isDestroyed || client !== call) return@done
             client = null
@@ -644,18 +663,18 @@ class ProSetup : MBoardActivity() {
                 val error = it as? ProError ?: ProError(0)
                 if (failed != null) {
                     update()
-                    return@done failed(error.explanation)
+                    return@done failed(error)
                 }
                 stale = true
                 if (error.status in listOf(401, 410, 423, 424)) prefs.proEnabled = false
                 if (!personal && error.status == 410) {
-                    enrolled = false
+                    prefs.managedEnrolled = false
                     update()
                     return@done invitation(error.explanation)
                 }
                 return@done update(error.explanation, canRetry = true)
             }
-            if (!personal) enrolled = true
+            if (!personal) prefs.managedEnrolled = true
             updateQuota(response, personal)
             val voice = response.optString("asr")
             val text = response.optString("model")

@@ -8,6 +8,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalDensity
@@ -19,6 +20,30 @@ internal fun KeyboardSetup(step: Int, enable: () -> Unit, choose: () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val compact = LocalDensity.current.fontScale > 1.2f || maxWidth < 300.dp
         SetupCard(step, compact, enable, choose)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun SetupProOffer(respond: (Boolean) -> Unit) {
+    if (WindowInsets.isImeVisible) return
+    val colors = MaterialTheme.colorScheme
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = colors.surfaceContainer) {
+        Column(Modifier.padding(horizontal = 18.dp).padding(top = 18.dp, bottom = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(R.drawable.ic_sparkles), null, tint = colors.primary)
+                Spacer(Modifier.width(8.dp))
+                Text("MBoard Pro", style = MaterialTheme.typography.titleMedium, color = colors.primary)
+            }
+            Text("မြန်မာနဲ့ အင်္ဂလိပ် ရောပြောပြီး စာရိုက်တာ၊ ဘာသာပြန်တာနဲ့ AI အကူအညီနဲ့ စာရေးတာတွေကို အခမဲ့ သုံးနိုင်ပါတယ်။ အင်တာနက် လိုပါတယ်။",
+                Modifier.padding(vertical = 10.dp), color = colors.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium, lineHeight = 25.sp, textAlign = TextAlign.Center)
+            Button(onClick = { respond(true) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text("Try MBoard Pro")
+            }
+            TextButton(onClick = { respond(false) }, modifier = Modifier.fillMaxWidth()) { Text("Not Now") }
+        }
     }
 }
 

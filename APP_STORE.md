@@ -90,7 +90,7 @@ MBoard is a Myanmar keyboard shaped by the people who use it every day.
 
 Type, speak or write by hand. Translate your message, listen to it or find the right emoji, all from the same keyboard. Voice typing works even offline.
 
-MBoard Pro brings mixed Burmese and English voice typing, voice instructions and writing assistance directly to your keyboard. It’s free by invitation on supported devices and requires an internet connection. Standard voice typing remains available offline.
+MBoard Pro brings mixed Burmese and English voice typing, voice instructions and writing assistance directly to your keyboard. It’s free on supported devices and requires an internet connection. You may need an Invite Code. Standard voice typing remains available offline.
 
 From switching languages with a swipe to making Burmese words easier to type, we pay attention to the little things. Many of these improvements come directly from your suggestions.
 
@@ -117,7 +117,7 @@ Download handwriting, translation and Read Aloud voices as needed for offline us
 - Add eight emoji above the toolbar. Hold a hand emoji to choose a skin tone.
 - Open Saved Text beside Paste or use the chevron to return to your shortcuts.
 - Type consecutive syllables more reliably in Shan, Mon, S’gaw Karen and both Pwo Karen layouts.
-- With an invitation code, try optional online dictation and draft editing in MBoard Pro. Standard dictation still works offline.
+- Try optional online dictation and draft editing in MBoard Pro. Standard dictation still works offline.
 
 ## What’s New in 0.7.2
 
@@ -163,13 +163,13 @@ Shift and Delete are wider. Key vibrations now default to Gentle. Choose Normal 
 
 ## App Review notes for 0.8.6
 
-Provide the working invitation code first in the private App Review field.
+Include a working fallback code in the private App Review field.
 
-> Enable MBoard with Full Access and connect to the internet. In MBoard → Pro, enter the free invitation above and allow microphone access for dictation. No personal API key is needed.
+> Enable MBoard with Full Access and connect to the internet. In MBoard → Pro, tap Enable Pro, enter the code above if prompted and allow microphone access for dictation. No personal API key is needed.
 >
 > In the empty practice field, open Language Tools and paste “Are you free tomorrow?” Tap More → Quick Reply. Choose one of three suggestions to insert it. Nothing is sent to the recipient.
 >
-> Invitation requests use OpenRouter. Background audio supports user-started continuous notes and shortcut dictation with Live Activity.
+> Free Pro uses OpenRouter. Background audio supports user-started continuous notes and shortcut dictation with Live Activity.
 
 ## 0.8.6 store gallery
 

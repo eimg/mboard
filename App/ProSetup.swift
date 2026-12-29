@@ -28,18 +28,35 @@ enum ProEnrollment {
             do { return try await ProConnection.testKey(candidate) }
             catch ProConnection.Failure.verification { /* Renew an expired installation grant below. */ }
         }
-        _ = try await activate(nil)
+        _ = try await activate(.personal)
         return try await ProConnection.testKey(candidate)
     }
 
-    static func activate(_ code: String?) async throws -> ProReply {
+    enum Source: Equatable { case personal, automatic, invite(String) }
+
+    static func activate(_ source: Source) async throws -> ProReply {
+        let steps: (challenge: String, activate: String, code: String?)
+        switch source {
+        case .automatic:
+            #if DEBUG && targetEnvironment(simulator)
+            if ProcessInfo.processInfo.arguments.contains("-TestInviteOnly") {
+                throw ProConnection.Failure.inviteRequired
+            }
+            #endif
+            steps = ("publicChallenge", "publicActivate", nil)
+        case .invite(let code): steps = ("challenge", "activate", code)
+        case .personal: steps = ("personalChallenge", "personalActivate", nil)
+        }
         let point = try ProConnection.publicKey()
-        var request = ProConnection.Registration(op: code == nil ? "personalChallenge" : "challenge", publicKey: point, code: code)
+        var request = ProConnection.Registration(op: steps.challenge, publicKey: point, code: steps.code)
         let reply = try await ProConnection.register(request)
+        if source == .automatic, reply.registered == true {
+            return try await ProConnection.checkEnrollment()
+        }
         guard let token = reply.challenge, let needsProof = reply.attest, token.utf8.count == 64 else {
             throw ProConnection.Failure.unavailable
         }
-        request.op = code == nil ? "personalActivate" : "activate"
+        request.op = steps.activate
         request.challenge = token
         if needsProof {
             #if DEBUG
@@ -186,6 +203,11 @@ struct ProQuotaView: View {
 }
 
 struct ProSetup: View {
+    init(fromSetup: Bool = false) {
+        _showInvitation = State(initialValue: fromSetup && !ProConnection.enabled && !ProConnection.personal
+                                && !UserDefaults.standard.bool(forKey: "pro.enrolled"))
+    }
+
     @State private var enabled = ProConnection.enabled
     @State private var personal = ProConnection.personal
     @State private var showWritingPreferences = false
@@ -197,7 +219,10 @@ struct ProSetup: View {
     @State private var updated: Date?
     @State private var stale = false
     @AppStorage("pro.enrolled") private var enrolled = false
-    @State private var showInvitation = false
+    @State private var showInvitation: Bool
+    @State private var needsCode = false
+    @State private var offerRecovery = false
+    @State private var pendingBYOK = false
     @State private var invitationError = ""
     @State private var busy = false
     @State private var message = ""
@@ -228,11 +253,21 @@ struct ProSetup: View {
             byokSettings
         }
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $showInvitation) {
-            ProInvitation(busy: busy, error: $invitationError) { code in
-                beginActivation(code: code)
+        .sheet(isPresented: $showInvitation, onDismiss: {
+            if pendingBYOK {
+                pendingBYOK = false
+                showBYOK = true
             }
-            .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.height(422)])
+        }) {
+            ProInvitation(busy: busy, needsCode: $needsCode, offerRecovery: offerRecovery,
+                          error: $invitationError, useBYOK: {
+                pendingBYOK = true
+                showInvitation = false
+            }) { source in
+                beginActivation(source)
+            }
+            .id(needsCode)
+            .presentationDetents(typeSize >= .xxLarge ? [.large] : [.height(needsCode ? 470 : 342), .large])
             .presentationDragIndicator(.visible)
             .interactiveDismissDisabled(busy)
         }
@@ -304,7 +339,7 @@ struct ProSetup: View {
         updated = nil
         message = ""
         needsSettings = false
-        if resume { beginActivation(code: nil) }
+        if resume { beginActivation(nil) }
     }
 
     private func showQuota(_ reply: ProReply) {
@@ -394,7 +429,7 @@ struct ProSetup: View {
         } else if personal && (chosenVoice.isEmpty || chosenWriting.isEmpty) {
             showBYOK = true
         } else if personal || enrolled {
-            beginActivation(code: nil)
+            beginActivation(nil)
         } else {
             requestInvitation()
         }
@@ -402,15 +437,17 @@ struct ProSetup: View {
 
     private func requestInvitation(renewing: Bool = false) {
         enrolled = false
-        invitationError = renewing ? "Pro ကို ပြန်ဖွင့်ရန် Invitation Code ထပ်ထည့်ပါ။" : ""
+        needsCode = false
+        offerRecovery = false
+        invitationError = renewing ? "Pro ကို ပြန်ဖွင့်ပါ။" : ""
         showInvitation = true
     }
 
-    private func beginActivation(code: String?) {
+    private func beginActivation(_ source: ProEnrollment.Source?) {
         guard !busy else { return }
         busy = true
         invitationError = ""
-        task = Task { await enable(code: code) }
+        task = Task { await enable(source) }
     }
 
     private func updateModels(_ reply: ProReply) {
@@ -422,16 +459,16 @@ struct ProSetup: View {
         UserDefaults.standard.set(text, forKey: "pro.text")
     }
 
-    @MainActor private func enable(code: String?) async {
+    @MainActor private func enable(_ source: ProEnrollment.Source?) async {
         defer { busy = false }
         do {
             let reply: ProReply
             if personal {
                 let profile = try ProConnection.profile()
-                _ = try await ProEnrollment.activate(nil)
+                _ = try await ProEnrollment.activate(.personal)
                 reply = try await ProConnection.personalCall(.init(op: "status"), profile: profile)
-            } else if let code {
-                reply = try await ProEnrollment.activate(code)
+            } else if let source {
+                reply = try await ProEnrollment.activate(source)
             } else {
                 reply = try await ProConnection.checkEnrollment()
             }
@@ -450,9 +487,16 @@ struct ProSetup: View {
             enabled = true
         } catch {
             guard !Task.isCancelled else { return }
-            if !personal, code == nil, case ProConnection.Failure.enrollment = error {
+            if !personal, source == nil, case ProConnection.Failure.enrollment = error {
                 requestInvitation(renewing: true)
             } else if showInvitation {
+                if source == .automatic, let failure = error as? ProConnection.Failure {
+                    if failure == .inviteRequired {
+                        needsCode = true
+                        return
+                    }
+                    offerRecovery = failure == .unsupported
+                }
                 invitationError = ProConnection.message(error)
             } else {
                 message = ProConnection.message(error)
@@ -463,8 +507,11 @@ struct ProSetup: View {
 
 private struct ProInvitation: View {
     let busy: Bool
+    @Binding var needsCode: Bool
+    let offerRecovery: Bool
     @Binding var error: String
-    let activate: (String) -> Void
+    let useBYOK: () -> Void
+    let activate: (ProEnrollment.Source) -> Void
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focused: Bool
     @State private var code = ""
@@ -479,25 +526,30 @@ private struct ProInvitation: View {
                         .font(.title2.bold())
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier("proInvitationTitle")
-                    Text("ဤစက်တွင် Pro ဖွင့်ရန် Invitation Code ထည့်ပါ။ Code နှင့် စက်၏ Public Key ကို MBoard သို့ ပို့ပါမည်။ Pro သုံးချိန်တွင် အသံနှင့် ရွေးချယ်ပို့သော စာကို MBoard မှတစ်ဆင့် ပြင်ပ AI ဝန်ဆောင်မှုများသို့ ပို့ပါမည်။")
+                    Text((needsCode
+                          ? "လောလောဆယ် Pro ဖွင့်ရန် Invite Code လိုပါသည်။ Invite Code၊ "
+                          : "Pro ကို အခမဲ့ သုံးနိုင်ပါသည်။ ") +
+                         "စက်၏ Public Key နှင့် အတည်ပြုချက်ကို MBoard သို့ ပို့ပါမည်။ Pro သုံးချိန်တွင် အသံနှင့် သင်ရွေးချယ်ပို့သော Draft ကို MBoard မှတစ်ဆင့် ပြင်ပ AI ဝန်ဆောင်မှုများသို့ ပို့ပါမည်။")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .modifier(ProNoticeLayout(style: .subheadline))
                 }
                 .multilineTextAlignment(.center)
                 .allowsHitTesting(false)
-                TextField("Invitation Code", text: $code)
-                    .textInputAutocapitalization(.characters)
-                    .autocorrectionDisabled()
-                    .submitLabel(.done)
-                    .onSubmit { focused = false }
-                    .focused($focused)
-                    .padding(.horizontal, 16)
-                    .frame(minHeight: 50)
-                    .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14))
-                    .accessibilityIdentifier("proCode")
-                    .disabled(busy)
-                    .onChange(of: code) { _ in error = "" }
+                if needsCode {
+                    TextField("Invite Code", text: $code)
+                        .textInputAutocapitalization(.characters)
+                        .autocorrectionDisabled()
+                        .submitLabel(.done)
+                        .onSubmit { focused = false }
+                        .focused($focused)
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 50)
+                        .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14))
+                        .accessibilityIdentifier("proCode")
+                        .disabled(busy)
+                        .onChange(of: code) { _ in error = "" }
+                }
                 if !error.isEmpty {
                     Text(error)
                         .font(.footnote)
@@ -510,18 +562,31 @@ private struct ProInvitation: View {
                 VStack(spacing: 4) {
                     Button {
                         focused = false
-                        activate(trimmed)
+                        activate(needsCode ? .invite(trimmed) : .automatic)
                     } label: {
                         HStack {
                             if busy { ProgressView().tint(.white) }
-                            Text("Enable MBoard Pro").fontWeight(.semibold)
+                            Text("Enable Pro").fontWeight(.semibold)
                         }
                         .frame(maxWidth: .infinity, minHeight: 28)
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
                     .accessibilityIdentifier("enablePro")
-                    .disabled(busy || trimmed.count < 6)
+                    .disabled(busy || (needsCode && !(6...48).contains(trimmed.count)))
+                    if needsCode {
+                        Button("Use Your Own API Key", action: useBYOK)
+                            .accessibilityIdentifier("proFallbackBYOK")
+                            .frame(minHeight: 44)
+                            .disabled(busy)
+                    } else if offerRecovery {
+                        Button("Use Invite Code") {
+                            error = ""
+                            needsCode = true
+                        }
+                        .frame(minHeight: 44)
+                        .disabled(busy)
+                    }
                     Button("Cancel", role: .cancel) { dismiss() }
                         .frame(minHeight: 44)
                         .accessibilityIdentifier("cancelPro")
@@ -534,7 +599,7 @@ private struct ProInvitation: View {
             .background(Color.clear.contentShape(Rectangle()).onTapGesture { focused = false })
         }
         .scrollDismissesKeyboard(.immediately)
-        .onAppear { focused = true }
+        .onAppear { focused = needsCode }
     }
 }
 
@@ -658,11 +723,11 @@ private struct ProGuide: View {
                     ToolbarTranslationGuide()
                 }
             }
-            BurmeseGuideStep(heading: "MBoard Pro", detail: Text("အင်တာနက်ဖြင့် အသံမှ စာပြောင်းခြင်း၊ ဘာသာပြန်ခြင်းနှင့် စာပြင်ခြင်းတို့ကို သုံးနိုင်ပါသည်။ Pro ဖွင့်ပြီး ပထမအကြိမ်တွင် Invitation Code ထည့်ပါ။ ကီးဘုတ်အတွက် Allow Full Access နှင့် မိုက်ခရိုဖုန်းခွင့် လိုပါသည်။"))
-            BurmeseGuideStep(heading: "BYOK · Bring Your Own Key", detail: Text("ကိုယ်ပိုင် API Key သုံးရန် BYOK ကို တို့ပါ။ Provider ရွေး၍ Key ထည့်ပြီး Test Connection ကို နှိပ်ပါ။ ချိတ်ဆက်ပြီးလျှင် Voice Model နှင့် Text Model ရွေးပြီး Use BYOK ကို ဖွင့်ပါ။ နောက်တစ်ကြိမ်တွင် Model ပြောင်းလျှင် အလိုအလျောက် သိမ်းပါမည်။ Invitation Code မလိုပါ။ ကုန်ကျငွေကို သင့် Provider က ကောက်ခံပါမည်။"))
-            BurmeseGuideStep(heading: "Writing Preferences", detail: Text("Quick Reply၊ Refine နှင့် Translate အတွက် ညွှန်ကြားချက် သီးခြားစီ ရေးထားနိုင်ပါသည်။ သက်ဆိုင်ရာ ညွှန်ကြားချက်ကိုသာ မူကြမ်းနှင့်အတူ ပို့ပါသည်။ မူလအတိုင်း ပြန်သုံးရန် စာဖျက်ပြီး Save နှိပ်ပါ။"))
+            BurmeseGuideStep(heading: "MBoard Pro", detail: Text("အင်တာနက်ဖြင့် အသံမှ စာပြောင်းခြင်း၊ ဘာသာပြန်ခြင်းနှင့် စာပြင်ခြင်းတို့ကို သုံးနိုင်ပါသည်။ Pro ကို ဖွင့်ပြီး Enable Pro ကို နှိပ်ပါ။ ကီးဘုတ်အတွက် Allow Full Access နှင့် မိုက်ခရိုဖုန်းခွင့် လိုပါသည်။"))
+            BurmeseGuideStep(heading: "BYOK · Bring Your Own Key", detail: Text("ကိုယ်ပိုင် API Key သုံးရန် BYOK ကို တို့ပါ။ Provider ရွေး၍ Key ထည့်ပြီး Test Connection ကို နှိပ်ပါ။ ချိတ်ဆက်ပြီးလျှင် Voice Model နှင့် Text Model ရွေးပြီး Use BYOK ကို ဖွင့်ပါ။ နောက်တစ်ကြိမ်တွင် Model ပြောင်းလျှင် အလိုအလျောက် သိမ်းပါမည်။ ကုန်ကျငွေကို သင့် Provider က ကောက်ခံပါမည်။"))
+            BurmeseGuideStep(heading: "Writing Preferences", detail: Text("Quick Reply၊ Refine နှင့် Translate အတွက် ညွှန်ကြားချက် သီးခြားစီ ရေးထားနိုင်ပါသည်။ သက်ဆိုင်ရာ ညွှန်ကြားချက်ကိုသာ Draft နှင့်အတူ ပို့ပါသည်။ မူလအတိုင်း ပြန်သုံးရန် စာဖျက်ပြီး Save နှိပ်ပါ။"))
             BurmeseGuideStep(heading: "လက်ကျန်", detail: Text("Pro အောက်တွင် ယနေ့ လက်ကျန်ရာခိုင်နှုန်းကို ကြည့်ပါ။ BYOK သုံးလျှင် OpenRouter အတွက်သာ Key လက်ကျန်ကို သိနိုင်ပါသည်။ အကောင့်လက်ကျန်နှင့် ကွာနိုင်ပါသည်။"))
-            BurmeseGuideStep(heading: "ကိုယ်ရေးအချက်အလက်", detail: Text("အသံကို Voice Model သို့ ပို့ပါသည်။ ဘာသာပြန်ရန်၊ စာပြင်ရန်၊ Quick Reply သုံးရန် သို့မဟုတ် အသံဖြင့် ညွှန်ကြားရန် ရွေးမှသာ မူကြမ်းကို Text Model သို့ ပို့ပါသည်။ Invitation Code ဖြင့် သုံးလျှင် Zero Data Retention လမ်းကြောင်းကိုသာ သုံးပါသည်။ BYOK ဖြင့် သုံးလျှင် ရွေးထားသော Provider ၏ မူဝါဒအရ အချက်အလက်များကို သိမ်းထားနိုင်ပါသည်။ MBoard ဆာဗာတွင် Key၊ အသံနှင့် စာကို မသိမ်းပါ။"))
+            BurmeseGuideStep(heading: "ကိုယ်ရေးအချက်အလက်", detail: Text("အသံကို Voice Model သို့ ပို့ပါသည်။ ဘာသာပြန်ရန်၊ စာပြင်ရန်၊ Quick Reply သုံးရန် သို့မဟုတ် အသံဖြင့် ညွှန်ကြားရန် ရွေးမှသာ Draft ကို Text Model သို့ ပို့ပါသည်။ အခမဲ့ Pro သုံးလျှင် Zero Data Retention လမ်းကြောင်းကိုသာ သုံးပါသည်။ BYOK ဖြင့် သုံးလျှင် ရွေးထားသော Provider ၏ မူဝါဒအရ အချက်အလက်များကို သိမ်းထားနိုင်ပါသည်။ MBoard ဆာဗာတွင် Key၊ အသံနှင့် စာကို မသိမ်းပါ။"))
         }.navigationTitle("Pro Guide").navigationBarTitleDisplayMode(.inline)
     }
 }

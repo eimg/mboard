@@ -630,6 +630,11 @@ async def stats(request: Request):
         FROM recovery JOIN codes ON code=hash""",
         (int(time.time()),),
     ).fetchone()
+    public_state, public_count = db.execute(
+        """SELECT COALESCE(max(state),'closed'), count(devices.kid)
+        FROM public_invitation JOIN codes ON hash=public_invitation.code
+        LEFT JOIN devices ON devices.code=public_invitation.code"""
+    ).fetchone()
     return {
         "since": slots.since,
         "running": slots.running,
@@ -674,6 +679,7 @@ async def stats(request: Request):
         "suspended": db.execute(
             "SELECT count(*) FROM suspensions WHERE until IS NULL OR until>?", (int(time.time()),)
         ).fetchone()[0],
+        "public_access": {"state": public_state, "registrations": public_count},
         "registrations": db.execute("SELECT count(*) FROM devices").fetchone()[0],
     }
 
@@ -782,13 +788,14 @@ async def handle(request: Request):
             except Exception:
                 return reject(503)
         checking = activation.op in ("check", "resume")
+        automatic = activation.automatic
         try:
             # Only disclose registration state after verifying the installation signature.
             if checking:
                 status, registration = state.access.registration(kid)
                 if status != 200:
                     return reject(status)
-            else:
+            elif not automatic:
                 invitation = digest(activation.code)
                 if not state.access.allowed(invitation, kid):
                     if state.access.recovery(invitation):
@@ -802,14 +809,16 @@ async def handle(request: Request):
                 code, detail = await state.access.check(kid, activation, registration)
             else:
                 code, detail = await state.access.register(kid, activation)
-            if code == 200 and "challenge" not in detail:
+                if automatic and code == 403:
+                    return reject(422)
+            if code == 200 and "challenge" not in detail and "registered" not in detail:
                 status, current = state.access.registration(kid)
                 if status != 200:
                     return reject(status)
                 out["quota"] = state.ledger.quota(kid, current[1])
             return {**out, **detail} if code == 200 else reject(code)
         except Exception:  # noqa: BLE001 - Fail closed without logging request or provider data.
-            return reject(503 if checking else 403)
+            return reject(503 if checking or automatic else 403)
     try:
         personal = None
         envelope = REQUEST.validate_json(body, strict=True)

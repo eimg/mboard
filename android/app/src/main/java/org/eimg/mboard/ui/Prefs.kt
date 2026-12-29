@@ -34,6 +34,12 @@ internal class Prefs(context: Context) {
     fun set(key: String, value: Boolean) = data.edit().putBoolean(key, value).apply()
     fun set(key: String, value: Int) = data.edit().putInt(key, value).apply()
 
+    // Earlier versions only saved the managed model labels after registration.
+    // This is a UI hint. Only the server can confirm a current grant.
+    var managedEnrolled: Boolean
+        get() = flag("proEnrolled", (!personal && proEnabled) || data.contains("proVoice"))
+        set(value) = set("proEnrolled", value)
+
     var myanmar: Boolean
         get() = flag("my", true)
         set(value) = set("my", value)

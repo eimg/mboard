@@ -4,6 +4,7 @@ enum KeyboardSetup {
     static let visited = "keyboardSetupVisitedSettings"
     static let practiced = "keyboardSetupPracticed"
     static let answered = "keyboardSetupAnsweredAccess"
+    static let offerPro = "keyboardSetupOfferPro"
 
     // No report is a valid outcome on a device with Full Access off. Keep
     // practice and any response local until the keyboard can report again.
@@ -59,6 +60,38 @@ struct KeyboardSetupCard: View {
         }
         .labelStyle(.titleAndIcon)
         .padding(18)
+    }
+}
+
+struct SetupProOffer: View {
+    let respond: (Bool) -> Void
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Label("MBoard Pro", systemImage: "sparkles")
+                .font(.headline)
+                .foregroundStyle(Color.accentColor)
+                .accessibilityAddTraits(.isHeader)
+            Text("မြန်မာနဲ့ အင်္ဂလိပ် ရောပြောပြီး စာရိုက်တာ၊ ဘာသာပြန်တာနဲ့ AI အကူအညီနဲ့ စာရေးတာတွေကို အခမဲ့ သုံးနိုင်ပါတယ်။ အင်တာနက် လိုပါတယ်။")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .burmeseLineSpacing(relativeTo: .subheadline)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            Button { respond(true) } label: {
+                Text("Try MBoard Pro").frame(maxWidth: .infinity, minHeight: 30)
+            }
+            .buttonStyle(.borderedProminent)
+            .accessibilityIdentifier("trySetupPro")
+            Button { respond(false) } label: {
+                Text("Not Now").frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .accessibilityIdentifier("skipSetupPro")
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, 18)
+        .padding(.bottom, 6)
     }
 }
 
@@ -233,7 +266,7 @@ private struct ResetSetupButton: View {
     var body: some View {
         VStack(spacing: 8) {
             if confirming {
-                Text("Restart setup and the Full Access reminder? Saved content, preferences and iOS keyboard settings stay unchanged.")
+                Text("Restart setup, the Full Access reminder and the Pro offer? Saved content, preferences and iOS keyboard settings stay unchanged.")
                     .font(.subheadline)
                     .fixedSize(horizontal: false, vertical: true)
                 if failed {
@@ -272,6 +305,7 @@ private struct ResetSetupButton: View {
             if cleared {
                 UserDefaults.standard.removeObject(forKey: KeyboardSetup.visited)
                 UserDefaults.standard.removeObject(forKey: KeyboardSetup.practiced)
+                UserDefaults.standard.removeObject(forKey: KeyboardSetup.offerPro)
                 UserDefaults.standard.removeObject(forKey: KeyboardSetup.answered)
                 didReset()
             } else {
