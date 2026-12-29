@@ -253,7 +253,7 @@ enum ProConnection {
         case Failure.credential: return "API Key နှင့် Model ရွေးချယ်မှုကို စစ်ဆေးပါ။"
         case Failure.modelUnavailable: return "ဤ Key ဖြင့် ရွေးထားသော Model ကို သုံး၍ မရပါ။ BYOK တွင် ပြန်စစ်ပါ။"
         case Failure.rejectedKey: return "Provider က API Key ကို လက်မခံပါ။ Key ကို ပြန်စစ်ပါ။"
-        case Failure.byokRegistration: return "BYOK အတွက် ဤစက်ကို အတည်မပြုနိုင်ပါ။ API Key ကို မစစ်ရသေးပါ။"
+        case Failure.byokRegistration: return "BYOK ကို ချိတ်ဆက်၍ မရသေးပါ။ API Key ကို မစစ်ရသေးပါ။ ခဏနေမှ ပြန်စမ်းပါ။"
         case Failure.inviteRequired: return "လောလောဆယ် Pro ဖွင့်ရန် Invite Code လိုပါသည်။"
         case Failure.invalidCode: return "Invite Code ကို ပြန်စစ်ပါ။"
         case Failure.enrollment: return "MBoard တွင် Pro ကို ပြန်ဖွင့်ပါ။"
@@ -376,6 +376,15 @@ enum ProConnection {
         var challenge: String?
         var keyID: String?
         var proof: Data?
+
+        func activationChallenge(_ reply: ProReply) throws -> (token: String, needsProof: Bool) {
+            guard let token = reply.challenge, token.utf8.count == 64, let needsProof = reply.attest else {
+                throw Failure.unavailable
+            }
+            // Never start App Attest for BYOK, even when talking to an older server.
+            if op == "personalChallenge" && needsProof { throw Failure.byokRegistration }
+            return (token, needsProof)
+        }
     }
 
     private static let session: URLSession = {

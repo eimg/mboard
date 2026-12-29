@@ -1162,6 +1162,15 @@ extension DirectDictationTests {
                 XCTAssertEqual($0 as? ProConnection.Failure, .inviteRequired)
             }
         }
+        let personal = ProConnection.Registration(op: "personalChallenge", publicKey: Data([1]), code: nil)
+        let managed = ProConnection.Registration(op: "publicChallenge", publicKey: Data([1]), code: nil)
+        var challenge = ProReply(challenge: String(repeating: "a", count: 64), attest: false)
+        XCTAssertFalse(try personal.activationChallenge(challenge).needsProof)
+        challenge.attest = true
+        XCTAssertTrue(try managed.activationChallenge(challenge).needsProof)
+        XCTAssertThrowsError(try personal.activationChallenge(challenge)) {
+            XCTAssertEqual($0 as? ProConnection.Failure, .byokRegistration)
+        }
         for (op, status) in [("personalChallenge", 401), ("personalActivate", 422)] {
             let step = ProConnection.Registration(op: op, publicKey: Data([1]), code: nil)
             XCTAssertThrowsError(try ProConnection.decodeReply(status, Data(), registration: step)) {

@@ -53,9 +53,7 @@ enum ProEnrollment {
         if source == .automatic, reply.registered == true {
             return try await ProConnection.checkEnrollment()
         }
-        guard let token = reply.challenge, let needsProof = reply.attest, token.utf8.count == 64 else {
-            throw ProConnection.Failure.unavailable
-        }
+        let (token, needsProof) = try request.activationChallenge(reply)
         request.op = steps.activate
         request.challenge = token
         if needsProof {

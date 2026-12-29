@@ -126,34 +126,24 @@ class Access:
         if row and not self.suspended(kid):
             return ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), row[0])
 
-    async def personal_register(self, kid, data):
-        if data.code or self.suspended(kid):
+    def personal_register(self, kid, data):
+        # The request signature proves possession. This key only authorizes BYOK.
+        if data.code or data.keyID or data.proof or data.androidChain:
+            return 400, {}
+        if self.suspended(kid):
             return 423, {}
         slot = (kid, "personal")
         if data.op == "personalChallenge":
-            if data.challenge or data.keyID or data.proof or data.androidChain:
+            if data.challenge:
                 return 400, {}
             token = secrets.token_hex(32)
             self.challenges[slot] = (time.monotonic() + 180, token)
-            return 200, {"challenge": token, "attest": self.personal_key(kid) is None}
+            return 200, {"challenge": token, "attest": False}
         item = self.challenges.get(slot)
         if not item or item[0] <= time.monotonic() or item[1] != data.challenge:
             return 422, {}
         del self.challenges[slot]
         point = base64.b64decode(data.publicKey, validate=True)
-        if not self.personal_key(kid):
-            if not data.proof:
-                return 422, {}
-            if data.androidChain and not data.keyID:
-                status, grant = await self.android_grant(data, point)
-                if status != 200:
-                    return status, {}
-                if grant != Grant.STANDARD:
-                    return 422, {}
-            elif data.keyID and not data.androidChain:
-                await attest(data, bytes.fromhex(data.challenge) + point)
-            else:
-                return 422, {}
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
             if PAUSED.exists() or self.suspended(kid) or item[0] <= time.monotonic():

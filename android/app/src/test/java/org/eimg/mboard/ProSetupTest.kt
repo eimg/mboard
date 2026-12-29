@@ -2,6 +2,9 @@ package org.eimg.mboard
 
 import android.Manifest.permission.RECORD_AUDIO
 import android.app.AlertDialog
+import android.content.ClipboardManager
+import android.content.Intent
+import android.view.WindowManager
 import android.os.Looper
 import android.widget.Button
 import org.eimg.mboard.ui.ProviderRow
@@ -707,6 +710,18 @@ class ProSetupTest {
         }
     }
 
+    @Test fun byokActivationOnlyEchoesTheChallengeWithTheSigningKey() {
+        val request = JSONObject().put("op", "personalChallenge").put("publicKey", "fixture")
+        val challenge = JSONObject().put("attest", false).put("challenge", "ab".repeat(32))
+        val activation = ProClient.personalActivation(request, challenge)
+        assertEquals("personalActivate", activation.getString("op"))
+        assertEquals("ab".repeat(32), activation.getString("challenge"))
+        assertEquals(setOf("op", "publicKey", "challenge"), activation.keys().asSequence().toSet())
+        assertThrows(ProError::class.java) {
+            ProClient.personalActivation(request, challenge.put("attest", true))
+        }
+    }
+
     @Test fun recoveryAndByokRemainAvailableAfterFailedDeviceProof() {
         Robolectric.buildActivity(ProSetup::class.java).setup().use {
             val screen = it.get()
@@ -717,17 +732,39 @@ class ProSetupTest {
             }
             screen.toggle.performClick()
             val prompt = getLatestAlertDialog()
-            val enable = prompt.getButton(AlertDialog.BUTTON_POSITIVE)
-            enable.performClick()
-            settle { enable.isEnabled }
-            fun alternative(label: String) = getLatestAlertDialog().window!!.decorView.descendants()
-                .filterIsInstance<Button>().single { it.text == label && it.isShown }
-            alternative("Use Invite Code").performClick()
-            main.idle()
+            prompt.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            settle { getLatestAlertDialog() !== prompt }
             val codeSheet = getLatestAlertDialog()
+            val window = codeSheet.window!!
+            assertTrue(window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
+            val code = window.decorView.descendants().filterIsInstance<EditText>().single()
+            code.setText("PRIVATE-CODE")
+            fun alternative(label: String) = window.decorView.descendants()
+                .filterIsInstance<Button>().single { it.text == label && it.isShown }
+            alternative("Request Invite Code").performClick()
+            val email = shadowOf(screen).nextStartedActivity
+            assertEquals(Intent.ACTION_SENDTO, email.action)
+            assertTrue(email.dataString!!.startsWith("mailto:eimg@fairwayweb.com?subject="))
+            assertFalse(email.toUri(0).contains("PRIVATE-CODE"))
+
+            // No mail handler installed. Copy only the support address and keep the form open.
+            shadowOf(app).checkActivities(true)
+            try {
+                alternative("Request Invite Code").performClick()
+                val fallback = getLatestAlertDialog()
+                assertNotSame(codeSheet, fallback)
+                fallback.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+                main.idle()
+                val clipboard = screen.getSystemService(ClipboardManager::class.java)
+                assertEquals("eimg@fairwayweb.com", clipboard.primaryClip!!.getItemAt(0).text)
+            } finally {
+                shadowOf(app).checkActivities(false)
+            }
+            assertTrue(codeSheet.isShowing)
             alternative("Use Your Own API Key").performClick()
             main.idle()
             assertFalse(codeSheet.isShowing)
+            assertTrue(code.text.isEmpty())
             assertTrue(getLatestDialog().window!!.decorView.descendants().any { it is ProviderRow })
             assertFalse(prefs.proEnabled || prefs.personal)
         }

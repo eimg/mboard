@@ -26,7 +26,7 @@ internal class ProError(val status: Int) : Exception() {
         424 -> "Provider က API Key ကို လက်မခံပါ။ Key ကို ပြန်စစ်ပါ။"
         400 -> "API Key နှင့် Model ရွေးချယ်မှုကို စစ်ဆေးပါ။"
         423 -> "ဤစက်တွင် Pro အသုံးပြုခွင့်ကို ရပ်ဆိုင်းထားပါသည်။"
-        422 -> "ဤစက်တွင် MBoard ကို အတည်မပြုနိုင်ပါ။ တရားဝင်ဗားရှင်း ဖြစ်ကြောင်း စစ်ဆေးပါ။"
+        422 -> "ဤစက်မှာ Pro ကို ဖွင့်လို့ မရသေးပါ။ MBoard ကို ဆက်သွယ်နိုင်ပါတယ်။"
         402 -> "အသုံးပြုမှု ကန့်သတ်ချက် ပြည့်သွားပါပြီ။ နောက်မှ ပြန်စမ်းပါ။"
         429, 503 -> "လောလောဆယ် မအားသေးပါ။ ခဏနေမှ ပြန်စမ်းပါ။"
         else -> "MBoard Pro ကို ဆက်သွယ်၍ မရပါ။ အင်တာနက် စစ်ပြီး ပြန်စမ်းပါ။"
@@ -48,6 +48,16 @@ internal open class ProClient(private val context: Context?) {
         private val enrollmentLock = Any()
         internal fun binding(token: String, publicPoint: ByteArray): ByteArray =
             MessageDigest.getInstance("SHA-256").digest("MBoard Android v1:$token:".toByteArray() + publicPoint)
+        private fun token(reply: JSONObject) = reply.getString("challenge").also {
+            check(it.matches(Regex("[a-f0-9]{64}")))
+        }
+
+        internal fun personalActivation(request: JSONObject, reply: JSONObject): JSONObject {
+            // An older server may still request attestation. Never generate it for BYOK.
+            if (reply.getBoolean("attest")) throw ProError(503)
+            return request.put("op", "personalActivate").put("challenge", token(reply))
+        }
+
         private val signingKey by lazy {
             val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
             val entry = store.getEntry(ALIAS, null) as? KeyStore.PrivateKeyEntry
@@ -110,8 +120,7 @@ internal open class ProClient(private val context: Context?) {
     }
 
     private fun prove(request: JSONObject, challenge: JSONObject) {
-        val token = challenge.getString("challenge")
-        check(token.matches(Regex("[a-f0-9]{64}")))
+        val token = token(challenge)
         check(!cancelled)
         if (challenge.getBoolean("attest")) {
             try {
@@ -153,8 +162,8 @@ internal open class ProClient(private val context: Context?) {
 
     private fun registerKeyDevice() {
         val request = JSONObject().put("op", "personalChallenge").put("publicKey", encode(point))
-        prove(request, post("/v1/activate", request))
-        post("/v1/activate", request.put("op", "personalActivate"))
+        val reply = post("/v1/activate", request)
+        post("/v1/activate", personalActivation(request, reply))
     }
 
     open fun testKey(provider: String, key: String, saved: Boolean): JSONObject {

@@ -928,23 +928,31 @@ class PersonalPilot(unittest.TestCase):
         return json.dumps(dict(op="personal", personal=profile, request=dict(op=op, **kwargs))).encode()
 
     def enroll(self):
-        token = self.check_registration("personalChallenge").json()["challenge"]
-        with patch.object(enrollment, "attest", new_callable=AsyncMock) as proof:
-            args = dict(challenge=token, keyID="test", proof="synthetic")
-            self.assertEqual(self.check_registration("personalActivate", **args).status_code, 200)
-            proof.assert_awaited_once()
-            self.assertEqual(proof.await_args.args[1], bytes.fromhex(token) + self.point)
-            self.assertEqual(self.check_registration("personalActivate", **args).status_code, 422)
+        reply = self.check_registration("personalChallenge").json()
+        self.assertIs(reply["attest"], False)
+        token = reply["challenge"]
+        self.assertEqual(self.check_registration("personalActivate", challenge=token).status_code, 200)
+        self.assertEqual(self.check_registration("personalActivate", challenge=token).status_code, 422)
 
-    def test_proof_and_grants_are_independent(self):
+    def test_signed_byok_without_attestation_is_independent_of_free_grants(self):
         self.assertEqual(self.post(self.body()).status_code, 401)
         self.db.execute("DELETE FROM devices")
         self.db.commit()
         token = self.check_registration("personalChallenge").json()["challenge"]
-        self.assertEqual(self.check_registration("personalActivate", challenge=token).status_code, 422)
+        self.assertEqual(self.check_registration("personalActivate", challenge="0" * 64).status_code, 422)
+        body = json.dumps(dict(op="personalActivate", publicKey=base64.b64encode(self.point).decode(),
+                               challenge=token)).encode()
+        path = "/v1/activate"
+        self.assertEqual(self.post(body, self.sign(body + b" ", path=path), path).status_code, 401)
+        self.assertIsNone(self.state.access.personal_key(self.kid))
         self.enroll()
+        self.assertIsNotNone(self.state.access.personal_key(self.kid))
         self.assertEqual(self.post(b'{"op":"status"}').status_code, 401)
         self.assertEqual(self.check_registration("resume").status_code, 410)
+        codes.update(self.db, "public-open")
+        free = self.check_registration("publicChallenge").json()
+        self.assertIs(free["attest"], True)
+        self.assertEqual(self.check_registration("publicActivate", challenge=free["challenge"]).status_code, 422)
         clients.change(self.db, "suspend", self.kid)
         self.assertEqual(self.post(self.body()).status_code, 401)
         self.assertEqual(self.check_registration("personalChallenge").status_code, 423)

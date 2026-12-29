@@ -3,6 +3,7 @@
 ## 0.8.6 · iOS build 44 · Android build 29 · Unreleased
 
 - Turn on **MBoard Pro** and tap **Enable Pro**. When free registration is open, you can start without an Invite Code. If you haven’t used Pro yet, look for **Try MBoard Pro** below the practice field after setup or an update.
+- If Android cannot verify your device for free Pro, you can request an **Invite Code** directly from setup. **BYOK** works without hardware verification on Android, iPhone and iPad.
 - Toolbar **Translate**, **Refine** and **Voice Instruction** can now replace a verified draft automatically when both the original and result are at most 200 written units each. Open **Language Tools** first to review changes before applying them.
 - Pro accepts drafts up to 10,000 Unicode code points and records single phrases and voice instructions for up to 60 seconds. Continuous dictation still works in 30-second segments.
 - In **Language Tools → More**, choose **Quick Reply** in Pro for three suggestions. Tap **Auto** to choose who you’re replying to. Review a suggestion before tapping it to insert it. More also contains View Transcript, Restore Original Draft and Clear Preview.

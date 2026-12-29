@@ -16,6 +16,8 @@ import java.util.concurrent.Executors
 import org.eimg.mboard.R
 import org.eimg.mboard.speech.ReadingVoices
 
+internal const val SUPPORT_EMAIL = "eimg@fairwayweb.com"
+
 internal fun LinearLayout.guideRow(name: String, icon: Int = 0) {
     item(context.settingRow(name, icon = icon, kind = RowKind.PAGE) {
         context.startActivity(Intent(context, Help::class.java).putExtra(Help.GUIDE, name))
@@ -37,6 +39,7 @@ class Help : MBoardActivity() {
                     guideRow(TRANSLATION, R.drawable.ic_translate)
                 }
                 step("MBoard Pro", "အင်တာနက်ဖြင့် အသံမှ စာပြောင်းခြင်း၊ ဘာသာပြန်ခြင်းနှင့် စာပြင်ခြင်းတို့ကို သုံးနိုင်ပါသည်။ Pro ကို ဖွင့်ပြီး Enable Pro ကို နှိပ်ပါ။ မိုက်ခရိုဖုန်းခွင့် လိုပါသည်။")
+                step("Invite Code", "Pro ကို အလိုအလျောက် ဖွင့်မရရင် Invite Code ထည့်ပြီး Enable Pro ကို နှိပ်ပါ။ Invite Code မရှိသေးရင် Request Invite Code ကို နှိပ်ပြီး အီးမေးလ် ပို့တောင်းနိုင်ပါတယ်။ ကိုယ်ပိုင် API Key ရှိရင် Invite Code မလိုဘဲ BYOK သုံးနိုင်ပါတယ်။")
                 step("BYOK · Bring Your Own Key", "ကိုယ်ပိုင် API Key သုံးရန် BYOK ကို တို့ပါ။ Provider ရွေး၍ Key ထည့်ပြီး Test Connection ကို နှိပ်ပါ။ ချိတ်ဆက်ပြီးလျှင် Voice Model နှင့် Text Model ရွေးပြီး Use BYOK ကို ဖွင့်ပါ။ နောက်တစ်ကြိမ်တွင် Model ပြောင်းလျှင် အလိုအလျောက် သိမ်းပါမည်။ ကုန်ကျငွေကို သင့် Provider က ကောက်ခံပါမည်။")
                 step(WRITING_PREFERENCES, "Quick Reply၊ Refine နှင့် Translate အတွက် ညွှန်ကြားချက် သီးခြားစီ ရေးထားနိုင်ပါသည်။ သက်ဆိုင်ရာ ညွှန်ကြားချက်ကိုသာ Draft နှင့်အတူ ပို့ပါသည်။ မူလအတိုင်း ပြန်သုံးရန် စာဖျက်ပြီး Save နှိပ်ပါ။")
                 step("လက်ကျန်", "Pro အောက်တွင် ယနေ့ လက်ကျန်ရာခိုင်နှုန်းကို ကြည့်ပါ။ BYOK သုံးလျှင် OpenRouter အတွက်သာ Key လက်ကျန်ကို သိနိုင်ပါသည်။ အကောင့်လက်ကျန်နှင့် ကွာနိုင်ပါသည်။")
@@ -74,7 +77,7 @@ class Help : MBoardActivity() {
             guideRow(DOWNLOADS, R.drawable.ic_help)
         }
         group("Support") {
-            val email = "eimg@fairwayweb.com"
+            val email = SUPPORT_EMAIL
             item(row().apply {
                 weighted(settingRow(email) { external(Intent.ACTION_SENDTO, "mailto:$email") })
                 addView(action("Copy") { copyPrivate(email) }.apply {
@@ -281,9 +284,9 @@ class Help : MBoardActivity() {
                 "It skips composition and suggestion reads in password and private fields. If you start dictation in a private text field, MBoard checks context for insertion and Undo.")
         step("Optional MBoard Pro",
             "Pro starts off. It uses the internet and third-party AI. When you tap Enable Pro, MBoard sends your device’s public key over HTTPS to MBoard in Singapore. If asked for an Invite Code, MBoard sends the code you enter when you confirm. Registration can complete before the microphone prompt. Enabling Pro requires microphone permission and turns on keyboard dictation. " +
-                "To verify this installation, Android Keystore supplies a one-time hardware proof and certificate chain. MBoard checks the app signature and boot state, then discards the proof. The private key stays in Android Keystore. MBoard remembers registration without saving your code. Turning Pro back on or opening Pro settings while enabled checks access and model names without audio or drafts. Unlocked devices repeat hardware verification when turning Pro back on.")
+                "Request Invite Code opens a draft email without your code or API key. You choose whether to send it. For automatic access and ordinary invitations, Android Keystore supplies a one-time hardware proof and certificate chain. MBoard checks the app signature and boot state, then discards the proof. Recovery codes from support skip this hardware check. The unlocked device grant requires a new proof when turning Pro back on. The private key stays in Android Keystore. MBoard remembers registration without saving your code. Turning Pro back on or opening Pro settings while enabled checks access and model names without audio or drafts.")
         step("BYOK",
-            "BYOK uses device proof without an invitation. When you turn on Use BYOK, your inference key is encrypted with Android Keystore outside backups. MBoard receives it over signed HTTPS for validation, quota checks and each online operation. MBoard forwards it in memory to the provider you choose (OpenRouter, Hugging Face, OpenAI or Google Gemini). Your key pays for usage. Opening enabled Pro settings checks usage and available limits. Opening BYOK refreshes the model list with your saved key even if BYOK is off. Replace or remove the key in BYOK. Removal does not revoke it at the provider.")
+            "BYOK registers your public signing key without an Invite Code or hardware verification. When you turn on Use BYOK, your inference key is encrypted with Android Keystore outside backups. MBoard receives it over signed HTTPS for validation, quota checks and each online operation. MBoard forwards it in memory to the provider you choose (OpenRouter, Hugging Face, OpenAI or Google Gemini). Your key pays for usage. Opening enabled Pro settings checks usage and available limits. Opening BYOK refreshes the model list with your saved key even if BYOK is off. Replace or remove the key in BYOK. Removal does not revoke it at the provider.")
         step("What Pro sends",
             "Opening Language Tools does not record or send text. The microphone and ∞ send audio through MBoard to your selected voice model (Free Pro uses ElevenLabs Scribe). Continuous mode sends clips as you speak. " +
                 "Voice Instruction also sends the transcript and active draft for writing. Refine and Translate send the draft and your choice. Quick Reply, changing the relationship and Regenerate send the visible preview and any selected relationship for three suggestions. " +

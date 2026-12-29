@@ -36,7 +36,7 @@ internal fun SetupProOffer(respond: (Boolean) -> Unit) {
                 Spacer(Modifier.width(8.dp))
                 Text("MBoard Pro", style = MaterialTheme.typography.titleMedium, color = colors.primary)
             }
-            Text("မြန်မာနဲ့ အင်္ဂလိပ် ရောပြောပြီး စာရိုက်တာ၊ ဘာသာပြန်တာနဲ့ AI အကူအညီနဲ့ စာရေးတာတွေကို အခမဲ့ သုံးနိုင်ပါတယ်။ အင်တာနက် လိုပါတယ်။",
+            Text("Pro သုံးနိုင်တဲ့ စက်တွေမှာ မြန်မာနဲ့ အင်္ဂလိပ် ရောပြောပြီး စာရိုက်တာ၊ ဘာသာပြန်တာနဲ့ AI အကူအညီနဲ့ စာရေးတာတွေကို အခမဲ့ သုံးနိုင်ပါတယ်။ အင်တာနက် လိုပါတယ်။",
                 Modifier.padding(vertical = 10.dp), color = colors.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyMedium, lineHeight = 25.sp, textAlign = TextAlign.Center)
             Button(onClick = { respond(true) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {

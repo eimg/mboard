@@ -564,7 +564,23 @@ class ProSetup : MBoardActivity() {
         } else if (prefs.managedEnrolled) request() else invitation()
     }
 
-    private fun invitation(message: String = "", needsCode: Boolean = false) {
+    private enum class InviteReason { REQUIRED, VERIFICATION_FAILED }
+
+    private fun requestInvite(reason: InviteReason) {
+        val subject = if (reason == InviteReason.VERIFICATION_FAILED)
+            "MBoard Pro Invite Code request (Android verification failed)"
+        else "MBoard Pro Invite Code request (Android)"
+        val uri = Uri.parse("mailto:$SUPPORT_EMAIL?subject=" + Uri.encode(subject))
+        runCatching { startActivity(Intent(Intent.ACTION_SENDTO, uri)) }.onFailure {
+            AlertDialog.Builder(this).setTitle("Request Invite Code")
+                .setMessage("Invite Code တောင်းရန် ဒီလိပ်စာကို အီးမေးလ် ပို့နိုင်ပါတယ်။\n\n$SUPPORT_EMAIL")
+                .setPositiveButton("Copy Email") { _, _ -> copyPrivate(SUPPORT_EMAIL) }
+                .setNegativeButton("Cancel", null).show()
+        }
+    }
+
+    private fun invitation(message: String = "", reason: InviteReason? = null) {
+        val needsCode = reason != null
         val field = privateInput(48).apply {
             hint = "Invite Code"
             setSingleLine()
@@ -580,10 +596,12 @@ class ProSetup : MBoardActivity() {
                 true
             }
         }
-        val alternative = action(if (needsCode) "Use Your Own API Key" else "Use Invite Code") {
+        var inviteReason = reason ?: InviteReason.REQUIRED
+        val contact = action("Request Invite Code") { requestInvite(inviteReason) }
+        val alternative = action("Use Your Own API Key") {
             dialog?.dismiss()
-            if (needsCode) byokDialog() else invitation(needsCode = true)
-        }.apply { visibility = if (needsCode) View.VISIBLE else View.GONE }
+            byokDialog()
+        }
         val notice = label(message, 15f).apply {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
@@ -591,16 +609,25 @@ class ProSetup : MBoardActivity() {
         val fields = column().apply {
             setPadding(dp(22), dp(8), dp(22), 0)
             isFocusableInTouchMode = true
-            val intro = if (needsCode) "လောလောဆယ် Pro ဖွင့်ရန် Invite Code လိုပါသည်။ Invite Code၊ "
-                        else "Pro ကို အခမဲ့ သုံးနိုင်ပါသည်။ "
-            item(label(intro + "စက်၏ Public Key နှင့် အတည်ပြုချက်ကို MBoard သို့ ပို့ပါမည်။ Pro သုံးချိန်တွင် အသံနှင့် သင်ရွေးချယ်ပို့သော Draft ကို MBoard မှတစ်ဆင့် ပြင်ပ AI ဝန်ဆောင်မှုများသို့ ပို့ပါမည်။", 14f, colors.muted))
+            val intro = when (reason) {
+                InviteReason.VERIFICATION_FAILED -> "ဒီစက်မှာ MBoard Pro ကို အလိုအလျောက် ဖွင့်လို့ မရသေးပါ။ Invite Code ရှိရင် ထည့်ပါ။ မရှိသေးရင် MBoard ကို ဆက်သွယ်တောင်းနိုင်ပါတယ်။"
+                InviteReason.REQUIRED -> "လောလောဆယ် Pro ဖွင့်ရန် Invite Code လိုပါသည်။"
+                null -> "Pro သုံးနိုင်တဲ့ စက်တွေမှာ အခမဲ့ သုံးနိုင်ပါတယ်။"
+            }
+            item(label(intro, 15f))
             if (needsCode) item(field)
-            item(alternative)
             item(row().apply {
                 gravity = Gravity.CENTER_VERTICAL
                 addView(spinner, dp(22), dp(22))
                 weighted(notice, gap = 8)
             })
+            if (needsCode) {
+                item(contact)
+                item(alternative)
+            }
+            val details = if (needsCode) "Invite Code၊ စက်၏ Public Key နှင့် လိုအပ်ပါက အတည်ပြုချက်ကို "
+                          else "စက်၏ Public Key နှင့် အတည်ပြုချက်ကို "
+            item(label(details + "MBoard သို့ ပို့ပါမည်။ Pro သုံးချိန်တွင် အသံနှင့် သင်ရွေးချယ်ပို့သော Draft ကို MBoard မှတစ်ဆင့် ပြင်ပ AI ဝန်ဆောင်မှုများသို့ ပို့ပါမည်။", 14f, colors.muted))
         }
         val sheet = AlertDialog.Builder(this).setTitle("Enable MBoard Pro")
             .setView(ScrollView(this).apply { addView(fields) })
@@ -620,6 +647,7 @@ class ProSetup : MBoardActivity() {
             notice.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
             spinner.visibility = if (busy) View.VISIBLE else View.GONE
             field.isEnabled = !busy
+            contact.isEnabled = !busy
             alternative.isEnabled = !busy
             submit.isEnabled = !busy
             sheet.getButton(AlertDialog.BUTTON_NEGATIVE).isEnabled = !busy
@@ -631,11 +659,11 @@ class ProSetup : MBoardActivity() {
             if (code != null && code.length < 6) return@setOnClickListener showStatus("Invite Code ထည့်ပါ။", false)
             showStatus("ချိတ်ဆက်နေပါသည်…", true)
             request(enroll = { if (code == null) activatePublic() else activate(code) }) { error ->
-                if (!needsCode && error.status == 428) {
+                if (error.status == 422) inviteReason = InviteReason.VERIFICATION_FAILED
+                if (!needsCode && (error.status == 428 || error.status == 422)) {
                     sheet.dismiss()
-                    invitation(needsCode = true)
+                    invitation(reason = inviteReason)
                 } else {
-                    if (!needsCode && error.status == 422) alternative.visibility = View.VISIBLE
                     showStatus(error.explanation, false)
                 }
             }

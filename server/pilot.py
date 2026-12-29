@@ -783,7 +783,7 @@ async def handle(request: Request):
                     return reject(423)
                 if activation.op == "catalog":
                     return {**out, "catalog": await catalog(state)}
-                code, detail = await state.access.personal_register(kid, activation)
+                code, detail = state.access.personal_register(kid, activation)
                 return {**out, **detail} if code == 200 else reject(code)
             except Exception:
                 return reject(503)
