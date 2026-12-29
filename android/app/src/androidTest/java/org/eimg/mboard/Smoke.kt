@@ -14,6 +14,7 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
+import android.text.InputType
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -1145,6 +1146,10 @@ class Smoke : Instrumentation() {
                 awaitResult("Practice window") { activity.hasWindowFocus() }
                 runOnMainSync {
                     if (suite == "editing") {
+                        // Match the editor flags on a Google Keep note.
+                        activity.field.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                            InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT or
+                            InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
                         activity.field.setText("one two\nabc xyz")
                     }
                     if (suite == "store") {

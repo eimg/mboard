@@ -515,7 +515,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
 
     private fun handwriting() {
         val board = surface ?: return
-        if (!active || !rules.assist || !editor.usable) return
+        if (!active || !allowed(ToolbarAction.INK) || !editor.usable) return
         val epoch = editor.epoch
         if (!session.finish()) return
         // finishComposingText can fail or synchronously switch the active editor.
@@ -523,7 +523,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         clearInteractions()
         BurmeseVoice.releaseWarmVoice()
         lateinit var panel: InkPanel
-        fun current() = active && ink === panel && editor.epoch == epoch && rules.assist
+        fun current() = active && ink === panel && editor.epoch == epoch && allowed(ToolbarAction.INK)
         panel = InkPanel(this, handwritingModel, board.palette.muted, ::current, wide = { board.wideToolbar }, insert = { text ->
             if (!current() || !editor.usable) false else {
                 feedback(false)
@@ -620,8 +620,9 @@ internal class Keyboard : InputMethodService(), TouchTarget {
 
     private fun allowed(action: ToolbarAction) = when (action) {
         ToolbarAction.SAVED -> rules.canInsertText
+        ToolbarAction.INK -> rules.canSuggest
         ToolbarAction.TRANSLATE, ToolbarAction.TRANSLATE_NOW, ToolbarAction.READ_ALOUD,
-        ToolbarAction.REFINE, ToolbarAction.INSTRUCTION, ToolbarAction.SUGGEST_REPLIES, ToolbarAction.INK -> rules.assist
+        ToolbarAction.REFINE, ToolbarAction.INSTRUCTION, ToolbarAction.SUGGEST_REPLIES -> rules.assist
         ToolbarAction.EMOJI -> !rules.sensitive && rules.canInsertText
         else -> true
     }
@@ -656,7 +657,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             if (rules.assist) option(R.drawable.ic_language, getString(R.string.translate_title),
                 "ပြော၊ ဘာသာပြန်၊ နားထောင်") { openWorkspace() }
             if (rules.canInsertText) option(R.drawable.ic_saved_text, "Saved Text", "သိမ်းထားသောစာများ") { savedText() }
-            if (rules.assist) option(R.drawable.ic_handwriting, getString(R.string.handwriting_title), action = ::handwriting)
+            if (allowed(ToolbarAction.INK)) option(R.drawable.ic_handwriting, getString(R.string.handwriting_title), action = ::handwriting)
             val floating = surface?.floating
             if (allowed(ToolbarAction.EMOJI)) option(R.drawable.ic_smile, "Emoji", action = ::openEmoji)
             option(R.drawable.ic_edit, "Customize Toolbar") { customize() }

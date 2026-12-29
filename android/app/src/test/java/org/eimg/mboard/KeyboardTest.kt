@@ -145,10 +145,16 @@ class KeyboardTest {
         }
     }
 
+    // Google Keep's note body sets both AUTO_CORRECT and NO_SUGGESTIONS.
+    private val keepNote = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+        InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT or
+        InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+
     @Test fun handwritingSerializesRequestsAndCommitsOnlyTheCurrentChoice() {
         val ink = TestInk()
         service.handwritingModel = ink
-        val field = start(text = "ab")
+        prefs.set("suggest", false)
+        val field = start(keepNote, text = "ab")
         field.setSelection(1)
         layoutKeyboard()
         assertFalse(view.descendants().any { it.contentDescription == "လက်ရေး" })
@@ -260,8 +266,9 @@ class KeyboardTest {
     @Test fun handwritingNeverFollowsFocusAndDoesNotStartInRestrictedFields() {
         val ink = TestInk()
         service.handwritingModel = ink
-        val field = start()
-        tap("Keyboard tools", "လက်ရေး")
+        ToolbarAction.save(prefs, false, listOf(ToolbarAction.INK))
+        val field = start(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_AUTO_COMPLETE)
+        tap("လက်ရေး")
         stroke()
         shadowOf(android.os.Looper.getMainLooper()).idleFor(355, java.util.concurrent.TimeUnit.MILLISECONDS)
         val password = start(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
@@ -277,11 +284,13 @@ class KeyboardTest {
         }
         assertNoHandwriting()
         for (type in listOf(InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
-                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)) {
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI,
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PERSON_NAME,
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_POSTAL_ADDRESS)) {
             start(type)
             assertNoHandwriting()
         }
-        start(options = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)
+        start(keepNote, options = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)
         assertNoHandwriting()
     }
 
@@ -2033,11 +2042,7 @@ class KeyboardTest {
         prefs.set("autoReplace", true)
         WordStore.saveShortcuts(prefs, listOf(Shortcut("hel", "Private expansion")))
         WordStore.record(activity, "Helcanary", null, typed = false, explicit = true)
-        // Google Keep's note body sets both AUTO_CORRECT and NO_SUGGESTIONS.
-        val note = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
-            InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT or
-            InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-        val field = start(note)
+        val field = start(keepNote)
         tap("H", "e", "l")
         awaitSuggestion("Hello")
         assertFalse(view.descendants().any { it.contentDescription == "Helcanary" })
