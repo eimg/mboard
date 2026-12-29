@@ -288,7 +288,7 @@ internal class WorkspacePanel(
 
     fun prepareForDraft(opening: Opening) {
         render()
-        if (opening == Opening.REFINE && online) showStyles()
+        if (opening == Opening.REFINE && online) showStyles(shortcut = true)
     }
 
     fun begin(draft: WorkspaceDraft?, canInsert: Boolean, notice: String? = null,
@@ -315,10 +315,11 @@ internal class WorkspacePanel(
         if (!readable) return
         when (opening) {
             Opening.PREVIEW -> Unit
-            Opening.TRANSLATE -> if (state.text.isNotBlank()) translate()
+            Opening.TRANSLATE -> if (state.text.isNotBlank()) translate(shortcut = true)
             Opening.READ_ALOUD -> if (state.text.isNotBlank()) listen(autoplay = true)
-            Opening.REFINE -> if (state.text.isNotBlank()) chosen?.let(::refine)
-            Opening.INSTRUCTION -> if (canInsert && (draft != null || notice == null)) record(Voice.INSTRUCTION)
+            Opening.REFINE -> if (state.text.isNotBlank() && chosen != null) refine(chosen, shortcut = true)
+            Opening.INSTRUCTION -> if (canInsert && (draft != null || notice == null))
+                record(Voice.INSTRUCTION, shortcut = true)
         }
     }
 
@@ -493,6 +494,27 @@ internal class WorkspacePanel(
 
     // ---- Applying ----
 
+    // Only the first request launched by a toolbar shortcut can apply its
+    // result. Follow-up edits, setup, retries and fallback languages are manual.
+    private fun applyShortcut(): Boolean {
+        val source = state.source
+        if (!pending || locked || !live || !host.current() || state.caution != null ||
+            source !== captured || source?.canReplace == false) return false
+        try {
+            if (source != null) Passage.validate(source.text, SHORT_DRAFT)
+            Passage.validate(state.text, SHORT_DRAFT)
+        } catch (_: Passage.Problem) { return false }
+        if (!host.verified()) {
+            changed()
+        } else if (source == null) {
+            locked = true
+            host.insert(state.text)
+        } else {
+            submitDraft(replace = true)
+        }
+        return true
+    }
+
     private fun commit() {
         if (!editable || !pending) return
         tapFeedback()
@@ -508,6 +530,10 @@ internal class WorkspacePanel(
     private fun apply(replace: Boolean) {
         val source = state.source ?: return
         if (!editable || !pending || row != Row.APPLY || !(if (replace) source.canReplace else source.canAppend)) return
+        submitDraft(replace)
+    }
+
+    private fun submitDraft(replace: Boolean) {
         val text = state.text
         locked = true
         row = Row.EDIT
@@ -581,7 +607,7 @@ internal class WorkspacePanel(
         })
     }
 
-    private fun showStyles() {
+    private fun showStyles(shortcut: Boolean = false) {
         if (choicePage != null) return
         val picker = RefinePicker(context)
         presentChoices(picker)
@@ -593,7 +619,7 @@ internal class WorkspacePanel(
                 pendingStyle = style
             } else {
                 render()
-                if (style != null) refine(style)
+                if (style != null) refine(style, shortcut)
             }
         }
     }
@@ -704,10 +730,10 @@ internal class WorkspacePanel(
         hiddenViews.clear()
     }
 
-    private fun translate() {
+    private fun translate(shortcut: Boolean = false) {
         if (!editable || state.text.isBlank()) return
         tapFeedback()
-        if (online) return refine(PRO_STYLES.getValue(state.target))
+        if (online) return refine(PRO_STYLES.getValue(state.target), shortcut)
         try { ReadingLimit.DRAFT.validate(state.text) } catch (e: Passage.Problem) {
             return render(if (e.oversized) ReadingLimit.DRAFT.message else e.explanation)
         }
@@ -716,10 +742,10 @@ internal class WorkspacePanel(
             state.input == "my" -> Direction(false, state.target)
             state.guessed -> Direction(false, state.target, from = Direction.AUTOMATIC)
             else -> Direction(false, state.target, from = state.input)
-        })
+        }, shortcut = shortcut)
     }
 
-    private fun translateOffline(route: Direction?, remember: Boolean = true) {
+    private fun translateOffline(route: Direction?, remember: Boolean = true, shortcut: Boolean = false) {
         host.freeMemory()
         work(TRANSLATING)
         val token = stage
@@ -745,14 +771,15 @@ internal class WorkspacePanel(
                     val credit = (update.direction ?: route)?.extra == true
                     if (remember && from == "my" && to != "my") Languages.remember(context, Direction(false, to))
                     translated(result, from, to, credit,
-                        if (update.review.uncertain || update.review.retried) update.review.explanation() else null)
+                        if (update.review.uncertain || update.review.retried) update.review.explanation() else null, shortcut)
                 }
             }
         }
         if (token == stage) job = request
     }
 
-    private fun translated(text: String, from: String, to: String, credit: Boolean = false, caution: String? = null) {
+    private fun translated(text: String, from: String, to: String, credit: Boolean = false,
+                           caution: String? = null, shortcut: Boolean = false) {
         if (text.isBlank()) return abort("ဘာသာပြန်၍ မရပါ။ ပြန်စမ်းပါ။")
         stage++
         job = null
@@ -762,6 +789,7 @@ internal class WorkspacePanel(
         val back = from.takeIf { !online || it in PRO_STYLES } ?: if (to == "my") "en" else "my"
         replace(state.copy(text = text, input = to, target = back, guessed = false, translated = true,
             credit = credit, caution = caution))
+        if (shortcut && applyShortcut()) return
         render()
         preview.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_FOCUSED)
     }
@@ -812,7 +840,7 @@ internal class WorkspacePanel(
 
     // ---- Voice ----
 
-    private fun record(key: Voice) {
+    private fun record(key: Voice, shortcut: Boolean = false) {
         capture?.let {
             if (it.finishing) return
             if (it.starting && !online) return abort()
@@ -829,7 +857,7 @@ internal class WorkspacePanel(
         host.freeMemory()
         row = Row.EDIT
         wave.reset()
-        if (online) recordOnline(key) else recordOffline()
+        if (online) recordOnline(key, shortcut) else recordOffline()
     }
 
     private fun recordOffline() {
@@ -870,7 +898,7 @@ internal class WorkspacePanel(
         recorder.start()
     }
 
-    private fun recordOnline(key: Voice) {
+    private fun recordOnline(key: Voice, shortcut: Boolean) {
         lateinit var active: Capture
         lateinit var recorder: ProCapture
         var heard = false
@@ -891,7 +919,7 @@ internal class WorkspacePanel(
                     pendingPreviews.addLast(liveWords)
                     liveWords = ""
                     queue.addLast(audio)
-                    drain(key)
+                    drain(key, shortcut)
                 }
             }
         }, { problem ->
@@ -934,7 +962,7 @@ internal class WorkspacePanel(
         }
     }
 
-    private fun drain(key: Voice) {
+    private fun drain(key: Voice, shortcut: Boolean = false) {
         if (client != null) return
         val audio = queue.removeFirstOrNull() ?: return render()
         val instruction = key == Voice.INSTRUCTION
@@ -954,7 +982,7 @@ internal class WorkspacePanel(
                 text.isEmpty() && instruction && raw.isNotBlank() -> return@send abort("ခဏနေမှ ပြန်ကြိုးစားပါ။")
                 text.isEmpty() -> return@send abort(VoiceUpdate.Problem.NO_TRANSCRIPT)
                 instruction -> {
-                    refined(text, raw)
+                    refined(text, raw, shortcut)
                     return@send
                 }
                 else -> {
@@ -968,7 +996,7 @@ internal class WorkspacePanel(
         }
     }
 
-    private fun refine(style: String) {
+    private fun refine(style: String, shortcut: Boolean = false) {
         if (!online || !editable || state.text.isBlank()) return
         if (!state.text.fitsPro()) return render(PRO_LIMIT)
         val target = PRO_STYLES.entries.firstOrNull { it.value == style }?.key
@@ -997,14 +1025,15 @@ internal class WorkspacePanel(
                 target != null -> {
                     if (state.input == "my" && target != "my")
                         Languages.remember(context, Direction(false, if (target in CHINESE_SCRIPTS) "zh" else target))
-                    if (state.input == target) refined(text, state.transcript) else translated(text, state.input, target)
+                    if (state.input == target) refined(text, state.transcript, shortcut)
+                    else translated(text, state.input, target, shortcut = shortcut)
                 }
-                else -> refined(text, state.transcript)
+                else -> refined(text, state.transcript, shortcut)
             }
         }
     }
 
-    private fun refined(text: String, transcript: String) {
+    private fun refined(text: String, transcript: String, shortcut: Boolean) {
         if (!fits(text)) return abort(previewLimit.message)
         if (text == state.text) {
             state = state.copy(transcript = transcript)
@@ -1012,6 +1041,7 @@ internal class WorkspacePanel(
         }
         val next = state.copy(text = text, transcript = transcript)
         replace(if (state.translated) next else next.directed())
+        if (shortcut && applyShortcut()) return
         render()
     }
 
@@ -1456,6 +1486,7 @@ internal class WorkspacePanel(
     }
 
     private companion object {
+        const val SHORT_DRAFT = 200
         const val IDLE_MS = 15 * 60_000L
         const val TRANSLATING = "ဘာသာပြန်နေသည်…"
         const val WAITING = "ခဏစောင့်ပါ..."

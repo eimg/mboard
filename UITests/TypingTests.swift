@@ -1867,7 +1867,7 @@ final class TypingTests: XCTestCase {
     func testOfflineToolsAndGuides() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-lastMBoardTab", "keyboard"]
+        app.launchArguments = ["-lastMBoardTab", "keyboard", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"]
         app.launch()
         openOfflineTool("openTranslation", in: app)
         let guide = app.buttons["openTranslationGuide"]
@@ -1884,6 +1884,7 @@ final class TypingTests: XCTestCase {
         app.navigationBars["Offline Tools"].buttons.firstMatch.tap()
         visibleChoice("appInformation", in: app.tables.firstMatch).tap()
         let modes = app.buttons["openModesGuide"]
+        if !modes.waitForExistence(timeout: 1) { app.swipeUp() }
         XCTAssertTrue(modes.waitForExistence(timeout: 4))
         if !modes.isHittable { app.swipeUp() }
         modes.tap()
@@ -4386,6 +4387,27 @@ final class TypingTests: XCTestCase {
         XCTAssertFalse(app.buttons["အောက်တွင်ထည့်သွင်းလိုက်ပါပြီ"].exists)
         undo.tap()
         XCTAssertEqual(field.value as? String, original)
+
+        // The direct toolbar action applies the same short translation without review.
+        showTranslationButton()
+        let direct = app.buttons["toolbarTranslateNow"]
+        let customize = !direct.exists
+        if customize {
+            button.press(forDuration: 0.8)
+            app.buttons["toolbarChoice.translateNow"].tap()
+            app.buttons["Close toolbar editor"].tap()
+        }
+        direct.tap()
+        XCTAssertTrue(undo.waitForExistence(timeout: 12))
+        XCTAssertEqual(field.value as? String, output)
+        undo.tap()
+        XCTAssertEqual(field.value as? String, original)
+        if customize {
+            if app.buttons["expandToolbar"].waitForExistence(timeout: 1.5) { app.buttons["expandToolbar"].tap() }
+            direct.press(forDuration: 0.8)
+            app.buttons["toolbarChoice.translate"].tap()
+            app.buttons["Close toolbar editor"].tap()
+        }
     }
 
     func testMissingTranslationModelOffersSetupWithoutEditing() throws {

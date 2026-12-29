@@ -252,6 +252,8 @@ struct ToolbarTranslationGuide: View {
         List {
             BurmeseGuideStep(heading: "Draft ကို ဖွင့်ရန်",
                              detail: Text("စာမရွေးဘဲ စာအဆုံးတွင် တို့ပြီး Language Tools ကို ဖွင့်ပါ။ စာကူးထည့်ရန် Paste ကို နှိပ်ပါ။ မိုက်ကို နှိပ်ပြီး ပြောလျှင် Draft တွင် စာထပ်ဖြည့်ပေးပါမည်။ မူရင်းစာ မပြောင်းသေးပါ။ Paste အတွက် Allow Full Access လိုပါသည်။"))
+            BurmeseGuideStep(heading: "စာတိုများကို အမြန်ပြင်ရန်",
+                             detail: Text("ကီးဘုတ်အပေါ်တန်းမှ Translate၊ Refine သို့မဟုတ် Voice Instruction ကို တိုက်ရိုက်သုံးလျှင် မူရင်းစာနှင့် ရလဒ် နှစ်ခုလုံး စာလုံးရေ ၂၀၀ စီ မကျော်ဘဲ စာအပြည့်အစုံကို စစ်ဆေးနိုင်ပါက အလိုအလျောက် အစားထိုးပေးပါသည်။ အရင်စစ်ကြည့်လိုလျှင် Language Tools ကို ဖွင့်ပြီးမှ သုံးပါ။"))
             BurmeseGuideStep(heading: "ဘာသာပြန်ရန်",
                              detail: Text("ဘယ်ဘက်ရှိ ဘာသာစကားအတိုကောက်ကို တို့ပြီး လိုချင်သော ဘာသာစကားကို ရွေးပါ။ အခြားဘာသာစကားများအတွက် More Languages ကို နှိပ်ပါ။ ညာဘက်ရှိ အပြာရောင် ဘာသာပြန်ပုံကို နှိပ်ပါ။"))
             BurmeseGuideStep(heading: "Offline သို့မဟုတ် Pro",

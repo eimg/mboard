@@ -1031,6 +1031,7 @@ class KeyboardTest {
         var cancels = 0
         @Volatile var uploads = 0
         @Volatile var refinement: Pair<String, String>? = null
+        @Volatile var instructionDraft: String? = null
         val service = org.eimg.mboard.pro.ProService({ context, continuous, level, segment, done ->
             object : org.eimg.mboard.pro.ProCapture(context, continuous, level, segment, done) {
                 override fun start() { segments += segment; draft = checkNotNull(preview); level(40) }
@@ -1046,7 +1047,7 @@ class KeyboardTest {
                 }
                 override fun voice(audio: ByteArray, instruction: Boolean, draft: String): org.json.JSONObject {
                     uploads++
-                    assertEquals("", draft)
+                    if (instruction) instructionDraft = draft else assertEquals("", draft)
                     return answer()
                 }
                 override fun cancel() = Unit
@@ -1631,10 +1632,16 @@ class KeyboardTest {
         layoutStyles()
         assertEquals(0, pro.uploads)
         tap("Proofread")
-        settle { has("Apply changes") }
+        fun checkReplacement(editor: EditText) {
+            settle { editor.selectionStart == 0 }
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(100, java.util.concurrent.TimeUnit.MILLISECONDS)
+            assertEquals("Revised", editor.text.toString())
+            assertFalse((view as Keys).showingPanel)
+            tap("Undo")
+            assertEquals("Original", editor.text.toString())
+        }
+        checkReplacement(field)
         assertEquals("Original" to "Proofread", pro.refinement)
-        tap("Undo", "Close panel")
-        assertEquals("Original", field.text.toString())
         assertTrue(view.descendants().single { it.contentDescription == "Refine, Pro online" }.performLongClick())
         tap("Translate", "Close panel")
         // No selection callback when the host silently swaps a same-length draft.
@@ -1645,10 +1652,9 @@ class KeyboardTest {
         assertEquals(1, pro.uploads)
         field.text.replace(0, field.length(), "Original")
         tap("Translate, Pro online")
-        settle { has("Apply changes") }
+        checkReplacement(field)
         assertEquals("Original", pro.refinement?.first)
         assertNotEquals("Proofread", pro.refinement?.second)
-        tap("Close panel")
         start()
         // Quick Paste offers the earlier clip. Revealing Translate must leave it untouched.
         tap("Show toolbar", "Translate, Pro online")
@@ -1674,6 +1680,66 @@ class KeyboardTest {
         tap("Voice Instruction, Pro online")
         assertEquals(1, pro.segments.size)
         tap("Close panel")
+        val empty = start()
+        if (has("Show toolbar")) tap("Show toolbar")
+        tap("Voice Instruction, Pro online")
+        pro.speak()
+        settle { !(view as Keys).showingPanel }
+        assertEquals("", pro.instructionDraft)
+        assertEquals("Revised", empty.text.toString())
+        tap("Undo")
+        assertEquals("", empty.text.toString())
+        val existing = start(text = "Original")
+        if (has("Show toolbar")) tap("Show toolbar")
+        tap("Voice Instruction, Pro online")
+        pro.speak()
+        checkReplacement(existing)
+        assertEquals("Original", pro.instructionDraft)
+    }
+
+    @Test fun translateShortcutReviewsLongUncertainAndReconstructedDrafts() {
+        ToolbarAction.save(prefs, false, listOf(ToolbarAction.TRANSLATE_NOW))
+        val short = "ကျောင်း".repeat(200)
+        fun check(original: String, result: String, automatic: Boolean = false,
+                  uncertain: Boolean = false, clipped: Boolean = false) {
+            var needsReview = uncertain
+            service.createTranslator = {
+                Translator { _, source, _, report ->
+                    assertEquals(original, source)
+                    report(Status.Result(Translation(result, needsReview, false)))
+                    TranslationJob()
+                }
+            }
+            val field = start(text = original) { host ->
+                if (!clipped) host else object : InputConnectionWrapper(host, false) {
+                    override fun getExtractedText(request: ExtractedTextRequest?, flags: Int) = null
+                }
+            }
+            tap("Translate")
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(150, java.util.concurrent.TimeUnit.MILLISECONDS)
+            if (automatic) {
+                assertEquals(result, field.text.toString())
+                tap("Undo")
+            } else {
+                assertTrue(has("Apply changes"))
+                if (uncertain) {
+                    // Undo returns to the original. The next translation is a panel action.
+                    tap("Undo")
+                    needsReview = false
+                    translate()
+                    shadowOf(android.os.Looper.getMainLooper()).idleFor(150, java.util.concurrent.TimeUnit.MILLISECONDS)
+                    assertTrue(has("Apply changes"))
+                }
+                tap("Close panel")
+            }
+            assertEquals(original, field.text.toString())
+        }
+        check(short, "School", automatic = true)
+        check(short + "!", "School")
+        check("Hello", short, automatic = true)
+        check("Hello", short + "!")
+        check("ကျောင်း", "School", uncertain = true)
+        check("ကျောင်း", "School", clipped = true)
     }
 
     @Test fun workspaceOpensEmptyAndOffersNoEditFromInsideTheText() {

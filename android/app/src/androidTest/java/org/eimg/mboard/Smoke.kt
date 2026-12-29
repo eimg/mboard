@@ -1193,6 +1193,13 @@ class Smoke : Instrumentation() {
                     return@runCatching
                 }
                 if (suite == "review") {
+                    tap("Refine", longPress = true)
+                    tap("Translate")
+                    tap("Close panel")
+                    tap("Translate")
+                    expect("ကျေးဇူးတင်ပါတယ်။")
+                    tap("Undo")
+                    expect("Thank you.")
                     tap("Keyboard tools")
                     tap("Language Tools")
                     tap("Translate to မြန်မာ")

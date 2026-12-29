@@ -1316,6 +1316,7 @@ final class KeyboardViewController: UIInputViewController {
             await self?.localVoice.releaseIfIdle()
         }
         panel.onContext = { anchor.matchesWorkspace($0) }
+        panel.stillEmpty = { [weak self] in empty && self?.fieldIsEmpty == true }
         panel.applyField = { [weak self] text, source, action in
             guard let self, current(), source.anchor == anchor,
                   action == .append || source.canReplace else { return }

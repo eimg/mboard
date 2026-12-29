@@ -858,7 +858,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
                     draft != null -> if (review == null) "စာထည့်ရန် စာအဆုံးတွင် တစ်ချက်တို့ပါ။" else null
                     // A blank surrounding window can be a clipped draft. Only a complete
                     // field can authorize starting Voice Instruction with no source.
-                    whole != null -> null
+                    whole != null && (action != WorkspacePanel.Opening.INSTRUCTION || text.isEmpty()) -> null
                     action != WorkspacePanel.Opening.INSTRUCTION && window != null &&
                         window.collapsed && window.left.isBlank() && window.right.isBlank() -> null
                     else -> "စာမရွေးဘဲ စာအဆုံးတွင် တစ်ချက်တို့ပါ။ စာရိုက်ကွက်က စာအပြည့်အစုံ ဖတ်ခွင့်ပြုရန် လိုပါသည်။"

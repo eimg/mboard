@@ -455,12 +455,18 @@ final class DirectTranslationTests: XCTestCase {
     }
 
     @MainActor func testWorkspaceShortcutsUseOnlyTheVerifiedOpeningDraft() async throws {
-        let field = TranslationField(anchor: ProTestField().context)
+        let field = TranslationField(anchor: HostContext(document: UUID(), before: "Hello", after: "", selection: nil))
         for action in [WorkspacePanel.Opening.refine, .translate] {
             let panel = WorkspacePanel(online: true, fullAccess: true, microphone: false, canInsert: true,
                                        proEnabled: { true }, current: { true }, close: {})
             defer { panel.retire() }
             var requests = [ProRequest]()
+            var applied = [String]()
+            panel.applyField = { result, original, action in
+                XCTAssertEqual(original.anchor, field.anchor)
+                XCTAssertEqual(action, .replace)
+                applied.append(result)
+            }
             panel.writingPreference = { $0.rawValue }
             panel.process = { request in
                 requests.append(request)
@@ -492,17 +498,59 @@ final class DirectTranslationTests: XCTestCase {
             XCTAssertEqual(requests.first?.preference, action == .refine ? "refine" : "translate")
             XCTAssertEqual(requests.first?.draft, field.source)
             XCTAssertEqual(requests.first?.style, action == .refine ? "Proofread" : "မြန်မာ")
+            XCTAssertEqual(applied, ["Revised"])
         }
     }
 
-    @MainActor func testVoiceInstructionShortcutOnlyStartsForAUsableSource() throws {
+    @MainActor func testShortcutReviewBoundaries() async throws {
+        let short = String(repeating: "ကျောင်း", count: 200)
+        for (original, result, complete, automatic) in [
+            (short, "OK", true, true), (short + "!", "OK", true, false),
+            ("Hello", short, true, true), ("Hello", short + "!", true, false),
+            ("Hello", "OK", false, false), ("Hello", "Hello", true, false)
+        ] {
+            let panel = WorkspacePanel(online: true, fullAccess: true, microphone: false, canInsert: true,
+                                       proEnabled: { true }, current: { true }, close: {})
+            defer { panel.retire() }
+            let anchor = HostContext(document: UUID(), before: original, after: nil, selection: nil)
+            var applied = [String]()
+            panel.applyField = { text, _, _ in applied.append(text) }
+            panel.insertText = { _ in XCTFail("Never insert over a draft") }
+            panel.process = { _ in ProReply(text: result) }
+            panel.begin(TranslationField(anchor: anchor, canReplace: complete), opening: .translate)
+            let preview = try XCTUnwrap(descendants(panel).first { $0.accessibilityIdentifier == "proPreview" } as? UILabel)
+            for _ in 0..<80 where applied.isEmpty && preview.accessibilityIdentifier != "translationPreview" {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            XCTAssertEqual(applied, automatic ? [result] : [])
+            if !automatic { XCTAssertEqual(preview.text, result) }
+            if result == short + "!" {
+                // A subsequent short edit belongs to the workspace, even though
+                // the original and the new result both fit the shortcut limit.
+                panel.process = { _ in ProReply(text: "Hi") }
+                let wand = try XCTUnwrap(descendants(panel).first { $0.accessibilityIdentifier == "proRefine" } as? UIButton)
+                wand.sendActions(for: .touchUpInside)
+                try styleButton("Shorter", in: panel).sendActions(for: .touchUpInside)
+                for _ in 0..<80 where preview.text != "Hi" { try await Task.sleep(for: .milliseconds(10)) }
+                XCTAssertEqual(preview.text, "Hi")
+                XCTAssertTrue(applied.isEmpty)
+            }
+        }
+    }
+
+    @MainActor func testVoiceInstructionShortcutOnlyStartsForAUsableSource() async throws {
         for (empty, unreadable) in [(true, false), (false, false), (false, true)] {
             let mic = DictationCaptureFixture()
             let panel = WorkspacePanel(online: true, fullAccess: true, microphone: true, canInsert: true,
                                        proEnabled: { true }, current: { true }, capture: mic, close: {})
             if !empty { panel.prepareForDraft(opening: .instruction) }
             XCTAssertTrue(mic.stopped)
-            let field = TranslationField(anchor: ProTestField().context)
+            let field = TranslationField(anchor: HostContext(document: UUID(), before: "Hi", after: nil, selection: nil))
+            var edits = [String]()
+            panel.stillEmpty = { empty }
+            panel.insertText = { edits.append("insert " + $0) }
+            panel.applyField = { text, _, _ in edits.append("replace " + text) }
+            panel.process = { _ in ProReply(text: "Hello") }
             panel.begin(empty || unreadable ? nil : field, notice: unreadable ? "Unavailable" : nil,
                         opening: .instruction, retryRead: unreadable)
             XCTAssertEqual(mic.stopped, unreadable)
@@ -516,6 +564,11 @@ final class DirectTranslationTests: XCTestCase {
                 XCTAssertEqual(retried, .preview)
                 panel.begin(field, opening: try XCTUnwrap(retried))
                 XCTAssertTrue(mic.stopped)
+            } else {
+                mic.speech()
+                mic.onAudio?(Data(count: 56_000), 0)
+                for _ in 0..<80 where edits.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+                XCTAssertEqual(edits, [empty ? "insert Hello" : "replace Hello"])
             }
             panel.retire()
             XCTAssertTrue(mic.stopped)

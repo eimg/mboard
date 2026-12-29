@@ -14,11 +14,13 @@ In both Pro and Offline modes, toolbar dictation stops after about 1.7 seconds o
 
 The panel appears before MBoard reads the draft. Close remains available during loading. Opening **Language Tools** by itself only previews the draft.
 
-The default **Refine** wand opens a style picker in Pro. Choose a style to preview the result, or tap Back to see the draft without sending it. Swipe left or tap the page dots for nine more styles. Hold any shortcut to customize the toolbar. **Translate** immediately uses the suggested language, sending the verified draft online in Pro Mode. **Read Aloud** starts playback. With an empty field, these shortcuts and Refine briefly suggest typing first. Open **Language Tools** to paste or dictate. **Voice Instruction** starts recording so you can describe an edit or ask for new text in an empty field. Refine and Voice Instruction stay dimmed offline. Review changes before applying them.
+The default **Refine** wand opens a style picker in Pro. Choose a style to rewrite the draft, or tap Back to see the draft without sending it. Swipe left or tap the page dots for nine more styles. Hold any shortcut to customize the toolbar. **Translate** immediately uses the suggested language, sending the verified draft online in Pro Mode. **Read Aloud** starts playback. With an empty field, these shortcuts and Refine briefly suggest typing first. Open **Language Tools** to paste or dictate. **Voice Instruction** starts recording so you can describe an edit or ask for new text in an empty field. Refine and Voice Instruction stay dimmed offline.
+
+**For short messages**, use Translate, Refine or Voice Instruction directly from the toolbar. Leave the cursor at the end without selecting text. MBoard automatically replaces the whole draft when it can verify the original and both the draft and result are at most 200 written units each. Voice Instruction can also insert a short result into an empty field. Longer texts and drafts that cannot be safely replaced open for review. Check the result before sending. Tap **Undo** when available to restore the original. For a preview every time, open **Language Tools** first.
 
 ### Refine
 
-The toolbar wand and the wand inside Language Tools use the same temporary page. It covers the draft while you choose. Back returns to the preview. Choosing a style returns to the preview and starts one request once the draft is ready.
+The toolbar wand and the wand inside Language Tools use the same temporary page. It covers the draft while you choose. Back returns to the preview. Choosing a style starts one request once the draft is ready. The wand inside Language Tools always shows the result for review.
 
 | | | |
 | --- | --- | --- |

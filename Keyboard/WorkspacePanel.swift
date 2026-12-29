@@ -97,6 +97,7 @@ final class WorkspacePanel: KeyboardToolPanel {
     var prepareSpeech: () async -> Void = {}
     var readDraft: ((Opening) -> Void)?
     var insertText: ((String) -> Void)?
+    var stillEmpty: () -> Bool = { false }
     var applyField: ((String, TranslationField, TranslationAction) -> Void)?
 
     private var queue: [Data] = []
@@ -122,6 +123,7 @@ final class WorkspacePanel: KeyboardToolPanel {
         try await Transcriber.shared.syllables(in: $0, keepLoaded: $1)
     }
     private var phrase = UUID()
+    private var instructionShortcut: UUID?
     private var mode: String?
     private struct Snapshot {
         let draft: String
@@ -413,7 +415,7 @@ final class WorkspacePanel: KeyboardToolPanel {
         timeout?.invalidate()
         loadingDraft = true
         render()
-        if opening == .refine && online { showStyles() }
+        if opening == .refine && online { showStyles(shortcut: true) }
         loadingIndicator = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(150))
             guard let self, !Task.isCancelled, loadingDraft else { return }
@@ -456,14 +458,14 @@ final class WorkspacePanel: KeyboardToolPanel {
         guard valid else { return }
         if opening == .instruction {
             // A confirmed empty field can start a new message. An unreadable field cannot.
-            if field != nil || (notice == nil && canInsert) { instruct() }
+            if field != nil || (notice == nil && canInsert) { record("instruction", shortcut: true) }
             return
         }
         guard field != nil, !draft.isEmpty else { return }
         switch opening {
-        case .translate: translateDraft()
+        case .translate: startTranslation(shortcut: true)
         case .readAloud: listen()
-        case .refine: if let chosen { run("style", style: chosen) }
+        case .refine: if let chosen { run("style", style: chosen, shortcut: true) }
         case .preview, .instruction: break
         }
     }
@@ -877,6 +879,26 @@ final class WorkspacePanel: KeyboardToolPanel {
         render()
     }
 
+    // Only the opening action carries this permission. A retry or another
+    // operation on the preview always uses the manual controls.
+    private func applyShortcut() -> Bool {
+        let limit = 200
+        guard valid, idle, pending, !pasted, !inspecting, !draft.utf8.contains(0),
+              TranslationDraft.writtenCount(draft, limit: limit) != nil else { return false }
+        if let source {
+            guard source.canReplace, source.anchor.selection?.isEmpty != false,
+                  source.anchor.after?.isEmpty != false,
+                  source.anchor.before?.utf8.elementsEqual(source.source.utf8) == true,
+                  TranslationDraft.writtenCount(source.source, limit: limit) != nil,
+                  let applyField else { return false }
+            applyField(draft, source, .replace)
+        } else {
+            guard captured == nil, canInsert, stillEmpty(), let insertText else { return false }
+            insertText(draft)
+        }
+        return true
+    }
+
     @objc private func insert() {
         guard valid, idle, !inspecting, pending, applyRow == nil else { return }
         pasteRequest.cancel()
@@ -989,7 +1011,7 @@ final class WorkspacePanel: KeyboardToolPanel {
     @objc private func keepListening() { record("continuous") }
     @objc private func dictate() { record("dictate") }
     @objc private func instruct() { record("instruction") }
-    private func record(_ kind: String) {
+    private func record(_ kind: String, shortcut: Bool = false) {
         guard microphone else { return }
         if let local {
             if local.phase == .starting { abort(nil) }
@@ -1005,6 +1027,7 @@ final class WorkspacePanel: KeyboardToolPanel {
         previewingInstruction = kind == "instruction"
         mode = kind
         phrase = UUID()
+        instructionShortcut = shortcut ? phrase : nil
         pcm = Data()
         spoken = 0
         silence = 0
@@ -1194,6 +1217,7 @@ final class WorkspacePanel: KeyboardToolPanel {
     private func finish(_ error: String? = nil) {
         guard let kind = mode else { return }
         guard valid, error == nil else { abort(error ?? "Recording cancelled."); return }
+        let shortcut = instructionShortcut == phrase
         mode = nil
         phrase = UUID()
         capture.detach()
@@ -1208,10 +1232,10 @@ final class WorkspacePanel: KeyboardToolPanel {
         guard spoken >= 3840 else { abort(SpeechProblem.insufficientSpeech.message); return }
         pendingPreviews.append(partial)
         partial = ""
-        run(kind, audio: audio)
+        run(kind, audio: audio, shortcut: shortcut)
     }
 
-    private func run(_ op: String, audio: Data? = nil, style: String? = nil) {
+    private func run(_ op: String, audio: Data? = nil, style: String? = nil, shortcut: Bool = false) {
         guard online, stage == nil else { return }
         guard op == "dictate" || draft.unicodeScalars.count <= ProConnection.maximumScalars else { render("Pro accepts up to 10,000 characters."); return }
         guard valid, job == nil, (mode == nil || mode == "continuous"), !inspecting else { render("Text changed. Reopen Language Tools."); return }
@@ -1267,7 +1291,7 @@ final class WorkspacePanel: KeyboardToolPanel {
                     return
                 }
                 if let destination {
-                    acceptTranslation(result, language: destination)
+                    acceptTranslation(result, language: destination, shortcut: shortcut)
                     return
                 }
                 if refining && result == draft {
@@ -1276,6 +1300,7 @@ final class WorkspacePanel: KeyboardToolPanel {
                     return
                 }
                 updateDraft(result, raw: reply.raw, preserveLanguage: op != "dictate" && translated)
+                if shortcut && applyShortcut() { return }
                 drain()
             } catch {
                 guard let self, !Task.isCancelled else { return }
@@ -1458,7 +1483,7 @@ extension WorkspacePanel {
         addSubview(picker)
     }
 
-    private func showStyles() {
+    private func showStyles(shortcut: Bool = false) {
         guard choicePage == nil else { return }
         let picker = RefinePicker()
         presentChoices(picker)
@@ -1471,12 +1496,14 @@ extension WorkspacePanel {
             }
             guard valid, online, idle, !inspecting else { return }
             render()
-            if let style { run("style", style: style) }
+            if let style { run("style", style: style, shortcut: shortcut) }
         }
         UIAccessibility.post(notification: .screenChanged, argument: picker.heading)
     }
 
-    @objc private func translateDraft() {
+    @objc private func translateDraft() { startTranslation(shortcut: false) }
+
+    private func startTranslation(shortcut: Bool) {
         if translating {
             if translatingOnline { abort(nil) } else { goBack() }
             return
@@ -1487,17 +1514,19 @@ extension WorkspacePanel {
                 render("Pro accepts up to 10,000 characters.")
                 return
             }
-            run("style", style: style)
+            run("style", style: style, shortcut: shortcut)
             return
         }
         guard !TranslationDraft.oversized(draft) else { render(ReadingLimit.draft.message); return }
         let current = stageGuard()
         let player = ReadAloud(host: self)
         voice = player
+        var automatic = shortcut
         let ui = WorkspaceTranslationUI(target: target,
             back: { [weak self] in if current() { self?.goBack() } },
             asking: { [weak self] asking in
                 guard let self, current(), translationPrompt != asking else { return }
+                if asking { automatic = false }
                 translationPrompt = asking
                 translationFooterBottom?.constant = asking ? controlsHeight : 0
                 controls.isHidden = asking
@@ -1507,13 +1536,13 @@ extension WorkspacePanel {
             complete: { [weak self] text, language in
                 guard let self, current() else { return }
                 clearStage()
-                acceptTranslation(text, language: language)
+                acceptTranslation(text, language: language, shortcut: automatic && language == target)
             })
         presentStage(WorkspaceTranslation(text: draft, from: input, ui: ui, voice: player,
             fullAccess: fullAccess, current: current, prepare: prepareSpeech))
     }
 
-    private func acceptTranslation(_ text: String, language: TranslationTarget) {
+    private func acceptTranslation(_ text: String, language: TranslationTarget, shortcut: Bool) {
         guard valid else { return }
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             render("Translation unavailable.")
@@ -1529,6 +1558,7 @@ extension WorkspacePanel {
         input = language
         let reverse = previous != language && (!online || Self.proTargets[previous] != nil)
         target = reverse ? previous : (language == CopiedTextLanguage.burmese ? .english : CopiedTextLanguage.burmese)
+        if shortcut && applyShortcut() { return }
         render()
         UIAccessibility.post(notification: .screenChanged, argument: preview)
     }
