@@ -1202,6 +1202,8 @@ class Smoke : Instrumentation() {
                     tap("Translate")
                     tap("Close panel")
                     tap("Translate")
+                    expect("Thank you.")
+                    tap("မြန်မာ")
                     expect("ကျေးဇူးတင်ပါတယ်။")
                     tap("Undo")
                     expect("Thank you.")
@@ -1209,15 +1211,6 @@ class Smoke : Instrumentation() {
                     tap("Language Tools")
                     tap("Translate to မြန်မာ")
                     tap("Apply changes")
-                    tap("Add below")
-                    expect("Thank you.\n\nကျေးဇူးတင်ပါတယ်။")
-                    tap("Undo")
-                    expect("Thank you.")
-                    tap("Keyboard tools")
-                    tap("Language Tools")
-                    tap("Translate to မြန်မာ")
-                    tap("Apply changes")
-                    tap("Replace")
                     expect("ကျေးဇူးတင်ပါတယ်။")
                     tap("Undo")
                     expect("Thank you.")
@@ -1240,11 +1233,10 @@ class Smoke : Instrumentation() {
                     }
                     expect(source)
                     tap("Apply changes")
-                    tap("Add below")
-                    awaitResult("English preview was not appended") {
+                    awaitResult("English preview was not applied") {
                         var text = ""
                         runOnMainSync { text = activity.field.text.toString() }
-                        text.startsWith(source + "\n\n") && text.contains("thank", ignoreCase = true)
+                        !text.contains(source) && text.contains("thank", ignoreCase = true)
                     }
                     tap("Undo")
                     expect(source)
@@ -1337,6 +1329,11 @@ class Smoke : Instrumentation() {
                     tap("Read Aloud")
                     tap("Close panel")
                     tap("Read Aloud")
+                    awaitResult("Empty Read Aloud shortcut") {
+                        uiAutomation.windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+                            ?.root?.findAccessibilityNodeInfosByText("Paste & Listen")?.isNotEmpty() == true
+                    }
+                    tap("Close panel")
                     tap("က")
                     expect("က")
                     tap("Delete")
@@ -1371,7 +1368,6 @@ class Smoke : Instrumentation() {
                     expect("3+4=")
                     tap("Show toolbar")
                     tap("Read Aloud")
-                    tap("Back to editing")
                     tap("Close panel")
                     expect("3+4=")
                     tap("Language Tools")

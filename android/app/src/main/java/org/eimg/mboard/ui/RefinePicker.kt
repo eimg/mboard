@@ -12,7 +12,7 @@ import androidx.viewpager.widget.ViewPager
 import org.eimg.mboard.R
 
 /** The draft stays mounted, with its scroll position intact, behind this temporary page. */
-internal class RefinePicker(context: Context) : LinearLayout(context) {
+internal class RefinePicker(context: Context, shortcut: Boolean = false) : LinearLayout(context) {
     var choose: (String?) -> Unit = {}
     private val pager = ViewPager(context)
     private val title = context.column()
@@ -21,7 +21,7 @@ internal class RefinePicker(context: Context) : LinearLayout(context) {
     init {
         orientation = VERTICAL
         val header = context.row()
-        header.addView(context.iconButton(R.drawable.ic_back, "Back to Language Tools") { choose(null) }, context.dp(48), -1)
+        header.addView(context.choiceExit(shortcut) { choose(null) }, context.dp(48), -1)
         title.gravity = Gravity.CENTER
         title.addView(context.label("Refine", 17f, context.colors.ink, true).apply {
             includeFontPadding = false

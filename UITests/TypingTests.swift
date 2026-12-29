@@ -464,7 +464,6 @@ final class TypingTests: XCTestCase {
         XCTAssertFalse(failed.exists)
         XCTAssertTrue(preview.exists, safari.debugDescription)
         XCTAssertEqual(field.value as? String, original)
-        safari.buttons["proInsert"].tap()
         return (safari, field, preview)
     }
 
@@ -472,8 +471,7 @@ final class TypingTests: XCTestCase {
         let original = "ဒီနေ့ ရုံးမသွားဘူး။"
         let (safari, field, preview) = try previewSafariDraft(original)
         let output = preview.label
-        XCTAssertTrue(safari.buttons["replaceTranslation"].exists)
-        safari.buttons["replaceTranslation"].tap()
+        safari.buttons["proInsert"].tap()
         let undo = safari.buttons["speechPreview"]
         XCTAssertTrue(undo.waitForExistence(timeout: 5))
         XCTAssertEqual(field.value as? String, output)
@@ -485,7 +483,6 @@ final class TypingTests: XCTestCase {
         translateDraft(in: safari)
         XCTAssertTrue(preview.waitForExistence(timeout: 15))
         safari.buttons["proInsert"].tap()
-        safari.buttons["replaceTranslation"].tap()
         XCTAssertTrue(safari.buttons["အစားထိုး၍ မရပါ။ မူရင်းစာကို စစ်ဆေးပါ"].waitForExistence(timeout: 5))
         XCTAssertEqual(restricted.value as? String, original)
         XCTAssertFalse(safari.buttons["Undo"].exists)
@@ -495,6 +492,7 @@ final class TypingTests: XCTestCase {
         let (original, output) = longDraft(2_000)
         let (safari, field, preview) = try previewSafariDraft(original)
         XCTAssertEqual(preview.label, output)
+        safari.buttons["proInsert"].tap()
         XCTAssertTrue(safari.buttons["replaceTranslation"].exists)
         safari.buttons["appendTranslation"].tap()
         let added = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", original + "\n\n" + output), object: field)
@@ -2374,10 +2372,8 @@ final class TypingTests: XCTestCase {
         }
         checkPro()
         app.buttons["toolbarRefine"].tap()
-        let notice = app.buttons["speechPreview"]
-        XCTAssertTrue(notice.waitForExistence(timeout: 1))
-        XCTAssertFalse(notice.isEnabled)
-        XCTAssertFalse(app.buttons["cancelTranslation"].exists)
+        XCTAssertTrue(app.buttons["shortcutPaste"].waitForExistence(timeout: 3))
+        app.buttons["shortcutClose"].tap()
         XCTAssertTrue(translate.waitForExistence(timeout: 4))
         // A drag away cancels before recording starts.
         mic.press(forDuration: 0.8, thenDragTo: field)
@@ -2443,6 +2439,8 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue(casual.waitForExistence(timeout: 3))
         XCTAssertTrue(casual.isHittable)
         app.buttons["refineBack"].tap()
+        XCTAssertTrue(translate.waitForExistence(timeout: 3))
+        translate.tap()
         waitForDraft(in: app)
         XCTAssertEqual(app.staticTexts["proPreview"].label, draft)
         XCTAssertTrue(continuous.exists)
@@ -4279,7 +4277,6 @@ final class TypingTests: XCTestCase {
             XCTAssertEqual(field.value as? String, source)
             if cycle.isMultiple(of: 3) {
                 app.buttons["proInsert"].tap()
-                app.buttons["replaceTranslation"].tap()
                 let undo = app.buttons["Undo"]
                 if !undo.exists { XCTAssertTrue(undo.waitForExistence(timeout: 5)) }
                 XCTAssertEqual(field.value as? String, english)
@@ -4303,15 +4300,54 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue(preview.waitForExistence(timeout: 12))
         XCTAssertEqual(preview.label, english)
         app.buttons["proInsert"].tap()
-        app.buttons["appendTranslation"].tap()
-        checkAddedNotice(app)
+        XCTAssertTrue(key.waitForExistence(timeout: 5))
         key.tap()
-        XCTAssertEqual(field.value as? String, source + "\n\n" + english + "က")
+        XCTAssertEqual(field.value as? String, english + "က")
     }
 
     func restoreOriginalDraft(in app: XCUIApplication) {
         app.buttons["workspaceMore"].tap()
         visibleMenuItem("Restore Original Draft", in: app).tap()
+    }
+
+    func testTranslateShortcutClosesToTypingAndPickerReturnsToPreview() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        let source = "ကျောင်းသို့ သွားကြမယ်။"
+        app.launchArguments = ["-lastMBoardTab", "keyboard"]
+        app.launchEnvironment["MBOARD_TRANSLATION_FIXTURE"] = source
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("Burmese", in: app)
+        let tools = app.buttons["toolbarTranslate"]
+        let direct = app.buttons["toolbarTranslateNow"]
+        let customize = !direct.exists
+        if customize {
+            tools.press(forDuration: 0.8)
+            app.buttons["toolbarChoice.translateNow"].tap()
+            app.buttons["Close toolbar editor"].tap()
+        }
+        direct.tap()
+        XCTAssertTrue(app.buttons["language.en"].waitForExistence(timeout: 5))
+        XCTAssertEqual(field.value as? String, source)
+        let exit = app.buttons["targetBack"]
+        XCTAssertEqual(exit.label, "Close")
+        exit.tap()
+        XCTAssertTrue(app.buttons["key.က"].waitForExistence(timeout: 4))
+        if customize {
+            direct.press(forDuration: 0.8)
+            app.buttons["toolbarChoice.translate"].tap()
+            app.buttons["Close toolbar editor"].tap()
+        }
+        tools.tap()
+        waitForDraft(in: app)
+        app.buttons["translationLanguage"].tap()
+        XCTAssertEqual(exit.label, "Back to Language Tools")
+        exit.tap()
+        XCTAssertEqual(app.staticTexts["proPreview"].label, source)
+        app.buttons["cancelTranslation"].tap()
+        XCTAssertEqual(field.value as? String, source)
     }
 
     func testDirectTranslationReviewReplaceAndUndo() throws {
@@ -4343,13 +4379,10 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue(picker.waitForExistence(timeout: 6))
         XCTAssertFalse(app.buttons["proInsert"].exists)
         picker.tap()
-        visibleMenuItem("From ", in: app).tap()
+        app.buttons["sourceLanguage"].tap()
         visibleMenuItem("မြန်မာ", in: app).tap()
-        picker.tap()
-        visibleMenuItem("English", in: app).tap()
-        XCTAssertTrue(app.buttons["workspaceTranslate"].isHittable)
         XCTAssertFalse(app.staticTexts["translationPreview"].exists)
-        app.buttons["workspaceTranslate"].tap()
+        app.buttons["language.en"].tap()
         let preview = app.staticTexts["translationPreview"]
         XCTAssertTrue(preview.waitForExistence(timeout: 12), app.debugDescription)
         let output = preview.label
@@ -4362,15 +4395,6 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue((picker.value as? String)?.hasPrefix("English to ") == true)
         XCTAssertFalse(app.buttons["replaceTranslation"].exists)
         let apply = app.buttons["proInsert"]
-        apply.tap()
-        for id in ["workspaceBack", "appendTranslation", "replaceTranslation"] {
-            let key = app.buttons[id]
-            XCTAssertTrue(key.isHittable)
-            XCTAssertGreaterThanOrEqual(key.frame.height, 44)
-        }
-        XCTAssertEqual(preview.label, output)
-        app.buttons["workspaceBack"].tap()
-        XCTAssertTrue(app.buttons["workspaceTranslate"].isHittable)
         restoreOriginalDraft(in: app)
         XCTAssertEqual(app.staticTexts["proPreview"].label, original)
         XCTAssertFalse(app.buttons["proRefine"].isEnabled)
@@ -4379,7 +4403,6 @@ final class TypingTests: XCTestCase {
         XCTAssertEqual(preview.label, output)
         XCTAssertTrue((picker.value as? String)?.hasPrefix("English to ") == true)
         apply.tap()
-        app.buttons["replaceTranslation"].tap()
         let undo = app.buttons["speechPreview"]
         XCTAssertTrue(undo.waitForExistence(timeout: 5))
         XCTAssertEqual(field.value as? String, output)
@@ -4398,6 +4421,9 @@ final class TypingTests: XCTestCase {
             app.buttons["Close toolbar editor"].tap()
         }
         direct.tap()
+        XCTAssertTrue(app.buttons["language.en"].waitForExistence(timeout: 4))
+        XCTAssertEqual(field.value as? String, original)
+        app.buttons["language.en"].tap()
         XCTAssertTrue(undo.waitForExistence(timeout: 12))
         XCTAssertEqual(field.value as? String, output)
         undo.tap()

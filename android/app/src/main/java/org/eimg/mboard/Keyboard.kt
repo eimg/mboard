@@ -797,11 +797,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         val initial = if (opening == WorkspacePanel.Opening.PREVIEW) null else editor.read(64)
         if (!active || !rules.assist || editor.epoch != epoch || !editor.usable ||
             start != selectionStart || end != selectionEnd) return
-        if (initial != null && initial.atEnd && initial.position == 0 && initial.left.isEmpty() &&
-            opening != WorkspacePanel.Opening.INSTRUCTION && opening != WorkspacePanel.Opening.SUGGEST_REPLIES) {
-            showToolbarNotice("အရင်ဆုံး စာရိုက်ပါ။", duration = 2000)
-            return
-        }
+        val empty = initial != null && initial.atEnd && initial.position == 0 && initial.left.isEmpty()
         val action = if (initial == null) WorkspacePanel.Opening.PREVIEW else opening
         val online = proAllowed()
         val proSession = prefs.proSession
@@ -832,7 +828,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         panel = WorkspacePanel(this, online, ::dismiss, host, onlineDotColor = (surface?.palette ?: panelPalette).onlineDotColor)
         showPanel(panel) ?: return
         anchored = initial
-        panel.prepareForDraft(action)
+        panel.prepareForDraft(if (empty) WorkspacePanel.Opening.PREVIEW else action)
         // Post from the frame callback so the panel draws before any whole-field reads.
         Choreographer.getInstance().postFrameCallback {
             main.post {
@@ -865,7 +861,8 @@ internal class Keyboard : InputMethodService(), TouchTarget {
                         window.collapsed && window.left.isBlank() && window.right.isBlank() -> null
                     else -> "စာမရွေးဘဲ စာအဆုံးတွင် တစ်ချက်တို့ပါ။ စာရိုက်ကွက်က စာအပြည့်အစုံ ဖတ်ခွင့်ပြုရန် လိုပါသည်။"
                 }
-                panel.begin(draft, window?.collapsed == true, notice, action, readable = window != null)
+                panel.begin(draft, window?.collapsed == true, notice, action, readable = window != null,
+                    empty = whole != null && text.isEmpty())
             }
         }
     }
@@ -874,7 +871,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         savedAudio.reader?.releaseReaderResources() ?: BurmeseVoice.releaseWarmVoice()
     }
 
-    private fun showToolbarNotice(message: String, setup: Boolean = false, duration: Long = 0) {
+    private fun showToolbarNotice(message: String, setup: Boolean = false) {
         closePanel()
         voiceNotice = label(message, 14f, surface?.palette?.ink ?: panelPalette.ink).apply {
             setPadding(dp(5), 0, dp(5), 0)
@@ -896,15 +893,6 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             }
         }
         toolbar()
-        if (duration > 0) {
-            val notice = voiceNotice
-            main.postDelayed({
-                if (active && voiceNotice === notice) {
-                    voiceNotice = null
-                    toolbar()
-                }
-            }, duration)
-        }
     }
 
     private fun proAllowed() = rules.assist && prefs.proEnabled && voiceAllowed()

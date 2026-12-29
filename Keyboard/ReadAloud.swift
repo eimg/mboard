@@ -1180,6 +1180,7 @@ struct SpeechControls: View {
     let prepare: () async -> Void
     let limit: ReadingLimit
     let writable: Bool
+    var shortcut = false
     let back: () -> Void
     let notice: (String?) -> Void
     @State private var saveError: String?
@@ -1194,9 +1195,11 @@ struct SpeechControls: View {
         let message = saveError ?? (needsVoice ? voiceHint :
             (!voice.active && !voice.status.isEmpty ? voice.status : nil))
         HStack(spacing: 8) {
-            Button(action: back) {
-                Label("Back to editing", systemImage: "chevron.left")
-            }.buttonStyle(SpeechIconStyle()).accessibilityIdentifier("workspaceBack")
+            if !shortcut {
+                Button(action: back) {
+                    Label("Back to editing", systemImage: "chevron.left")
+                }.buttonStyle(SpeechIconStyle()).accessibilityIdentifier("workspaceBack")
+            }
             if needsVoice && writable {
                 Button("Choose Voice") {
                     guard current() else { return }

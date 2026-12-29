@@ -59,6 +59,7 @@ final class WorkspacePanel: KeyboardToolPanel {
     private enum Actions { case empty, draft, pending }
     private var actions = Actions.empty
     private var listening = false
+    private var directPlayback = false
     private var input: TranslationTarget = .english
     private var target = CopiedTextLanguage.burmese
     private var catalog = TranslationLanguages(supported: [])
@@ -80,6 +81,7 @@ final class WorkspacePanel: KeyboardToolPanel {
     enum Opening { case preview, translate, readAloud, refine, instruction, suggestReplies }
     private var workspaceViews = [UIView]()
     private var choicePage: UIView?
+    private var refreshTargets: (() -> Void)?
     private var pendingStyle: String?
     private(set) var loadingDraft = false
     private var pendingPaste: (items: [NSItemProvider], change: Int)?
@@ -97,7 +99,7 @@ final class WorkspacePanel: KeyboardToolPanel {
     var prepareSpeech: () async -> Void = {}
     var readDraft: ((Opening) -> Void)?
     var insertText: ((String) -> Void)?
-    var replyPasteItems: () -> [NSItemProvider] = { UIPasteboard.general.itemProviders }
+    var shortcutPasteItems: () -> [NSItemProvider] = { UIPasteboard.general.itemProviders }
     var stillEmpty: () -> Bool = { false }
     var applyField: ((String, TranslationField, TranslationAction) -> Void)?
 
@@ -213,8 +215,7 @@ final class WorkspacePanel: KeyboardToolPanel {
         languages.configuration = .plain()
         languages.accessibilityIdentifier = "translationLanguage"
         languages.accessibilityLabel = "Choose language"
-        languages.showsMenuAsPrimaryAction = true
-        languages.preferredMenuElementOrder = .fixed
+        languages.addAction(UIAction { [weak self] _ in self?.showTargets(shortcut: false) }, for: .touchUpInside)
         languageTitle.font = .systemFont(ofSize: 16, weight: .medium)
         languageTitle.adjustsFontSizeToFitWidth = true
         languageTitle.minimumScaleFactor = 0.68
@@ -462,20 +463,25 @@ final class WorkspacePanel: KeyboardToolPanel {
             if field != nil || (notice == nil && canInsert) { record("instruction", shortcut: true) }
             return
         }
-        if opening == .suggestReplies && online {
-            if draft.contains(where: { !$0.isWhitespace }) {
-                run("style", style: Self.quickReply, shortcut: true)
+        guard opening != .preview else { return }
+        if draft.contains(where: { !$0.isWhitespace }) {
+            if opening == .refine, let chosen {
+                run("style", style: chosen, shortcut: true)
             } else {
-                showReplyPaste()
+                startShortcut(opening)
             }
-            return
+        } else if fullAccess && (notice == nil || opening == .suggestReplies) {
+            showPaste(opening)
         }
-        guard field != nil, !draft.isEmpty else { return }
+    }
+
+    private func startShortcut(_ opening: Opening) {
         switch opening {
-        case .translate: startTranslation(shortcut: true)
-        case .readAloud: listen()
-        case .refine: if let chosen { run("style", style: chosen, shortcut: true) }
-        case .preview, .instruction, .suggestReplies: break
+        case .translate: showTargets(shortcut: true)
+        case .readAloud: read(draft, language: playbackLanguage, autoplay: true, shortcut: true)
+        case .refine: if online { showStyles(shortcut: true) }
+        case .suggestReplies: if online { run("style", style: Self.quickReply, shortcut: true) }
+        case .preview, .instruction: break
         }
     }
 
@@ -485,7 +491,7 @@ final class WorkspacePanel: KeyboardToolPanel {
             let available = await TranslationLanguages.load()
             guard let self, !Task.isCancelled, valid else { return }
             catalog = available
-            updateLanguages()
+            refreshTargets?()
         }
     }
 
@@ -686,7 +692,7 @@ final class WorkspacePanel: KeyboardToolPanel {
         speaker.menu = idle && speaker.isEnabled ? playbackMenu() : nil
         speaker.configuration?.baseForegroundColor = listening ? .systemBlue : .label
         speaker.configuration?.image = UIImage(systemName: listening ? "speaker.wave.2.fill" : "speaker.wave.2")
-        speaker.accessibilityLabel = listening ? "Stop playback and return to editing" : "Read Aloud"
+        speaker.accessibilityLabel = listening ? "Stop playback" : "Read Aloud"
         languages.isEnabled = !empty && canEdit
         translate.isEnabled = languages.isEnabled || translating
         translate.configuration?.image = translating ? UIImage(systemName: "stop.fill") :
@@ -824,18 +830,18 @@ final class WorkspacePanel: KeyboardToolPanel {
         loadPaste(itemProviders)
     }
 
-    private func loadPaste(_ itemProviders: [NSItemProvider], suggest: Bool = false) {
+    private func loadPaste(_ itemProviders: [NSItemProvider], opening: Opening = .preview) {
         guard valid, idle, !inspecting else { return }
         pasteRequest.load(itemProviders) { [weak self] text in
             guard let self, valid, idle, !inspecting else { return }
             guard let text, !text.utf8.contains(0), text.contains(where: { !$0.isWhitespace }) else {
-                if suggest { hideChoices(); showReplyPaste("No readable text. Copy a message and try again.") }
+                if opening != .preview { hideChoices(); showPaste(opening, notice: "No readable text. Copy text and try again.") }
                 else { render("No readable text to paste.") }
                 return
             }
             guard previewLimit.count(text) != nil else { render(previewLimit.message); return }
             setSource(text, field: nil)
-            if suggest { run("style", style: Self.quickReply, shortcut: true) }
+            startShortcut(opening)
         }
     }
 
@@ -895,11 +901,11 @@ final class WorkspacePanel: KeyboardToolPanel {
         render()
     }
 
-    // Only the opening action carries this permission. A retry or another
-    // operation on the preview always uses the manual controls.
-    private func applyShortcut() -> Bool {
+    // Shared by the opening shortcut and an explicit checkmark. A preview
+    // edit or retry alone never commits anything to the field.
+    private func applyShortEdit() -> Bool {
         let limit = 200
-        guard valid, idle, pending, !pasted, !inspecting, !draft.utf8.contains(0),
+        guard valid, idle, pending, !inspecting, !draft.utf8.contains(0),
               TranslationDraft.writtenCount(draft, limit: limit) != nil else { return false }
         if let source {
             guard source.canReplace, source.anchor.selection?.isEmpty != false,
@@ -922,6 +928,8 @@ final class WorkspacePanel: KeyboardToolPanel {
             if canInsert { insertText?(draft) }
             return
         }
+
+        if applyShortEdit() { return }
 
         // Replace only the bottom row. Any edit to the preview retires this choice.
         let back = UIButton(type: .system)
@@ -1316,7 +1324,7 @@ final class WorkspacePanel: KeyboardToolPanel {
                     return
                 }
                 updateDraft(result, raw: reply.raw, preserveLanguage: op != "dictate" && translated)
-                if shortcut && applyShortcut() { return }
+                if shortcut && applyShortEdit() { return }
                 drain()
             } catch {
                 guard let self, !Task.isCancelled else { return }
@@ -1375,44 +1383,153 @@ extension WorkspacePanel {
         }
         languages.accessibilityValue = "\(name(input)) to \(title)"
         translate.accessibilityLabel = translating ? "Stop translation" : "Translate to \(title)" + (online ? " online" : "")
-        guard languages.isEnabled else { languages.menu = nil; return }
-        let main = CopiedTextLanguage.main
-        let more = online ? CopiedTextLanguage.proMore : CopiedTextLanguage.additionalLanguages(in: catalog)
-        func items(source: Bool) -> [UIMenuElement] {
-            func option(_ value: TranslationTarget) -> UIAction {
-                let selected = value == (source ? input : target)
-                let supported = (online && Self.proTargets[value] != nil) || value == my
-                    || catalog.primary.contains(value) || catalog.more.contains(value)
-                let disabled = !supported || (!source && !online && value == input)
+    }
+
+    // Keep the heading and exit visible above a scrollable keyboard page.
+    private func choiceLayout(_ heading: String, shortcut: Bool, exitID: String) -> (UIView, UILabel, UIScrollView) {
+        let page = UIView()
+        page.accessibilityViewIsModal = true
+        let back = UIButton(type: .system)
+        TranslationButton.installHeaderButton(back, image: shortcut ? "xmark" : "chevron.backward", in: page, leading: true)
+        back.accessibilityLabel = shortcut ? "Close" : "Back to Language Tools"
+        back.accessibilityIdentifier = exitID
+        back.addAction(UIAction { [weak self, weak page] _ in
+            guard let self, let page, choicePage === page else { return }
+            shortcut ? dismiss() : render()
+        }, for: .touchUpInside)
+        let title = UILabel()
+        title.text = heading
+        title.font = .preferredFont(forTextStyle: .headline)
+        title.adjustsFontForContentSizeCategory = true
+        title.adjustsFontSizeToFitWidth = true
+        title.textAlignment = .center
+        title.accessibilityTraits = .header
+        title.translatesAutoresizingMaskIntoConstraints = false
+        page.addSubview(title)
+        let scroll = UIScrollView()
+        scroll.contentInsetAdjustmentBehavior = .never
+        if #available(iOS 26, *) {
+            scroll.topEdgeEffect.isHidden = true
+            scroll.bottomEdgeEffect.isHidden = true
+        }
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        page.addSubview(scroll)
+        let content = scroll.contentLayoutGuide
+        let fit = content.heightAnchor.constraint(equalTo: scroll.frameLayoutGuide.heightAnchor)
+        fit.priority = .fittingSizeLevel
+        NSLayoutConstraint.activate([
+            title.leadingAnchor.constraint(equalTo: back.trailingAnchor, constant: 6),
+            title.centerXAnchor.constraint(equalTo: page.centerXAnchor),
+            title.centerYAnchor.constraint(equalTo: back.centerYAnchor),
+            scroll.topAnchor.constraint(equalTo: back.bottomAnchor),
+            scroll.leadingAnchor.constraint(equalTo: page.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: page.trailingAnchor),
+            scroll.bottomAnchor.constraint(equalTo: page.bottomAnchor),
+            content.heightAnchor.constraint(greaterThanOrEqualTo: scroll.frameLayoutGuide.heightAnchor), fit
+        ])
+        return (page, title, scroll)
+    }
+
+    private func showTargets(shortcut: Bool) {
+        guard valid, idle, !inspecting, !draft.isEmpty, choicePage == nil else { return }
+        let (page, title, scroll) = choiceLayout("Translate to", shortcut: shortcut, exitID: "targetBack")
+        let grid = UIStackView()
+        grid.axis = .vertical
+        grid.spacing = 6
+        grid.translatesAutoresizingMaskIntoConstraints = false
+        scroll.addSubview(grid)
+        let content = scroll.contentLayoutGuide
+        NSLayoutConstraint.activate([
+            grid.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 10),
+            grid.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -10),
+            grid.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -20),
+            grid.topAnchor.constraint(greaterThanOrEqualTo: content.topAnchor, constant: 4),
+            grid.bottomAnchor.constraint(lessThanOrEqualTo: content.bottomAnchor, constant: -4),
+            grid.centerYAnchor.constraint(equalTo: content.centerYAnchor)
+        ])
+        let keys = (0..<6).map { _ in UIButton(type: .system) }
+        for start in [0, 3] {
+            let row = UIStackView(arrangedSubviews: Array(keys[start..<(start + 3)]))
+            row.distribution = .fillEqually
+            row.spacing = 6
+            grid.addArrangedSubview(row)
+        }
+        let from = UIButton(type: .system)
+        if !online { grid.addArrangedSubview(from) }
+        for key in keys + [from] {
+            key.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+            key.titleLabel?.numberOfLines = 0
+        }
+        presentChoices(page)
+        // The system catalog can arrive while the picker is open. Keep the
+        // same controls under the finger and enable newly available languages.
+        refreshTargets = { [weak self, weak page] in
+            guard let self, let page, choicePage === page else { return }
+            let my = CopiedTextLanguage.burmese
+            func name(_ value: TranslationTarget) -> String { value == my ? "မြန်မာ" : value.name }
+            let main = CopiedTextLanguage.main
+            let more = online ? CopiedTextLanguage.proMore : CopiedTextLanguage.additionalLanguages(in: catalog)
+            func enabled(_ value: TranslationTarget, source: Bool) -> Bool {
+                online || ((source || value != input) &&
+                    (value == my || catalog.primary.contains(value) || catalog.more.contains(value)))
+            }
+            func action(_ value: TranslationTarget, source: Bool = false) -> UIAction {
                 let code = (source ? "source." : "language.") + value.rawValue
-                let action = UIAction(title: name(value), identifier: .init(code),
-                                      attributes: disabled ? .disabled : [], state: selected ? .on : .off) { [weak self, menuRevision] _ in
-                    guard let self, self.menuRevision == menuRevision, valid, idle, !inspecting,
-                          !draft.isEmpty, !disabled else { return }
+                let allowed = enabled(value, source: source)
+                return UIAction(title: name(value), identifier: .init(code), attributes: allowed ? [] : .disabled,
+                                state: value == (source ? input : target) ? .on : .off) { [weak self, weak page] _ in
+                    guard let self, let page, choicePage === page, valid, idle, !inspecting, allowed else { return }
                     if source {
                         input = value
                         if target == value { target = value == my ? .english : my }
+                        updateLanguages()
+                        refreshTargets?()
                     } else {
                         target = value
+                        render()
+                        startTranslation(shortcut: shortcut)
                     }
-                    // Retire any pending paste and retry tied to the previous direction.
-                    render()
                 }
-                action.accessibilityIdentifier = code
-                return action
             }
-            var elements: [UIMenuElement] = main.map(option)
-            if !more.isEmpty {
-                elements.append(UIMenu(title: "More Languages", children: more.map(option)))
+            func configure(_ key: UIButton, _ title: String, primary: Bool = false) {
+                var style = Self.glass(prominent: primary)
+                style.title = title
+                style.titleAlignment = .center
+                style.titleLineBreakMode = .byWordWrapping
+                style.contentInsets = .init(top: 5, leading: 3, bottom: 5, trailing: 3)
+                style.titleTextAttributesTransformer = .init { attributes in
+                    var result = attributes
+                    let font = UIFont.preferredFont(forTextStyle: .subheadline)
+                    result.font = font
+                    if MyanmarTypography.containsMyanmar(title) {
+                        result.paragraphStyle = MyanmarTypography.paragraph(font, alignment: .center)
+                    }
+                    return result
+                }
+                key.configuration = style
             }
-            return elements
+            for (key, value) in zip(keys, main) {
+                configure(key, name(value), primary: value == target)
+                key.accessibilityIdentifier = "language." + value.rawValue
+                key.isEnabled = enabled(value, source: false)
+                key.addAction(action(value), for: .touchUpInside)
+            }
+            let extra = keys[5]
+            let selected = more.contains(target)
+            configure(extra, selected ? name(target) + " ▾" : "More ▾", primary: selected)
+            extra.accessibilityLabel = "More Languages"
+            extra.isEnabled = !more.isEmpty
+            extra.menu = UIMenu(children: more.map { action($0) })
+            extra.showsMenuAsPrimaryAction = true
+            if !online {
+                configure(from, "From " + name(input) + " ▾")
+                from.accessibilityIdentifier = "sourceLanguage"
+                from.menu = UIMenu(children: (main + more).map { action($0, source: true) })
+                from.showsMenuAsPrimaryAction = true
+            }
         }
-        var entries = items(source: false)
-        if !online {
-            let from = UIMenu(title: "From " + name(input), children: items(source: true))
-            entries.append(UIMenu(options: .displayInline, children: [from]))
-        }
-        languages.menu = UIMenu(children: entries)
+        refreshTargets?()
+        UIAccessibility.post(notification: .screenChanged, argument: title)
     }
 
     // The deployed service still uses this style name.
@@ -1451,29 +1568,23 @@ extension WorkspacePanel {
         return UIMenu(children: groups)
     }
 
-    private func showReplyPaste(_ notice: String? = nil) {
-        let page = UIView()
-        page.accessibilityViewIsModal = true
-        let back = UIButton(type: .system)
-        TranslationButton.installHeaderButton(back, image: "chevron.backward", in: page, leading: true)
-        back.accessibilityLabel = "Back to Language Tools"
-        back.addAction(UIAction { [weak self, weak page] _ in
-            guard let self, let page, choicePage === page else { return }
-            render()
-        }, for: .touchUpInside)
-        let title = UILabel()
-        title.text = ToolbarAction.suggestReplies.details.title
-        title.font = .preferredFont(forTextStyle: .headline)
-        title.adjustsFontForContentSizeCategory = true
-        title.adjustsFontSizeToFitWidth = true
-        title.textColor = .label
-        title.textAlignment = .center
-        title.accessibilityTraits = .header
-        title.translatesAutoresizingMaskIntoConstraints = false
-        page.addSubview(title)
-
+    private func showPaste(_ opening: Opening, notice: String? = nil) {
+        let heading: String, instruction: String, action: String
+        switch opening {
+        case .refine:
+            (heading, instruction, action) = ("Refine", "Paste text, then choose a style.", "Paste")
+        case .translate:
+            (heading, instruction, action) = ("Translate", "Paste text, then choose a language.", "Paste")
+        case .readAloud:
+            (heading, instruction, action) = ("Read Aloud", "Paste the text you want to hear.", "Paste & Listen")
+        case .suggestReplies:
+            (heading, instruction, action) = (ToolbarAction.suggestReplies.details.title,
+                "Paste a message to get three reply suggestions online.", "Paste & Suggest")
+        case .preview, .instruction: return
+        }
+        let (page, title, scroll) = choiceLayout(heading, shortcut: true, exitID: "shortcutClose")
         let hint = UILabel()
-        hint.text = notice ?? "Paste a message to get three reply suggestions online."
+        hint.text = notice ?? instruction
         hint.numberOfLines = 0
         hint.textAlignment = .center
         hint.textColor = .secondaryLabel
@@ -1481,29 +1592,21 @@ extension WorkspacePanel {
         hint.adjustsFontForContentSizeCategory = true
         hint.lineBreakStrategy = .standard
         var style = Self.glass(prominent: true)
-        style.title = "Paste & Suggest"
+        style.title = action
         style.titleLineBreakMode = .byWordWrapping
         style.image = UIImage(systemName: "doc.on.clipboard")
         style.preferredSymbolConfigurationForImage = .init(pointSize: 16, weight: .medium)
         style.imagePadding = 7
         style.contentInsets = .init(top: 8, leading: 18, bottom: 8, trailing: 18)
         let paste = UIButton(configuration: style)
-        paste.accessibilityIdentifier = "pasteAndSuggest"
+        paste.accessibilityIdentifier = opening == .suggestReplies ? "pasteAndSuggest" : "shortcutPaste"
         paste.addAction(UIAction { [weak self, weak page] _ in
-            guard let self, let page, choicePage === page, valid, fullAccess, online, idle else { return }
-            loadPaste(replyPasteItems(), suggest: true)
+            guard let self, let page, choicePage === page, valid, fullAccess, idle else { return }
+            loadPaste(shortcutPasteItems(), opening: opening)
         }, for: .touchUpInside)
 
-        // Keep Back and the title fixed. Center the hint in the space above the
+        // Keep Close and the title fixed. Center the hint in the space above the
         // action, letting the body scroll when the keyboard is short or text grows.
-        let scroll = UIScrollView()
-        scroll.contentInsetAdjustmentBehavior = .never
-        if #available(iOS 26, *) {
-            scroll.topEdgeEffect.isHidden = true
-            scroll.bottomEdgeEffect.isHidden = true
-        }
-        scroll.translatesAutoresizingMaskIntoConstraints = false
-        page.addSubview(scroll)
         let above = UIView(), below = UIView()
         let stack = UIStackView(arrangedSubviews: [above, hint, below, paste])
         stack.axis = .vertical
@@ -1511,23 +1614,12 @@ extension WorkspacePanel {
         stack.translatesAutoresizingMaskIntoConstraints = false
         scroll.addSubview(stack)
         let content = scroll.contentLayoutGuide
-        let fit = content.heightAnchor.constraint(equalTo: scroll.frameLayoutGuide.heightAnchor)
-        fit.priority = .fittingSizeLevel
         NSLayoutConstraint.activate([
-            title.leadingAnchor.constraint(equalTo: back.trailingAnchor, constant: 6),
-            title.centerXAnchor.constraint(equalTo: page.centerXAnchor),
-            title.centerYAnchor.constraint(equalTo: back.centerYAnchor),
-            scroll.topAnchor.constraint(equalTo: back.bottomAnchor),
-            scroll.leadingAnchor.constraint(equalTo: page.leadingAnchor),
-            scroll.trailingAnchor.constraint(equalTo: page.trailingAnchor),
-            scroll.bottomAnchor.constraint(equalTo: page.bottomAnchor),
             stack.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -40),
             stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
             stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -20),
             stack.topAnchor.constraint(equalTo: content.topAnchor),
             stack.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -16),
-            content.heightAnchor.constraint(greaterThanOrEqualTo: scroll.frameLayoutGuide.heightAnchor),
-            fit,
             above.heightAnchor.constraint(equalTo: below.heightAnchor),
             above.heightAnchor.constraint(greaterThanOrEqualToConstant: 12),
             hint.widthAnchor.constraint(lessThanOrEqualToConstant: 310),
@@ -1539,14 +1631,14 @@ extension WorkspacePanel {
 
     private func showReplies(_ values: [String], shortcut: Bool) {
         render()
-        let picker = ReplyPicker(values, relationship: replyRelationship)
+        let picker = ReplyPicker(values, relationship: replyRelationship, shortcut: shortcut)
         picker.updateFonts(traitCollection)
         presentChoices(picker)
         picker.choose = { [weak self, weak picker] choice in
             guard let self, let picker, choicePage === picker, idle, valid, online else { return }
             hideChoices()
             switch choice {
-            case .back: render()
+            case .back: shortcut ? dismiss() : render()
             case .regenerate: run("style", style: Self.quickReply, shortcut: shortcut)
             case .relationship(let value):
                 replyRelationship = value
@@ -1555,7 +1647,7 @@ extension WorkspacePanel {
                 updateDraft(text, preserveLanguage: translated)
                 if shortcut {
                     if pasted && canInsert, let insertText { insertText(text); return }
-                    if applyShortcut() { return }
+                    if applyShortEdit() { return }
                 }
                 render()
             }
@@ -1571,6 +1663,7 @@ extension WorkspacePanel {
     private func hideChoices() {
         guard let picker = choicePage else { return }
         picker.removeFromSuperview()
+        refreshTargets = nil
         choicePage = nil
         workspaceViews.forEach { $0.alpha = 1 }
         UIAccessibility.post(notification: .screenChanged, argument: picker is RefinePicker ? refine : more)
@@ -1591,10 +1684,11 @@ extension WorkspacePanel {
 
     private func showStyles(shortcut: Bool = false) {
         guard choicePage == nil else { return }
-        let picker = RefinePicker()
+        let picker = RefinePicker(shortcut: shortcut)
         presentChoices(picker)
         picker.choose = { [weak self, weak picker] style in
             guard let self, let picker, choicePage === picker, !retired else { return }
+            if style == nil && shortcut { dismiss(); return }
             hideChoices()
             if loadingDraft {
                 pendingStyle = style
@@ -1664,17 +1758,17 @@ extension WorkspacePanel {
         input = language
         let reverse = previous != language && (!online || Self.proTargets[previous] != nil)
         target = reverse ? previous : (language == CopiedTextLanguage.burmese ? .english : CopiedTextLanguage.burmese)
-        if shortcut && applyShortcut() { return }
+        if shortcut && applyShortEdit() { return }
         render()
         UIAccessibility.post(notification: .screenChanged, argument: preview)
     }
 
     @objc private func listen() {
-        if listening { goBack() }
+        if listening { directPlayback ? dismiss() : goBack() }
         else { read(inspecting ? transcript : draft, language: playbackLanguage, autoplay: true) }
     }
 
-    private func read(_ text: String, language: TranslationTarget?, autoplay: Bool) {
+    private func read(_ text: String, language: TranslationTarget?, autoplay: Bool, shortcut: Bool = false) {
         guard valid, stage == nil, mode == nil, job == nil, !text.isEmpty else { return }
         let player = ReadAloud(host: self)
         if let language {
@@ -1686,10 +1780,11 @@ extension WorkspacePanel {
         let limit: ReadingLimit = online ? .pro : (pasted || pending || language != nil ? .keyboard : .draft)
         let current = stageGuard()
         let row = SpeechControls(text: text, voice: player, current: current, prepare: prepareSpeech,
-                                 limit: limit, writable: fullAccess,
+                                 limit: limit, writable: fullAccess, shortcut: shortcut,
                                  back: { [weak self] in if current() { self?.goBack() } },
                                  notice: { [weak self] message in if current() { self?.showStatus(message) } })
         listening = true
+        directPlayback = shortcut
         presentStage(row)
         if autoplay { player.start(text, limit: limit, target: language?.rawValue, current: current, prepare: prepareSpeech) }
     }
@@ -1774,12 +1869,12 @@ private final class RefinePicker: UIView, UIScrollViewDelegate {
     private var pages: [(view: UIScrollView, buttons: [UIButton])] = []
     private var inlineIcons: Bool?
 
-    init() {
+    init(shortcut: Bool) {
         super.init(frame: .zero)
         accessibilityViewIsModal = true
-        TranslationButton.configureHeaderButton(back, image: "chevron.backward")
+        TranslationButton.configureHeaderButton(back, image: shortcut ? "xmark" : "chevron.backward")
         back.accessibilityIdentifier = "refineBack"
-        back.accessibilityLabel = "Back to Language Tools"
+        back.accessibilityLabel = shortcut ? "Close" : "Back to Language Tools"
         back.addAction(UIAction { [weak self] _ in self?.choose?(nil) }, for: .touchUpInside)
         heading.text = "Refine"
         heading.textAlignment = .center
@@ -1925,11 +2020,11 @@ private final class ReplyPicker: UIView {
     let recipient = UIButton(configuration: WorkspacePanel.glass())
     private var labels = [(label: UILabel, center: NSLayoutConstraint)]()
 
-    init(_ values: [String], relationship: ReplyRelationship) {
+    init(_ values: [String], relationship: ReplyRelationship, shortcut: Bool) {
         super.init(frame: .zero)
         accessibilityViewIsModal = true
         let back = UIButton(type: .system), refresh = UIButton(type: .system)
-        TranslationButton.configureHeaderButton(back, image: "chevron.backward")
+        TranslationButton.configureHeaderButton(back, image: shortcut ? "xmark" : "chevron.backward")
         TranslationButton.configureHeaderButton(refresh, image: "arrow.clockwise")
         for control in [back, refresh] {
             control.translatesAutoresizingMaskIntoConstraints = false
@@ -1940,7 +2035,7 @@ private final class ReplyPicker: UIView {
                 control.heightAnchor.constraint(equalToConstant: 44)
             ])
         }
-        back.accessibilityLabel = "Back to Language Tools"
+        back.accessibilityLabel = shortcut ? "Close" : "Back to Language Tools"
         back.accessibilityIdentifier = "replyBack"
         refresh.accessibilityIdentifier = "replyRefresh"
         refresh.accessibilityLabel = "Regenerate replies"

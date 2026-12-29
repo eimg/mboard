@@ -214,3 +214,7 @@ internal fun Context.iconButton(icon: Int, name: String, color: Int = colors.acc
         isSoundEffectsEnabled = false
         setOnClickListener { tap() }
     }
+
+internal fun Context.choiceExit(shortcut: Boolean, tap: () -> Unit) =
+    if (shortcut) iconButton(R.drawable.ic_close, "Close panel", tap = tap)
+    else iconButton(R.drawable.ic_back, "Back to Language Tools", tap = tap)

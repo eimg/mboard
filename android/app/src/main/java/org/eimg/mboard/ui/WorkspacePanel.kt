@@ -73,6 +73,8 @@ internal class WorkspacePanel(
     private var pendingPaste: (() -> Unit)? = null
     private var captured: WorkspaceDraft? = null
     private var canInsert = false
+    private var openedEmpty = false
+    private var directPlayback = false
     private var fieldReadable = true
     private data class Preview(
         val text: String = "", val source: WorkspaceDraft? = null, val transcript: String = "",
@@ -227,7 +229,7 @@ internal class WorkspacePanel(
             setColorFilter(palette.muted)
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         }, context.dp(14), context.dp(14))
-        setOnClickListener { languageMenu() }
+        setOnClickListener { showTargets(shortcut = false) }
     }
     private val translate = context.iconButton(R.drawable.ic_translate, "Translate") {
         if (translating) {
@@ -292,7 +294,8 @@ internal class WorkspacePanel(
     }
 
     fun begin(draft: WorkspaceDraft?, canInsert: Boolean, notice: String? = null,
-              opening: Opening = Opening.PREVIEW, readable: Boolean = true) {
+              opening: Opening = Opening.PREVIEW, readable: Boolean = true,
+              empty: Boolean = draft == null && canInsert && notice == null) {
         if (!loadingDraft || !live || !host.current()) return
         loadingDraft = false
         captured = draft
@@ -302,6 +305,7 @@ internal class WorkspacePanel(
             arranged = null
         }
         this.canInsert = canInsert
+        openedEmpty = empty
         state = Preview(draft?.text.orEmpty(), draft).directed()
         pendingPaste?.let { paste ->
             pendingPaste = null
@@ -313,16 +317,23 @@ internal class WorkspacePanel(
         val chosen = pendingStyle
         pendingStyle = null
         if (!readable) return
-        when (opening) {
-            Opening.PREVIEW -> Unit
-            Opening.TRANSLATE -> if (state.text.isNotBlank()) translate(shortcut = true)
-            Opening.READ_ALOUD -> if (state.text.isNotBlank()) listen(autoplay = true)
-            Opening.REFINE -> if (state.text.isNotBlank() && chosen != null) refine(chosen, shortcut = true)
-            Opening.SUGGEST_REPLIES -> if (online) {
-                if (draft == null) showReplyPaste() else refine(QUICK_REPLY, shortcut = true)
-            }
-            Opening.INSTRUCTION -> if (canInsert && (draft != null || notice == null))
+        when {
+            opening == Opening.PREVIEW -> Unit
+            opening == Opening.INSTRUCTION -> if (canInsert && (draft != null || empty))
                 record(Voice.INSTRUCTION, shortcut = true)
+            draft == null -> if (empty || opening == Opening.SUGGEST_REPLIES) showPaste(opening)
+            opening == Opening.REFINE && chosen != null -> refine(chosen, shortcut = true)
+            else -> startShortcut(opening)
+        }
+    }
+
+    private fun startShortcut(opening: Opening) {
+        when (opening) {
+            Opening.TRANSLATE -> showTargets(shortcut = true)
+            Opening.READ_ALOUD -> listen(autoplay = true, shortcut = true)
+            Opening.REFINE -> if (online) showStyles(shortcut = true)
+            Opening.SUGGEST_REPLIES -> if (online) refine(QUICK_REPLY, shortcut = true)
+            Opening.PREVIEW, Opening.INSTRUCTION -> Unit
         }
     }
 
@@ -449,22 +460,22 @@ internal class WorkspacePanel(
 
     private fun joined(text: String) = if (state.text.isEmpty()) text else state.text + " " + text
 
-    private fun pasteText(suggest: Boolean = false) {
+    private fun pasteText(opening: Opening = Opening.PREVIEW) {
         if (!editable && !(loadingDraft && live && host.current())) return
         var oversized = false
         val value = context.explicitPaste(previewLimit.bytes) { oversized = true }
         // Use the clipboard item from the tap. Load the original first for Undo.
         if (loadingDraft) pendingPaste = { acceptPaste(value, oversized) }
-        else acceptPaste(value, oversized, suggest)
+        else acceptPaste(value, oversized, opening)
     }
 
-    private fun acceptPaste(value: String?, oversized: Boolean, suggest: Boolean = false) {
+    private fun acceptPaste(value: String?, oversized: Boolean, opening: Opening = Opening.PREVIEW) {
         if (!editable) return
         when {
             oversized -> render(previewLimit.message)
-            value.isNullOrBlank() && suggest -> {
+            value.isNullOrBlank() && opening != Opening.PREVIEW -> {
                 hideChoices()
-                showReplyPaste("No readable text. Copy a message and try again.")
+                showPaste(opening, "No readable text. Copy text and try again.")
             }
             value.isNullOrBlank() -> render("ကူးထားသောစာ မရှိပါ။")
             !fits(value) -> render(previewLimit.message)
@@ -474,7 +485,7 @@ internal class WorkspacePanel(
                 replyRelationship = AUTO_REPLY
                 replace(Preview(value).directed())
                 render()
-                if (suggest) refine(QUICK_REPLY, shortcut = true)
+                startShortcut(opening)
             }
         }
     }
@@ -502,12 +513,12 @@ internal class WorkspacePanel(
 
     // ---- Applying ----
 
-    // Only the first request launched by a toolbar shortcut can apply its
-    // result. Follow-up edits, setup, retries and fallback languages are manual.
-    private fun applyShortcut(): Boolean {
+    // Only a shortcut or an explicit checkmark can commit a short edit.
+    // Follow-up edits, setup, retries and fallback languages stay in preview.
+    private fun applyShortEdit(): Boolean {
         val source = state.source
         if (!pending || locked || !live || !host.current() || state.caution != null ||
-            source !== captured || source?.canReplace == false) return false
+            source !== captured || (source == null && !openedEmpty) || source?.canReplace == false) return false
         try {
             if (source != null) Passage.validate(source.text, SHORT_DRAFT)
             Passage.validate(state.text, SHORT_DRAFT)
@@ -527,6 +538,7 @@ internal class WorkspacePanel(
         if (!editable || !pending) return
         tapFeedback()
         if (state.source != null) {
+            if (applyShortEdit()) return
             row = Row.APPLY
             return render()
         }
@@ -563,37 +575,63 @@ internal class WorkspacePanel(
         }
     }
 
-    private fun languageMenu() {
-        if (!editable || state.text.isBlank()) return
+    private fun showTargets(shortcut: Boolean) {
+        if (choicePage != null || !editable || state.text.isBlank()) return
         val others = if (online) PRO_MORE.keys else Languages.choices.filterNot { it in PRO_MAIN }
-        fun language(code: String, source: Boolean) = ToolMenu.Item(
-            Languages.name(code),
-            selected = code == if (source) state.input.takeUnless { state.guessed } else state.target,
-            enabled = source || online || state.guessed || code != state.input,
-            run = { choose(code, source) },
-        )
-        val extras = others.map { language(it, source = false) }
-        val items = PRO_MAIN.keys.map { language(it, source = false) } + ToolMenu.Item(
-            "More Languages", selected = extras.any { it.selected }, children = extras
-        ) + if (online) emptyList() else {
-            val sources = (PRO_MAIN.keys + others).map { language(it, source = true) }
-            listOf(ToolMenu.Item(
-                if (state.guessed) "From (automatic)" else "From ${Languages.name(state.input)}",
-                selected = sources.any { it.selected },
-                children = sources,
-            ))
+        val grid = context.column().apply {
+            gravity = Gravity.CENTER
+            setPadding(context.dp(10), 0, context.dp(10), context.dp(6))
         }
-        menu(language, items)
-    }
-
-    private fun choose(code: String, source: Boolean) {
-        if (!editable) return
-        state = when {
-            !source -> state.copy(target = code)
-            else -> state.copy(input = code, guessed = false,
-                target = if (state.target != code) state.target else if (code == "my") "en" else "my")
+        showChoicePage("Translate to", shortcut, grid)
+        val opened = revision
+        fun current() = opened == revision && editable
+        fun enabled(code: String) = online || state.guessed || code != state.input
+        fun select(code: String) {
+            if (!current() || !enabled(code)) return
+            state = state.copy(target = code)
+            render()
+            translate(shortcut)
         }
-        render()
+        fun key(title: String, primary: Boolean = false, tap: () -> Unit) =
+            context.action(title, primary, tap).apply {
+                contentDescription = title
+                minimumHeight = context.dp(44)
+                setPadding(context.dp(3), context.dp(4), context.dp(3), context.dp(4))
+                setLineSpacing(context.dp(3).toFloat(), 1f)
+            }
+        val targets = PRO_MAIN.keys.map { code ->
+            key(Languages.name(code), code == state.target) { select(code) }.apply { available(enabled(code)) }
+        }
+        val extra = state.target in others
+        val more = key(if (extra) Languages.name(state.target) + " ▾" else "More ▾", extra) {}
+        more.contentDescription = "More Languages"
+        more.available(others.isNotEmpty())
+        more.setOnClickListener {
+            if (current()) menu(more, others.map { code ->
+                ToolMenu.Item(Languages.name(code), selected = code == state.target, enabled = enabled(code)) { select(code) }
+            })
+        }
+        for (keys in (targets + more).chunked(3)) {
+            val row = context.row()
+            keys.forEachIndexed { index, button -> row.weighted(button, gap = if (index == 0) 0 else 6, height = -1) }
+            grid.item(row, 5)
+        }
+        if (!online) {
+            val from = key(if (state.guessed) "From (automatic) ▾" else "From ${Languages.name(state.input)} ▾") {}
+            from.setOnClickListener {
+                if (current()) menu(from, (PRO_MAIN.keys + others).map { code ->
+                    ToolMenu.Item(Languages.name(code), selected = !state.guessed && code == state.input) {
+                        if (current()) {
+                            state = state.copy(input = code, guessed = false,
+                                target = if (state.target != code) state.target else if (code == "my") "en" else "my")
+                            render()
+                            showTargets(shortcut)
+                        }
+                    }
+                })
+            }
+            grid.item(from, 5)
+        }
     }
 
     private fun openMore() {
@@ -617,11 +655,12 @@ internal class WorkspacePanel(
 
     private fun showStyles(shortcut: Boolean = false) {
         if (choicePage != null) return
-        val picker = RefinePicker(context)
+        val picker = RefinePicker(context, shortcut)
         presentChoices(picker)
         picker.choose = choice@{ style ->
             if (choicePage !== picker || !live || !host.current()) return@choice
             tapFeedback()
+            if (style == null && shortcut) return@choice leave()
             hideChoices()
             if (loadingDraft) {
                 pendingStyle = style
@@ -632,28 +671,49 @@ internal class WorkspacePanel(
         }
     }
 
-    private fun showReplyPaste(notice: String? = null) {
+    private fun showChoicePage(title: String, shortcut: Boolean, body: View) {
         val page = context.column()
         val bar = context.row()
-        bar.addView(context.iconButton(R.drawable.ic_back, "Back to Language Tools") {
-            if (choicePage === page && editable) render()
+        bar.addView(context.choiceExit(shortcut) {
+            if (choicePage === page && live) {
+                if (shortcut) leave() else render()
+            }
         }, context.dp(48), -1)
-        bar.weighted(context.label(ToolbarAction.SUGGEST_REPLIES.title, 17f, palette.ink, true).apply {
+        bar.weighted(context.label(title, 17f, palette.ink, true).apply {
             gravity = Gravity.CENTER
+            maxLines = 1
+            setAutoSizeTextTypeUniformWithConfiguration(11, 17, 1, TypedValue.COMPLEX_UNIT_SP)
         }, height = -1)
         bar.addView(View(context), context.dp(48), -1)
-        page.addView(bar, -1, context.dp(52))
-        val content = context.column().apply {
-            setPadding(context.dp(12), 0, context.dp(12), context.dp(12))
-            item(context.label(notice ?: "Copy a message, then paste it here to get three replies online with Pro.", 15f, palette.ink).apply {
-                gravity = Gravity.CENTER
-            })
-            item(context.action("Paste & Suggest", primary = true) {
-                if (choicePage === page && editable && online && host.proAllowed()) pasteText(suggest = true)
-            }, 14)
-        }
-        page.addView(android.widget.ScrollView(context).apply { addView(content) }, LayoutParams(-1, 0, 1f))
+        page.addView(bar, -1, context.dp(48))
+        page.addView(android.widget.ScrollView(context).apply {
+            isFillViewport = true
+            addView(body)
+        }, LayoutParams(-1, 0, 1f))
         presentChoices(page)
+    }
+
+    private fun showPaste(opening: Opening, notice: String? = null) {
+        val (title, hint, action) = when (opening) {
+            Opening.REFINE -> Triple("Refine", "Paste text, then choose a style.", "Paste")
+            Opening.TRANSLATE -> Triple("Translate", "Paste text, then choose a language.", "Paste")
+            Opening.READ_ALOUD -> Triple("Read Aloud", "Paste the text you want to hear.", "Paste & Listen")
+            Opening.SUGGEST_REPLIES -> Triple(ToolbarAction.SUGGEST_REPLIES.title,
+                "Paste a message to get three reply suggestions online.", "Paste & Suggest")
+            else -> return
+        }
+        val content = context.column().apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(context.dp(20), context.dp(8), context.dp(20), context.dp(14))
+            addView(context.label(notice ?: hint, 15f, palette.muted).apply {
+                gravity = Gravity.CENTER
+            }, LayoutParams(-1, -2, 1f))
+        }
+        showChoicePage(title, true, content)
+        val opened = revision
+        content.item(context.action(action, primary = true) {
+            if (opened == revision && editable && (!online || host.proAllowed())) pasteText(opening)
+        }.apply { setPadding(context.dp(22), context.dp(8), context.dp(22), context.dp(8)) }, 12, width = -2)
     }
 
     private fun showReplies(reply: JSONObject, shortcut: Boolean) {
@@ -673,19 +733,19 @@ internal class WorkspacePanel(
                 replyRelationship = relationship
                 return refine(QUICK_REPLY, shortcut)
             }
-            if (reply == null) return render()
+            if (reply == null) return if (shortcut) leave() else render()
             if (!host.verified()) return changed()
             if (!host.proAllowed()) return endPro()
             val next = state.copy(text = reply, credit = false, caution = null)
             replace(if (state.translated) next else next.directed())
             if (shortcut) {
                 if (state.source == null && canInsert) return commit()
-                if (applyShortcut()) return
+                if (applyShortEdit()) return
             }
             render()
         }
         val bar = context.row()
-        bar.addView(context.iconButton(R.drawable.ic_back, "Back to Language Tools") { choose() }, context.dp(48), -1)
+        bar.addView(context.choiceExit(shortcut) { choose() }, context.dp(48), -1)
         bar.weighted(context.label(ToolbarAction.SUGGEST_REPLIES.title, 17f, palette.ink, true).apply {
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
             maxLines = 1
@@ -824,7 +884,7 @@ internal class WorkspacePanel(
         val back = from.takeIf { !online || it in PRO_STYLES } ?: if (to == "my") "en" else "my"
         replace(state.copy(text = text, input = to, target = back, guessed = false, translated = true,
             credit = credit, caution = caution))
-        if (shortcut && applyShortcut()) return
+        if (shortcut && applyShortEdit()) return
         render()
         preview.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_FOCUSED)
     }
@@ -1076,7 +1136,7 @@ internal class WorkspacePanel(
         }
         val next = state.copy(text = text, transcript = transcript)
         replace(if (state.translated) next else next.directed())
-        if (shortcut && applyShortcut()) return
+        if (shortcut && applyShortEdit()) return
         render()
     }
 
@@ -1191,10 +1251,11 @@ internal class WorkspacePanel(
         else -> SystemReading.detect(shown)
     }
 
-    private fun listen(autoplay: Boolean) {
+    private fun listen(autoplay: Boolean, shortcut: Boolean = false) {
         if (!idle || shown.isBlank()) return
         tapFeedback()
         row = Row.LISTEN
+        directPlayback = shortcut
         chosenVoice = null
         lateinit var player: BurmeseVoice
         player = BurmeseVoice(context) { message, playing ->
@@ -1279,6 +1340,7 @@ internal class WorkspacePanel(
     }
 
     private fun stopListening() {
+        if (directPlayback) return leave()
         endPlayback()
         row = Row.EDIT
         render()
@@ -1462,7 +1524,7 @@ internal class WorkspacePanel(
                 for (step in steps) choice(step.title) { if (token == stage) step.run() }
             }
             Row.LISTEN -> {
-                back("Back to editing", ::stopListening)
+                if (!directPlayback) back("Back to editing", ::stopListening)
                 buttons.weighted(voiceName, gap = 6, height = context.dp(48))
                 speed.text = rateLabel(rate)
                 speed.contentDescription = "Playback speed"

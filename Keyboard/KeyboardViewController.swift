@@ -1284,10 +1284,6 @@ final class KeyboardViewController: UIInputViewController {
         guard finishComposition() else { return }
         var anchor = editHost.context
         let empty = fieldIsEmpty
-        if empty && (opening == .refine || opening == .translate || opening == .readAloud) {
-            showTranslationNotice("အရင်ဆုံး စာရိုက်ပါ။", duration: 2)
-            return
-        }
         let scan = !empty && anchor.selection?.isEmpty != false
         guard let document = availableToolDocument, translationEligible, anchor.document == document,
               anchor.matchesWorkspace(editHost.context) else { return }
@@ -3549,7 +3545,7 @@ private extension KeyboardViewController {
         }) == NOTIFY_STATUS_OK { translationObserver = token }
     }
 
-    func showTranslationNotice(_ text: String, duration: TimeInterval = 4) {
+    func showTranslationNotice(_ text: String) {
         guard translationEligible else { return }
         translationNoticeTimer?.invalidate()
         inlineNotice = nil
@@ -3558,7 +3554,7 @@ private extension KeyboardViewController {
         translationNoticeAnchor = editHost.context
         refreshDictation()
         UIAccessibility.post(notification: .announcement, argument: text)
-        translationNoticeTimer = Timer.scheduledTimer(withTimeInterval: duration, repeats: false) { [weak self] _ in
+        translationNoticeTimer = Timer.scheduledTimer(withTimeInterval: 4, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.dismissTranslationNotice() }
         }
     }

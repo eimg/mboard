@@ -1630,7 +1630,9 @@ class KeyboardTest {
         shadowOf(android.os.Looper.getMainLooper()).idleFor(32, java.util.concurrent.TimeUnit.MILLISECONDS)
         assertEquals(0, pro.uploads)
         assertTrue(view.descendants().single { it.contentDescription == "Refine, Pro online" }.performClick())
-        tap("Back to Language Tools")
+        tap("Close panel")
+        assertFalse((view as Keys).showingPanel)
+        tap("Language Tools, Pro online")
         copyText("Pasted")
         tap("Paste")
         shadowOf(android.os.Looper.getMainLooper()).idleFor(32, java.util.concurrent.TimeUnit.MILLISECONDS)
@@ -1661,17 +1663,20 @@ class KeyboardTest {
         assertEquals(1, pro.uploads)
         field.text.replace(0, field.length(), "Original")
         tap("Translate, Pro online")
+        assertEquals(1, pro.uploads)
+        assertEquals("Original", field.text.toString())
+        tap("Thai")
         checkReplacement(field)
         assertEquals("Original", pro.refinement?.first)
-        assertNotEquals("Proofread", pro.refinement?.second)
+        assertEquals("Thai", pro.refinement?.second)
         start()
         // Quick Paste offers the earlier clip. Revealing Translate must leave it untouched.
         tap("Show toolbar", "Translate, Pro online")
-        assertFalse((view as Keys).showingPanel)
-        assertTrue(has("Show toolbar"))
+        assertTrue((view as Keys).showingPanel)
         assertEquals(2, pro.uploads)
-        shadowOf(android.os.Looper.getMainLooper()).idleFor(2100, java.util.concurrent.TimeUnit.MILLISECONDS)
-        assertTrue(has("Translate, Pro online"))
+        tap("Close panel")
+        assertFalse((view as Keys).showingPanel)
+        if (has("Show toolbar")) tap("Show toolbar")
         assertTrue(view.descendants().single { it.contentDescription == "Translate, Pro online" }.performLongClick())
         tap("Voice Instruction · Pro", "Close panel", "Voice Instruction, Pro online")
         assertEquals(1, pro.segments.size)
@@ -1734,6 +1739,8 @@ class KeyboardTest {
                 }
             }
             tap("Translate")
+            assertEquals(original, field.text.toString())
+            tap(if (original == "Hello") "မြန်မာ" else "English")
             shadowOf(android.os.Looper.getMainLooper()).idleFor(150, java.util.concurrent.TimeUnit.MILLISECONDS)
             if (automatic) {
                 assertEquals(result, field.text.toString())
@@ -1741,6 +1748,9 @@ class KeyboardTest {
             } else {
                 assertTrue(has("Apply changes"))
                 if (uncertain) {
+                    tap("Apply changes")
+                    assertTrue(has("Add below") && has("Replace"))
+                    tap("Back to editing")
                     // Undo returns to the original. The next translation is a panel action.
                     tap("Undo")
                     needsReview = false
@@ -1799,7 +1809,6 @@ class KeyboardTest {
         val field = start(text = "ကျေးဇူးတင်ပါတယ်။", wrap = wrap)
         tap("Language Tools")
         translate()
-        tap("Apply changes")
         return field
     }
 
@@ -1842,7 +1851,7 @@ class KeyboardTest {
             }
         }
         val original = field.text.toString()
-        val replace = view.descendants().single { it.contentDescription == "Replace" }
+        val replace = view.descendants().single { it.contentDescription == "Apply changes" }
         replace.performClick()
         replace.performClick()
         assertEquals(0, writes)
@@ -1874,7 +1883,7 @@ class KeyboardTest {
                 }
             }
             val original = field.text.toString()
-            tap("Replace")
+            tap("Apply changes")
             shadowOf(android.os.Looper.getMainLooper()).idleFor(1, java.util.concurrent.TimeUnit.SECONDS)
             assertEquals(failure, if (failure == "ignored selection") 0 else 1, writes)
             val expected = if (failure == "truncated commit") "Thank" else original
@@ -1902,12 +1911,12 @@ class KeyboardTest {
         }
         val clock = shadowOf(android.os.Looper.getMainLooper())
         val field = draftEditor(host)
-        tap("Replace", "Close panel")
+        tap("Apply changes", "Close panel")
         assertEquals(field.length(), field.selectionStart)
         assertEquals(field.length(), field.selectionEnd)
         tap("Language Tools")
         translate()
-        tap("Apply changes", "Replace")
+        tap("Apply changes")
         // A blocked main thread can deliver the first check long after the tap.
         org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(1))
         clock.idle()
@@ -1915,7 +1924,7 @@ class KeyboardTest {
         tap("Close panel")
         tap("Language Tools")
         translate()
-        tap("Apply changes", "Replace")
+        tap("Apply changes")
         field.setSelection(1, 2)
         service.onUpdateSelection(0, field.length(), 1, 2, -1, -1)
         clock.idleFor(1, java.util.concurrent.TimeUnit.SECONDS)
@@ -1923,7 +1932,7 @@ class KeyboardTest {
         assertEquals(2, field.selectionEnd)
         tap("Close panel")
         val changed = draftEditor(host)
-        tap("Replace")
+        tap("Apply changes")
         changed.setText("x".repeat(changed.length()))
         changed.selectAll()
         clock.idleFor(1, java.util.concurrent.TimeUnit.SECONDS)
@@ -1931,7 +1940,7 @@ class KeyboardTest {
         assertEquals(changed.length(), changed.selectionEnd)
         tap("Close panel")
         val last = draftEditor(host)
-        tap("Replace")
+        tap("Apply changes")
         val next = start(text = last.text.toString(), wrap = host)
         next.selectAll()
         clock.idleFor(1, java.util.concurrent.TimeUnit.SECONDS)

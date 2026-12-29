@@ -127,6 +127,10 @@ class ReviewTest {
 
     private fun choose(anchor: String, title: String) {
         button(anchor).performClick()
+        if (anchor.endsWith("choose language")) {
+            find(title)?.let { it.performClick(); return }
+            button("More Languages").performClick()
+        }
         if (anchor == "Refine") {
             shadowOf(android.os.Looper.getMainLooper()).idle()
             find(title)?.let { it.performClick(); return }
@@ -287,10 +291,9 @@ class ReviewTest {
         assertFalse("An unchanged draft has nothing to apply", find("Apply changes") != null)
         translate()
         respond()
-        button("Apply changes").performClick()
-        val replace = button("Replace")
-        replace.performClick()
-        replace.performClick()
+        val checkmark = button("Apply changes")
+        checkmark.performClick()
+        checkmark.performClick()
         assertEquals(listOf(VERIFIED), calls)
         assertEquals(translated, field.text.toString())
         assertEquals(VERIFIED, edits.undo())
@@ -298,22 +301,23 @@ class ReviewTest {
         assertEquals(STALE, edits.undo())
         begin()
         translate()
-        respond()
+        val long = "ကျောင်း".repeat(201)
+        respond(text = long)
         button("Apply changes").performClick()
         button("Add below").performClick()
-        assertEquals("Thank you.\n\n" + translated, field.text.toString())
+        assertEquals("Thank you.\n\n" + long, field.text.toString())
         assertEquals(VERIFIED, edits.undo())
         assertEquals("Thank you.", field.text.toString())
     }
 
     @Test fun changesWhileReviewingNeverOverwriteOrRetry() {
         fun apply(action: String, change: () -> Unit) {
-            begin()
+            begin(canReplace = action == "Replace")
             translate()
             respond()
             change()
             button("Apply changes").performClick()
-            button(action).performClick()
+            if (action == "Add below") button(action).performClick()
             // The result stays readable, but this session can never edit again.
             assertTrue(shows(translated))
             assertTrue(button("Copy").isEnabled)
@@ -452,12 +456,31 @@ class ReviewTest {
         assertEquals(listOf(long), inserted)
     }
 
+    @Test fun emptyShortcutRequiresPasteThenChoiceAndKeepsTheFieldIndependent() {
+        activity.copyPrivate("Incoming")
+        begin(draft = false, opening = WorkspacePanel.Opening.TRANSLATE)
+        assertTrue(routes.isEmpty())
+        button("Paste").performClick()
+        assertTrue(routes.isEmpty())
+        button("Thai").performClick()
+        assertEquals(listOf("Incoming"), sources)
+        respond(text = "Result")
+        assertEquals(listOf("Result"), inserted)
+        assertTrue(calls.isEmpty())
+        panel.dispose()
+        begin(online = true, draft = false, opening = WorkspacePanel.Opening.REFINE)
+        button("Paste").performClick()
+        assertTrue(pro.styles.isEmpty())
+        button("Close panel").performClick()
+        assertEquals(1, closes)
+        assertTrue(pro.styles.isEmpty())
+    }
+
     @Test fun namedSourceTranslatesToAnotherForeignLanguage() {
         begin(draft = false)
         activity.copyPrivate("ขอบคุณ")
         button("Paste").performClick()
         choose("Translate to မြန်မာ, choose language", "Japanese")
-        translate()
         assertEquals(Direction(false, "ja", from = "th"), routes.single())
         respond(text = "ありがとう")
         assertTrue(shows("ありがとう"))
@@ -468,7 +491,6 @@ class ReviewTest {
         activity.copyPrivate("Merci beaucoup.")
         button("Paste").performClick()
         choose("Translate to မြန်မာ, choose language", "English")
-        translate()
         val french = routes.last()!!.resolveSource { "fr" }
         assertEquals(Direction(false, "en", from = "fr"), french)
         respond(text = "Thank you.", route = french)
@@ -487,9 +509,8 @@ class ReviewTest {
         assertTrue("Urdu is also available offline", "ur" in Languages.choices)
         var target = "မြန်မာ"
         for ((language, reply) in listOf("Hindi" to "धन्यवाद", "Urdu" to "شکریہ")) {
-            choose("Translate to $target, choose language", language)
             pro.reply(reply)
-            translate()
+            choose("Translate to $target, choose language", language)
             settle { shows(reply) }
             assertEquals("Thank you." to language, pro.styles.last())
             button("Undo").performClick()
@@ -535,6 +556,8 @@ class ReviewTest {
         assertTrue(pro.styles.isEmpty() && pro.captures.isEmpty())
         // Undo can bring back a language that only the other mode supports.
         choose("Translate to English, choose language", "Swedish")
+        assertEquals("sv", routes.last()?.language)
+        button("Stop translation").performClick()
         choose("More", "Clear Preview")
         button("Offline Mode").performClick()
         button("Undo").performClick()
@@ -549,7 +572,7 @@ class ReviewTest {
         assertTrue(shows("Thanks."))
         button("Pro Mode").performClick()
         assertTrue(shows("Offline Mode") && shows("Thanks."))
-        assertEquals("Changing modes never resubmits the failed translation", 1, routes.size)
+        assertEquals("Changing modes never resubmits the failed translation", 2, routes.size)
         assertEquals(2, pro.styles.size)
         begin()
         assertTrue("With Pro off the label is plain text", shows("Offline Mode") && find("Offline Mode") == null)
@@ -863,7 +886,6 @@ class ReviewTest {
         assertEquals(translated.length, field.selectionStart)
         assertTrue(calls.isEmpty())
         button("Apply changes").performClick()
-        button("Replace").performClick()
         assertEquals("Thank you.", field.text.toString())
         assertEquals(VERIFIED, edits.undo())
         assertEquals(translated, field.text.toString())
