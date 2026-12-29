@@ -258,6 +258,7 @@ final class DirectTranslationTests: XCTestCase {
         let preview = try XCTUnwrap(descendants(panel).first { $0.accessibilityIdentifier == "proPreview" } as? UILabel)
         let choices = ["မင်္ဂလာပါ။\nကျွန်တော်တို့ အဆင်ပြေပါတယ်။", "See you soon 👋", "Later?"]
         var requests = [ProRequest](), inserted = [String]()
+        panel.writingPreference = { $0.rawValue }
         panel.insertText = { inserted.append($0) }
         panel.process = { request in
             requests.append(request)
@@ -289,6 +290,7 @@ final class DirectTranslationTests: XCTestCase {
             let incoming = attempt == 5 ? "Another message" : "Hey!"
             XCTAssertEqual(requests.last?.style, colleague ? "Quick Reply: Colleague" : "Quick Reply")
             XCTAssertEqual(button("replyRelationship")?.accessibilityValue, colleague ? "Colleague" : "Auto")
+            XCTAssertEqual(requests.last?.preference, "reply")
             XCTAssertEqual(requests.last?.draft, incoming)
             XCTAssertNil(requests.last?.audio)
             XCTAssertTrue(inserted.isEmpty)
@@ -459,6 +461,7 @@ final class DirectTranslationTests: XCTestCase {
                                        proEnabled: { true }, current: { true }, close: {})
             defer { panel.retire() }
             var requests = [ProRequest]()
+            panel.writingPreference = { $0.rawValue }
             panel.process = { request in
                 requests.append(request)
                 return ProReply(text: "Revised")
@@ -486,6 +489,7 @@ final class DirectTranslationTests: XCTestCase {
             panel.begin(field, opening: action)
             for _ in 0..<80 where requests.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
             XCTAssertEqual(requests.count, 1)
+            XCTAssertEqual(requests.first?.preference, action == .refine ? "refine" : "translate")
             XCTAssertEqual(requests.first?.draft, field.source)
             XCTAssertEqual(requests.first?.style, action == .refine ? "Proofread" : "မြန်မာ")
         }
@@ -1313,7 +1317,9 @@ extension DirectDictationTests {
         var confirmed = [String]()
         panel.insertText = { confirmed.append($0) }
         let reply = String(repeating: "နောက် Version မှာ ပါပါမယ်။ မနက်ဖြန် အကြောင်းပြန်ပေးပါမယ်။\n", count: 4) + "ကျေးဇူးတင်ပါတယ်။"
+        panel.writingPreference = { $0.rawValue }
         panel.process = { request in
+            if request.op != "style" { XCTAssertNil(request.preference) }
             requests.append(request)
             if request.style == "English" { return ProReply(text: "Arriving tomorrow.") }
             if request.style == "Natural", request.draft == "Coming soon." { return ProReply(text: "I’ll be there soon.") }

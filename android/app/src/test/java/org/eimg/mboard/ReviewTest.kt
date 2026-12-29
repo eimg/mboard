@@ -50,6 +50,7 @@ class ReviewTest {
 
     /** Records requests and answers from memory. Nothing in these tests reaches a microphone or the network. */
     private inner class Online {
+        val preferences = mutableListOf<String?>()
         val styles = mutableListOf<Pair<String, String>>()
         val speech = mutableListOf<Pair<Boolean, String>>()
         val replies = ArrayDeque<() -> org.json.JSONObject>()
@@ -69,7 +70,8 @@ class ReviewTest {
                     speech += instruction to draft
                     return replies.removeFirst()()
                 }
-                override fun refine(draft: String, style: String): org.json.JSONObject {
+                override fun refine(draft: String, style: String, preference: String?): org.json.JSONObject {
+                    preferences += preference
                     styles += draft to style
                     return replies.removeFirst()()
                 }
@@ -152,6 +154,8 @@ class ReviewTest {
     }
 
     @Test fun quickReplyUsesOnlyThePreviewAndInsertsOneChosenReply() {
+        WritingTool.REPLY.save(Prefs(activity), "Short replies")
+        WritingTool.REFINE.save(Prefs(activity), "Casual")
         begin(online = true)
         activity.copyPrivate("Free tonight?")
         button("Paste").performClick()
@@ -190,6 +194,7 @@ class ReviewTest {
         assertTrue(inserted.isEmpty())
         button(options.last()).performClick()
         assertEquals(listOf(options.last()), inserted)
+        assertEquals(List(5) { "Short replies" }, pro.preferences)
         assertEquals(List(5) { "Free tonight?" to if (it in 1..3) "Quick Reply: Partner" else "Quick Reply" }, pro.styles)
         assertTrue(calls.isEmpty() && pro.captures.isEmpty())
     }
@@ -422,6 +427,8 @@ class ReviewTest {
     }
 
     @Test fun proKeepsTheTranslatedLanguageAndRetriesOnlyTheChosenStyle() {
+        WritingTool.TRANSLATE.save(Prefs(activity), "Spoken")
+        WritingTool.REFINE.save(Prefs(activity), "Polite")
         field.setText(translated)
         field.setSelection(field.length())
         begin(online = true)
@@ -448,6 +455,7 @@ class ReviewTest {
         pro.reply("Thanks!")
         button("Retry").performClick()
         settle { shows("Thanks!") }
+        assertEquals(listOf("Spoken", "Spoken", "Spoken", "Polite", "Polite"), pro.preferences)
         assertEquals(5, pro.styles.size)
         assertEquals("Thank you." to "Natural", pro.styles.last())
         choose("More", "Restore Original Draft")

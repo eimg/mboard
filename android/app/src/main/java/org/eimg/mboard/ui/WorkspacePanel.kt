@@ -980,7 +980,13 @@ internal class WorkspacePanel(
         }
         val requestStyle = if (style == QUICK_REPLY && replyRelationship != AUTO_REPLY)
             "$QUICK_REPLY: $replyRelationship" else style
-        send(message, null, style, { refine(draft, requestStyle) }) { reply ->
+        val tool = when {
+            style == QUICK_REPLY -> WritingTool.REPLY
+            target != null -> WritingTool.TRANSLATE
+            else -> WritingTool.REFINE
+        }
+        val preference = tool.read(prefs)
+        send(message, null, style, { refine(draft, requestStyle, preference) }) { reply ->
             row = Row.EDIT
             if (style == QUICK_REPLY) return@send showReplies(reply)
             val text = (reply.opt("text") as? String).orEmpty().trim()

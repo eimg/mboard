@@ -39,11 +39,13 @@ TASKS = {
 
 
 class Payload(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
     op: Literal["status", "dictate", "intent", "style"]
     audio: str = Field(default="", max_length=1280000)
     draft: str = Field(default="", max_length=5000)
     style: str = ""
+    # Clients count 300 written units. Bound raw input separately for stacks and combining marks.
+    preference: str = Field(default="", max_length=3000, repr=False)
     cloud: bool = Field(default=False, strict=True)
 
 

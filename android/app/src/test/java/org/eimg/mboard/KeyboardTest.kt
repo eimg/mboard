@@ -1039,7 +1039,7 @@ class KeyboardTest {
             }
         }, {
             object : org.eimg.mboard.pro.ProClient() {
-                override fun refine(draft: String, style: String): org.json.JSONObject {
+                override fun refine(draft: String, style: String, preference: String?): org.json.JSONObject {
                     refinement = draft to style
                     uploads++
                     return answer()

@@ -188,6 +188,7 @@ struct ProQuotaView: View {
 struct ProSetup: View {
     @State private var enabled = ProConnection.enabled
     @State private var personal = ProConnection.personal
+    @State private var showWritingPreferences = false
     @State private var showBYOK = false
     @State private var provider = ""
     @State private var chosenVoice = ""
@@ -215,9 +216,14 @@ struct ProSetup: View {
                 LabeledContent("Text Model", value: personal ? modelName(chosenWriting) : text)
             }
             Section {
+                Button { showWritingPreferences = true } label: {
+                    GuideLabel(title: "Writing Preferences", icon: "slider.horizontal.3")
+                }
+                .accessibilityIdentifier("openWritingPreferences")
                 GuideButton(title: "Pro Guide", identifier: "ProGuide") { ProGuide() }
             }
         }
+        .sheet(isPresented: $showWritingPreferences) { WritingPreferencesView() }
         .sheet(isPresented: $showBYOK, onDismiss: { if personal { loadSelection() } }) {
             byokSettings
         }
@@ -532,6 +538,117 @@ private struct ProInvitation: View {
     }
 }
 
+private extension WritingTool {
+    var title: String {
+        switch self {
+        case .reply: "Quick Reply"
+        case .refine: "Refine"
+        case .translate: "Translate"
+        }
+    }
+
+    var example: String {
+        switch self {
+        case .reply: "အမြဲ ယဉ်ယဉ်ကျေးကျေး ပြန်ရေးပါ။"
+        case .refine: "မူရင်းစာနဲ့ သိပ်မကွာအောင် ပြင်ပါ။"
+        case .translate: "စကားပြောဟန်နဲ့ပဲ ဘာသာပြန်ပါ။"
+        }
+    }
+}
+
+private struct WritingPreferencesView: View {
+    @ScaledMetric(relativeTo: .body) private var noteSpacing: CGFloat = 10
+    @Environment(\.dismiss) private var dismiss
+    @State private var customized = Set<WritingTool>()
+    @State private var confirmReset = false
+    @State private var failed = false
+    private let store = WritingPreferences()
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    ForEach(WritingTool.allCases, id: \.self) { tool in
+                        NavigationLink {
+                            WritingPreferenceEditor(tool: tool, text: store.read(tool) ?? "")
+                        } label: {
+                            LabeledContent(tool.title, value: customized.contains(tool) ? "Custom" : "Default")
+                        }
+                        .accessibilityIdentifier("writing." + tool.rawValue)
+                    }
+                } header: {
+                    Text("ရေးဟန်သတ်မှတ်ထားရန်")
+                        .font(.body).foregroundStyle(.primary).textCase(nil)
+                        .burmeseLineSpacing().fixedSize(horizontal: false, vertical: true)
+                        .padding(.vertical, noteSpacing)
+                }
+                if !customized.isEmpty {
+                    Button("Reset All Preferences", role: .destructive) { confirmReset = true }
+                        .confirmationDialog("Reset all writing preferences?", isPresented: $confirmReset, titleVisibility: .visible) {
+                            Button("Reset All", role: .destructive) {
+                                do { try store.reset(); customized.removeAll() } catch { failed = true }
+                            }
+                        }
+                }
+            }
+            .onAppear { customized = Set(WritingTool.allCases.filter { store.read($0) != nil }) }
+            .navigationTitle("Writing Preferences").navigationBarTitleDisplayMode(.inline)
+            .toolbar { SheetCloseItem(identifier: "closeWritingPreferences") { dismiss() } }
+            .alert("Couldn’t reset writing preferences.", isPresented: $failed) { Button("OK") {} }
+        }
+    }
+}
+
+private struct WritingPreferenceEditor: View {
+    let tool: WritingTool
+    @State var text: String
+    @State private var failed = false
+    @Environment(\.dismiss) private var dismiss
+    @ScaledMetric private var height: CGFloat = 155
+
+    var body: some View {
+        let count = WritingTool.count(text)
+        let canSave = (count ?? Int.max) <= WritingTool.limit
+        Form {
+            Section {
+                ZStack(alignment: .topLeading) {
+                    TextEditor(text: $text)
+                        .burmeseLineSpacing().frame(minHeight: height)
+                        .autocorrectionDisabled().textInputAutocapitalization(.never)
+                        .privacySensitive().accessibilityLabel(tool.title + " instructions")
+                        .accessibilityIdentifier("writingInstructions")
+                    if text.isEmpty {
+                        Text("ဥပမာ - \(tool.example)").burmeseLineSpacing().foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, 5).padding(.vertical, 8)
+                            .allowsHitTesting(false)
+                    }
+                }
+            } footer: {
+                if let count {
+                    Text("\(count) / \(WritingTool.limit)")
+                        .foregroundStyle(canSave ? Color.secondary : Color.red)
+                } else {
+                    Text(text.utf8.contains(0) ? "Remove invalid characters." : "Text too long.")
+                        .foregroundStyle(.red)
+                }
+            }
+            if !text.isEmpty { Button("Clear", role: .destructive) { text = "" } }
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .navigationTitle(tool.title).navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Save") {
+                    do { try WritingPreferences().save(text, for: tool); dismiss() }
+                    catch { failed = true }
+                }.disabled(!canSave).accessibilityIdentifier("saveWritingPreference")
+            }
+        }
+        .alert("Couldn’t save this writing preference.", isPresented: $failed) { Button("OK") {} }
+    }
+}
+
 private struct ProGuide: View {
     var body: some View {
         List {
@@ -543,6 +660,7 @@ private struct ProGuide: View {
             }
             BurmeseGuideStep(heading: "MBoard Pro", detail: Text("အင်တာနက်ဖြင့် အသံမှ စာပြောင်းခြင်း၊ ဘာသာပြန်ခြင်းနှင့် စာပြင်ခြင်းတို့ကို သုံးနိုင်ပါသည်။ Pro ဖွင့်ပြီး ပထမအကြိမ်တွင် Invitation Code ထည့်ပါ။ ကီးဘုတ်အတွက် Allow Full Access နှင့် မိုက်ခရိုဖုန်းခွင့် လိုပါသည်။"))
             BurmeseGuideStep(heading: "BYOK · Bring Your Own Key", detail: Text("ကိုယ်ပိုင် API Key သုံးရန် BYOK ကို တို့ပါ။ Provider ရွေး၍ Key ထည့်ပြီး Test Connection ကို နှိပ်ပါ။ ချိတ်ဆက်ပြီးလျှင် Voice Model နှင့် Text Model ရွေးပြီး Use BYOK ကို ဖွင့်ပါ။ နောက်တစ်ကြိမ်တွင် Model ပြောင်းလျှင် အလိုအလျောက် သိမ်းပါမည်။ Invitation Code မလိုပါ။ ကုန်ကျငွေကို သင့် Provider က ကောက်ခံပါမည်။"))
+            BurmeseGuideStep(heading: "Writing Preferences", detail: Text("Quick Reply၊ Refine နှင့် Translate အတွက် ညွှန်ကြားချက် သီးခြားစီ ရေးထားနိုင်ပါသည်။ သက်ဆိုင်ရာ ညွှန်ကြားချက်ကိုသာ မူကြမ်းနှင့်အတူ ပို့ပါသည်။ မူလအတိုင်း ပြန်သုံးရန် စာဖျက်ပြီး Save နှိပ်ပါ။"))
             BurmeseGuideStep(heading: "လက်ကျန်", detail: Text("Pro အောက်တွင် ယနေ့ လက်ကျန်ရာခိုင်နှုန်းကို ကြည့်ပါ။ BYOK သုံးလျှင် OpenRouter အတွက်သာ Key လက်ကျန်ကို သိနိုင်ပါသည်။ အကောင့်လက်ကျန်နှင့် ကွာနိုင်ပါသည်။"))
             BurmeseGuideStep(heading: "ကိုယ်ရေးအချက်အလက်", detail: Text("အသံကို Voice Model သို့ ပို့ပါသည်။ ဘာသာပြန်ရန်၊ စာပြင်ရန်၊ Quick Reply သုံးရန် သို့မဟုတ် အသံဖြင့် ညွှန်ကြားရန် ရွေးမှသာ မူကြမ်းကို Text Model သို့ ပို့ပါသည်။ Invitation Code ဖြင့် သုံးလျှင် Zero Data Retention လမ်းကြောင်းကိုသာ သုံးပါသည်။ BYOK ဖြင့် သုံးလျှင် ရွေးထားသော Provider ၏ မူဝါဒအရ အချက်အလက်များကို သိမ်းထားနိုင်ပါသည်။ MBoard ဆာဗာတွင် Key၊ အသံနှင့် စာကို မသိမ်းပါ။"))
         }.navigationTitle("Pro Guide").navigationBarTitleDisplayMode(.inline)

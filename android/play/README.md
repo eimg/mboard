@@ -1,14 +1,16 @@
 # MBoard for Android · Google Play
 
-### Android 0.8.6 · Local candidate, build 29
+### Android 0.8.6 · Production draft, build 29
 
 All 467 Android host tests passed, including 458 recorded typing sequences. Debug, release and probe lint passed, along with APK checks and verification of the release bundle’s R8 mapping and JNI names. An Android 15 emulator passed typing, BYOK setup and Language Tools smoke checks. The unsigned release APK and bundle match across 45 assets, 14 native libraries and both baseline profiles.
 
-The [listing](#store-listing) and [reviewer instructions](REVIEW.md) are local drafts. Before submission, check the [data safety worksheet](DATA-SAFETY.md), refresh the Language Tools screenshots, and verify the [Pro service](../../server/README.md) supports Quick Reply, Urdu, Refine and both access options. Test [signed upgrades](../DEVICE_CHECKLIST.md) from builds 27 and 28.
+The [production draft](https://play.google.com/console/u/0/developers/5114552774148533208/app/4973542312700130372/tracks/4698247139538484072/releases/9/prepare) contains signed bundle 29 and release notes in English and Burmese. The maintainer completed device testing. The matching [Pro service](../../server/README.md) is deployed.
 
-### Android 0.8.5 · Google Play draft, build 28
+The [listing draft](https://play.google.com/console/u/0/developers/5114552774148533208/app/4973542312700130372/store-listings/default/edit) preserves both descriptions. Only screenshot 02 changed for phones and both tablet sizes. Both locales show the same four images per device in order. The [sign-in instructions](REVIEW.md) are saved in Publishing overview. The release and listing are separate drafts. No changes have been sent for review.
 
-The [production draft](https://play.google.com/console/u/0/developers/5114552774148533208/app/4973542312700130372/tracks/4698247139538484072/releases/8/prepare) includes the signed bundle and English and Burmese release notes. The [listing draft](https://play.google.com/console/u/0/developers/5114552774148533208/app/4973542312700130372/store-listings/default/edit) keeps both descriptions and uses four screenshots each for phones and 7-inch and 10-inch tablets. The Burmese listing inherits the default images. The build 28 reviewer instructions were saved in Publishing overview. Nothing has been sent for review.
+### Android 0.8.5 · Google Play, build 28
+
+On December 28, the [US Google Play listing](https://play.google.com/store/apps/details?id=org.eimg.mboard&hl=en&gl=US) showed 0.8.5 with older images. Play Console already had the 0.8.5 screenshots in all three device groups. The Burmese listing inherits the default images.
 
 All 321 host tests passed, including 458 recorded typing sequences. App and probe lint and APK checks passed. The unsigned APK and app bundle match across 45 assets, 14 native libraries and both baseline profile files.
 
@@ -85,11 +87,11 @@ Open [the visual preview](preview.html). The public support contact is **eimg@fa
 
 Use the [feature graphic](art/feature.png) in the separate Play artwork slot. The 0.8.0 graphic shows four keys for voice typing, translation, Read Aloud and handwriting. The four screenshots show Burmese typing, offline translation in Language Tools, a right-aligned English keyboard and the language menu. Keep the screenshots in that order for both locales. See [Google Play’s preview asset guidance](https://support.google.com/googleplay/android-developer/answer/9866151?hl=en).
 
-The 0.8.5 set uses build 28 on a disposable emulator with invented text. The practice field shows Emoji Row and the new toolbar. Language Tools translates နေကောင်းလား။ with the installed English model. The English keyboard uses Night tide, Number Row and 80% width aligned right. The picker shows Ta’ang and Pa’O alongside Burmese, English, Shan, Mon and S’gaw Karen. The 10-inch set uses landscape throughout.
+The 0.8.6 set keeps 01, 03 and 04 from build 28. The practice field shows Emoji Row and the keyboard toolbar. Screenshot 02 from build 29 shows the More button in Language Tools and the offline translation of နေကောင်းလား။ into English. The English keyboard uses Night tide, Number Row and 80% width aligned right. The picker shows Ta’ang and Pa’O alongside Burmese, English, Shan, Mon and S’gaw Karen. The 10-inch set uses landscape throughout.
 
 ### Refresh Play screenshots
 
-Use a disposable emulator with invented data and an empty clipboard. Set `ANDROID_SERIAL`, enable airplane mode and use the Android demo status bar. The phone is 1080 × 1920 at 420 dpi, the smaller tablet 1440 × 2560 at 350 dpi and the larger tablet 2560 × 1440 at 268 dpi. Select a tablet display without a side cutout. From `android/`, build the debug and instrumentation APKs, then run the following for each size. This clears MBoard data, enables its keyboard and saves two full-screen captures in the debug cache.
+Use a disposable emulator with invented data and an empty clipboard. Set `ANDROID_SERIAL`, enable airplane mode and use the Android demo status bar. The phone is 1080 × 1920 at 420 dpi, the smaller tablet 1440 × 2560 at 350 dpi and the larger tablet 2560 × 1440 at 268 dpi. For 02 on the smaller tablet, use 340 dpi to leave room below the Themes row. Select a display without a camera cutout. From `android/`, build the debug and instrumentation APKs, then run the following for each size. This clears MBoard data, enables its keyboard and saves two full-screen captures in the debug cache.
 
 ```sh
 output="$(mktemp -d)"

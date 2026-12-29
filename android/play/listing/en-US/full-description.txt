@@ -2,7 +2,7 @@ MBoard is a Myanmar keyboard shaped by the people who use it every day.
 
 Type, speak or write by hand. Translate your message, listen to it or find the right emoji, all from the same keyboard. Voice typing works even offline.
 
-MBoard Pro brings mixed Burmese and English voice typing, voice instructions and writing assistance directly to your keyboard. On supported devices, use a free invitation or your own API key. Pro requires internet access. Your provider may charge for use. Standard voice typing remains available offline.
+MBoard Pro brings mixed Burmese and English voice typing, voice instructions and writing assistance directly to your keyboard. It’s free by invitation on supported devices and requires an internet connection. Standard voice typing remains available offline.
 
 From switching languages with a swipe to making Burmese words easier to type, we pay attention to the little things. Many of these improvements come directly from your suggestions.
 

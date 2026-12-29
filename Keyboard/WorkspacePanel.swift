@@ -144,6 +144,7 @@ final class WorkspacePanel: KeyboardToolPanel {
     private var job: Task<Void, Never>?, feedback: Task<Void, Never>?
     private let current: () -> Bool
     var onContext: ((HostContext) -> Bool)?
+    var writingPreference: (WritingTool) -> String? = { WritingPreferences().read($0) }
     var process: (ProRequest) async throws -> ProReply = { [session = ProConnection.sessionID] request in
         try await ProConnection.call(request, sessionID: session)
     }
@@ -1212,11 +1213,13 @@ final class WorkspacePanel: KeyboardToolPanel {
         guard online, stage == nil else { return }
         guard op == "dictate" || draft.unicodeScalars.count <= 5000 else { render("Pro accepts up to 5,000 characters."); return }
         guard valid, job == nil, (mode == nil || mode == "continuous"), !inspecting else { render("Text changed. Reopen Language Tools."); return }
+        let destination = op == "style" ? Self.proTargets.first(where: { $0.value == style })?.key : nil
+        let tool: WritingTool = style == Self.quickReply ? .reply : destination == nil ? .refine : .translate
         // Keep the deployed service's operation name for Voice Instruction.
         let request = ProRequest(op: op == "instruction" ? "intent" : op, audio: audio.map(SpeechLevels.recognitionPCM), draft: op == "dictate" ? nil : draft,
                                  style: style == Self.quickReply ? replyRelationship.style : style,
+                                 preference: op == "style" ? writingPreference(tool) : nil,
                                  cloud: audio != nil ? true : nil)
-        let destination = op == "style" ? Self.proTargets.first(where: { $0.value == style })?.key : nil
         translatingOnline = destination != nil
         let refining = op == "instruction" || (op == "style" && !translatingOnline)
         let send = process

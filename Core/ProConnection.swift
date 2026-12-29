@@ -140,6 +140,63 @@ struct ProSwitches {
     }
 }
 
+enum WritingTool: String, CaseIterable {
+    case reply, refine, translate
+    static let limit = 300
+
+    // Bound the request separately so a Myanmar stack counts once in the editor.
+    static let maxScalars = 3_000
+    static func count(_ text: String) -> Int? {
+        guard text.utf8.count <= maxScalars * 4, text.unicodeScalars.count <= maxScalars,
+              !text.utf8.contains(0) else { return nil }
+        return TranslationDraft.writtenCount(text, limit: maxScalars, byteLimit: maxScalars * 4)
+    }
+
+    static func valid(_ text: String) -> Bool { (count(text) ?? Int.max) <= limit }
+}
+
+// Only the app writes these files. Read just the requested tool at submission time.
+struct WritingPreferences {
+    enum Failure: Error { case invalid }
+    var root = KeyboardPreferences.sharedContainer
+
+    private func directory() throws -> URL {
+        guard let root else { throw CocoaError(.fileNoSuchFile) }
+        return root.appendingPathComponent("WritingPreferences", isDirectory: true)
+    }
+
+    func read(_ tool: WritingTool) -> String? {
+        guard let file = try? directory().appendingPathComponent(tool.rawValue),
+              let data = try? Data(contentsOf: file, options: .mappedIfSafe),
+              data.count <= WritingTool.maxScalars * 4, let value = String(data: data, encoding: .utf8),
+              WritingTool.valid(value), value.contains(where: { !$0.isWhitespace }) else { return nil }
+        return value
+    }
+
+    func save(_ text: String, for tool: WritingTool) throws {
+        guard WritingTool.valid(text) else { throw Failure.invalid }
+        var folder = try directory()
+        let file = folder.appendingPathComponent(tool.rawValue)
+        guard text.contains(where: { !$0.isWhitespace }) else { return try remove(file) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try folder.setResourceValues(values)
+        #if os(iOS)
+        try Data(text.utf8).write(to: file, options: [.atomic, .completeFileProtection])
+        #else
+        try Data(text.utf8).write(to: file, options: .atomic)
+        #endif
+    }
+
+    func reset() throws { try remove(directory()) }
+
+    private func remove(_ url: URL) throws {
+        do { try FileManager.default.removeItem(at: url) }
+        catch CocoaError.fileNoSuchFile { }
+    }
+}
+
 #if os(iOS)
 import CryptoKit
 import Security
@@ -149,6 +206,7 @@ struct ProRequest: Encodable {
     var audio: Data? = nil
     var draft: String? = nil
     var style: String? = nil
+    var preference: String? = nil
     var cloud: Bool? = nil
 }
 

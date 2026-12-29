@@ -2,6 +2,29 @@ import XCTest
 @testable import MBoardCore
 
 final class ProQuotaTests: XCTestCase {
+    func testWritingPreferencesStaySeparateAndDoNotTruncate() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = WritingPreferences(root: root)
+        defer { try? FileManager.default.removeItem(at: root) }
+        XCTAssertNil(store.read(.reply))
+        XCTAssertEqual(WritingTool.count("ကျောင်း မြန်မာ။"), 5)
+        XCTAssertEqual(WritingTool.count("သင်္ကြန်ပွဲတော်\nသင်္ကြန်ပွဲတော်"), 9)
+        XCTAssertNil(WritingTool.count("က" + String(repeating: "ိ", count: 3000)))
+        let value = String(repeating: "ကျောင်း", count: 299) + "👩🏽‍💻"
+        XCTAssertEqual(WritingTool.count(value), 300)
+        try store.save(value, for: .reply)
+        XCTAssertThrowsError(try store.save(value + "x", for: .reply))
+        XCTAssertThrowsError(try store.save("x\0y", for: .reply))
+        try store.save("ကျွန်မ\nEnglish", for: .refine)
+        XCTAssertEqual(store.read(.refine), "ကျွန်မ\nEnglish")
+        XCTAssertNil(store.read(.translate))
+        try store.save(" \n", for: .refine)
+        XCTAssertNil(store.read(.refine))
+        XCTAssertEqual(WritingPreferences(root: root).read(.reply), value)
+        try store.reset()
+        XCTAssertNil(store.read(.reply))
+    }
+
     func testLeavingBYOKOnlyRechecksPreviouslyActiveInvitation() throws {
         let name = "ProSwitches." + UUID().uuidString
         let suite = try XCTUnwrap(UserDefaults(suiteName: name))

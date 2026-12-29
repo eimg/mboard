@@ -38,6 +38,7 @@ class Help : MBoardActivity() {
                 }
                 step("MBoard Pro", "အင်တာနက်ဖြင့် အသံမှ စာပြောင်းခြင်း၊ ဘာသာပြန်ခြင်းနှင့် စာပြင်ခြင်းတို့ကို သုံးနိုင်ပါသည်။ Pro ဖွင့်ပြီး ပထမအကြိမ်တွင် Invitation Code ထည့်ပါ။ မိုက်ခရိုဖုန်းခွင့် လိုပါသည်။")
                 step("BYOK · Bring Your Own Key", "ကိုယ်ပိုင် API Key သုံးရန် BYOK ကို တို့ပါ။ Provider ရွေး၍ Key ထည့်ပြီး Test Connection ကို နှိပ်ပါ။ ချိတ်ဆက်ပြီးလျှင် Voice Model နှင့် Text Model ရွေးပြီး Use BYOK ကို ဖွင့်ပါ။ နောက်တစ်ကြိမ်တွင် Model ပြောင်းလျှင် အလိုအလျောက် သိမ်းပါမည်။ Invitation Code မလိုပါ။ ကုန်ကျငွေကို သင့် Provider က ကောက်ခံပါမည်။")
+                step(WRITING_PREFERENCES, "Quick Reply၊ Refine နှင့် Translate အတွက် ညွှန်ကြားချက် သီးခြားစီ ရေးထားနိုင်ပါသည်။ သက်ဆိုင်ရာ ညွှန်ကြားချက်ကိုသာ မူကြမ်းနှင့်အတူ ပို့ပါသည်။ မူလအတိုင်း ပြန်သုံးရန် စာဖျက်ပြီး Save နှိပ်ပါ။")
                 step("လက်ကျန်", "Pro အောက်တွင် ယနေ့ လက်ကျန်ရာခိုင်နှုန်းကို ကြည့်ပါ။ BYOK သုံးလျှင် OpenRouter အတွက်သာ Key လက်ကျန်ကို သိနိုင်ပါသည်။ အကောင့်လက်ကျန်နှင့် ကွာနိုင်ပါသည်။")
                 step("ကိုယ်ရေးအချက်အလက်", "အသံကို Voice Model သို့ ပို့ပါသည်။ ဘာသာပြန်ရန်၊ စာပြင်ရန်၊ Quick Reply သုံးရန် သို့မဟုတ် အသံဖြင့် ညွှန်ကြားရန် ရွေးမှသာ မူကြမ်းကို Text Model သို့ ပို့ပါသည်။ Invitation Code ဖြင့် သုံးလျှင် Zero Data Retention လမ်းကြောင်းကိုသာ သုံးပါသည်။ BYOK ဖြင့် သုံးလျှင် ရွေးထားသော Provider ၏ မူဝါဒအရ အချက်အလက်များကို သိမ်းထားနိုင်ပါသည်။ MBoard ဆာဗာတွင် Key၊ အသံနှင့် စာကို မသိမ်းပါ။")
             }
@@ -284,10 +285,11 @@ class Help : MBoardActivity() {
         step("What Pro sends",
             "Opening Language Tools does not record or send text. The microphone and ∞ send audio through MBoard to your selected voice model (Invitation access uses ElevenLabs Scribe). Continuous mode sends clips as you speak. " +
                 "Voice Instruction also sends the transcript and active draft for writing. Refine and Translate send the draft and your choice. Quick Reply, changing the relationship and Regenerate send the visible preview and any selected relationship for three suggestions. " +
+                "Writing Preferences are saved on this device. Each Pro Quick Reply, Refine or Translate request includes only that tool’s saved preference, if any. " +
                 "These writing requests go through MBoard to the selected text model. Invitation access uses DeepSeek V4.1 Flash on DigitalOcean or Fireworks AI. Providers may process requests outside Singapore. " +
                 "Paste and Restore Original Draft run on your device. Check the preview before requesting an online edit.")
         step("Pro privacy and controls",
-            "MBoard processes audio, transcripts, drafts and replies in memory without saving or logging them on our server. Invitation access uses OpenRouter zero data retention routes and disallows provider training. Older zero-retention profiles keep that routing until you confirm a model change or turn Use BYOK back on. New BYOK selections follow your provider’s data policies. It and its processors may retain content or use it for training, including on free tiers. " +
+            "MBoard processes audio, transcripts, drafts, writing preferences and replies in memory without saving or logging them on our server. Invitation access uses OpenRouter zero data retention routes and disallows provider training. Older zero-retention profiles keep that routing until you confirm a model change or turn Use BYOK back on. New BYOK selections follow your provider’s data policies. It and its processors may retain content or use it for training, including on free tiers. " +
                 "Providers may cache prompts in memory. OpenRouter keeps usage metadata, may categorize prompts anonymously and may retain material flagged for suspected child sexual abuse for review and legal reporting. " +
                 "Closing the panel discards session history and cancels queued work. Sent requests may finish. Hold the Pro microphone for offline dictation or disable Pro in MBoard → Pro.")
         step("Pro access records",

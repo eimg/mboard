@@ -4709,6 +4709,40 @@ extension TypingTests {
         #endif
     }
 
+    func testProWritingPreferences() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-lastMBoardTab", "keyboard", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"]
+        app.launch()
+        let pro = app.buttons["openPro"].firstMatch
+        XCTAssertTrue(pro.waitForExistence(timeout: 10))
+        pro.tap()
+        let open = app.buttons["openWritingPreferences"]
+        if !open.isHittable { app.swipeUp() }
+        open.tap()
+        let reply = app.buttons["writing.reply"]
+        XCTAssertTrue(reply.waitForExistence(timeout: 5))
+        let reset = app.buttons["Reset All Preferences"]
+        try XCTSkipIf(reset.exists, "Use a simulator without existing writing preferences.")
+        reply.tap()
+        let field = app.textViews["writingInstructions"]
+        XCTAssertTrue(field.waitForExistence(timeout: 4))
+        field.tap()
+        let instructions = "သင်္ကြန်ပွဲတော်\nသင်္ကြန်ပွဲတော်"
+        field.typeText(instructions)
+        XCTAssertTrue(app.staticTexts["9 / 300"].waitForExistence(timeout: 3))
+        app.buttons["saveWritingPreference"].tap()
+        XCTAssertTrue(reset.waitForExistence(timeout: 4))
+        reply.tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 4))
+        XCTAssertEqual(field.value as? String, instructions)
+        app.navigationBars.buttons.firstMatch.tap()
+        if !reset.isHittable { app.swipeUp() }
+        reset.tap()
+        app.buttons["Reset All"].tap()
+        XCTAssertTrue(reset.waitForNonExistence(timeout: 4))
+    }
+
     func testProSetup() {
         continueAfterFailure = false
         let app = XCUIApplication()

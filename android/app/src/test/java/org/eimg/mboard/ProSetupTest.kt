@@ -16,6 +16,7 @@ import org.eimg.mboard.speech.SpeechPasses
 import org.eimg.mboard.speech.SpeechStop
 import org.eimg.mboard.speech.occupied
 import org.eimg.mboard.ui.Prefs
+import org.eimg.mboard.ui.WritingTool
 import org.eimg.mboard.ui.ProSetup
 import org.eimg.mboard.ui.quotaDisplay
 import org.json.JSONObject
@@ -46,6 +47,42 @@ class ProSetupTest {
             Thread.sleep(5)
         }
         fail("No Pro callback")
+    }
+
+    @Test fun writingPreferencesRequireSaveAndResetOnlyWriting() {
+        fun android.view.View.button(label: String) =
+            descendants().filterIsInstance<Button>().single { it.text.startsWith(label) }
+        prefs.set("proEnrolled", true)
+        Robolectric.buildActivity(ProSetup::class.java).setup().use {
+            val activity = it.get()
+            activity.window.decorView.button("Writing Preferences").performClick()
+            val page = getLatestDialog().window!!.decorView
+            page.button("Quick Reply").performClick()
+            val editor = getLatestDialog().window!!.decorView
+            val field = editor.descendants().filterIsInstance<EditText>().single()
+            assertEquals(5, WritingTool.count("ကျောင်း မြန်မာ။"))
+            assertEquals(9, WritingTool.count("သင်္ကြန်ပွဲတော်\nသင်္ကြန်ပွဲတော်"))
+            assertNull(WritingTool.count("က" + "ိ".repeat(3000)))
+            val value = "ကျောင်း".repeat(299) + "👩🏽‍💻"
+            assertEquals(300, WritingTool.count(value))
+            field.setText(value + "x")
+            assertFalse(editor.button("Save").isEnabled)
+            field.setText(value)
+            assertNull(WritingTool.REPLY.read(prefs))
+            editor.button("Save").performClick()
+            assertEquals(value, WritingTool.REPLY.read(prefs))
+            assertNull(WritingTool.REFINE.read(prefs))
+            WritingTool.REFINE.save(prefs, "မြန်မာ")
+            WritingTool.REFINE.save(prefs, "  ")
+            assertNull(WritingTool.REFINE.read(prefs))
+            page.button("Reset All").performClick()
+            assertEquals(value, WritingTool.REPLY.read(prefs))
+            getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            main.idle()
+            assertNull(WritingTool.REPLY.read(prefs))
+            assertTrue(prefs.flag("proEnrolled"))
+            assertFalse(activity.toggle.isChecked)
+        }
     }
 
     @Test fun damagedSessionMetadataCannotAuthorizeUploadsOrBlockSettings() {

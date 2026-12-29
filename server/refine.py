@@ -338,11 +338,14 @@ def temperature(style):
     return STYLES[style].temperature
 
 
-def draft_message(text):
-    return {"role": "user", "content": json.dumps({"draft": text}, ensure_ascii=False)}
+def draft_message(text, preference="", *, incoming=False):
+    fields = {"incoming" if incoming else "draft": text}
+    if preference:
+        fields["preference"] = preference
+    return {"role": "user", "content": json.dumps(fields, ensure_ascii=False)}
 
 
-def messages(style, draft):
+def messages(style, draft, preference=""):
     edit = STYLES[style]
     rules = [BASE, TIERS[edit.tier]]
     use_examples = MYANMAR_LETTER.search(draft)
@@ -356,5 +359,5 @@ def messages(style, draft):
     if use_examples:
         for original, edited in edit.examples:
             result.extend([draft_message(original), {"role": "assistant", "content": edited}])
-    result.append(draft_message(draft))
+    result.append(draft_message(draft, preference))
     return result

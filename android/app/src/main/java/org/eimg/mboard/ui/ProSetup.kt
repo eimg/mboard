@@ -32,6 +32,7 @@ class ProSetup : MBoardActivity() {
     private var client: ProClient? = null
     private var dialog: Dialog? = null
     private var modelDialog: Dialog? = null
+    private var writingDialog: Dialog? = null
     private lateinit var toggle: Switch
     private lateinit var status: TextView
     private lateinit var progress: ProgressBar
@@ -127,7 +128,12 @@ class ProSetup : MBoardActivity() {
                 voiceModel = modelRow(R.drawable.ic_wave, "Voice Model")
                 textModel = modelRow(R.drawable.ic_edit, "Text Model")
             }
-            group { guideRow(Help.PRO, R.drawable.ic_help) }
+            group {
+                item(settingRow(WRITING_PREFERENCES, icon = R.drawable.ic_edit, kind = RowKind.PAGE) {
+                    writingDialog = writingPreferences(prefs).also { it.show() }
+                }, 0)
+                guideRow(Help.PRO, R.drawable.ic_help)
+            }
         }
         if (prefs.proEnabled) {
             if (!prefs.personal) enrolled = true
@@ -208,7 +214,7 @@ class ProSetup : MBoardActivity() {
         val scroll = ScrollView(this).apply {
             addView(fields, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_HORIZONTAL))
         }
-        val sheet = byokPage("BYOK", scroll)
+        val sheet = proPage("BYOK", scroll)
         dialog = sheet
         val errorColor = if (night) 0xFFFF8982.toInt() else 0xFFAE2020.toInt()
         val provider = ProviderRow(this, saved?.optString("provider"))
@@ -704,6 +710,7 @@ class ProSetup : MBoardActivity() {
         client?.cancel()
         permissionResult = null
         dialog?.dismiss()
+        writingDialog?.dismiss()
         super.onDestroy()
     }
 }

@@ -195,8 +195,8 @@ internal open class ProClient(private val context: Context?) {
         return inference(body)
     }
 
-    open fun refine(draft: String, style: String) = inference(
-        JSONObject().put("op", "style").put("draft", draft).put("style", style))
+    open fun refine(draft: String, style: String, preference: String? = null) = inference(
+        JSONObject().put("op", "style").put("draft", draft).put("style", style).put("preference", preference))
 
     private fun post(path: String, request: JSONObject): JSONObject {
         check(!cancelled && prefs?.proSession == session)

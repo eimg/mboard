@@ -1,4 +1,4 @@
-• Language Tools brings dictation, translation and read-aloud together in the keyboard.
-• Ta’ang and Pa’O now have dedicated keyboards.
-• Adjust the keyboard height, width and position for one-handed typing.
-• MBoard Pro adds proofreading, Urdu translation and three Quick Reply suggestions. Use an invitation or your own provider key.
+• Choose from three Quick Reply suggestions in MBoard Pro, tailored to who you’re writing to.
+• Ask Voice Instruction to write a caption, make a list or compose a poem.
+• Use your own API key in MBoard Pro and choose your voice and writing models.
+• Translate into Urdu with MBoard Pro.

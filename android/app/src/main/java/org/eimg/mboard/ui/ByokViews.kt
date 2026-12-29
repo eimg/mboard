@@ -14,8 +14,8 @@ import androidx.core.view.WindowCompat
 import androidx.core.widget.doAfterTextChanged
 import org.eimg.mboard.R
 
-/** Keep the key and picker in secure, non-floating windows with their own IME insets. */
-internal fun ProSetup.byokPage(title: String, body: View, searchBar: View? = null): Dialog {
+/** Keep Pro forms and pickers in secure, non-floating windows with their own IME insets. */
+internal fun ProSetup.proPage(title: String, body: View, searchBar: View? = null): Dialog {
     val page = androidx.activity.ComponentDialog(this, R.style.AppTheme)
     page.setTitle(title)
     val window = requireNotNull(page.window)
@@ -98,7 +98,7 @@ internal fun ProSetup.modelPicker(title: String, values: List<String>, selected:
         addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
     }
     list.emptyView = empty
-    val page = byokPage(title, content, bar)
+    val page = proPage(title, content, bar)
     val names = values.associateWith(name)
     fun filter(query: String) {
         clear.visibility = if (search.text.isEmpty()) View.GONE else View.VISIBLE
