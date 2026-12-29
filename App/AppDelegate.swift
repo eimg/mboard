@@ -172,6 +172,8 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        // Upgrades without a response are eligible too. Never overwrite a saved dismissal.
+        UserDefaults.standard.register(defaults: [KeyboardSetup.offerPro: true])
         navigationItem.leftBarButtonItem = BrandHeader.barItem(for: .keyboard)
         if #available(iOS 26.0, *) { tableView.topEdgeEffect.style = .soft }
         let preferences = UIBarButtonItem(image: UIImage(systemName: "gearshape"), style: .plain,
@@ -357,15 +359,14 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
                 if delay > 0 {
                     do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
                 }
-                let latest = await Task.detached { KeyboardSetup.lastAppearance() }.value
+                let defaults = UserDefaults.standard
+                let checkKey = delay == 0 && defaults.bool(forKey: KeyboardSetup.offerPro)
+                let (latest, savedKey) = await Task.detached {
+                    (KeyboardSetup.lastAppearance(), checkKey && ProConnection.hasSavedKey)
+                }.value
                 guard let self, !Task.isCancelled else { return }
                 if let latest { activation = latest }
-                // Queue the card only during initial setup. An upgrade can
-                // already have an appearance report without a practice edit.
-                let defaults = UserDefaults.standard
-                if defaults.object(forKey: KeyboardSetup.offerPro) == nil {
-                    defaults.set(activation == nil && !practiced, forKey: KeyboardSetup.offerPro)
-                }
+                if savedKey { defaults.set(false, forKey: KeyboardSetup.offerPro) }
                 updateSetupSections()
                 if !editor.isFirstResponder && activation != nil { return }
             }
@@ -376,7 +377,8 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
         var next = homeSections
         let defaults = UserDefaults.standard
         if defaults.bool(forKey: KeyboardSetup.offerPro),
-           ProConnection.enabled || ProConnection.personal || defaults.bool(forKey: "pro.enrolled") {
+           ProConnection.enabled || ProConnection.personal || defaults.bool(forKey: "pro.enrolled")
+            || defaults.object(forKey: "pro.voice") != nil {
             defaults.set(false, forKey: KeyboardSetup.offerPro)
         }
         if activation == nil && !practiced {
@@ -432,7 +434,6 @@ final class SetupController: UIViewController, UITableViewDataSource, UITableVie
             setupCheck?.cancel()
             activation = nil
             practiced = false
-            UserDefaults.standard.set(true, forKey: KeyboardSetup.offerPro)
             updateSetupSections()
             tableView.scrollToRow(at: IndexPath(row: 0, section: 0), at: .top, animated: false)
             navigationController?.popViewController(animated: true)

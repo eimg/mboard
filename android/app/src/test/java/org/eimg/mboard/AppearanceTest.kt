@@ -56,6 +56,19 @@ class AppearanceTest {
         }
     }
 
+    @org.robolectric.annotation.Config(sdk = [26])
+    @Test fun existingKeyboardSelectionOffersProOnce() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        android.provider.Settings.Secure.putString(app.contentResolver,
+            android.provider.Settings.Secure.DEFAULT_INPUT_METHOD,
+            android.content.ComponentName(app, Keyboard::class.java).flattenToShortString())
+        Robolectric.buildActivity(Practice::class.java).setup().use {
+            it.get().window.decorView.clickMaterial("Not Now")
+            assertFalse(Prefs(app).proEnabled)
+        }
+        assertFalse(Prefs(app).shouldOfferPro())
+    }
+
     @Test fun practiceReflectsChangesFromTheOpenKeyboard() {
         Robolectric.buildActivity(Practice::class.java).setup().use {
             val screen = it.get()

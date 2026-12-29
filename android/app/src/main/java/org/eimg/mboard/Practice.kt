@@ -27,7 +27,6 @@ class Practice : MBoardActivity() {
     companion object {
         internal const val MICROPHONE = "org.eimg.mboard.KEYBOARD_MICROPHONE"
         private const val REQUEST_AUDIO = 31
-        private const val OFFER_PRO = "keyboardSetupOfferPro"
     }
 
     private val prefs by lazy { Prefs(this) }
@@ -96,7 +95,7 @@ class Practice : MBoardActivity() {
             item(field, 0)
             proOffer = material {
                 SetupProOffer { accepted ->
-                    prefs.set(OFFER_PRO, false)
+                    prefs.dismissProOffer()
                     proOffer.visibility = View.GONE
                     if (accepted) startActivity(Intent(this@Practice, ProSetup::class.java)
                         .putExtra(ProSetup.FROM_SETUP, true))
@@ -234,17 +233,12 @@ class Practice : MBoardActivity() {
                 component.flattenToShortString()
         val enabled = imm.enabledInputMethodList.any { it.component == component }
         setup.intValue = if (selected) 2 else if (enabled) 1 else 0
-        // Only queue the offer for users starting setup. An already enabled
-        // keyboard on upgrade may temporarily have another IME selected.
-        if (!prefs.data.contains(OFFER_PRO)) prefs.set(OFFER_PRO, !enabled && !selected)
         updateProOffer()
     }
 
     private fun updateProOffer() {
-        if (prefs.flag(OFFER_PRO) && (prefs.personal || prefs.proEnabled || prefs.managedEnrolled)) {
-            prefs.set(OFFER_PRO, false)
-        }
-        proOffer.visibility = if (setup.intValue == 2 && prefs.flag(OFFER_PRO)) View.VISIBLE else View.GONE
+        val show = prefs.shouldOfferPro() && setup.intValue == 2
+        proOffer.visibility = if (show) View.VISIBLE else View.GONE
     }
 
     private fun open(type: Class<out MBoardActivity>) = startActivity(Intent(this, type))

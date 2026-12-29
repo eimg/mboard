@@ -639,6 +639,26 @@ class ProSetupTest {
         assertTrue(quotaDisplay(managed.put("shared", true), false).warning.isNotEmpty())
     }
 
+    @Test fun proOfferSurvivesAnUnsuccessfulAttemptButNeverReturnsAfterDismissalOrUse() {
+        assertTrue(prefs.shouldOfferPro())
+        prefs.managedEnrolled = false
+        assertTrue(Prefs(app).shouldOfferPro())
+        prefs.dismissProOffer()
+        assertFalse(Prefs(app).shouldOfferPro())
+
+        for (history in listOf("proEnrolled", "proVoice", "personalVoice", Prefs.PERSONAL, Prefs.PRO_ENABLED)) {
+            prefs.data.edit().clear().apply {
+                when (history) {
+                    "proVoice", "personalVoice" -> putString(history, "Voice")
+                    else -> putBoolean(history, history != Prefs.PERSONAL)
+                }
+            }.apply()
+            assertFalse(history, prefs.shouldOfferPro())
+            prefs.data.edit().remove(history).apply()
+            assertFalse(history, Prefs(app).shouldOfferPro())
+        }
+    }
+
     @Test fun onboardingShortcutOpensOnlyTheLocalConfirmation() {
         val intent = android.content.Intent(app, ProSetup::class.java).putExtra(ProSetup.FROM_SETUP, true)
         Robolectric.buildActivity(ProSetup::class.java, intent).use {

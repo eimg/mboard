@@ -108,7 +108,7 @@ If MBoard is missing, tap **MBoard ကို မတွေ့ရင်** to open 
 
 Type in the practice field to finish the introduction. If MBoard has already reported that it opened, the app skips these steps. Any keyboard can complete practice. When you hide the keyboard, you may see a Full Access tip with **Open Settings** and **Not Now**. The tip can also appear when the app has no permission report. Check the switch in iOS Settings to verify its current value. Basic typing works either way. Open **ကီးဘုတ် ထည့်သွင်းနည်း** above **Help & Info** to review the instructions or return to **Keyboard Settings**.
 
-After setup, a one-time **Try MBoard Pro** card below practice opens the activation notice. Choose **Not Now** to dismiss the card permanently. Pro stays available in the header.
+If you haven’t used Pro, you may see **Try MBoard Pro** below practice after setup or an update. Tap it to review activation or choose **Not Now**. Either choice dismisses the card permanently on this installation. Pro stays available in the header.
 
 Tap outside the practice field or drag the list to hide the keyboard. Open **Help & Info** below **ကီးဘုတ် ထည့်သွင်းနည်း** on the MBoard tab or from the MSpeech Lite ellipsis menu for the version, Typing Tips, support, privacy policy and credits. On iPhones running iOS 18 or later, **Help & Info** has separate Back Tap guides for dictation and translation. The MBoard gear opens preferences. The MSpeech Lite ellipsis opens the actions menu.
 

@@ -9,6 +9,7 @@ internal class Prefs(context: Context) {
         const val HISTORY = "clipboardHistory"
         const val PERSONAL = "proPersonal"
         const val PRO_ENABLED = "proEnabled"
+        private const val OFFER_PRO = "keyboardSetupOfferPro"
         private const val RESUME_INVITATION = "proResumeInvitation"
         private const val PRO_SESSION = "proSession"
         private const val PERSONAL_REVISION = "personalRevision"
@@ -39,6 +40,21 @@ internal class Prefs(context: Context) {
     var managedEnrolled: Boolean
         get() = flag("proEnrolled", (!personal && proEnabled) || data.contains("proVoice"))
         set(value) = set("proEnrolled", value)
+
+    fun dismissProOffer() = set(OFFER_PRO, false)
+
+    fun shouldOfferPro(): Boolean {
+        // Missing means no response yet, including upgrades with a selected keyboard.
+        if (!flag(OFFER_PRO, true)) return false
+        // Model choices survive switching off or losing a grant. A failed
+        // registration by itself leaves no model choice and remains eligible.
+        if (personal || proEnabled || managedEnrolled || data.contains("proVoice") ||
+            data.contains("personalVoice")) {
+            dismissProOffer()
+            return false
+        }
+        return true
+    }
 
     var myanmar: Boolean
         get() = flag("my", true)

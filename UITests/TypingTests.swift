@@ -2049,11 +2049,21 @@ final class TypingTests: XCTestCase {
     func testKeyboardSetupAndPractice() {
         continueAfterFailure = false
         let app = XCUIApplication()
+        let fresh = ProcessInfo.processInfo.environment["MBOARD_ENABLE_SIM_KEYBOARD"] == "1"
+        if fresh {
+            // Simulate a completed setup from a build predating the offer. Launch
+            // arguments leave the real setup state untouched for the steps below.
+            app.launchArguments = ["-lastMBoardTab", "keyboard", "-keyboardSetupPracticed", "YES",
+                                   "-keyboardSetupAnsweredAccess", "YES", "-pro.enrolled", "NO"]
+            app.launch()
+            XCTAssertTrue(app.buttons["trySetupPro"].waitForExistence(timeout: 8))
+            XCTAssertFalse(app.buttons["enablePro"].exists)
+            app.terminate()
+        }
         app.launchArguments = ["-lastMBoardTab", "keyboard"]
         app.launch()
         let help = app.cells["keyboardSetupHelp"]
         let instructions = app.staticTexts["keyboardSetupInstructions"]
-        let fresh = ProcessInfo.processInfo.environment["MBOARD_ENABLE_SIM_KEYBOARD"] == "1"
         let settingsLink = app.buttons["openSettings"]
         func checkFirstStep() {
             XCTAssertTrue(settingsLink.waitForExistence(timeout: 4))
