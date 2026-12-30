@@ -47,9 +47,29 @@ final class EmojiCatalogTests: XCTestCase {
         XCTAssertTrue(matches("ချစ်တယ်").contains("❤️"))
         XCTAssertTrue(matches("ခဲဖျက်").contains("🪌"))
         XCTAssertTrue(matches("ကျေးဇူး").contains("🙏"))
+        for (query, glyph) in [("အသဲ", "❤️"), ("ဟဲဟဲ", "🤭"), ("လွမ်းတယ်", "🥺"),
+                                ("သင်္ကြန်", "💦"), ("သီတင်းကျွတ်", "🪔"), ("မွေးနေ့", "🥳")] {
+            XCTAssertTrue(matches(query).prefix(8).contains(glyph), query)
+        }
         XCTAssertEqual(matches("🩷"), ["🩷"])
         XCTAssertEqual(matches("  "), [])
         XCTAssertTrue(catalog.matches("hand").allSatisfy { !$0.hasSkinTone })
+    }
+
+    func testTypingUsesOnlyExactPhrasesAndPreservesWordChoices() {
+        XCTAssertEqual(EmojiSuggestions.match(before: "အရမ်းချစ်တယ်", language: .burmese), "❤️")
+        XCTAssertEqual(EmojiSuggestions.match(before: "ကျေးဇူးပါ", language: .burmese), "🙏")
+        XCTAssertEqual(EmojiSuggestions.match(before: "A HAPPY Birthday", language: .english), "🎂")
+        for text in ["နှလုံး", "နှလုံးရောဂါ", "ချစ်တ", "မချစ်တယ်"] {
+            XCTAssertNil(EmojiSuggestions.match(before: text, language: .burmese))
+        }
+        for text in ["this", "glove", "love ", "a@hello", "not.thanks"] {
+            XCTAssertNil(EmojiSuggestions.match(before: text, language: .english))
+        }
+        let literal = Completion(title: "love", suffix: "", action: .keep)
+        let words = ["loves", "loved", "lovely"].map { Completion(title: $0, suffix: "") }
+        XCTAssertEqual(EmojiSuggestions.adding("❤️", to: words).map(\.title), ["loves", "loved", "❤️"])
+        XCTAssertEqual(EmojiSuggestions.adding("❤️", to: [words[0], literal]).last, literal)
     }
 
     func testAllTonedSequencesHaveBrowsableParents() throws {

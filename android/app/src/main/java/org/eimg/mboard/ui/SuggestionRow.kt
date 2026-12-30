@@ -7,8 +7,8 @@ import android.widget.Button
 import android.widget.LinearLayout
 import kotlin.math.ceil
 
-/** Three buttons arrive in display order (second, best, third or literal). */
-internal class SuggestionRow @JvmOverloads constructor(context: Context, private val keepLiteral: Boolean = false) : LinearLayout(context) {
+/** Three buttons arrive in display order (second, best, third, emoji or literal). */
+internal class SuggestionRow @JvmOverloads constructor(context: Context, private val keepLast: Boolean = false) : LinearLayout(context) {
     private val gap = context.dp(6)
     private val start = context.dp(2)
     private var fittedWidth = -1
@@ -52,7 +52,7 @@ internal class SuggestionRow @JvmOverloads constructor(context: Context, private
                 return
             }
             if (size > 14) size-- else {
-                visible.removeAt(if (keepLiteral) 0 else 2)
+                visible.removeAt(if (keepLast) 0 else 2)
                 size = 17
             }
         }

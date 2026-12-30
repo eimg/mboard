@@ -28,6 +28,24 @@ class LexiconTest {
         assertEquals("I'm", query("Im").first())
         assertEquals("we'll", query("well").first())
         assertEquals("thank you", query("thankyou").first())
+        for ((typed, phrase) in mapOf("helloworld" to "hello world", "Hellowor" to "Hello world",
+                "thisis" to "this is", "pleasesend" to "please send", "goodafternoon" to "good afternoon",
+                "howareyou" to "how are you", "iloveyou" to "I love you", "iwantto" to "I want to",
+                "letmekn" to "let me know", "SEEYOUTOM" to "SEE YOU TOMORROW",
+                "hellowrold" to "hello world", "hellpworld" to "hello world", "goodmornign" to "good morning")) {
+            val choices = query(typed)
+            assertEquals("$typed -> $choices", phrase, choices.first())
+            assertEquals("“$typed”", choices.last())
+        }
+        assertEquals("hello world", query("hello", right = "world!").first())
+        assertFalse("hello world" in query("hello", right = "wor"))
+        assertFalse("thank you" in query("thank", right = "yo"))
+        for (word in listOf("something", "another", "together", "notebook", "keyboard", "everyone", "someone",
+                "someon", "homework", "helloWorld", "MBoard")) {
+            assertFalse(word, query(word).any { ' ' in it })
+        }
+        history.learn("helloworld", null, 30, explicit = true)
+        assertFalse("hello world" in query("helloworld"))
         assertEquals("the", query("teh").first())
         assertEquals("“teh”", query("teh").last())
         val inside = dictionary.lookup(at("he", "lo"), false, Shift.OFF, history, 0).first()
@@ -48,6 +66,26 @@ class LexiconTest {
         assertFalse("whether" in query("weather"))
         assertTrue(query("name@xomputer").isEmpty())
         assertTrue(query("https://beuatifull").isEmpty())
+    }
+
+    @Test fun typosBeforeTheEndOfAnEnglishPrefix() {
+        for ((input, target) in mapOf("mir" to "morning", "mirn" to "morning", "mirni" to "morning",
+                "Jeyb" to "Keyboard", "kyeb" to "keyboard", "keeyb" to "keyboard", "kybo" to "keyboard",
+                "KRYBOAT" to "KEYBOARD", "hwl" to "hello", "how are yiu" to "you", "see you tin" to "tonight")) {
+            val choices = query(input)
+            assertTrue("$input -> $choices", target in choices)
+            assertEquals("“${input.substringAfterLast(' ')}”", choices.last())
+        }
+        assertEquals("mirror", query("mir").first())
+        assertEquals("morning", query("good mir").first())
+        assertEquals("mirror", query("good\nmir").first())
+        assertFalse("key" in query("keyb"))
+        assertFalse("morning" in query("mi"))
+        assertTrue(query("hel").all { it.startsWith("hel") })
+        history.learn("Miranda", "call", 30, explicit = true)
+        assertEquals("Miranda", query("call mur").first())
+        history.forget("Miranda")
+        assertFalse("Miranda" in query("call mur"))
     }
 
     @Test fun predictionsAndSpacing() {

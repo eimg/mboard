@@ -1,8 +1,8 @@
 # MBoard for Android · Google Play
 
-### Android 0.8.7 · Local candidate, build 30
+### Android 0.9.0 · Local candidate, build 31
 
-All 485 host tests passed, including 458 recorded typing sequences. App and probe lint, APK checks and the unsigned release bundle’s R8 mapping and JNI checks passed. A disposable emulator passed typing, suggestions, external editor, BYOK setup, offline speech and translation review checks.
+Build 31 replaces local build 30. All 495 host tests passed, including 458 recorded typing sequences. Debug, release and editor probe lint passed, along with unsigned APK and bundle checks. An Android 15 emulator passed the typing, suggestion, BYOK and external editor checks. The existing Play draft remains separate pending device checks and signing.
 
 Check the [upgrade and device flows](../DEVICE_CHECKLIST.md), the matching [Pro service](../../server/README.md), invitation fallback and [Data safety worksheet](DATA-SAFETY.md) before submission. The new release notes and gallery are prepared locally.
 
@@ -93,7 +93,7 @@ Open [the visual preview](preview.html). The public support contact is **eimg@fa
 
 Use the [feature graphic](art/feature.png) in the separate Play artwork slot. The 0.8.0 graphic shows four keys for voice typing, translation, Read Aloud and handwriting. The four screenshots show Burmese typing, offline translation in Language Tools, a right-aligned English keyboard and the language menu. Keep the screenshots in that order for both locales. See [Google Play’s preview asset guidance](https://support.google.com/googleplay/android-developer/answer/9866151?hl=en).
 
-The 0.8.7 set keeps 01, 03 and 04 from build 28. The practice field shows Emoji Row and the keyboard toolbar. Screenshot 02 from build 30 shows EN beside the offline translation of နေကောင်းလား။ into English. The English keyboard uses Night tide, Number Row and 80% width aligned right. The picker shows Ta’ang and Pa’O alongside Burmese, English, Shan, Mon and S’gaw Karen. The 10-inch set uses landscape throughout.
+The 0.9.0 set keeps 01, 03 and 04 from build 28. The practice field shows Emoji Row and the keyboard toolbar. Screenshot 02 from build 30 shows EN beside the offline translation of နေကောင်းလား။ into English. The English keyboard uses Night tide, Number Row and 80% width aligned right. The picker shows Ta’ang and Pa’O alongside Burmese, English, Shan, Mon and S’gaw Karen. The 10-inch set uses landscape throughout.
 
 ### Refresh Play screenshots
 

@@ -130,12 +130,16 @@ struct EmojiCatalog: Sendable {
     }
 
     func recentHistory(from saved: Any?) -> EmojiRecents {
+        EmojiRecents(newestFirst: recent(glyphs: Self.savedGlyphs(saved)))
+    }
+
+    static func savedGlyphs(_ saved: Any?) -> [String] {
         // The fixed-slot picker saved the use order separately from the display order.
         if let legacy = saved as? [String: [String]] {
             let order = (legacy["newestFirst"] ?? []) + (legacy["slots"] ?? [])
-            return EmojiRecents(newestFirst: recent(glyphs: order))
+            return order
         }
-        return EmojiRecents(newestFirst: recent(glyphs: saved as? [String] ?? []))
+        return saved as? [String] ?? []
     }
 
     func variants(for item: EmojiItem) -> [EmojiItem] { groups[item.base] ?? [] }
@@ -180,5 +184,55 @@ struct EmojiCatalog: Sendable {
             }
             return !character.isLetter && !character.isNumber && !isMark
         }.map(String.init)
+    }
+}
+
+/// Exact phrases only. Never run the picker's broad keyword search on host text.
+enum EmojiSuggestions {
+    private static let phrases: [String: String] = {
+        #if SWIFT_PACKAGE
+        let bundle = Bundle.module
+        #else
+        let bundle = Bundle.main
+        #endif
+        guard let url = bundle.url(forResource: "EmojiSuggestions", withExtension: "tsv"),
+              let data = try? String(contentsOf: url, encoding: .utf8) else { return [:] }
+        var index = [String: String]()
+        for line in data.split(separator: "\n") {
+            let fields = line.split(separator: "\t")
+            if fields.count == 2 { index[String(fields[0])] = String(fields[1]) }
+        }
+        return index
+    }()
+
+    static func match(before: String, language: Language) -> String? {
+        let tail = before.unicodeScalars.suffix(49)
+        guard let last = tail.last else { return nil }
+        let burmese = language == .burmese
+        guard burmese ? (0x1000...0x103F).contains(last.value) : last.isASCII && CharacterSet.letters.contains(last) else { return nil }
+        for index in tail.indices {
+            let first = tail[index]
+            guard burmese ? (0x1000...0x102A).contains(first.value) : first.isASCII && CharacterSet.letters.contains(first) else { continue }
+            if index != tail.startIndex {
+                let prior = tail[tail.index(before: index)]
+                // Burmese words can be joined. Don't start inside a stack or after a negation.
+                let joined = burmese && (0x1000...0x103F).contains(prior.value) && prior != "္" && prior != "မ"
+                guard joined || prior.properties.isWhitespace || "၊။([{\"“‘".unicodeScalars.contains(prior) else { continue }
+            } else if index != before.unicodeScalars.startIndex { continue }
+            if let glyph = phrases[String(tail[index...]).lowercased()] { return glyph }
+        }
+        return nil
+    }
+
+    static func adding(_ glyph: String, to words: [Completion]) -> [Completion] {
+        // Preserve the literal and any corrections. Never compete with a shortcut.
+        guard !words.contains(where: { $0.isTextReplacement || $0.isArithmetic || $0.title == glyph }) else { return words }
+        let keep = words.filter(\.keepsSpelling)
+        let others = words.filter { !$0.keepsSpelling }
+        let slots = 2 - keep.count
+        if others.dropFirst(slots).contains(where: { if case .replace = $0.action { return true }; return false }) {
+            return words
+        }
+        return Array(others.prefix(slots)) + [Completion(title: glyph, suffix: glyph, action: .emoji)] + keep
     }
 }

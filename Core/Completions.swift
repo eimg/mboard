@@ -5,7 +5,7 @@ struct Completion: Equatable {
     let suffix: String
     var learned = false
     enum Action: Equatable {
-        case append, nextWord, replace(EnglishToken), selection, keep
+        case append, emoji, nextWord, replace(EnglishToken), selection, keep
         case textReplacement(TextReplacementMatch), keepShortcut(String)
         case equation, arithmeticResult(TextReplacementMatch)
     }
@@ -34,6 +34,16 @@ struct Completion: Equatable {
         action == .keep && title.last.map(EnglishToken.isLetter) == true
     }
 
+    @MainActor func appendSuffix(at original: HostContext, in host: BurmeseEditHost) -> Bool {
+        // Finishing marked text may expose a selection or move the caret.
+        guard action == .append || action == .equation || action == .emoji,
+              host.context.matchesCaret(in: original, before: original.before ?? "", after: original.after ?? "") else {
+            return false
+        }
+        host.insert(suffix)
+        return true
+    }
+
     func confirmed(from original: HostContext, to result: HostContext) -> Bool {
         guard let visible = result.before, !visible.isEmpty, result != original || keepsSpelling else { return false }
         let before = original.before ?? "", after = original.after ?? ""
@@ -47,7 +57,7 @@ struct Completion: Equatable {
             guard result == original, original.document != nil, original.selection?.isEmpty != false,
                   let token = EnglishToken(before: before, after: after) else { return false }
             return token.word == title
-        case .append, .nextWord, .equation:
+        case .append, .emoji, .nextWord, .equation:
             return result.matchesCaret(in: original, before: before + suffix, after: after)
         case .selection:
             return result.matchesCaret(in: original, before: before + title, after: after)
@@ -397,7 +407,9 @@ enum Completions {
     static let joinedPhrases = [
         "thank you", "see you", "good morning", "how are", "are you",
         "can you", "let me", "call me", "miss you", "love you", "on my", "of course",
-        "a lot", "for you", "see ya", "right now", "talk soon", "take care"
+        "a lot", "for you", "see ya", "right now", "talk soon", "take care",
+        "hello there", "hello again", "hi there", "hey there", "happy birthday",
+        "good night", "good luck"
     ]
     // Index prefixes only after the user has started the second word. For
     // shared prefixes (e.g. seey), the phrase list supplies the tie-breaker.
@@ -430,17 +442,18 @@ enum Completions {
     }
 
     static func englishSuggestions(_ token: EnglishToken, apple: [String], guesses: [String],
-                                   learned: [String], allCaps: Bool, personalCase: [String: String] = [:]) -> [Completion] {
+                                   learned: [String], allCaps: Bool, personalCase: [String: String] = [:],
+                                   context: [String] = [], associations: Set<String> = []) -> [Completion] {
         let source = token.word
         var choices: [Completion] = []
         var seen = Set([key(source)])
-        func offer(_ spelling: String) {
+        func offer(_ spelling: String, learned: Bool = false) {
             guard choices.count < 3, seen.insert(key(spelling)).inserted else { return }
             let title: String
             if allCaps || source == source.uppercased() { title = spelling.uppercased() }
             else if source.first?.isUppercase == true { title = spelling.prefix(1).uppercased() + spelling.dropFirst() }
             else { title = spelling }
-            choices.append(Completion(title: title, suffix: "", action: .replace(token)))
+            choices.append(Completion(title: title, suffix: "", learned: learned, action: .replace(token)))
         }
         func offerSplit(_ phrase: String) {
             guard let space = phrase.firstIndex(of: " ") else { return }
@@ -471,17 +484,25 @@ enum Completions {
         if known, let spelling = preferredCase, canOfferPersonalCase(spelling), spelling != source {
             choices.append(Completion(title: spelling, suffix: "", learned: true, action: .replace(token)))
         }
-        // A spelling dictionary may itself propose a missed space. Accept only
-        // splits which preserve every typed letter and introduce one space.
-        for guess in guesses where choices.isEmpty && !known && contraction == nil {
-            let parts = guess.components(separatedBy: " ")
-            if parts.count == 2, parts.allSatisfy({ !$0.isEmpty && $0.allSatisfy(\.isLetter) }),
-               key(parts.joined()) == key(source) { offerSplit(guess) }
+        if choices.isEmpty, !known, contraction == nil, literal.count >= 4,
+           source.dropFirst().allSatisfy(\.isLowercase) || source.allSatisfy(\.isUppercase),
+           !EnglishSpacing.known(literal) {
+            let singlePrefix = EnglishPrefix.prefixes[literal.utf8.first!]?.contains { $0.hasPrefix(literal) } == true
+                || learned.contains { key($0).hasPrefix(literal) }
+            if !singlePrefix, let phrase = EnglishSpacing.split(literal, atEnd: token.right.isEmpty, context: context) {
+                offer(phrase.split(separator: " ").map { $0 == "i" ? "I" : String($0) }.joined(separator: " "))
+            }
+            // Apple may also know a split outside our local vocabulary.
+            for guess in guesses where choices.isEmpty && !singlePrefix {
+                let parts = guess.components(separatedBy: " ")
+                if parts.count == 2, parts.allSatisfy({ !$0.isEmpty && $0.allSatisfy(\.isLetter) }),
+                   key(parts.joined()) == literal { offerSplit(guess) }
+            }
         }
         let spellings = guesses.filter { !$0.isEmpty && $0.allSatisfy(EnglishToken.part) && key($0) != literal }
         if token.right.isEmpty {
             let extensionsOfPrefix = spellings.filter { key($0).hasPrefix(literal) }
-            let completions = matches(before: source, language: .english, apple: apple + extensionsOfPrefix,
+            let completions = matches(before: source, language: .english, apple: context + apple + extensionsOfPrefix,
                                       learned: learned, allCaps: allCaps).map {
                 candidate -> Completion in
                 guard candidate.learned, let spelling = personalCase[key(candidate.title)], canOfferPersonalCase(spelling),
@@ -491,6 +512,23 @@ enum Completions {
             let contractionKey = contraction.map(key)
             let alternatives = known ? [] : spellings.filter { !key($0).hasPrefix(literal) && key($0) != contractionKey }
             if let swap = alternatives.first(where: { isAdjacentSwap(literal, key($0)) }) { offer(swap) }
+            if choices.isEmpty, !known, contraction == nil, let search = EnglishPrefix(source) {
+                let fuzzy = search.corrections(exactCount: completions.count, context: context,
+                                               learned: learned, associations: associations)
+                if let best = fuzzy.first {
+                    // Context can promote a correction above an unrelated exact prefix.
+                    if let first = completions.first, first.learned || !best.contextual ||
+                        context.contains(key(first.title)) {
+                        choices.append(first)
+                        seen.insert(key(first.title))
+                    }
+                    for match in fuzzy.prefix(completions.isEmpty ? 2 : 1) {
+                        // Only deliberate casing should carry over from learned words.
+                        let lower = key(match.word)
+                        offer(personalCase[lower] ?? lower, learned: match.learned)
+                    }
+                }
+            }
             let slots = alternatives.isEmpty && !secondaryContraction ? 3 : 2
             for candidate in completions where choices.count < slots && seen.insert(key(candidate.title)).inserted {
                 choices.append(candidate)
@@ -573,7 +611,7 @@ enum Completions {
         }
     }
 
-    private static let english = """
+    static let english = """
     hello help helpful here home hope how good goodbye morning night nice next
     please thank thanks tomorrow today tonight time together there their then
     meeting message minutes much welcome weekend work working would what when
@@ -594,7 +632,7 @@ enum Completions {
         $0.unicodeScalars.first!
     }
 
-    private static func bundledWords(_ name: String) -> [String] {
+    static func bundledWords(_ name: String) -> [String] {
         #if SWIFT_PACKAGE
         let bundle = Bundle.module
         #else
@@ -690,6 +728,13 @@ enum Completions {
                 }
                 for word in english where result.count < 3 { add(word) }
                 for word in apple where result.count < 3 { add(word) }
+                if result.count < 3, needle.utf8.count >= 3, let first = needle.utf8.first,
+                   let words = EnglishPrefix.prefixes[first] {
+                    for word in words {
+                        if result.count == 3 { break }
+                        if word.utf8.starts(with: needle.utf8) { add(word) }
+                    }
+                }
             } else {
                 if let initial = prefix.unicodeScalars.first, let words = burmeseRanked[initial] {
                     for word in words {

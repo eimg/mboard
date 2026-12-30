@@ -87,6 +87,7 @@ class Access:
                 if path.exists():
                     self.developers.add(path.read_bytes())
         self.revocations = android_proof.Revocations()
+        self.enrollments = Counter()
         self.android_proofs = Counter()
         self.recovery_events = Counter()
         self.challenges = {}
@@ -148,7 +149,8 @@ class Access:
             self.db.execute("BEGIN IMMEDIATE")
             if PAUSED.exists() or self.suspended(kid) or item[0] <= time.monotonic():
                 return 423, {}
-            self.db.execute("INSERT OR IGNORE INTO personal VALUES(?,?)", (kid, point))
+            added = self.db.execute("INSERT OR IGNORE INTO personal VALUES(?,?)", (kid, point)).rowcount
+        self.enrollments["new.byok"] += added
         return 200, {}
 
     def registration(self, kid):
@@ -370,6 +372,7 @@ class Access:
             try:
                 await attest(data, bytes.fromhex(data.challenge) + point)
             except Exception:  # Reject unverified devices without exposing proof details.
+                self.enrollments["proof.apple_rejected"] += 1
                 return (422 if automatic else 403), {}
         if PAUSED.exists() or item[0] <= time.monotonic():
             return 403, {}
@@ -392,9 +395,16 @@ class Access:
                 ).rowcount:
                     return 403, {}
                 self.db.execute("UPDATE codes SET expires=NULL WHERE hash=?", (code,))
+            added = not self.db.execute("SELECT 1 FROM devices WHERE kid=?", (kid,)).fetchone()
             self.db.execute(
                 """INSERT INTO devices VALUES(?,?,?,?)
                 ON CONFLICT(kid) DO UPDATE SET public=excluded.public, code=excluded.code, paired=excluded.paired""",
                 (kid, point, code, grant),
             )
+        if added:
+            self.enrollments["new.managed"] += 1
+            if recovery:
+                self.enrollments["new.recovery"] += 1
+            elif automatic:
+                self.enrollments["new.automatic"] += 1
         return 200, {}

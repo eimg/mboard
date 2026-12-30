@@ -3,7 +3,9 @@ package org.eimg.mboard
 import android.app.Activity
 import android.os.Looper
 import android.view.View
+import android.widget.GridView
 import android.widget.TextView
+import org.eimg.mboard.engine.Emoji
 import org.eimg.mboard.ui.EmojiPanel
 import org.eimg.mboard.ui.Prefs
 import org.junit.Assert.*
@@ -91,10 +93,16 @@ class EmojiPanelTest {
         prefs.set("rememberEmoji", false)
         val second = open()
         second.awaitButton("Search emoji").performClick()
-        for (c in "grinning") second.awaitButton(c.toString()).performClick()
-        second.awaitButton("grinning face").performClick()
+        for (c in "thanks") second.awaitButton(c.toString()).performClick()
+        second.awaitButton("folded hands").performLongClick()
+        assertEquals(1, closed)
+        val variants = second.descendants().filterIsInstance<GridView>().single()
+        val tone = (0 until variants.count).first { (variants.getItemAtPosition(it) as Emoji).glyph == "🙏🏽" }
+        val cell = variants.adapter.getView(tone, null, variants)
+        variants.performItemClick(cell, tone, variants.getItemIdAtPosition(tone))
+        assertEquals(2, closed)
         assertEquals("❤️", prefs.data.getString("recents", null))
-        assertEquals("😀", inserted.last())
+        assertEquals(listOf("❤️", "🙏🏽"), inserted)
         second.dispose()
     }
 }

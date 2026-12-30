@@ -175,7 +175,9 @@ final class SuggestionRow: UIView {
         } else if let fitted = fit(visible) {
             widths = fitted
         } else {
-            visible.remove(at: choices.last?.choice.keepsSpelling == true ? 0 : 2)
+            // Keep the best word and the explicit action when long titles force a pair.
+            let last = choices[2].choice
+            visible.remove(at: last.keepsSpelling || last.action == .emoji ? 0 : 2)
             guard let pair = fit(visible) else { return }
             widths = pair
         }

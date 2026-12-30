@@ -1,5 +1,5 @@
-• Get English and Burmese suggestions based on words you often use together.
-• Complete email addresses and websites with a tap.
-• Preview a translation and switch languages without changing your original draft.
+• Tap an emoji suggestion after typing in Burmese or English.
+• Fix mistyped English words and missing spaces with a tap.
+• Complete email addresses and websites from the keyboard.
+• Preview translations and switch languages without changing the original draft.
 • Add Suggest Replies to the toolbar and set writing preferences for each Pro tool.
-• Dictate for up to a minute at a time with MBoard Pro.

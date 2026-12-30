@@ -69,6 +69,8 @@ struct ProProfile: Codable {
     let provider, key, voice, writing: String
     // Absent on previously saved zero-retention OpenRouter profiles.
     var providerPolicy: Bool? = nil
+    // Absent for older Keychain records and servers without adjustable models.
+    var reasoning: Bool? = nil
 }
 
 struct PersonalEnvelope<Request: Encodable>: Encodable {
@@ -227,6 +229,7 @@ struct ProReply: Decodable {
     struct Catalog: Decodable {
         let provider: String
         let voices, writings: [String]
+        var reasoning: [String: String]? = nil
     }
     var provider: String?
     var catalog: Catalog?
@@ -483,6 +486,9 @@ enum ProConnection {
         post.setValue(stamp, forHTTPHeaderField: "X-MBoard-Time")
         post.setValue(nonce, forHTTPHeaderField: "X-MBoard-Nonce")
         post.setValue(signature.base64EncodedString(), forHTTPHeaderField: "X-MBoard-Signature")
+        // A pre-upgrade profile can request the fast default without adding
+        // fields that older workers reject. Explicit choices stay signed.
+        if personalRequest { post.setValue("off", forHTTPHeaderField: "X-MBoard-Reasoning-Default") }
         post.httpBody = body
         try Task.checkCancellation()
         let boundToSource = path == "/v1/voice" && !(request is BYOKTest)

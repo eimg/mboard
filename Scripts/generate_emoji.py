@@ -20,30 +20,6 @@ SOURCES = {
     "derived-my.xml": ("https://raw.githubusercontent.com/unicode-org/cldr/release-48/common/annotationsDerived/my.xml", "a767ed31c4d878dcb98f7b7cb57268ebbedd94b9cb34f872eff22112ee6c43a4"),
 }
 
-# Informal queries supplement CLDR's names and keywords. These are MBoard's own
-# aliases, not copied from another keyboard's search index.
-ALIASES = {
-    "😊": ["happy", "ပျော်တယ်", "ပြုံး"], "😀": ["happy", "ပျော်"], "😄": ["happy", "ဟားဟား"],
-    "😂": ["lol", "lmao", "haha", "ဟားဟား", "ရယ်ရတယ်", "ရီရတယ်"],
-    "🤣": ["lol", "lmao", "rofl", "ဟားဟား", "ခွက်ထိုးခွက်လန်", "ရယ်ရတယ်"],
-    "👋": ["hello", "hi", "bye", "မင်္ဂလာပါ", "ဟယ်လို", "တာ့တာ", "ဘိုင့်ဘိုင်"],
-    "🙏": ["thank you", "thankyou", "ကျေးဇူးပါ", "ကျေးဇူးတင်ပါတယ်", "ကန်တော့", "တောင်းပန်ပါတယ်"],
-    "👍": ["yes", "okay", "အိုကေ", "ကောင်းတယ်", "မိုက်တယ်", "လိုက်ခ်"],
-    "👌": ["okay", "အိုကေ", "ရတယ်"], "❤️": ["love", "ချစ်", "ချစ်တယ်", "အချစ်", "အသည်း"],
-    "🥰": ["love", "ချစ်တယ်", "ချစ်စရာ"], "😘": ["အာဘွား", "နမ်း"],
-    "🫂": ["ဖက်ထား", "ဖက်ချင်တယ်"], "💔": ["အသည်းကွဲ", "ရင်ကွဲ"],
-    "😭": ["ငိုတယ်", "ဝမ်းနည်းတယ်"], "😢": ["ဝမ်းနည်းတယ်", "စိတ်မကောင်းဘူး"],
-    "😡": ["စိတ်ဆိုး", "ဒေါသထွက်"], "😴": ["အိပ်ချင်တယ်", "good night", "အိပ်မက်လှလှမက်ပါစေ"],
-    "🎂": ["happy birthday", "မွေးနေ့", "မွေးနေ့မှာပျော်ရွှင်ပါစေ"], "🎉": ["ဂုဏ်ယူပါတယ်", "ပျော်ပွဲ"],
-    "🇲🇲": ["မြန်မာ", "မြန်မာနိုင်ငံ", "မြန်မာအလံ", "burma"],
-    # CLDR 48 predates Emoji 18. Supply English and Burmese terms for its new bases.
-    "🫫": ["crack", "မျက်နှာကွဲ"], "🫹": ["thumb", "ဘယ်ဘက်", "လက်မ"],
-    "🫺": ["thumb", "ညာဘက်", "လက်မ"], "🫌": ["butterfly", "လိပ်ပြာ"],
-    "🫝": ["cucumber", "သခွားသီးချဉ်"], "🛙": ["beacon", "မီးပြတိုက်"],
-    "🪋": ["shooting star", "ဥက္ကာပျံ"], "🪌": ["rubber", "ခဲဖျက်"],
-    "🪍": ["net", "ပိုက်ကွန်"],
-}
-
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -70,7 +46,28 @@ def main():
                 if term not in terms:
                     terms.append(term)
 
+    # One source for both platforms. Only starred phrases suggest while typing.
+    # Keep the small typing index independent of the full picker and its font scan.
+    suggestions = {}
+    aliases = {}
+    for line in Path(__file__).with_name("emoji_terms.tsv").read_text(encoding="utf-8").splitlines():
+        if not line or line.startswith("#"):
+            continue
+        group, phrases = line.split("\t")
+        glyphs = group.split()
+        for phrase in phrases.split("|"):
+            term = phrase.removeprefix("*")
+            if not term or term != term.strip() or term != term.lower():
+                raise ValueError(phrase)
+            if phrase.startswith("*"):
+                if term in suggestions or len(term) > 48:
+                    raise ValueError(phrase)
+                suggestions[term] = glyphs[0]
+            for glyph in glyphs:
+                aliases.setdefault(glyph, []).append(term)
+
     rows = []
+    versions = {}
     group = ""
     for line in (args.cache / "emoji-test.txt").read_text().splitlines():
         if line.startswith("# group: "):
@@ -80,12 +77,21 @@ def main():
             continue
         codepoints, version, name = match.groups()
         glyph = "".join(chr(int(cp, 16)) for cp in codepoints.split())
-        terms = annotations.get(glyph.replace("\ufe0f", ""), []) + ALIASES.get(glyph, [])
+        versions[glyph] = float(version)
+        terms = annotations.get(glyph.replace("\ufe0f", ""), []) + aliases.get(glyph, [])
         rows.append("\t".join([group, glyph, name, " | ".join(dict.fromkeys(terms)), version]))
+    if unknown := aliases.keys() - versions.keys():
+        raise ValueError(f"Unknown emoji: {unknown}")
+    # iOS 16 minimum. Android additionally tests the installed font.
+    if any(versions[glyph] > 14 for glyph in suggestions.values()):
+        raise ValueError("A typing suggestion requires a newer emoji font")
+    index = "".join(f"{term}\t{glyph}\n" for term, glyph in sorted(suggestions.items()))
     root = Path(__file__).resolve().parents[1]
     for target in ("Keyboard/Resources/Emoji.tsv", "android/app/src/main/assets/language/Emoji.tsv"):
         (root / target).write_text("\n".join(rows) + "\n", encoding="utf-8")
-    print(f"Wrote {len(rows)} Emoji 18.0 entries for both keyboards with CLDR 48 English/Burmese annotations.")
+    for target in ("Core/Resources/EmojiSuggestions.tsv", "android/app/src/main/assets/language/EmojiSuggestions.tsv"):
+        (root / target).write_text(index, encoding="utf-8")
+    print(f"Wrote {len(rows)} Emoji 18.0 entries and {len(suggestions)} typing phrases for both keyboards.")
 
 
 if __name__ == "__main__":

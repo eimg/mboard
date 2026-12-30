@@ -166,11 +166,11 @@ internal open class Tray(context: Context, title: String, private val close: () 
         }, 0)
     }
 
-    fun toggle(title: String, checked: Boolean, update: (Boolean) -> Unit) {
-        gridItem(context.settingSwitch(title, checked) { if (live) update(it) }.apply {
-            minimumHeight = context.dp(48)
-        }, 0)
-    }
+    fun toggle(title: String, checked: Boolean, update: (Boolean) -> Unit) =
+        context.settingSwitch(title, checked) { if (live) update(it) }.also {
+            it.minimumHeight = context.dp(48)
+            gridItem(it, 0)
+        }
 
     fun button(value: String, primary: Boolean = false, tap: () -> Unit) {
         buttons.weighted(context.action(value, primary) {

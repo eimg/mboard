@@ -25,6 +25,9 @@ async def run():
     temp = tempfile.TemporaryDirectory()
     state.ledger = pilot.Ledger(str(Path(temp.name) / "test.db"))
     state.access = pilot.Access(state.ledger.db)
+    history_path = Path(temp.name) / "stats.sqlite3"
+    state.inflight.history_path = history_path
+    pilot.sync_totals(state)
     state.refresh_lock = asyncio.Lock()
     state.routes = {(pilot.MODEL, "fireworks"), (pilot.SPEECH_MODEL, "elevenlabs")}
     state.fresh = time.monotonic() + 3600
@@ -108,7 +111,10 @@ async def run():
             flush=True,
         )
         assert burst == {200: 64, 429: 36} and not slots.active and calls == 64
+        slots.history.db.close()
         state.inflight = pilot.InFlight(wait=0.4)
+        state.inflight.history_path = history_path
+        pilot.sync_totals(state)
         delay = 0.25
         start = time.monotonic()
         tasks = []
@@ -130,6 +136,14 @@ async def run():
             flush=True,
         )
         assert not slots.active and not slots.queued and set(result) <= {200, 429}
+        pilot.sync_totals(state)
+        assert not slots.metrics["stats_error"]
+        reports = pilot.service_stats.report(slots.history.db, "day", 2)
+        for code in (200, 429):
+            assert sum(row.get(f"http.voice_or_status_{code}", 0) for row in reports.values()) == (
+                result[code] + burst[code]
+            )
+        slots.history.db.close()
     db.close()
     temp.cleanup()
 

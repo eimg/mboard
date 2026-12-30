@@ -240,6 +240,8 @@ internal open class ProClient(private val context: Context?) {
                 setRequestProperty("X-MBoard-Time", time.toString())
                 setRequestProperty("X-MBoard-Nonce", nonce)
                 setRequestProperty("X-MBoard-Signature", signature)
+                // Old workers ignore the fast default. Explicit choices stay in the signed profile.
+                if (request.getString("op") == "personal") setRequestProperty("X-MBoard-Reasoning-Default", "off")
             }
             check(!cancelled)
             http.outputStream.use {

@@ -365,6 +365,7 @@ final class KeyboardViewController: UIInputViewController {
     private var addressRequest: (AddressQuery, HostContext)?
     private var addressSuggestions: Bool { UserDefaults.standard.object(forKey: "addressSuggestions") as? Bool ?? true }
     private var rememberAddresses: Bool { UserDefaults.standard.object(forKey: "rememberAddresses") as? Bool ?? true }
+    private var emojiSuggestions: Bool { UserDefaults.standard.object(forKey: "emojiSuggestions") as? Bool ?? true }
     private var wordLearning: Bool { UserDefaults.standard.object(forKey: "wordLearning") as? Bool ?? true }
     private var personalize: Bool { wordLearning && !textDocumentProxy.personalContact && textDocumentProxy.permitsPersonalSuggestions }
     private var wordSuggestions = UserDefaults.standard.object(forKey: "wordSuggestions") as? Bool ?? true
@@ -1125,6 +1126,13 @@ final class KeyboardViewController: UIInputViewController {
                 configureSettingsMenu()
             }
         }
+        let suggestEmoji = UIAction(title: "Emoji Suggestions", attributes: wordSuggestions ? [] : .disabled,
+                                    state: emojiSuggestions ? .on : .off) { [weak self] _ in
+            guard let self, wordSuggestions else { return }
+            UserDefaults.standard.set(!emojiSuggestions, forKey: "emojiSuggestions")
+            updateSuggestions(force: true)
+            configureSettingsMenu()
+        }
         let learning = toggle("Word Learning", "wordLearning", wordLearning)
         let addresses = UIMenu(title: "Email & Websites", children: [
             toggle("Email & URL Suggestions", "addressSuggestions", addressSuggestions),
@@ -1180,7 +1188,7 @@ final class KeyboardViewController: UIInputViewController {
             resizeKeyboard(.labels(for: language))
         }
         let options = UIMenu(title: "Keyboard Options", image: UIImage(systemName: "slider.horizontal.3"), children: [
-            UIMenu(options: .displayInline, children: [paste, suggestions, learning, replacements, addresses]),
+            UIMenu(options: .displayInline, children: [paste, suggestions, suggestEmoji, learning, replacements, addresses]),
             learned
         ])
         let customize = UIAction(title: "Customize Toolbar", image: UIImage(systemName: "rectangle.and.pencil.and.ellipsis")) { [weak self] _ in
@@ -2390,20 +2398,16 @@ final class KeyboardViewController: UIInputViewController {
         if deferDuringCaretAdjustment({ [weak self] in self?.typeEmoji(value) }) { return }
         caseChoice = nil
         finishTypingHistory()
-        if insertEmoji(value.glyph) { emojiRow.record(value) }
+        if insertEmoji(value.glyph) { emojiRow.record(value.glyph) }
     }
 
     private func insertEmoji(_ value: String) -> Bool {
         guard canRouteEmojiInput() else { return false }
         clearRecentTap()
         playKeyFeedback()
-        // An emoji result edits the host while keeping search available for more results.
-        // Ignore synchronous callbacks and remember the resulting caret for later ones.
+        // Let the picker save the selection before closing search on a host edit.
         isInsertingEmoji = true
-        defer {
-            emojiTarget?.search = isSearchingEmoji ? HostContext(textDocumentProxy) : nil
-            isInsertingEmoji = false
-        }
+        defer { isInsertingEmoji = false }
         insertHostText(value)
         return true
     }
@@ -3004,8 +3008,14 @@ final class KeyboardViewController: UIInputViewController {
         case .nextWord:
             guard allowsEnglishWordEdits, symbolPage == nil, editHost.context == context else { return }
             textDocumentProxy.insertText(candidate.suffix)
+        case .emoji:
+            guard emojiSuggestions, regional == nil, symbolPage == nil, !textDocumentProxy.personalContact,
+                  allowsEnglishWordEdits, candidate.appendSuffix(at: context, in: editHost) else { return }
         case .append, .equation:
-            textDocumentProxy.insertText(candidate.suffix)
+            guard candidate.appendSuffix(at: context, in: editHost) else {
+                updateSuggestions(force: true)
+                return
+            }
         case .selection:
             guard HostContext(textDocumentProxy) == context else { return }
             textDocumentProxy.insertText(candidate.title)
@@ -3026,7 +3036,8 @@ final class KeyboardViewController: UIInputViewController {
                 caseChoice = EnglishCaseChoice(action: .keepSpelling, caret: result)
             }
             let english = candidate.title.first.map(EnglishToken.isLetter) == true
-            let learn = personalize && !candidate.isArithmetic && !candidate.isTextReplacement &&
+            if candidate.action == .emoji { emojiRow.record(candidate.title) }
+            let learn = personalize && candidate.action != .emoji && !candidate.isArithmetic && !candidate.isTextReplacement &&
                 (!candidate.keepsSpelling || candidate.teachesSpelling) && !candidate.title.contains(" ") &&
                 (learnsWords || regional != nil)
             if learn {
@@ -3051,7 +3062,7 @@ final class KeyboardViewController: UIInputViewController {
                 deferredSpace.remember(result, accepted: candidate.title)
             }
         }
-        didType()
+        didType(explicitEdit: candidate.action == .emoji)
         if accepted { highlightAcceptedSuggestion(button, in: slot) }
     }
 
@@ -3489,6 +3500,8 @@ final class KeyboardViewController: UIInputViewController {
             addSuggestion(immediate, context: context, language: mode)
             addSuggestion(Completion(title: token.word, suffix: "", action: .keep), context: context, language: mode)
         }
+        let offerEmoji = emojiSuggestions && regional == nil && symbolPage == nil && allowsEnglishWordEdits
+            && !textDocumentProxy.personalContact && selected.isEmpty && after.isEmpty && replacements.isEmpty && immediate == nil
         lookup = Task { [weak self] in
             defer {
                 if !Task.isCancelled, let self {
@@ -3503,36 +3516,44 @@ final class KeyboardViewController: UIInputViewController {
             let apple = token.flatMap { $0.right.isEmpty ? owner.englishCompletions.words(for: $0.left) : nil } ?? []
             let guesses = token.map { owner.englishCompletions.guesses(for: $0.word) } ?? []
             let results: [Completion] = await Task.detached(priority: .utility) {
-                if let prediction {
-                    let matched = owned.flatMap { prediction.lastWord.hasSuffix(Completions.key($0.word)) ? $0 : nil }
-                    let personal = NextWordContext.personal(in: history, after: matched?.word ?? prediction.lastWord,
-                        earlier: matched?.previous ?? prediction.previousWord, spaced: !prediction.needsSpace,
-                        shift: request.capitalizePrediction, allCaps: allCaps)
-                    return prediction.suggestions(shift: request.capitalizePrediction, allCaps: allCaps, personal: personal)
+                func rankedWords() -> [Completion] {
+                    if let prediction {
+                        let matched = owned.flatMap { prediction.lastWord.hasSuffix(Completions.key($0.word)) ? $0 : nil }
+                        let personal = NextWordContext.personal(in: history, after: matched?.word ?? prediction.lastWord,
+                            earlier: matched?.previous ?? prediction.previousWord, spaced: !prediction.needsSpace,
+                            shift: request.capitalizePrediction, allCaps: allCaps)
+                        return prediction.suggestions(shift: request.capitalizePrediction, allCaps: allCaps, personal: personal)
+                    }
+                    let ranking = history.ranking(for: mode, regional: request.regional,
+                        previous: owned?.previous ?? token?.previousWord(in: before), earlier: owned?.earlier,
+                        joined: owned?.joined == true, prefix: token?.word,
+                        fuzzy: token.flatMap { $0.right.isEmpty ? EnglishPrefix($0.word) : nil })
+                    let learned = ranking.words
+                    if let extra = request.regional {
+                        guard selected.isEmpty else { return [] }
+                        return RegionalWordList.load(extra).matches(before: before, after: after, learned: learned)
+                    }
+                    if !selected.isEmpty { return Completions.selectedBurmese(selected, learned: learned) }
+                    let completions: [Completion]
+                    if let token {
+                        completions = Completions.englishSuggestions(token, apple: apple, guesses: guesses,
+                            learned: learned, allCaps: allCaps, personalCase: ranking.personalCase,
+                            context: NextWordContext.continuations(before: before, token: token),
+                            associations: ranking.associations)
+                    } else {
+                        completions = Completions.matches(before: String(before.unicodeScalars.suffix(96)),
+                            after: after, language: mode, learned: learned)
+                    }
+                    guard whole, let owned else { return completions }
+                    let next = NextWordContext.personal(in: history, after: owned.word, earlier: owned.previous,
+                        spaced: false, shift: false, allCaps: allCaps)
+                    return next + completions.filter { item in
+                        !next.contains { $0.suffix == item.suffix || $0.title == item.title }
+                    }
                 }
-                let ranking = history.ranking(for: mode, regional: request.regional,
-                    previous: owned?.previous ?? token?.previousWord(in: before), earlier: owned?.earlier,
-                    joined: owned?.joined == true, prefix: token?.word)
-                let learned = ranking.words
-                if let extra = request.regional {
-                    guard selected.isEmpty else { return [] }
-                    return RegionalWordList.load(extra).matches(before: before, after: after, learned: learned)
-                }
-                if !selected.isEmpty { return Completions.selectedBurmese(selected, learned: learned) }
-                let completions: [Completion]
-                if let token {
-                    completions = Completions.englishSuggestions(token, apple: apple, guesses: guesses,
-                        learned: learned, allCaps: allCaps, personalCase: ranking.personalCase)
-                } else {
-                    completions = Completions.matches(before: String(before.unicodeScalars.suffix(96)),
-                        after: after, language: mode, learned: learned)
-                }
-                guard whole, let owned else { return completions }
-                let next = NextWordContext.personal(in: history, after: owned.word, earlier: owned.previous,
-                    spaced: false, shift: false, allCaps: allCaps)
-                return next + completions.filter { item in
-                    !next.contains { $0.suffix == item.suffix || $0.title == item.title }
-                }
+                let words = rankedWords()
+                guard offerEmoji, let glyph = EmojiSuggestions.match(before: before, language: mode) else { return words }
+                return EmojiSuggestions.adding(glyph, to: words)
             }.value
             guard !Task.isCancelled, let self, self.suggestionRequest == request, self.suggestionContext == context,
                   self.textDocumentProxy.permitsPersonalSuggestions else { return }

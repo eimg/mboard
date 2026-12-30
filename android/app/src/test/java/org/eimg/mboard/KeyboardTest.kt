@@ -961,8 +961,16 @@ class KeyboardTest {
         assertFalse(view.descendants().any { it.contentDescription == "Select keyboard" })
         tap("Keyboard tools")
         val toggles = view.descendants().filterIsInstance<android.widget.Switch>().toList()
-        assertEquals(listOf("Quick Paste", "Word suggestions", "Auto text replacement"), toggles.map { it.text })
-        toggles.forEach { it.performClick() }
+        assertEquals(listOf("Quick Paste", "Word suggestions", "Emoji suggestions", "Auto text replacement"), toggles.map { it.text })
+        val emoji = toggles[2]
+        assertTrue(emoji.isChecked && emoji.isEnabled)
+        emoji.performClick()
+        assertFalse(prefs.emojiSuggestions)
+        toggles[1].performClick()
+        assertFalse(emoji.isEnabled)
+        toggles[1].performClick()
+        assertTrue(emoji.isEnabled && !emoji.isChecked)
+        toggles.filterNot { it === emoji }.forEach { it.performClick() }
         assertFalse(prefs.quickPaste)
         assertFalse(prefs.suggest)
         assertTrue(prefs.autoReplace)
@@ -2248,6 +2256,87 @@ class KeyboardTest {
         assertTrue(field.text.endsWith("Page ကို"))
     }
 
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun emojiSuggestionAppendsAfterCompositionAndRechecksTheCaret() {
+        val field = start()
+        tap("ခ", "ျ", "စ", "်", "တ", "ယ", "်")
+        awaitSuggestion("❤️")
+        tap("❤️")
+        assertEquals("ချစ်တယ်❤️", field.text.toString())
+        assertEquals(listOf("❤️"), prefs.recentEmoji)
+        tap("Space", "Switch to English", "T", "h", "a", "n", "k", "s")
+        awaitSuggestion("🙏")
+        val original = field.text.toString()
+        field.setSelection(0)
+        tap("🙏")
+        assertEquals(original, field.text.toString())
+        assertEquals(listOf("❤️"), prefs.recentEmoji)
+    }
+
+    @Test fun wordTapsPreserveTheDraftWhenSelectionIsPublishedAtBatchEnd() {
+        prefs.myanmar = false
+        val commits = mutableListOf<String>()
+        val selections = mutableListOf<Pair<Int, Int>>()
+        val field = start(keepNote, text = "Draft. ") { ic ->
+            object : InputConnectionWrapper(ic, false) {
+                private var pending: Pair<Int, Int>? = null
+                override fun setSelection(start: Int, end: Int): Boolean {
+                    selections.add(start to end)
+                    pending = start to end
+                    return true
+                }
+                override fun endBatchEdit(): Boolean {
+                    pending?.let { (start, end) -> super.setSelection(start, end) }
+                    pending = null
+                    return super.endBatchEdit()
+                }
+                override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+                    commits.add(text.toString())
+                    return super.commitText(text, newCursorPosition)
+                }
+            }
+        }
+        tap("I")
+        service.onUpdateSelection(7, 7, 8, 8, -1, -1)
+        awaitSuggestion("I'll")
+        tap("I'll")
+        assertEquals(listOf("I", "'ll"), commits)
+        assertTrue(selections.isEmpty())
+        assertEquals("Draft. I'll", field.text.toString())
+        service.onUpdateSelection(8, 8, field.selectionStart, field.selectionEnd, -1, -1)
+        tap("Space", "t", "e", "h")
+        awaitSuggestion("the")
+        tap("the", "Space")
+        assertEquals(listOf(12 to 15), selections)
+        assertEquals("Draft. I'll the ", field.text.toString())
+        assertEquals(field.length(), field.selectionStart)
+        assertEquals(field.length(), field.selectionEnd)
+    }
+
+    @Test fun ignoredCorrectionCanBeTappedAgainWithoutReplacingTheDraft() {
+        prefs.myanmar = false
+        var attempts = 0
+        val field = start(text = "Draft teh") { ic ->
+            object : InputConnectionWrapper(ic, false) {
+                override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+                    if (text.toString() == "the" && ++attempts == 1) return true
+                    return super.commitText(text, newCursorPosition)
+                }
+            }
+        }
+        awaitSuggestion("the")
+        tap("the")
+        assertEquals(1, attempts)
+        assertEquals("Draft teh", field.text.toString())
+        assertEquals(field.length(), field.selectionStart)
+        assertEquals(field.length(), field.selectionEnd)
+        awaitSuggestion("the")
+        tap("the", "Space")
+        assertEquals(2, attempts)
+        assertEquals("Draft the ", field.text.toString())
+    }
+
     @Test fun selectedSuggestionSeparatesTheNextAlternateExactlyOnce() {
         prefs.myanmar = false
         prefs.set("alternates", 2)
@@ -3430,15 +3519,15 @@ class KeyboardTest {
         start()
         val titles = listOf("မြန်", "မြန်မာနိုင်ငံတော်", "“မြန်မာနိုင်ငံသား”")
         var picked: String? = null
-        fun display(items: List<String>, literal: Boolean) {
+        fun display(items: List<String>, last: Offer) {
             val choices = items.mapIndexed { i, title ->
-                Tool(title, offer = if (literal && i == items.lastIndex) Offer.KEEP else Offer.WORD) { picked = title }
+                Tool(title, offer = if (i == items.lastIndex) last else Offer.WORD) { picked = title }
             }
             (view as Keys).toolbar(listOf(Tool("", "Menu", 0f, icon = R.drawable.mboard_mask)) +
                 choices + listOf(Tool("", "Show toolbar", 0f, icon = R.drawable.ic_show_toolbar),
                     Tool("", "Dictation", 0f, icon = R.drawable.ic_toolbar_mic)))
         }
-        display(titles, literal = true)
+        display(titles, Offer.KEEP)
         for (width in listOf(600, 300, 600)) {
             layoutKeyboard(width)
             val visible = view.descendants().filterIsInstance<TextView>().filter {
@@ -3455,7 +3544,7 @@ class KeyboardTest {
         val words = listOf("internationally", "international", "internationalization")
         val menu = view.descendants().single { it.contentDescription == "Menu" }
         val oldWord = view.descendants().single { it.contentDescription == titles.first() }
-        display(words, literal = false)
+        display(words, Offer.WORD)
         layoutKeyboard(420)
         assertSame(menu, view.descendants().single { it.contentDescription == "Menu" })
         oldWord.performClick()
@@ -3467,6 +3556,13 @@ class KeyboardTest {
         assertEquals(service.dp(17).toFloat(), pair.first().textSize, 0.1f)
         pair.first().performClick()
         assertEquals(words.first(), picked)
+        val thanks = listOf("Thanksgivings", "Thanksgiving", "🙏")
+        display(thanks, Offer.EMOJI)
+        layoutKeyboard(300)
+        val shown = view.descendants().filterIsInstance<TextView>().filter {
+            it.visibility == View.VISIBLE && it.contentDescription in thanks
+        }
+        assertEquals(thanks.drop(1), shown.map { it.contentDescription }.toList())
     }
 
     @Test

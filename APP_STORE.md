@@ -8,18 +8,18 @@
 | Subtitle | Voice Typing & Translation |
 | Last recorded public version | [0.8.5 (43)](https://apps.apple.com/mm/app/id6839504034), Ready for Sale in App Store Connect |
 | Last recorded draft | [0.8.6 (44)](https://appstoreconnect.apple.com/apps/6839504034/distribution/ios/version/inflight), Prepare for Submission |
-| Local candidate | 0.8.7 (45) · In preparation |
+| Local candidate | 0.9.0 (46) · In preparation |
 | Support | https://github.com/eimg/mboard/blob/main/SUPPORT.md |
 | Privacy policy | https://github.com/eimg/mboard/blob/main/PRIVACY.md |
 | App Privacy | [Published responses](https://appstoreconnect.apple.com/apps/6839504034/distribution/privacy), updated December 24, 2026. No tracking. |
 
 Follow the [store copy guide](CONTRIBUTING.md#store-copy) when revising the listing or review notes.
 
-## Local candidate · 0.8.7 (45)
+## Local candidate · 0.9.0 (46)
 
-The unsigned Release build reports 0.8.7 (45) for the app, keyboard and Live Activity. All 263 Swift package tests passed with the four local voice packs. Simulator checks covered threaded WebKit capture, offline speech, recording recovery, the 12 reference translations, preview and Undo, Pro invitation fallback and writing preferences. Pro tests used local replies.
+Build 46 replaces the local 0.8.7 (45) candidate. The unsigned Release build reports 0.9.0 (46) for the app, keyboard and Live Activity. All 266 Swift package tests passed with the four local voice packs. Simulator checks covered English completions, emoji suggestions, Pro setup with simulated verification, WebKit dictation and recording across tab changes.
 
-Check upgrades from builds 43 and 44, including learned-word opt-outs, keyboard shortcuts, Pro access and saved recordings. Verify the [matching service](server/README.md) and invitation fallback before review. Recheck the archive privacy report, device behavior and distribution signing before upload.
+Check upgrades from builds 43, 44 and 45, including learned-word opt-outs, keyboard shortcuts, Pro access and saved recordings. Verify the [matching service](server/README.md) and invitation fallback before review. Recheck the archive privacy report, device behavior and distribution signing before upload.
 
 ## Previous draft · 0.8.6 (44)
 
@@ -105,13 +105,13 @@ Built-in MSpeech Lite lets you take voice notes and turn speech into text. MBoar
 
 Download handwriting, translation and Read Aloud voices as needed for offline use.
 
-## What’s New in 0.8.7
+## What’s New in 0.9.0
 
-- Get English and Burmese suggestions based on words you often use together.
-- Complete email addresses and websites with a tap.
-- Preview a translation and switch languages without changing your original draft.
+- Tap an emoji suggestion after typing in Burmese or English.
+- Fix mistyped English words and missing spaces with a tap.
+- Complete email addresses and websites from the keyboard.
+- Preview translations and switch languages without changing the original draft.
 - Add Suggest Replies to the toolbar and set writing preferences for each Pro tool.
-- Dictate for up to a minute at a time with MBoard Pro.
 
 ## What’s New in 0.8.6
 
@@ -176,7 +176,7 @@ Copy a message, open the MBoard logo menu and tap Read in Burmese. Check the det
 
 Shift and Delete are wider. Key vibrations now default to Gentle. Choose Normal in Keyboard Preferences under Haptic Strength for the previous feel.
 
-## App Review notes for 0.8.7
+## App Review notes for 0.9.0
 
 Include a working fallback code in the private App Review field.
 
@@ -186,9 +186,9 @@ Include a working fallback code in the private App Review field.
 >
 > Free Pro uses OpenRouter. Background audio supports user-started continuous notes and shortcut dictation with Live Activity.
 
-## 0.8.7 store gallery
+## 0.9.0 store gallery
 
-Use four opaque portrait PNGs each for [iPhone](docs/images/iphone/) (1320 × 2868) and [13-inch iPad](docs/images/ipad/) (2064 × 2752). Replace only the second image in each set. Build 45 shows EN beside the English result. Choosing a different target translates the original again. Keep the typing, MSpeech Lite and keyboard picker images from the published gallery.
+Use four opaque portrait PNGs each for [iPhone](docs/images/iphone/) (1320 × 2868) and [13-inch iPad](docs/images/ipad/) (2064 × 2752). Reuse the second image from build 45 in each set. It shows EN beside the English result. Choosing a different target translates the original again. Keep the typing, MSpeech Lite and keyboard picker images from the published gallery.
 
 The release folder numbers images in upload order. The source filenames stay stable for existing links.
 

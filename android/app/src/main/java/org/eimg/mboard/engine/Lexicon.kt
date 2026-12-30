@@ -1,7 +1,5 @@
 package org.eimg.mboard.engine
 
-import kotlin.math.abs
-
 internal data class WordContext(val word: String, val previous: String? = null,
     val earlier: String? = null, val joined: Boolean = false)
 
@@ -33,6 +31,7 @@ internal class Lexicon(read: (String) -> List<String>) {
         if (' ' in context) emptyList() else following.map { context to it }
     }.associate { (a, b) -> (a + b).lowercase() to "$a $b" }
     private val nextWords = phrases.groupBy({ it.substringBeforeLast(" ") }, { it.substringAfterLast(" ") })
+    private val spacing = EnglishSpacing(rankedSpellings, ::continuationsFor)
 
     private fun continuationsFor(context: String) = nextWords[context].orEmpty() + corpus[context].orEmpty()
 
@@ -132,48 +131,55 @@ internal class Lexicon(read: (String) -> List<String>) {
             if (label != token && label.lowercase() !in words.map { it.lowercase() }) words.add(label)
         }
         val prior = previousWord(left)
-        history.rank(key, owned?.previous ?: prior, day, common, earlier = owned?.earlier,
-            joined = owned?.joined == true).forEach(::add)
-        typos[key]?.let(::add)
-        contractions[key]?.let(::add)
-        phrases.firstOrNull {
-            it.replace(" ", "").startsWith(key) && key.length > it.indexOf(' ') && it.count { c -> c == ' ' } == 1
-        }?.let(::add)
-        val correct = key.length in 4..18 && key !in spelling && key.all { it in 'a'..'z' }
-        if (correct && words.size < 2) {
-            pairs[key]?.let(::add)
-            lengths[key.length].orEmpty().firstOrNull { swapped(key, it) }?.let(::add)
+        val plain = key.length in 3..18 && key.all { it in 'a'..'z' }
+        val plainCase = token.drop(1).all(Char::isLowerCase) || token.all(Char::isUpperCase)
+        val search = when {
+            !plain -> null
+            last.isNotEmpty() -> if (key.length >= 4 && key !in spelling) EnglishPrefix(key, wholeWord = true) else null
+            plainCase -> EnglishPrefix(key)
+            else -> null
         }
-        // Prefer a matching continuation of the preceding phrase before general frequency.
-        if (prior != null) {
-            val context = left.trimEnd(' ').substringAfterLast('\n').lowercase().split(' ').takeLast(2)
-            for (count in context.size downTo 1) {
-                for (word in continuationsFor(context.takeLast(count).joinToString(" "))) {
-                    if (word.startsWith(key, true)) add(word)
+        val ranked = history.ranked(key, owned?.previous ?: prior, day, common, earlier = owned?.earlier,
+            joined = owned?.joined == true, fuzzy = search.takeIf { last.isEmpty() })
+        val learned = if (search == null) ranked.take(3).toList() else ranked.toList()
+        val personal = learned.map { it.text }.filter { it.startsWith(key, true) }.take(3)
+        val phrase = phrases.firstOrNull {
+            it.count { c -> c == ' ' } == 1 && key.length > it.indexOf(' ') &&
+                (last.isEmpty() || key.length == it.length - 1) && it.replace(" ", "").startsWith(key)
+        }
+        val direct = listOfNotNull(typos[key], contractions[key], phrase)
+        val correct = plain && key.length >= 4 && key !in spelling
+        val swap = if (correct) lengths[key.length].orEmpty().firstOrNull { swapped(key, it) } else null
+        val context = if (prior == null) emptyList() else {
+            val previous = left.trimEnd(' ').substringAfterLast('\n').lowercase().split(' ').takeLast(2)
+            (previous.size downTo 1).flatMap { continuationsFor(previous.takeLast(it).joinToString(" ")) }
+        }
+        val exact = (personal.asSequence() + context.asSequence() + prefixes[key[0]].orEmpty().asSequence())
+            .filter { !it.equals(token, true) && it.startsWith(key, true) }.distinct().take(3).toList()
+        val split = if (plainCase && direct.isEmpty() && key !in spelling && exact.isEmpty() &&
+            personal.none { it.equals(token, true) }) {
+            (pairs[key]?.takeIf { correct } ?: spacing.split(key, last.isEmpty(), context))
+                ?.split(' ')?.joinToString(" ") { if (it == "i") "I" else it }
+        } else null
+        if (search == null || direct.isNotEmpty() || split != null || swap != null ||
+            learned.any { it.text.equals(token, true) }) {
+            personal.forEach(::add)
+            direct.forEach(::add)
+            split?.let(::add)
+            swap?.let(::add)
+        } else {
+            val fuzzy = search.corrections(spelling, common, frequent, exact.size, context, learned)
+            val best = fuzzy.firstOrNull()
+            if (best != null) {
+                // Context can promote a correction above an unrelated exact prefix.
+                if (exact.isNotEmpty() && (personal.isNotEmpty() || !best.contextual || exact.first() in context)) {
+                    add(exact.first())
                 }
+                add(best.word)
+                if (exact.isEmpty()) fuzzy.getOrNull(1)?.let { add(it.word) }
             }
         }
-        for (word in prefixes[key[0]].orEmpty()) {
-            if (words.size >= 3) break
-            if (word.startsWith(key, true)) add(word)
-        }
-        if (correct && words.size < 2) {
-            for (size in listOf(key.length, key.length + 1, key.length - 1)) {
-                for (word in lengths[size].orEmpty()) {
-                    if (words.size >= 2) break
-                    if (oneEdit(key, word)) add(word)
-                }
-            }
-            if (key.length >= 7 && words.size < 2) {
-                val matrix = IntArray((key.length + 1) * (key.length + 3))
-                for (size in key.length - 2..key.length + 2) {
-                    for (word in lengths[size].orEmpty()) {
-                        if (words.size >= 2) break
-                        if (word.regionMatches(0, key, 0, 2) && withinTwo(key, word, matrix)) add(word)
-                    }
-                }
-            }
-        }
+        exact.forEach(::add)
         // A straight completion only extends the typed prefix. Keep the exact spelling
         // available whenever an offer would change it or fewer than three matches exist.
         val choices = words.take(3)
@@ -187,36 +193,6 @@ internal class Lexicon(read: (String) -> List<String>) {
         val i = a.indices.firstOrNull { a[it] != b[it] } ?: return false
         return i < a.lastIndex && a[i] == b[i + 1] && a[i + 1] == b[i] &&
             a.regionMatches(i + 2, b, i + 2, a.length - i - 2)
-    }
-
-    // Optimal string alignment distance. Reuse one bounded scratch matrix per lookup.
-    private fun withinTwo(a: String, b: String, cells: IntArray): Boolean {
-        val stride = b.length + 1
-        for (j in b.indices) cells[j + 1] = j + 1
-        for (i in 1..a.length) {
-            val row = i * stride
-            cells[row] = i
-            for (j in 1..b.length) {
-                val k = row + j
-                val cost = if (a[i - 1] == b[j - 1]) 0 else 1
-                cells[k] = minOf(cells[k - stride] + 1, cells[k - 1] + 1, cells[k - stride - 1] + cost)
-                if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1])
-                    cells[k] = minOf(cells[k], cells[k - 2 * stride - 2] + 1)
-            }
-        }
-        return cells[a.length * stride + b.length] <= 2
-    }
-
-    private fun oneEdit(a: String, b: String): Boolean {
-        if (abs(a.length - b.length) > 1) return false
-        if (a.length > b.length) return oneEdit(b, a)
-        for (i in a.indices) {
-            if (a[i] != b[i]) {
-                val next = if (a.length == b.length) i + 1 else i
-                return a.regionMatches(next, b, i + 1, a.length - next)
-            }
-        }
-        return a.length != b.length
     }
 
     companion object {
@@ -251,7 +227,7 @@ internal class Lexicon(read: (String) -> List<String>) {
             "can you", "let me", "call me", "miss you", "love you", "on my", "of course",
             "a lot", "for you", "see ya", "right now", "talk soon", "take care", "hello there",
             "hello again", "hi there", "hey there", "happy birthday", "good night", "good luck",
-            "how are you", "on my way", "see you soon", "see you tomorrow", "be right back",
+            "how are you", "on my way", "see you soon", "see you tomorrow", "see you tonight", "be right back",
             "looking forward to", "for your help", "for your time", "nice to meet", "have a good",
             "have a nice", "i love you")
     }

@@ -79,6 +79,7 @@ class KeyTest(ProviderKey):
 class Personal(ProviderKey):
     voice: str = Field(max_length=128)
     writing: str = Field(max_length=128)
+    reasoning: bool = Field(default=False, strict=True)
 
     @model_validator(mode="after")
     def validate_model_names(self):

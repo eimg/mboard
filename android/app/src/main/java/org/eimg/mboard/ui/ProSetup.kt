@@ -313,13 +313,17 @@ class ProSetup : MBoardActivity() {
         fields.item(controls, 0)
         var voice = ""
         var writing = ""
+        var reasoning = false
         var voices = emptyList<String>()
         var writings = emptyList<String>()
         var tested: JSONObject? = null
+        fun reasoningMode() = tested?.optJSONObject("catalog")?.optJSONObject("reasoning")?.optString(writing)
+        fun adjustable() = reasoningMode() == "optional" || reasoningMode() == "minimum"
         fun valid() = voice in voices && writing in writings
         fun restoreModels() {
             voice = existing()?.optString("voice").orEmpty()
             writing = existing()?.optString("writing").orEmpty()
+            reasoning = showingSaved() && existing()?.opt("reasoning") == true
         }
 
         fun store(profile: JSONObject): Boolean {
@@ -329,6 +333,7 @@ class ProSetup : MBoardActivity() {
                 return false
             }
             saved = profile
+            reasoning = profile.opt("reasoning") == true
             prefs.profileChanged(profile.getString("provider"), profile.getString("voice"), profile.getString("writing"))
             revision = prefs.personalRevision
             session = prefs.proSession
@@ -337,6 +342,7 @@ class ProSetup : MBoardActivity() {
 
         fun profile() = JSONObject().put("provider", provider.selected).put("key", candidate())
             .put("providerPolicy", true).put("voice", voice).put("writing", writing)
+            .put("reasoning", if (adjustable()) reasoning else null)
 
         fun activate(response: JSONObject, toggle: Switch) {
             val choice = profile()
@@ -367,6 +373,27 @@ class ProSetup : MBoardActivity() {
             val returning = showingSaved()
             val selected = prefs.personal && returning
             if (!returning && tested == null) return
+            fun changed() {
+                if (!returning || !valid()) {
+                    renderModels()
+                    return
+                }
+                fun saveModels() {
+                    if (!isCurrentSetup() || !showingSaved()) return
+                    if (store(profile())) {
+                        feedback()
+                        update()
+                    } else restoreModels()
+                    renderModels()
+                }
+                // optBoolean also treats the string "true" as consent.
+                if (saved?.opt("providerPolicy") == true) saveModels()
+                else AlertDialog.Builder(this@ProSetup).setTitle("Change BYOK Settings?")
+                    .setMessage("ပြောင်းလဲမှုကို သိမ်းလျှင် Provider ၏ မူဝါဒအတိုင်း အသံနှင့် စာကို သိမ်းထားနိုင်ပါသည်။ Zero Data Retention ကို အာမမခံပါ။")
+                    .setNegativeButton("Cancel") { _, _ -> restoreModels(); renderModels() }
+                    .setOnCancelListener { restoreModels(); renderModels() }
+                    .setPositiveButton("Save Changes") { _, _ -> saveModels() }.show()
+            }
             fun LinearLayout.choice(title: String, icon: Int, options: List<String>, current: String, select: (String) -> Unit) {
                 item(settingRow(title, modelName(current), icon, RowKind.PAGE) {
                     if (!isCurrentSetup()) return@settingRow
@@ -374,34 +401,32 @@ class ProSetup : MBoardActivity() {
                     chooseModel(title, options, current) { id ->
                         if (!isCurrentSetup()) return@chooseModel
                         select(id)
-                        if (!returning || !valid()) {
-                            renderModels()
-                            return@chooseModel
-                        }
-                        fun saveModels() {
-                            if (!isCurrentSetup() || !showingSaved()) return
-                            if (store(profile())) {
-                                feedback()
-                                update()
-                            } else restoreModels()
-                            renderModels()
-                        }
-                        // optBoolean also treats the string "true" as consent.
-                        if (saved?.opt("providerPolicy") == true) saveModels()
-                        else AlertDialog.Builder(this@ProSetup).setTitle("Change BYOK Models?")
-                            .setMessage("မော်ဒယ်ပြောင်းလျှင် Provider ၏ မူဝါဒအတိုင်း အသံနှင့် စာကို သိမ်းထားနိုင်ပါသည်။ Zero Data Retention ကို အာမမခံပါ။")
-                            .setNegativeButton("Cancel") { _, _ -> restoreModels(); renderModels() }
-                            .setOnCancelListener { restoreModels(); renderModels() }
-                            .setPositiveButton("Save Changes") { _, _ -> saveModels() }.show()
+                        changed()
                     }
                 }.apply { isEnabled = options.isNotEmpty() }, 0)
             }
             modelRows.group {
                 choice("Voice Model", R.drawable.ic_wave, voices, voice) { voice = it }
                 choice("Text Model", R.drawable.ic_edit, writings, writing) { writing = it }
+                if (adjustable()) {
+                    lateinit var toggleReasoning: Switch
+                    toggleReasoning = settingSwitch("Reasoning", reasoning) { on ->
+                        if (!toggleReasoning.isAttachedToWindow || !isCurrentSetup()) return@settingSwitch
+                        reasoning = on
+                        changed()
+                    }
+                    toggleReasoning.isEnabled = valid()
+                    item(toggleReasoning, 0)
+                }
             }
             if (tested != null && !valid()) {
                 modelRows.item(byokFooter("ရွေးထားသော Model မရနိုင်တော့ပါ။ အသစ်ပြန်ရွေးပါ။", errorColor))
+            } else if (reasoningMode() == "required") {
+                modelRows.item(byokFooter("ဤ Text Model တွင် Reasoning ကို ပိတ်၍ မရပါ။"))
+            } else if (adjustable()) {
+                val note = "Reasoning ဖွင့်လျှင် ရလဒ်ပိုကောင်းနိုင်ပါသည်။ အချိန်ပိုကြာပြီး ကုန်ကျစရိတ် ပိုများနိုင်ပါသည်။"
+                val minimum = if (reasoningMode() == "minimum") " ပိတ်ထားလျှင် အနည်းဆုံးအဆင့်ဖြင့် သုံးပါမည်။" else ""
+                modelRows.item(byokFooter(note + minimum))
             }
             lateinit var use: Switch
             use = settingSwitch("Use BYOK", selected) { on ->

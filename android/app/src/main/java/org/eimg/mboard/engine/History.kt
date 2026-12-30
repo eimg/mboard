@@ -76,16 +76,22 @@ internal class History {
         for ((word, key) in entries.sortedBy { it.third }.take(count - limit + limit / 32)) word.context.remove(key)
     }
 
-    private class Score(val text: String, val pair: Double, val single: Double, val weight: Double, val date: Long)
+    class Score(val text: String, val pair: Double, val single: Double, val weight: Double, val date: Long)
 
     fun rank(prefix: String, previous: String?, day: Long, common: Set<String>,
         prediction: Boolean = false, regional: RegionalLanguage? = null, earlier: String? = null,
-        joined: Boolean = false): List<String> {
-        if (prediction && previous.isNullOrBlank()) return emptyList()
+        joined: Boolean = false): List<String> =
+        ranked(prefix, previous, day, common, prediction, regional, earlier, joined).take(3).map { it.text }.toList()
+
+    fun ranked(prefix: String, previous: String?, day: Long, common: Set<String>,
+        prediction: Boolean = false, regional: RegionalLanguage? = null, earlier: String? = null,
+        joined: Boolean = false, fuzzy: EnglishPrefix? = null): Sequence<Score> {
+        if (prediction && previous.isNullOrBlank()) return emptySequence()
         val prior = previous?.let { link(it, joined) }
         val pair = if (earlier == null) null else earlier.lowercase() + " " + prior
         return words.values.asSequence().filter { word ->
-            word.regional == regional && word.word.startsWith(prefix, true) &&
+            word.regional == regional &&
+                (word.word.startsWith(prefix, true) || fuzzy?.matches(word.word.lowercase()) == true) &&
                 (!prediction || prior in word.context || pair in word.context) &&
                 (regional != null || word.uses >= (if (word.word.first().isMyanmarWord() ||
                     word.word.lowercase() in common) 2 else 3))
@@ -97,7 +103,7 @@ internal class History {
             if (word.weight * factor < 0.25 || prediction && single == 0.0 && double == 0.0) null
             else Score(word.word, double, single, word.weight * factor, word.date)
         }.sortedWith(compareByDescending<Score> { it.pair }.thenByDescending { it.single }
-            .thenByDescending { it.weight }.thenByDescending { it.date }).take(3).map { it.text }.toList()
+            .thenByDescending { it.weight }.thenByDescending { it.date })
     }
 
     fun save(stream: DataOutputStream) = with(stream) {

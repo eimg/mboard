@@ -111,3 +111,39 @@ internal class EmojiQuery : Editor {
         if (committed.isNotEmpty()) committed = committed.take(committed.offsetByCodePoints(committed.length, -1))
     }
 }
+
+/** Exact typing phrases only. Keep broad picker searches out of the host editor. */
+internal class EmojiSuggestions(lines: List<String>) {
+    private val phrases = lines.associate { it.substringBefore('\t') to it.substringAfter('\t') }
+
+    fun match(at: Window, my: Boolean): String? {
+        if (!at.atEnd || at.left.isEmpty()) return null
+        val left = at.left
+        val last = left.last()
+        if (if (my) last !in 'က'..'ဿ' else !last.isLatinLetter()) return null
+        for (i in maxOf(0, left.length - 48)..left.lastIndex) {
+            if (if (my) left[i] !in 'က'..'ဪ' else !left[i].isLatinLetter()) continue
+            if (i == 0) {
+                if (!at.hasStart) continue
+            } else {
+                val prior = left[i - 1]
+                // Allow joined Burmese words, except inside a stack or after negation.
+                val joined = my && prior in 'က'..'ဿ' && prior != '္' && prior != 'မ'
+                if (!joined && !prior.isWhitespace() && prior !in "၊။([{\"“‘") continue
+            }
+            phrases[left.substring(i).lowercase()]?.let { return it }
+        }
+        return null
+    }
+
+    fun adding(glyph: String, words: List<Candidate>, at: Window): List<Candidate> {
+        if (words.any { it.kind == Offer.SHORTCUT || it.kind == Offer.CALC || it.title == glyph }) return words
+        val literal = words.filter { it.keep }
+        val others = words.filterNot { it.keep }
+        val slots = 2 - literal.size
+        // Keep corrections beside the literal, even if the row is full.
+        if (others.drop(slots).any { it.kind == Offer.WORD && !it.input.startsWith(at.left.takeLast(it.before)) })
+            return words
+        return others.take(slots) + Candidate(glyph, kind = Offer.EMOJI) + literal
+    }
+}

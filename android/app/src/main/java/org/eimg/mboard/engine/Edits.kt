@@ -83,7 +83,7 @@ internal class VerifiedEdits(private val port: EditPort) {
     fun apply(
         expected: Window, before: Int, value: String, after: Int = 0,
         backspace: Boolean = false, remember: Boolean = true, dictation: Boolean = false,
-        explicitText: Boolean = false, recheck: (() -> Window?)? = null
+        explicitText: Boolean = false, wordSuggestion: Boolean = false, recheck: (() -> Window?)? = null
     ): Result {
         forget()
         if (!expected.collapsed || before !in 0..expected.left.length ||
@@ -104,25 +104,50 @@ internal class VerifiedEdits(private val port: EditPort) {
         val tail = suffix.take(48)
         val selected = Window(expected.epoch, start, anchor, tail, original)
         val result = Window(expected.epoch, start + value.length, anchor + value, tail)
+        // Validate the whole word above, even when the suffix starts with a combining mark.
+        val extend = wordSuggestion && before > 0 && after == 0 &&
+            value.length > before && value.startsWith(original)
+        val replace = start != end && !extend
+        var inBatch = true
+        val wrote: Boolean
         port.beginBatch()
         try {
             val current = if (recheck == null) readWindow() else recheck()
             if (!expected.matches(current)) return Result.STALE
-            if (start != end) {
-                if (!port.select(start, end)) return Result.STALE
+            if (replace) {
+                val requested = port.select(start, end)
+                if (!requested && !wordSuggestion) return Result.STALE
                 // Editors may clamp or ignore setSelection even on a true return.
                 val actual = readWindow()
-                if (!selected.matches(actual)) {
+                if (wordSuggestion && (!requested || !selected.matches(actual))) {
+                    // Some editors publish the selection only when the batch closes.
+                    inBatch = false
+                    port.endBatch()
+                    val published = readWindow()
+                    val pending = requested && expected.matches(actual)
+                    if (!pending || !selected.matches(published)) {
+                        // Cancel a still-pending request or release our own selection only.
+                        if (selected.matches(published) || pending && expected.matches(published))
+                            port.select(expected.position, expected.position)
+                        return Result.STALE
+                    }
+                } else if (!selected.matches(actual)) {
                     if (actual?.epoch == expected.epoch && actual.position == start &&
                         actual.selected == original) port.select(expected.position, expected.position)
                     return Result.STALE
                 }
             }
-            if (!port.write(value)) return Result.UNCONFIRMED
+            wrote = port.write(if (extend) value.drop(before) else value)
         } finally {
-            port.endBatch()
+            if (inBatch) port.endBatch()
         }
-        if (!result.matches(readWindow())) return Result.UNCONFIRMED
+        if (!wrote && !wordSuggestion) return Result.UNCONFIRMED
+        val actual = readWindow()
+        if (!wrote || !result.matches(actual)) {
+            if (wordSuggestion && replace && selected.matches(actual))
+                port.select(expected.position, expected.position)
+            return Result.UNCONFIRMED
+        }
         if (remember) restore = Restore(result, value.length, original, expected.position, backspace, dictation)
         return Result.VERIFIED
     }

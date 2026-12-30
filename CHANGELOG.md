@@ -1,14 +1,21 @@
 # Changelog
 
-## 0.8.7 · iOS build 45 · Android build 30 · In preparation
+## 0.9.0 · iOS build 46 · Android build 31 · In preparation
 
+This replaces the local 0.8.7 candidate (iOS 45, Android 30) and includes its changes.
+
+- Tap a suggested emoji after a Burmese or English phrase. Emoji search recognizes more everyday expressions and returns to typing when you choose a result or skin tone.
+- English suggestions can finish mistyped words and restore missing spaces, including `good mir` → `good morning` and `hellowrold` → `hello world`. Space keeps your spelling.
+- Toolbar shortcuts stay visible after pasting or undoing in the host app. Word completions preserve the typed prefix. Android also handles editors that delay selection updates and reuses more keyboard controls while typing.
+- With your own API key, choose **Reasoning** for supported writing models. It starts off. Gemini model lists recognize more compatible models.
+- On iOS, retry temporary Apple verification failures or request an Invite Code by email. Pro now treats a blank transcript as no speech and skips the writing step. The service keeps aggregate usage, performance and cost statistics.
 - English and Burmese suggestions now learn the words and phrases you use together on this device. Existing learning opt-outs are preserved.
 - Complete email addresses and websites with a tap. Manage saved addresses separately from learned words. Hold a saved address or hostname to forget it.
 - **Translate** previews the result before changing the field. Pick a different language to translate the original again. Tap **✓** to apply a short edit or review options for a longer draft.
 - **Quick Reply** is now **Suggest Replies**. Add it to the toolbar or use **Language Tools → More** to preview a reply before inserting it. **Pro → Writing Preferences** lets you set separate instructions for replies, Refine and Translate.
 - Toolbar **Refine** and **Voice Instruction** can apply a verified edit directly when both texts fit within 200 written units. Open Language Tools first to preview every edit. Toolbar shortcuts stay available after insertion and Undo.
 - Pro accepts drafts up to 10,000 Unicode code points and single phrases and voice instructions up to 60 seconds. Continuous dictation uses 30-second segments.
-- Supported devices can activate free Pro without an Invite Code when registration is open. Android offers an invitation request if verification fails. Using your own API key no longer requires hardware verification.
+- Supported devices can activate free Pro without an Invite Code when registration is open. Both apps offer an invitation request if verification fails. Using your own API key no longer requires hardware verification.
 - On Android, use handwriting in Google Keep and other text fields that manage their own suggestions.
 
 ## 0.8.6 · iOS build 44 · Android build 29 · Store drafts

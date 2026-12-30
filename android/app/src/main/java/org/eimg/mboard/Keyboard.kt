@@ -710,9 +710,17 @@ internal class Keyboard : InputMethodService(), TouchTarget {
                 quickPaste.watch(it)
             }
             if (rules.canSuggest) {
+                var emojiSwitch: android.widget.Switch? = null
                 toggle("Word suggestions", prefs.suggest) {
                     prefs.set("suggest", it)
+                    emojiSwitch?.isEnabled = it
                     writing?.clear()
+                }
+                if (rules.assist) {
+                    emojiSwitch = toggle("Emoji suggestions", prefs.emojiSuggestions) {
+                        prefs.set("emojiSuggestions", it)
+                        writing?.hideCandidates()
+                    }.apply { isEnabled = prefs.suggest }
                 }
             }
             if (rules.assist) {
@@ -1179,7 +1187,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         } else if (compact && suggesting) {
             // Keep the strongest match in the center and the literal spelling last.
             val order = when {
-                showUndo && offers.size == 3 && offers.last().keep -> listOf(offers.first(), offers.last())
+                showUndo && offers.size == 3 && offers.last().kind.keepInPair -> listOf(offers.first(), offers.last())
                 showUndo -> offers.take(2)
                 offers.size == 3 -> listOf(offers[1], offers[0], offers[2])
                 else -> offers
@@ -1193,15 +1201,19 @@ internal class Keyboard : InputMethodService(), TouchTarget {
                     }
                 } else null
                 tools += Tool(option.title, weight = share, offer = option.kind, hold = forget) {
-                    if (active && writing?.accept(option, my) == true) {
-                        writing?.typing()
+                    val owner = writing ?: return@Tool
+                    if (!active) return@Tool
+                    val accepted = owner.accept(option, my)
+                    if (!active || writing !== owner) return@Tool
+                    if (accepted) {
+                        owner.typing()
                         quickPaste.dismiss()
                         lowerIAt = null
                         spaces.clear()
                         previousTap = null
                         autoShift()
-                        render()
                     }
+                    render()
                 }
             }
         }

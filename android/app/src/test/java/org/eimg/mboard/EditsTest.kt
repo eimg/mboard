@@ -83,6 +83,55 @@ class EditsTest {
         assertFalse(edits.canUndo)
     }
 
+    @Test fun correctionCannotFollowADelayedSelectionIntoARestartedField() {
+        val field = Buffer("Draft. teh")
+        val port = object : EditPort by field {
+            override fun select(start: Int, end: Int): Boolean {
+                assertEquals(1, field.batches)
+                return true
+            }
+            override fun endBatch() {
+                field.endBatch()
+                field.epoch++
+                field.select(7, 10) // Same text and range in a different input session.
+            }
+        }
+        assertEquals(STALE, VerifiedEdits(port).apply(field.read(99), 3, "the",
+            remember = false, wordSuggestion = true))
+        assertEquals(0, field.writes)
+        assertEquals("teh", field.read(99).selected)
+    }
+
+    @Test fun failedCorrectionReleasesOnlyItsOwnSelection() {
+        for (failure in listOf("rejected", "ignored", "other range", "restarted")) {
+            val field = Buffer("Draft. teh")
+            val port = object : EditPort by field {
+                override fun write(value: String): Boolean {
+                    field.writes++
+                    when (failure) {
+                        "other range" -> field.select(0, 5)
+                        "restarted" -> field.epoch++
+                    }
+                    return failure != "rejected"
+                }
+            }
+            val edits = VerifiedEdits(port)
+            assertEquals(UNCONFIRMED, edits.apply(field.read(99), 3, "the",
+                remember = false, wordSuggestion = true))
+            assertEquals(1, field.writes)
+            assertEquals(0, field.batches)
+            assertEquals("Draft. teh", field.value)
+            when (failure) {
+                "other range" -> assertEquals("Draft", field.read(99).selected)
+                "restarted" -> assertEquals("teh", field.read(99).selected)
+                else -> {
+                    field.write(" ")
+                    assertEquals("Draft. teh ", field.value)
+                }
+            }
+        }
+    }
+
     @Test fun refuseSelectionOrPartialSurrogate() = with(Buffer("က😀")) {
         val edits = VerifiedEdits(this)
         assertEquals(STALE, edits.apply(read(30), 1, "X"))

@@ -289,6 +289,25 @@ final class CompletionTests: XCTestCase {
         XCTAssertEqual(try titles("THANKYOU", "").first, "THANK YOU")
         XCTAssertEqual(try titles("see", "you").first, "see you")
         XCTAssertEqual(try titles("gotit", "", ["got it", "go tit"]), ["got it", "gotit"])
+        for (typed, phrase) in [("helloworld", "hello world"), ("Hellowor", "Hello world"),
+                                ("thisis", "this is"), ("pleasesend", "please send"), ("goodafternoon", "good afternoon"),
+                                ("howareyou", "how are you"), ("iloveyou", "I love you"), ("iwantto", "I want to"),
+                                ("letmekn", "let me know"), ("SEEYOUTOM", "SEE YOU TOMORROW"),
+                                ("hellowrold", "hello world"), ("hellpworld", "hello world"),
+                                ("goodmornign", "good morning")] {
+            let choices = try titles(typed, "")
+            XCTAssertEqual(choices.first, phrase, "\(typed) → \(choices)")
+            XCTAssertEqual(choices.last, typed)
+        }
+        XCTAssertEqual(try titles("hello", "world!").first, "hello world")
+        XCTAssertFalse(try titles("hello", "wor").contains("hello world"))
+        for word in ["something", "another", "together", "notebook", "keyboard", "everyone", "someone",
+                     "someon", "homework", "helloWorld", "MBoard"] {
+            XCTAssertFalse(try titles(word, "").contains { $0.contains(" ") }, word)
+        }
+        let saved = try XCTUnwrap(EnglishToken(before: "helloworld", after: ""))
+        XCTAssertFalse(Completions.englishSuggestions(saved, apple: [], guesses: ["hello world"],
+            learned: ["helloworld"], allCaps: false).contains { $0.title == "hello world" })
         XCTAssertFalse(try titles("already", "").contains("al ready"))
         for (left, right) in [("me@thank", "you"), ("www.thankyou", ""), ("see_", "you"),
                               ("https://a/", "thankyou"), ("thankyou2", "")] {
@@ -304,6 +323,9 @@ final class CompletionTests: XCTestCase {
             let token = try XCTUnwrap(EnglishToken(before: prefix, after: ""))
             return Completions.englishSuggestions(token, apple: apple, guesses: guesses, learned: learned, allCaps: false)
         }
+        let contraction = try XCTUnwrap(suggestions("I").first { $0.title == "I'll" })
+        XCTAssertEqual(contraction.action, .append)
+        XCTAssertEqual(contraction.suffix, "'ll")
         let correction = try XCTUnwrap(suggestions("Teh").first)
         XCTAssertEqual(correction.title, "The")
         XCTAssertEqual(correction.action, .replace(try XCTUnwrap(EnglishToken(before: "Teh", after: ""))))
@@ -316,6 +338,42 @@ final class CompletionTests: XCTestCase {
         XCTAssertEqual(try suggestions("squirre", guesses: ["squirrel"]).first?.action, .append)
         XCTAssertEqual(try suggestions("teh", learned: ["Teh"]).first?.title, "the")
         XCTAssertFalse(try suggestions("Teh", learned: ["Teh"]).contains { $0.title == "The" })
+    }
+
+    func testEnglishTyposBeforeTheEndOfAPrefix() throws {
+        var history = LearnedWords()
+        func options(_ text: String, apple: [String] = []) throws -> [Completion] {
+            let token = try XCTUnwrap(EnglishToken(before: text, after: ""))
+            let ranking = history.ranking(for: .english, previous: token.previousWord(in: text),
+                                          prefix: token.word, fuzzy: EnglishPrefix(token.word))
+            return Completions.englishSuggestions(token, apple: apple, guesses: [], learned: ranking.words,
+                allCaps: false, personalCase: ranking.personalCase,
+                context: NextWordContext.continuations(before: text, token: token), associations: ranking.associations)
+        }
+        for (input, target) in [("mir", "morning"), ("mirn", "morning"), ("mirni", "morning"),
+                                ("Jeyb", "Keyboard"), ("kyeb", "keyboard"), ("keeyb", "keyboard"),
+                                ("kybo", "keyboard"), ("KRYBOAT", "KEYBOARD"), ("hwl", "hello"),
+                                ("how are yiu", "you"), ("see you tin", "tonight")] {
+            let choices = try options(input)
+            XCTAssertTrue(choices.contains { $0.title == target && $0.action != .append }, "\(input): \(choices)")
+            XCTAssertEqual(choices.last?.action, .keep)
+        }
+        let exact = ["mirror", "mirrors", "miracle"]
+        XCTAssertEqual(try options("mir", apple: exact).map(\.title), exact)
+        XCTAssertEqual(try options("good mir", apple: exact).map(\.title), ["morning", "mirror", "mir"])
+        XCTAssertEqual(try options("good\nmir", apple: exact).map(\.title), exact)
+        XCTAssertEqual(try options("keyb").first?.action, .append)
+        XCTAssertFalse(try options("keyb").contains { $0.title == "key" })
+        XCTAssertFalse(try options("mi").contains { $0.title == "morning" })
+        XCTAssertFalse(try options("weather").contains { $0.title == "whether" })
+        history.record("MORNING", language: .english)
+        XCTAssertEqual(try options("mirn").first?.title, "morning")
+        history.record("Miranda", language: .english, previous: "call", intentionalCase: true)
+        let personal = try options("call mur")
+        XCTAssertEqual(personal.first?.title, "Miranda")
+        XCTAssertEqual(personal.first?.learned, true)
+        history.forget("Miranda", language: .english)
+        XCTAssertFalse(try options("call mur").contains { $0.title == "Miranda" })
     }
 
     func testMissingApostrophesAndAmbiguousWordsWithoutSystemGuesses() throws {

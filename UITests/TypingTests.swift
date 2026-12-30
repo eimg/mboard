@@ -3926,6 +3926,46 @@ final class TypingTests: XCTestCase {
         XCTAssertEqual(field.value as? String, "12+7=19 1+2+3= ၁၉ ၆/၂= " + fullAnswer + " ၁+၁=")
     }
 
+    func testEnglishFuzzyCompletionInThePracticeField() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("English", in: app)
+        let previous = setMenuChoice("Word Suggestions", enabled: true, in: app)
+        // Repeated runs must not teach the literal typos we keep with Space.
+        let learning = setMenuChoice("Word Learning", enabled: false, in: app)
+        defer {
+            setMenuChoice("Word Learning", enabled: learning, in: app)
+            setMenuChoice("Word Suggestions", enabled: previous, in: app)
+        }
+        func type(_ text: String) {
+            for letter in text {
+                if letter == " " { app.buttons["Space"].tap(); continue }
+                app.buttons.matching(NSPredicate(format: "identifier =[c] %@", "key." + String(letter))).firstMatch.tap()
+            }
+        }
+        type("good mir")
+        let morning = app.buttons["completion.morning"]
+        XCTAssertTrue(morning.waitForExistence(timeout: 4))
+        XCTAssertEqual((field.value as? String)?.lowercased(), "good mir")
+        morning.tap()
+        type("jeyb")
+        XCTAssertTrue(app.buttons["completion.keyboard"].waitForExistence(timeout: 4))
+        type(" ")
+        XCTAssertEqual((field.value as? String)?.lowercased(), "good morning jeyb ")
+        type("hellowrold")
+        let split = app.buttons["completion.hello world"]
+        XCTAssertTrue(split.waitForExistence(timeout: 4))
+        XCTAssertEqual((field.value as? String)?.lowercased(), "good morning jeyb hellowrold")
+        split.tap()
+        type("howareyou")
+        XCTAssertTrue(app.buttons["completion.how are you"].waitForExistence(timeout: 4))
+        type(" ")
+        XCTAssertEqual((field.value as? String)?.lowercased(), "good morning jeyb hello world howareyou ")
+    }
+
     func testPersonalPhraseInThePracticeField() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -4105,6 +4145,38 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue(key.isHittable)
     }
 
+    func testEmojiSuggestionAppendsAfterCompositionAndRespectsToggle() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("Burmese", in: app)
+        let words = setMenuChoice("Word Suggestions", enabled: true, in: app)
+        let emoji = setMenuChoice("Emoji Suggestions", enabled: true, in: app)
+        defer {
+            setMenuChoice("Emoji Suggestions", enabled: emoji, in: app)
+            if !words { setMenuChoice("Word Suggestions", enabled: false, in: app) }
+        }
+        for key in ["ခ", "ျ", "စ", "်", "တ", "ယ", "်"] { app.buttons["key." + key].tap() }
+        let heart = app.buttons["completion.❤️"]
+        XCTAssertTrue(heart.waitForExistence(timeout: 4))
+        heart.tap()
+        XCTAssertEqual(field.value as? String, "ချစ်တယ်❤️")
+        selectKeyboard("English", in: app)
+        app.buttons["Space"].tap()
+        for letter in "thanks" {
+            app.buttons.matching(NSPredicate(format: "identifier =[c] %@", "key." + String(letter))).firstMatch.tap()
+        }
+        let thanks = app.buttons["completion.🙏"]
+        XCTAssertTrue(thanks.waitForExistence(timeout: 4))
+        setMenuChoice("Emoji Suggestions", enabled: false, in: app)
+        XCTAssertFalse(thanks.exists)
+        let draft = field.value as? String
+        app.buttons["Space"].tap()
+        XCTAssertEqual(field.value as? String, (draft ?? "") + " ")
+    }
+
     func testEmojiCommonSearchAndPersistentRecents() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -4115,6 +4187,7 @@ final class TypingTests: XCTestCase {
         openEmoji(in: app)
         let search = app.buttons["emoji.search.query"]
         search.tap()
+        var draft = ""
         for query in ["happy", "thanks", "love", "lol", "pink heart"] {
             for character in query {
                 if character == " " { app.buttons["Space"].tap() }
@@ -4125,28 +4198,29 @@ final class TypingTests: XCTestCase {
             XCTAssertTrue(emoji.waitForExistence(timeout: 3))
             XCTAssertTrue(emoji.isHittable)
             if query == "lol" { XCTAssertFalse(app.collectionViews["emoji.grid"].cells["emoji.item.🍭"].exists) }
+            let selected: String
             if query == "thanks" {
                 emoji.press(forDuration: 0.8)
                 app.buttons["Back to emoji search results"].tap()
                 XCTAssertEqual(search.value as? String, query)
                 XCTAssertTrue(emoji.waitForExistence(timeout: 3))
                 XCTAssertTrue(app.buttons["Back to emoji list"].isHittable)
+                emoji.press(forDuration: 0.8)
+                selected = "🙏🏽"
+            } else if query == "love" || query == "pink heart" {
+                selected = expected
+            } else {
+                app.buttons["Clear emoji search"].tap()
+                continue
             }
-            if query == "love" || query == "pink heart" {
-                emoji.tap()
-                XCTAssertEqual(field.value as? String, query == "love" ? "❤️" : "❤️🩷")
-                XCTAssertTrue(search.exists, "Inserting a result keeps search available.")
-                XCTAssertEqual(search.value as? String, query)
-            }
-            app.buttons["Clear emoji search"].tap()
-            if query == "love" {
-                app.buttons["Back to emoji list"].tap()
-                XCTAssertTrue(app.collectionViews["emoji.grid"].cells["emoji.recent.❤️"].isHittable)
-                search.tap()
-            }
+            app.collectionViews["emoji.grid"].cells["emoji.item." + selected].tap()
+            draft += selected
+            XCTAssertEqual(field.value as? String, draft)
+            XCTAssertFalse(search.exists)
+            openEmoji(in: app)
+            XCTAssertTrue(app.collectionViews["emoji.grid"].cells["emoji.recent." + selected].waitForExistence(timeout: 3))
+            if query != "pink heart" { search.tap() }
         }
-        app.buttons["Back to emoji list"].tap()
-        XCTAssertTrue(app.collectionViews["emoji.grid"].cells["emoji.recent.🩷"].isHittable)
         // A center tap can hit the painted arrow even if its clear padding is unresponsive.
         let back = app.buttons["Back to Keyboard"]
         XCTAssertGreaterThanOrEqual(back.frame.width, 44)
@@ -4823,9 +4897,10 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue(cat.isHittable, "Emoji results should be visible above the search keys.")
         cat.tap()
         XCTAssertEqual(field.value as? String, mixedText + "🐱")
-        app.buttons["Back to emoji list"].tap()
-        app.buttons["Back to Keyboard"].tap()
         XCTAssertTrue(app.buttons["Switch to Burmese"].isHittable)
+        cKey.tap()
+        XCTAssertEqual((field.value as? String)?.lowercased(), mixedText.lowercased() + "🐱c")
+        app.buttons["Delete"].firstMatch.tap()
         app.buttons["Delete"].firstMatch.tap()
         XCTAssertEqual(field.value as? String, mixedText)
 
@@ -4848,16 +4923,19 @@ extension TypingTests {
         app.buttons["openBYOK"].tap()
         let current = app.buttons["chooseText Model"]
         XCTAssertTrue(current.waitForExistence(timeout: 4))
-        XCTAssertTrue(current.label.contains("Text 29"))
+        let reasoning = app.switches["byokReasoning"].firstMatch
+        XCTAssertTrue(reasoning.waitForExistence(timeout: 4))
+        XCTAssertEqual(reasoning.value as? String, "0")
+        reasoning.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertEqual(reasoning.value as? String, "1")
         XCTAssertFalse(app.buttons["testConnection"].exists)
         XCTAssertTrue(app.switches["useBYOK"].exists)
-        XCTAssertTrue(app.buttons["deleteBYOK"].exists)
         current.tap()
         let search = app.searchFields.firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 3))
         search.tap()
-        search.typeText("Text 21")
-        let choice = app.buttons["model.Text-21"]
+        search.typeText("GPT 6.3")
+        let choice = app.buttons["model.openai/gpt-6.3-astra"]
         XCTAssertTrue(choice.waitForExistence(timeout: 3))
         choice.tap()
         XCTAssertTrue(current.waitForExistence(timeout: 4))
@@ -4865,11 +4943,15 @@ extension TypingTests {
         XCTAssertTrue(current.waitForNonExistence(timeout: 4))
         app.buttons["openBYOK"].tap()
         XCTAssertTrue(current.waitForExistence(timeout: 4))
-        XCTAssertTrue(current.label.contains("Text 21"))
+        XCTAssertTrue(current.label.contains("GPT 6.3"))
+        XCTAssertTrue(reasoning.waitForExistence(timeout: 4))
+        XCTAssertEqual(reasoning.value as? String, "1")
         XCTAssertEqual(app.switches["useBYOK"].value as? String, "0")
 
         #if DEBUG && targetEnvironment(simulator)
         // -TestBYOKSetup uses an in-memory profile on the debug simulator.
+        if !app.buttons["deleteBYOK"].exists || !app.buttons["deleteBYOK"].isHittable { app.swipeUp() }
+        XCTAssertTrue(app.buttons["deleteBYOK"].waitForExistence(timeout: 3))
         app.buttons["deleteBYOK"].tap()
         let action = NSPredicate(format: "label == 'Delete Key' AND identifier != 'deleteBYOK'")
         let confirm = app.buttons.matching(action).firstMatch
@@ -4960,6 +5042,7 @@ extension TypingTests {
         search.typeText("29")
         app.buttons["model.Text-29"].firstMatch.tap()
         XCTAssertTrue(textModel.waitForExistence(timeout: 4))
+        XCTAssertFalse(app.switches["byokReasoning"].exists)
         XCTAssertFalse(app.buttons["deleteBYOK"].exists)
         personalKey.tap()
         personalKey.typeText("x")
@@ -4984,6 +5067,50 @@ extension TypingTests {
         app.buttons["closeProGuide"].tap()
     }
 
+    func testProVerificationRecovery() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        for failure in ["-TestProofFailure", "-TestAppleUnavailable"] {
+            app.launchArguments = ["-lastMBoardTab", "keyboard", "-pro.enrolled", "NO", "-TestNoMail", failure,
+                                   "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"]
+            app.launch()
+            let pro = app.buttons["openPro"].firstMatch
+            XCTAssertTrue(pro.waitForExistence(timeout: 10))
+            pro.tap()
+            let toggle = app.switches["togglePro"].firstMatch
+            XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+            let control = toggle.switches.firstMatch
+            if control.exists { control.tap() }
+            else { toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.86, dy: 0.5)).tap() }
+            let enable = app.buttons["enablePro"].firstMatch
+            let code = app.textFields["proCode"].firstMatch
+            XCTAssertTrue(enable.waitForExistence(timeout: 5))
+            enable.tap()
+            if failure == "-TestAppleUnavailable" {
+                let useCode = app.buttons["useInviteCode"]
+                XCTAssertTrue(useCode.waitForExistence(timeout: 5))
+                XCTAssertTrue(enable.isEnabled)
+                XCTAssertFalse(code.exists)
+                enable.tap()
+                XCTAssertTrue(useCode.waitForExistence(timeout: 5))
+                useCode.tap()
+            }
+            XCTAssertTrue(code.waitForExistence(timeout: 5))
+            XCTAssertFalse(enable.isEnabled)
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5) || app.buttons["MBoard Menu"].exists)
+            let request = app.buttons["requestInviteCode"]
+            XCTAssertTrue(request.waitForExistence(timeout: 4))
+            XCTAssertTrue(app.buttons["proFallbackBYOK"].exists)
+            request.tap()
+            let alert = app.alerts.firstMatch
+            XCTAssertTrue(alert.buttons["Copy Email"].waitForExistence(timeout: 4))
+            alert.buttons["Cancel"].tap()
+            app.buttons["cancelPro"].tap()
+            XCTAssertTrue(code.waitForNonExistence(timeout: 4))
+            XCTAssertEqual(toggle.value as? String, "0")
+        }
+    }
+
     func testProInviteFallback() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -5006,6 +5133,7 @@ extension TypingTests {
         XCTAssertTrue(enable.isEnabled)
         enable.tap()
         XCTAssertTrue(code.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["requestInviteCode"].exists)
         XCTAssertFalse(enable.isEnabled)
         // The extension can expose its controls without a system keyboard container.
         func waitForKeyboard(visible: Bool) {

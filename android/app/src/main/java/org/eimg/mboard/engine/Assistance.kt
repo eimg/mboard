@@ -4,7 +4,12 @@ import java.math.BigDecimal
 import java.math.MathContext
 import java.math.RoundingMode
 
-internal enum class Offer { WORD, KEEP, NEXT, SHORTCUT, CALC, ADDRESS }
+internal enum class Offer {
+    WORD, KEEP, NEXT, SHORTCUT, CALC, ADDRESS, EMOJI;
+
+    // Reserve the last slot beside the best word when only two choices fit.
+    val keepInPair get() = this == KEEP || this == EMOJI
+}
 internal class Candidate(
     val title: String, val input: String = title,
     val before: Int = 0, val after: Int = 0, val kind: Offer = Offer.WORD, val remembered: Boolean = false

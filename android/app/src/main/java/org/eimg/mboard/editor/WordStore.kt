@@ -20,6 +20,8 @@ internal object WordStore {
     private var memory = History()
     private var loadedFile: java.io.File? = null
     private var unreadable = false
+    private var emojiSuggestions: EmojiSuggestions? = null
+    private val emojiPaint by lazy { android.graphics.Paint().apply { textSize = 32f } }
     private var dictionary: Lexicon? = null
     private var regionalList: Pair<RegionalLanguage, RegionalWordList>? = null
     private fun file(context: Context) = AtomicFile(context.noBackupFilesDir.resolve("personal-words"))
@@ -148,7 +150,7 @@ internal object WordStore {
     }.also { dictionary = it }
 
     fun lookup(context: Context, at: Window, my: Boolean, shift: Shift, saved: List<Shortcut>,
-        deferred: Boolean, allowHistory: Boolean, regional: RegionalLanguage? = null, owned: WordContext? = null, valid: () -> Boolean, show: (List<Candidate>) -> Unit) {
+        deferred: Boolean, allowHistory: Boolean, offerEmoji: Boolean, regional: RegionalLanguage? = null, owned: WordContext? = null, valid: () -> Boolean, show: (List<Candidate>) -> Unit) {
         val app = context.applicationContext
         executor.execute {
             if (!valid()) return@execute
@@ -170,7 +172,18 @@ internal object WordStore {
                     lexicon.lookup(at, my, shift, ranking, day(), saved, deferred, owned)
                 }
             } catch (_: Exception) { emptyList() }
-            main.post { if (valid() && prefs.suggest) show(results) }
+            val ranked = if (offerEmoji && at.atEnd && valid() && prefs.emojiSuggestions &&
+                results.none { it.kind == Offer.CALC || it.kind == Offer.SHORTCUT }) {
+                try {
+                    val index = emojiSuggestions ?: app.assets.open("language/EmojiSuggestions.tsv").bufferedReader().use {
+                        EmojiSuggestions(it.readLines())
+                    }.also { emojiSuggestions = it }
+                    val glyph = index.match(at, my)
+                    if (glyph != null && supportsEmoji(glyph, emojiPaint::hasGlyph)) index.adding(glyph, results, at)
+                    else results
+                } catch (_: java.io.IOException) { results }
+            } else results
+            main.post { if (valid() && prefs.suggest) show(ranked) }
         }
     }
 }

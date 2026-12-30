@@ -3,7 +3,15 @@ import CryptoKit
 import DeviceCheck
 import SwiftUI
 
-enum ProEnrollment {
+protocol ProAttesting {
+    var isSupported: Bool { get }
+    func generateKey() async throws -> String
+    func attestKey(_ keyId: String, clientDataHash: Data) async throws -> Data
+}
+
+extension DCAppAttestService: ProAttesting {}
+
+final class ProEnrollment {
     @MainActor static func prepareDictation() async throws -> Bool {
         let allowed = await withCheckedContinuation { continuation in
             AVAudioSession.sharedInstance().requestRecordPermission { continuation.resume(returning: $0) }
@@ -21,48 +29,76 @@ enum ProEnrollment {
         #if DEBUG && targetEnvironment(simulator)
         if ProcessInfo.processInfo.arguments.contains("-TestBYOKSetup") {
             guard candidate.key == "sample" else { throw ProConnection.Failure.rejectedKey }
-            return ProReply(catalog: .init(provider: candidate.provider, voices: ["elevenlabs/scribe-v3"], writings: (1...30).map { "Text-\($0)" }))
+            let writing = ["deepseek/deepseek-v4.1-flash", "openai/gpt-6.3-astra"] + (1...30).map { "Text-\($0)" }
+            return ProReply(catalog: .init(provider: candidate.provider, voices: ["elevenlabs/scribe-v3"],
+                                           writings: writing, reasoning: [writing[0]: "optional", writing[1]: "minimum"]))
         }
         #endif
         if saved {
             do { return try await ProConnection.testKey(candidate) }
             catch ProConnection.Failure.verification { /* Renew an expired installation grant below. */ }
         }
-        _ = try await activate(.personal)
+        _ = try await ProEnrollment().activate(.personal)
         return try await ProConnection.testKey(candidate)
     }
 
     enum Source: Equatable { case personal, automatic, invite(String) }
 
-    static func activate(_ source: Source) async throws -> ProReply {
+    enum ProofFailure: Error { case temporary }
+
+    // One attempt belongs to one sheet and one unedited code field. Never cache the code or proof.
+    private struct Pending {
+        let op, token, id: String
+        let point, hash: Data
+        let deadline: ContinuousClock.Instant
+    }
+    private var pending: Pending?
+
+    private static var service: ProAttesting? {
+        #if DEBUG
+        return nil // Development phones use out-of-band approval.
+        #else
+        return DCAppAttestService.shared
+        #endif
+    }
+
+    func activate(_ source: Source, service: ProAttesting? = ProEnrollment.service,
+                  register: (ProConnection.Registration) async throws -> ProReply = ProConnection.register,
+                  now: () -> ContinuousClock.Instant = { .now }) async throws -> ProReply {
         let steps: (challenge: String, activate: String, code: String?)
         switch source {
         case .automatic:
             #if DEBUG && targetEnvironment(simulator)
-            if ProcessInfo.processInfo.arguments.contains("-TestInviteOnly") {
-                throw ProConnection.Failure.inviteRequired
-            }
+            let args = ProcessInfo.processInfo.arguments
+            if args.contains("-TestInviteOnly") { throw ProConnection.Failure.inviteRequired }
+            if args.contains("-TestProofFailure") { throw ProConnection.Failure.unsupported }
+            if args.contains("-TestAppleUnavailable") { throw ProofFailure.temporary }
             #endif
             steps = ("publicChallenge", "publicActivate", nil)
         case .invite(let code): steps = ("challenge", "activate", code)
         case .personal: steps = ("personalChallenge", "personalActivate", nil)
         }
+        let retry = pending
+        pending = nil
         let point = try ProConnection.publicKey()
         var request = ProConnection.Registration(op: steps.challenge, publicKey: point, code: steps.code)
-        let reply = try await ProConnection.register(request)
-        if source == .automatic, reply.registered == true {
-            return try await ProConnection.checkEnrollment()
-        }
-        let (token, needsProof) = try request.activationChallenge(reply)
-        request.op = steps.activate
-        request.challenge = token
-        if needsProof {
-            #if DEBUG
-            // This development profile uses out-of-band approval of a single device.
-            throw ProConnection.Failure.unsupported
-            #else
-            let service = DCAppAttestService.shared
-            guard service.isSupported else { throw ProConnection.Failure.unsupported }
+        let proof: Pending
+        if let retry, retry.op == steps.activate, retry.point == point, now() < retry.deadline {
+            proof = retry
+        } else {
+            // The worker allows 180 seconds. Leave time for the final upload.
+            let deadline = now().advanced(by: .seconds(160))
+            let reply = try await register(request)
+            if source == .automatic, reply.registered == true {
+                return try await ProConnection.checkEnrollment()
+            }
+            let (token, needsProof) = try request.activationChallenge(reply)
+            guard needsProof else {
+                request.op = steps.activate
+                request.challenge = token
+                return try await register(request)
+            }
+            guard let service, service.isSupported else { throw ProConnection.Failure.unsupported }
             var input = Data()
             for i in stride(from: 0, to: 64, by: 2) {
                 guard let byte = UInt8(token.dropFirst(i).prefix(2), radix: 16) else {
@@ -71,12 +107,32 @@ enum ProEnrollment {
                 input.append(byte)
             }
             input.append(point)
-            let id = try await service.generateKey()
-            request.keyID = id
-            request.proof = try await service.attestKey(id, clientDataHash: Data(SHA256.hash(data: input)))
-            #endif
+            try Task.checkCancellation()
+            let id: String
+            do { id = try await service.generateKey() }
+            catch DCError.serverUnavailable { throw ProofFailure.temporary }
+            catch { throw ProConnection.Failure.unsupported }
+            proof = Pending(op: steps.activate, token: token, id: id, point: point,
+                            hash: Data(SHA256.hash(data: input)), deadline: deadline)
         }
-        return try await ProConnection.register(request)
+        guard let service else { throw ProConnection.Failure.unsupported }
+        try Task.checkCancellation()
+        request.op = proof.op
+        request.challenge = proof.token
+        request.keyID = proof.id
+        do {
+            request.proof = try await service.attestKey(proof.id, clientDataHash: proof.hash)
+        } catch DCError.serverUnavailable {
+            // Apple requires the same key and clientDataHash on the next explicit retry.
+            try Task.checkCancellation()
+            pending = proof
+            throw ProofFailure.temporary
+        } catch {
+            throw ProConnection.Failure.unsupported
+        }
+        try Task.checkCancellation()
+        guard now() < proof.deadline else { throw ProofFailure.temporary }
+        return try await register(request)
     }
 
     #if DEBUG && !targetEnvironment(simulator)
@@ -200,6 +256,21 @@ struct ProQuotaView: View {
     }
 }
 
+enum ProInvitationMode {
+    case automatic, retryApple, required, verificationFailed
+
+    var needsCode: Bool { self == .required || self == .verificationFailed }
+
+    var requestURL: URL {
+        var mail = URLComponents()
+        mail.scheme = "mailto"
+        mail.path = AppInformation.supportEmail
+        let reason = self == .verificationFailed ? "iOS verification failed" : "iOS"
+        mail.queryItems = [URLQueryItem(name: "subject", value: "MBoard Pro Invite Code request (\(reason))")]
+        return mail.url!
+    }
+}
+
 struct ProSetup: View {
     init(fromSetup: Bool = false) {
         _showInvitation = State(initialValue: fromSetup && !ProConnection.enabled && !ProConnection.personal
@@ -218,8 +289,7 @@ struct ProSetup: View {
     @State private var stale = false
     @AppStorage("pro.enrolled") private var enrolled = false
     @State private var showInvitation: Bool
-    @State private var needsCode = false
-    @State private var offerRecovery = false
+    @State private var invitationMode = ProInvitationMode.automatic
     @State private var pendingBYOK = false
     @State private var invitationError = ""
     @State private var busy = false
@@ -257,15 +327,16 @@ struct ProSetup: View {
                 showBYOK = true
             }
         }) {
-            ProInvitation(busy: busy, needsCode: $needsCode, offerRecovery: offerRecovery,
+            ProInvitation(busy: busy, mode: $invitationMode,
                           error: $invitationError, useBYOK: {
                 pendingBYOK = true
                 showInvitation = false
-            }) { source in
-                beginActivation(source)
+            }) { source, attempt in
+                beginActivation(source, using: attempt)
             }
-            .id(needsCode)
-            .presentationDetents(typeSize >= .xxLarge ? [.large] : [.height(needsCode ? 470 : 342), .large])
+            .id(invitationMode.needsCode)
+            .presentationDetents(typeSize >= .xxLarge || invitationMode.needsCode
+                                 ? [.large] : [.height(invitationMode == .retryApple ? 440 : 342), .large])
             .presentationDragIndicator(.visible)
             .interactiveDismissDisabled(busy)
         }
@@ -282,7 +353,7 @@ struct ProSetup: View {
     #if DEBUG && targetEnvironment(simulator)
     @State private var sampleProfile: ProProfile? = ProcessInfo.processInfo.arguments.contains("-TestBYOKSaved")
         ? ProProfile(provider: "OpenRouter", key: "sample", voice: "elevenlabs/scribe-v3",
-                     writing: "Text-29", providerPolicy: true) : nil
+                     writing: "deepseek/deepseek-v4.1-flash", providerPolicy: true) : nil
     #endif
 
     private var byokSettings: BYOKSetup {
@@ -435,17 +506,16 @@ struct ProSetup: View {
 
     private func requestInvitation(renewing: Bool = false) {
         enrolled = false
-        needsCode = false
-        offerRecovery = false
+        invitationMode = .automatic
         invitationError = renewing ? "Pro ကို ပြန်ဖွင့်ပါ။" : ""
         showInvitation = true
     }
 
-    private func beginActivation(_ source: ProEnrollment.Source?) {
+    private func beginActivation(_ source: ProEnrollment.Source?, using attempt: ProEnrollment = ProEnrollment()) {
         guard !busy else { return }
         busy = true
         invitationError = ""
-        task = Task { await enable(source) }
+        task = Task { await enable(source, using: attempt) }
     }
 
     private func updateModels(_ reply: ProReply) {
@@ -457,16 +527,16 @@ struct ProSetup: View {
         UserDefaults.standard.set(text, forKey: "pro.text")
     }
 
-    @MainActor private func enable(_ source: ProEnrollment.Source?) async {
+    @MainActor private func enable(_ source: ProEnrollment.Source?, using attempt: ProEnrollment) async {
         defer { busy = false }
         do {
             let reply: ProReply
             if personal {
                 let profile = try ProConnection.profile()
-                _ = try await ProEnrollment.activate(.personal)
+                _ = try await attempt.activate(.personal)
                 reply = try await ProConnection.personalCall(.init(op: "status"), profile: profile)
             } else if let source {
-                reply = try await ProEnrollment.activate(source)
+                reply = try await attempt.activate(source)
             } else {
                 reply = try await ProConnection.checkEnrollment()
             }
@@ -488,14 +558,19 @@ struct ProSetup: View {
             if !personal, source == nil, case ProConnection.Failure.enrollment = error {
                 requestInvitation(renewing: true)
             } else if showInvitation {
-                if source == .automatic, let failure = error as? ProConnection.Failure {
-                    if failure == .inviteRequired {
-                        needsCode = true
-                        return
-                    }
-                    offerRecovery = failure == .unsupported
+                switch error {
+                case ProConnection.Failure.inviteRequired where source == .automatic:
+                    invitationMode = .required
+                case ProConnection.Failure.unsupported:
+                    invitationMode = .verificationFailed
+                    if source != .automatic { invitationError = "ဤစက်ကို အတည်မပြုနိုင်ပါ။ Invite Code အသစ် တောင်းနိုင်ပါသည်။" }
+                case ProEnrollment.ProofFailure.temporary:
+                    if source == .automatic { invitationMode = .retryApple }
+                    invitationError = "Apple ဖြင့် အတည်ပြု၍ မရသေးပါ။ ခဏနေမှ ပြန်ကြိုးစားပါ။"
+                default:
+                    if source == .automatic { invitationMode = .automatic }
+                    invitationError = ProConnection.message(error)
                 }
-                invitationError = ProConnection.message(error)
             } else {
                 message = ProConnection.message(error)
             }
@@ -505,16 +580,38 @@ struct ProSetup: View {
 
 private struct ProInvitation: View {
     let busy: Bool
-    @Binding var needsCode: Bool
-    let offerRecovery: Bool
+    @Binding var mode: ProInvitationMode
     @Binding var error: String
     let useBYOK: () -> Void
-    let activate: (ProEnrollment.Source) -> Void
+    let activate: (ProEnrollment.Source, ProEnrollment) -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
     @FocusState private var focused: Bool
     @State private var code = ""
+    @State private var attempt = ProEnrollment()
+    @State private var showAddress = false
 
+    private var needsCode: Bool { mode.needsCode }
     private var trimmed: String { code.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private var introduction: String {
+        switch mode {
+        case .automatic, .retryApple: return "Pro သုံးနိုင်တဲ့ စက်တွေမှာ အခမဲ့ သုံးနိုင်ပါတယ်။"
+        case .required: return "လောလောဆယ် Pro ဖွင့်ရန် Invite Code လိုပါသည်။"
+        case .verificationFailed:
+            return "ဒီစက်မှာ Pro ကို အလိုအလျောက် ဖွင့်လို့ မရသေးပါ။ Invite Code ရှိရင် ထည့်ပါ။ မရှိရင် တောင်းနိုင်ပါတယ်။"
+        }
+    }
+
+    private func requestInvite() {
+        focused = false
+        #if DEBUG && targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-TestNoMail") { showAddress = true; return }
+        #endif
+        openURL(mode.requestURL) { accepted in
+            if !accepted { showAddress = true }
+        }
+    }
 
     var body: some View {
         ScrollView {
@@ -524,30 +621,44 @@ private struct ProInvitation: View {
                         .font(.title2.bold())
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier("proInvitationTitle")
-                    Text((needsCode
-                          ? "လောလောဆယ် Pro ဖွင့်ရန် Invite Code လိုပါသည်။ Invite Code၊ "
-                          : "Pro ကို အခမဲ့ သုံးနိုင်ပါသည်။ ") +
-                         "စက်၏ Public Key နှင့် အတည်ပြုချက်ကို MBoard သို့ ပို့ပါမည်။ Pro သုံးချိန်တွင် အသံနှင့် သင်ရွေးချယ်ပို့သော Draft ကို MBoard မှတစ်ဆင့် ပြင်ပ AI ဝန်ဆောင်မှုများသို့ ပို့ပါမည်။")
+                    Text(introduction)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
                         .modifier(ProNoticeLayout(style: .subheadline))
                 }
                 .multilineTextAlignment(.center)
-                .allowsHitTesting(false)
+                .contentShape(Rectangle())
+                .onTapGesture { focused = false }
                 if needsCode {
-                    TextField("Invite Code", text: $code)
-                        .textInputAutocapitalization(.characters)
-                        .autocorrectionDisabled()
-                        .submitLabel(.done)
-                        .onSubmit { focused = false }
-                        .focused($focused)
-                        .padding(.horizontal, 16)
-                        .frame(minHeight: 50)
-                        .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14))
-                        .accessibilityIdentifier("proCode")
-                        .disabled(busy)
-                        .onChange(of: code) { _ in error = "" }
+                    VStack(spacing: 4) {
+                        TextField("Invite Code", text: $code)
+                            .textInputAutocapitalization(.characters)
+                            .autocorrectionDisabled()
+                            .submitLabel(.done)
+                            .onSubmit { focused = false }
+                            .focused($focused)
+                            .padding(.horizontal, 16)
+                            .frame(minHeight: 50)
+                            .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14))
+                            .accessibilityIdentifier("proCode")
+                            .disabled(busy)
+                            .onChange(of: code) { _ in
+                                attempt = ProEnrollment()
+                                error = ""
+                            }
+                        Button("Request Invite Code", action: requestInvite)
+                            .accessibilityIdentifier("requestInviteCode")
+                            .frame(minHeight: 44)
+                            .disabled(busy)
+                    }
                 }
+                Text((needsCode ? "Invite Code၊ စက်၏ Public Key နှင့် လိုအပ်ပါက အတည်ပြုချက်ကို " :
+                        "စက်၏ Public Key နှင့် အတည်ပြုချက်ကို ") +
+                     "MBoard သို့ ပို့ပါမည်။ Pro သုံးချိန်တွင် အသံနှင့် သင်ရွေးချယ်ပို့သော Draft ကို MBoard မှတစ်ဆင့် ပြင်ပ AI ဝန်ဆောင်မှုများသို့ ပို့ပါမည်။")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .modifier(ProNoticeLayout())
+                    .allowsHitTesting(false)
                 if !error.isEmpty {
                     Text(error)
                         .font(.footnote)
@@ -560,11 +671,11 @@ private struct ProInvitation: View {
                 VStack(spacing: 4) {
                     Button {
                         focused = false
-                        activate(needsCode ? .invite(trimmed) : .automatic)
+                        activate(needsCode ? .invite(trimmed) : .automatic, attempt)
                     } label: {
                         HStack {
                             if busy { ProgressView().tint(.white) }
-                            Text("Enable Pro").fontWeight(.semibold)
+                            Text(mode == .retryApple ? "Try Again" : "Enable Pro").fontWeight(.semibold)
                         }
                         .frame(maxWidth: .infinity, minHeight: 28)
                     }
@@ -577,11 +688,12 @@ private struct ProInvitation: View {
                             .accessibilityIdentifier("proFallbackBYOK")
                             .frame(minHeight: 44)
                             .disabled(busy)
-                    } else if offerRecovery {
+                    } else if mode == .retryApple {
                         Button("Use Invite Code") {
                             error = ""
-                            needsCode = true
+                            mode = .verificationFailed
                         }
+                        .accessibilityIdentifier("useInviteCode")
                         .frame(minHeight: 44)
                         .disabled(busy)
                     }
@@ -598,6 +710,12 @@ private struct ProInvitation: View {
         }
         .scrollDismissesKeyboard(.immediately)
         .onAppear { focused = needsCode }
+        .alert("Request Invite Code", isPresented: $showAddress) {
+            Button("Copy Email") { UIPasteboard.general.string = AppInformation.supportEmail }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(verbatim: AppInformation.supportEmail)
+        }
     }
 }
 
@@ -769,6 +887,7 @@ private struct BYOKSetup: View {
     @State private var tested: ProReply?
     @State private var voice = ""
     @State private var writing = ""
+    @State private var reasoning = false
     @State private var message = ""
     @State private var needsSettings = false
     @State private var confirming = false
@@ -791,6 +910,8 @@ private struct BYOKSetup: View {
 
     private var showingSaved: Bool { existing != nil && input.isEmpty }
     private var selected: Bool { active && showingSaved }
+    private var reasoningMode: String? { tested?.catalog?.reasoning?[writing] }
+    private var adjustable: Bool { reasoningMode == "optional" || reasoningMode == "minimum" }
     private var validModels: Bool {
         guard let options = tested?.catalog else { return false }
         return options.voices.contains(voice) && options.writings.contains(writing)
@@ -804,11 +925,27 @@ private struct BYOKSetup: View {
                     Section {
                         modelRow("Voice Model", tested?.catalog?.voices ?? [], $voice)
                         modelRow("Text Model", tested?.catalog?.writings ?? [], $writing)
+                        if adjustable {
+                            Toggle("Reasoning", isOn: Binding(get: { reasoning }, set: { on in
+                                reasoning = on
+                                guard showingSaved, validModels else { return }
+                                if saved?.providerPolicy == true { saveModels() }
+                                else { confirmPolicy = true }
+                            }))
+                            .disabled(!validModels)
+                            .accessibilityIdentifier("byokReasoning")
+                        }
                     } footer: {
                         if refreshing {
                             ProgressView().controlSize(.small).accessibilityLabel("Refreshing models")
                         } else if tested != nil && !validModels {
                             Text("ရွေးထားသော Model မရနိုင်တော့ပါ။ အသစ်ပြန်ရွေးပါ။").modifier(ProNoticeLayout())
+                        } else if reasoningMode == "required" {
+                            Text("ဤ Text Model တွင် Reasoning ကို ပိတ်၍ မရပါ။").modifier(ProNoticeLayout())
+                        } else if adjustable {
+                            let note = "Reasoning ဖွင့်လျှင် ရလဒ်ပိုကောင်းနိုင်ပါသည်။ အချိန်ပိုကြာပြီး ကုန်ကျစရိတ် ပိုများနိုင်ပါသည်။"
+                            let minimum = reasoningMode == "minimum" ? " ပိတ်ထားလျှင် အနည်းဆုံးအဆင့်ဖြင့် သုံးပါမည်။" : ""
+                            Text(note + minimum).modifier(ProNoticeLayout())
                         }
                     }
                     Section {
@@ -855,11 +992,11 @@ private struct BYOKSetup: View {
                 if showingSaved, validModels, let saved, saved.providerPolicy != true,
                    saved.voice != voice || saved.writing != writing { confirmPolicy = true }
             }) { $0 }
-            .alert("Change BYOK Models?", isPresented: $confirmPolicy) {
+            .alert("Change BYOK Settings?", isPresented: $confirmPolicy) {
                 Button("Cancel", role: .cancel) { restoreModels() }
                 Button("Save Changes") { saveModels() }
             } message: {
-                Text("မော်ဒယ်ပြောင်းလျှင် \(provider) ၏ မူဝါဒအတိုင်း အသံနှင့် စာကို သိမ်းထားနိုင်ပါသည်။ Zero Data Retention ကို အာမမခံပါ။")
+                Text("ပြောင်းလဲမှုကို သိမ်းလျှင် \(provider) ၏ မူဝါဒအတိုင်း အသံနှင့် စာကို သိမ်းထားနိုင်ပါသည်။ Zero Data Retention ကို အာမမခံပါ။")
             }
             .navigationTitle("BYOK").navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -949,14 +1086,21 @@ private struct BYOKSetup: View {
     private func restoreModels() {
         voice = existing?.voice ?? ""
         writing = existing?.writing ?? ""
+        reasoning = existing?.reasoning == true
+    }
+
+    private var profile: ProProfile {
+        ProProfile(provider: provider, key: key, voice: voice, writing: writing, providerPolicy: true,
+                   reasoning: adjustable ? reasoning : nil)
     }
 
     private func saveModels() {
-        guard showingSaved, let existing, validModels else { return }
-        let profile = ProProfile(provider: provider, key: existing.key, voice: voice, writing: writing, providerPolicy: true)
+        guard showingSaved, validModels else { return }
+        let profile = self.profile
         do {
             try save(profile)
             saved = profile
+            reasoning = profile.reasoning == true
             message = ""
         } catch {
             restoreModels()
@@ -1002,6 +1146,7 @@ private struct BYOKSetup: View {
             if !returning {
                 voice = existing?.voice ?? options.voices.first ?? ""
                 writing = existing?.writing ?? options.writings.first ?? ""
+                reasoning = false
             }
             tested = reply
             message = ""
@@ -1020,7 +1165,7 @@ private struct BYOKSetup: View {
                 return
             }
             try Task.checkCancellation()
-            let profile = ProProfile(provider: provider, key: key, voice: voice, writing: writing, providerPolicy: true)
+            let profile = self.profile
             try save(profile)
             apply(profile, reply)
         } catch {

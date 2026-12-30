@@ -1370,10 +1370,33 @@ final class HostEditingTests: XCTestCase {
         XCTAssertNil(kept?.action(at: host.context))
     }
 
+    @MainActor func testCompletionAppendsOnlyAtTheOriginalCaret() {
+        let host = EditingHost("Draft. I")
+        let context = host.context
+        let pick = Completion(title: "I'll", suffix: "'ll")
+        host.left = "Draft. "
+        host.selected = "I"
+        XCTAssertFalse(pick.appendSuffix(at: context, in: host))
+        XCTAssertEqual(host.text, "Draft. I")
+        host.selected = nil
+        host.right = "I"
+        XCTAssertFalse(pick.appendSuffix(at: context, in: host))
+        host.left += "I"
+        host.right = ""
+        XCTAssertTrue(pick.appendSuffix(at: context, in: host))
+        XCTAssertTrue(pick.confirmed(from: context, to: host.context))
+        host.insert(" ")
+        XCTAssertEqual(host.text, "Draft. I'll ")
+        XCTAssertEqual(host.caretMoves, 0)
+        XCTAssertEqual(host.deletions, 0)
+    }
+
     @MainActor func testEnglishReplacementPreservesNeighborsAndEndsAtWordBoundary() async throws {
         for (left, right, result) in [("he", "lo", "hello"), ("", "helo", "hello"),
                                      ("thankyo", "", "thank you"), ("thanky", "", "thank you"),
                                      ("thankyou", "", "thank you"), ("se", "eyou", "see you"),
+                                     ("hellowrold", "", "hello world"), ("howareyou", "", "how are you"),
+                                     ("hello", "world", "hello world"), ("iloveyou", "", "I love you"),
                                      ("ta", "ht", "that"), ("spel", "lingg", "spelling")] {
             let host = EditingHost("မင်္ဂလာ🥰 " + left, right: right + ", too.")
             let context = host.context

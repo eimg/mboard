@@ -4,9 +4,12 @@ import asyncio
 import base64
 import hashlib
 import json
+import tempfile
 import time
 import unittest
 import uuid
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -18,6 +21,7 @@ import codes
 import enrollment
 import pilot
 import refine
+import service_stats
 
 
 class PrivatePilot(unittest.TestCase):
@@ -558,6 +562,94 @@ class PrivatePilot(unittest.TestCase):
                 self.assertNotIn(self.state.key, result.text)
         self.assertEqual(self.state.client.post.await_count, 3)
 
+    def test_history_survives_restart_and_quota_expiry(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "stats.sqlite3"
+            now = datetime(2026, 12, 31, 23, 59, tzinfo=UTC)
+            day = now.date().isoformat()
+            with self.db:
+                for key in (self.kid, "personal:" + self.kid):
+                    self.db.execute("INSERT INTO counts VALUES(?,0,0,?,1)", (key, day))
+                self.db.execute("INSERT INTO budget VALUES(?,1234)", (day,))
+            for _ in range(2):
+                self.state.inflight = pilot.InFlight()
+                history = service_stats.History(path)
+                history.sync(self.state.ledger, now)
+                for n in (1, 2):
+                    self.state.inflight.metrics["voice_or_status_200"] = n
+                    obs = service_stats.Observation()
+                    obs.running = 2
+                    obs.feature = "translate"
+                    obs.finish("voice_or_status", 200, 0.234)
+                    history.record(self.state, obs, now)
+                history.db.close()
+            history = service_stats.History(path)
+            self.addCleanup(history.db.close)
+            tomorrow = now + timedelta(minutes=1)
+            self.state.ledger.expire(int(tomorrow.timestamp()))
+            history.sync(self.state.ledger, tomorrow)
+            totals = service_stats.report(history.db, "day", 2)[day]
+            self.assertEqual(totals["http.voice_or_status_200"], 4)
+            self.assertEqual(totals["feature.translate.success"], 4)
+            self.assertEqual(totals["peak.running"], 2)
+            self.assertEqual(totals["voice_or_status.avg_ms"], 234)
+            self.assertEqual(totals["voice_or_status.p95_ms_upper"], 250)
+            self.assertEqual(totals["budget_usd"], 0.001234)
+            self.assertEqual(totals["active_devices"], 1)
+            self.assertEqual(totals["starts.byok"], 1)
+            self.assertNotIn(self.kid, str(list(history.db.iterdump())))
+            history.sync(self.state.ledger, now + timedelta(days=30))
+            self.assertFalse(service_stats.report(history.db, "hour", 1))
+            # No managed spend in January. Its last BYOK start is first
+            # observed during the pre-expiry sync in February.
+            with self.db:
+                self.db.execute("INSERT INTO counts VALUES(?,0,0,'2027-01-31',1)", ("personal:" + self.kid,))
+            february = tomorrow.replace(month=2)
+            history.sync(self.state.ledger, february)
+            self.state.ledger.expire(int(february.timestamp()))
+            self.assertEqual(service_stats.report(history.db, "month", 2)["2027-01"]["starts.byok"], 1)
+            history.sync(self.state.ledger, now.replace(year=2027))
+            self.assertNotIn(day, service_stats.report(history.db, "day", 10))
+            month = service_stats.report(history.db, "month", 20)["2026-12"]
+            self.assertEqual(month["feature.translate.requests"], 4)
+            self.assertEqual(month["budget_usd"], 0.001234)
+
+    def test_history_classifies_failures_without_request_or_error_details(self):
+        import httpx
+
+        self.state.inflight.history_path = ":memory:"
+        pilot.sync_totals(self.state)
+        history = self.state.inflight.history
+        self.addCleanup(history.db.close)
+        body = b'{"op":"style","draft":"secret-draft","style":"Polite"}'
+        for error in (TimeoutError(), pilot.ClientDisconnect()):
+            with patch.object(pilot, "read_body", side_effect=error):
+                self.assertEqual(self.post(body).status_code, 408)
+        with patch.object(pilot.Request, "is_disconnected", return_value=True):
+            self.assertEqual(self.post(body).status_code, 408)
+        self.state.routes = {(pilot.MODEL, "fireworks")}
+        self.state.fresh = time.monotonic() + 60
+        self.state.client.post.side_effect = [
+            httpx.ReadTimeout("secret-error"),
+            httpx.Response(429, request=httpx.Request("POST", "https://secret.invalid")),
+            httpx.Response(200, request=httpx.Request("POST", "https://secret.invalid"),
+                           json={"choices": [{"finish_reason": "length"}]}),
+        ]
+        for _ in range(3):
+            self.assertEqual(self.post(body).status_code, 503)
+        pilot.sync_totals(self.state)
+        totals = next(iter(service_stats.report(history.db, "day", 1).values()))
+        for reason in ("upload_timeout", "upload_disconnect", "processing_disconnect"):
+            self.assertEqual(totals["outcome.408." + reason], 1)
+        for reason in ("timeout", "rate_limit", "invalid_output"):
+            self.assertEqual(totals["outcome.503." + reason], 1)
+            self.assertEqual(totals["provider.managed.writing." + reason], 1)
+        for private in (self.kid, "secret", self.state.key, "Polite"):
+            self.assertNotIn(private, str(list(history.db.iterdump())))
+        history.db.execute("PRAGMA query_only=ON")
+        self.assertEqual(self.post(b'{"op":"status"}').status_code, 200)
+        self.assertEqual(self.state.inflight.metrics["stats_error"], 1)
+
     def test_unusable_transcript_is_not_relayed_to_the_writing_model(self):
         self.state.routes = {(pilot.SPEECH_MODEL, "elevenlabs"), (pilot.MODEL, "digitalocean")}
         self.state.fresh = time.monotonic() + 60
@@ -1064,6 +1156,48 @@ class PersonalPilot(unittest.TestCase):
             self.assertEqual(quota()["percent"], 50)
         self.assertFalse(quota()["shared"])
 
+    def test_empty_speech_is_not_an_outage_or_a_writing_request(self):
+        import httpx
+
+        self.state.inflight.history_path = ":memory:"
+        pilot.sync_totals(self.state)
+        history = self.state.inflight.history
+        self.addCleanup(history.db.close)
+        self.enroll()
+        self.state.routes = {(pilot.SPEECH_MODEL, "elevenlabs"), (pilot.MODEL, "fireworks")}
+        self.state.fresh = time.monotonic() + 60
+        self.state.client.post.return_value = SimpleNamespace(
+            raise_for_status=lambda: None, json=lambda: {"text": "  ", "usage": {"cost": 0.0001}})
+        audio = base64.b64encode(b"a" * 6400).decode()
+        for op in ("dictate", "intent"):
+            data = dict(op=op, cloud=True, audio=audio)
+            personal = json.loads(self.body(**data))
+            personal["personal"]["providerPolicy"] = True
+            with patch.object(pilot.byok, "invoke", return_value="") as byok:
+                for request in (data, personal):
+                    reply = self.post(json.dumps(request).encode())
+                    self.assertEqual(reply.status_code, 200)
+                    self.assertEqual(reply.json()["raw"], "")
+                    self.assertNotIn("text", reply.json())
+                byok.assert_awaited_once()
+        self.assertEqual(self.state.client.post.await_count, 2)
+        self.assertEqual(self.db.execute("SELECT amount FROM budget").fetchone()[0], 200)
+        totals = next(iter(service_stats.report(history.db, "day", 1).values()))
+        self.assertEqual(totals["new.byok"], 1)
+        self.assertEqual(totals["outcome.200.empty_transcript"], 4)
+        self.assertEqual(totals["feature.intent.no_speech"], 2)
+        self.assertEqual(totals["provider.managed.speech.reported_usd"], 0.0002)
+        self.assertNotIn(self.secret, str(list(history.db.iterdump())))
+
+        personal["personal"].update(provider="Google Gemini", key="AQ." + "a" * 32,
+                                    voice="gemini-2.5-flash", writing="gemini-2.5-flash")
+        for parts, status in [([{"text": ""}], 200), ([], 503), ([{}], 503),
+                              ([{"text": "hidden", "thought": True}], 503)]:
+            self.state.client.post.return_value = httpx.Response(
+                200, request=httpx.Request("POST", "https://mock.invalid"),
+                json={"candidates": [{"finishReason": "STOP", "content": {"parts": parts}}]})
+            self.assertEqual(self.post(json.dumps(personal).encode()).status_code, status)
+
     def test_personal_instruction_rechecks_access_and_honors_both_models(self):
         import httpx
 
@@ -1114,6 +1248,20 @@ class PersonalPilot(unittest.TestCase):
         self.assertEqual(response.status_code, 408)
         self.assertFalse(self.state.inflight.active)
 
+    def test_reasoning_capabilities_never_disable_mandatory_models(self):
+        for metadata, expected in [
+            (None, None),
+            ({"mandatory": True}, ()),
+            ({"mandatory": False}, ("none", "enabled")),
+            ({"mandatory": True, "supported_efforts": None}, ("minimal", "medium")),
+            ({"mandatory": True, "supported_efforts": ["high", "low"], "default_effort": "low"}, ("low", "high")),
+            ({"mandatory": False, "supported_efforts": ["none", "medium"], "default_effort": "none"}, ("none", "medium")),
+        ]:
+            self.assertEqual(pilot.byok.routed_efforts(metadata), expected)
+        options = pilot.byok.catalog("OpenAI", ["gpt-transcribe"], ["gpt-5.4-2026-03-05", "gpt-4.1", "gpt-6.3-astra"])
+        self.assertEqual(pilot.byok.client_catalog(options)["reasoning"],
+                         {"gpt-5.4-2026-03-05": "optional", "gpt-6.3-astra": "minimum"})
+
     def test_provider_policy_across_connection_status_voice_and_text(self):
         import httpx
 
@@ -1122,13 +1270,15 @@ class PersonalPilot(unittest.TestCase):
             ("OpenRouter", self.secret, "other/speech", "other/chat", "openrouter.ai"),
             ("Hugging Face", "hf_" + "a" * 24, "openai/whisper-large-v3", "example/chat",
              "router.huggingface.co"),
-            ("OpenAI", "sk-proj-" + "a" * 32, "gpt-transcribe", "gpt-4.1-mini", "api.openai.com"),
-            ("Google Gemini", "AQ." + "b" * 38, "gemini-2.5-flash", "gemini-2.5-pro",
+            ("OpenAI", "sk-proj-" + "a" * 32, "gpt-transcribe", "gpt-6.3-astra", "api.openai.com"),
+            ("Google Gemini", "AQ." + "b" * 38, "gemini-4-hydrogen", "gemini-helium",
              "generativelanguage.googleapis.com"),
         ]
         for provider, key, voice, writing, host in provider_cases:
             with self.subTest(provider=provider):
                 calls = []
+                gemini_choices = (voice, writing, "gemini-2.5-pro", "gemini-3.5-flash-lite",
+                                  "gemini-4-neon", "gemini-4-carbon", "gemini-future-preview")
                 private = dict(provider=provider, key=key, providerPolicy=True)
                 profile = dict(private, voice=voice, writing=writing)
                 test = dict(private, op="testKey")
@@ -1164,14 +1314,18 @@ class PersonalPilot(unittest.TestCase):
                         if provider == "OpenAI":
                             return httpx.Response(200, json={"data": [
                                 {"id": v} for v in (voice, writing, writing + "-" + key,
-                                                   "gpt-image-1", "text-embedding-3-small")
+                                                   "gpt-image-1", "gpt-4.1-mini", "text-embedding-3-small")
                             ]})
                         if provider == "Google Gemini":
-                            return httpx.Response(200, json={"models": [
-                                dict(name="models/" + v, supportedGenerationMethods=["generateContent"])
-                                for v in (voice, writing, "gemini-2.5-flash-image")
-                            ]})
+                            ids = (*gemini_choices, "gemini-2.5-flash-image", "gemini-nano-banana-3", "gemini-3.8-flash-tts",
+                                   "gemini-4-live", "gemini-transcribe-1", "gemini-embedding-2",
+                                   "gemini-4-hydrogen/other", "gemini-4-hydrogen-" + key)
+                            models = [dict(name="models/" + v, supportedGenerationMethods=["generateContent"])
+                                      for v in ids]
+                            models.append(dict(name="models/gemini-other", supportedGenerationMethods=["countTokens"]))
+                            return httpx.Response(200, json={"models": models})
                         return httpx.Response(200, json={"data": [dict(id=writing, providers=[dict(status="live")],
+                            reasoning=dict(mandatory=False, supported_efforts=["high", "low", "none"], default_effort="high"),
                             architecture=dict(input_modalities=["text"], output_modalities=["text"]))]})
                     self.assertEqual(req.url.host, host)
                     if provider == "Google Gemini":
@@ -1202,6 +1356,7 @@ class PersonalPilot(unittest.TestCase):
                         self.assertEqual(send(dict(test, providerPolicy=ambiguous)).status_code, 400)
                         invalid = dict(status, personal=dict(profile, providerPolicy=ambiguous))
                         self.assertEqual(send(invalid).status_code, 400)
+                        self.assertEqual(send(dict(status, personal=dict(profile, reasoning=ambiguous))).status_code, 400)
                     if provider != "OpenRouter":
                         self.assertEqual(send(dict(test, providerPolicy=False)).status_code, 400)
                     self.assertFalse(calls)
@@ -1211,18 +1366,47 @@ class PersonalPilot(unittest.TestCase):
                     options = response.json()["catalog"]
                     self.assertIn(voice, options["voices"])
                     self.assertIn(writing, options["writings"])
+                    self.assertEqual(options["reasoning"][writing],
+                                     "minimum" if provider in ("OpenAI", "Google Gemini") else "optional")
+                    self.assertNotIn("gpt-4.1-mini", options["reasoning"])
+                    self.assertNotIn("gemini-future-preview", options["reasoning"])
+                    self.assertNotIn("efforts", options)
                     self.assertNotIn("gpt-image-1", options["writings"])
+                    if provider == "Google Gemini":
+                        for choices in (options["voices"], options["writings"]):
+                            self.assertCountEqual(choices, gemini_choices)
                     self.assertEqual(send(status).status_code, 200)
                     if provider != "OpenRouter":
                         self.assertEqual(response.json()["quota"], {})
                     self.assertNotIn(key, str(getattr(self.state, "byok_catalogs", {})))
                     self.assertEqual(send(dict(status, personal=dict(profile, voice="../bad"))).status_code, 406)
                     self.assertTrue(all(req.method == "GET" for req in calls))
-                    with patch.object(pilot.speech, "has_signal", return_value=True):
-                        result = send(dict(status, request=dict(op="intent", cloud=True, draft="keep-private",
-                                           audio=base64.b64encode(bytes(6400)).decode())))
-                    self.assertEqual(result.json()["text"], "edited")
-                    self.assertEqual(sum(req.method == "POST" for req in calls), 2)
+                    # Released app, upgraded profile, explicit Off and explicit On.
+                    for saved, choice in [(None, None), (None, False), (False, False), (True, True)]:
+                        selection = profile if saved is None else dict(profile, reasoning=saved)
+                        body = json.dumps(dict(status, personal=selection, request=dict(
+                            op="intent", cloud=True, draft="keep-private",
+                            audio=base64.b64encode(bytes(6400)).decode()))).encode()
+                        headers = self.sign(body)
+                        if choice is not None:
+                            headers["X-MBoard-Reasoning-Default"] = "off"
+                        calls.clear()
+                        with patch.object(pilot.speech, "has_signal", return_value=True):
+                            result = self.post(body, headers)
+                        self.assertEqual(result.json()["text"], "edited")
+                        audio, text = [req.content for req in calls if req.method == "POST"]
+                        self.assertNotIn(b'"reasoning', audio)
+                        payload = json.loads(text)
+                        if provider == "Google Gemini":
+                            for content, level in [(json.loads(audio), "LOW"), (payload, "MEDIUM" if choice else "MINIMAL")]:
+                                self.assertEqual(content["generationConfig"].get("thinkingConfig"),
+                                                 None if choice is None else {"thinkingLevel": level})
+                        elif provider == "OpenAI":
+                            self.assertEqual(payload.get("reasoning_effort"),
+                                             None if choice is None else "medium" if choice else "low")
+                        else:
+                            self.assertEqual(payload.get("reasoning"),
+                                             None if choice is None else {"effort": "high"} if choice else {"enabled": False})
                     self.assertNotIn(key, result.text + str(list(self.db.iterdump())))
                     self.assertIsNone(self.db.execute("SELECT * FROM budget").fetchone())
                 finally:

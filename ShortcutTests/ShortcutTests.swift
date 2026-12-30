@@ -1,5 +1,6 @@
 import AVFoundation
 import Combine
+import DeviceCheck
 import SwiftUI
 import UIKit
 import WebKit
@@ -19,6 +20,103 @@ private extension SpeechCapture {
 }
 
 #if targetEnvironment(simulator)
+final class ProEnrollmentTests: XCTestCase {
+    private final class Apple: ProAttesting {
+        let isSupported = true
+        var keys = 0
+        var hashes = [Data]()
+        var failure: DCError.Code? = .serverUnavailable
+
+        func generateKey() async throws -> String {
+            keys += 1
+            return "test-\(keys)"
+        }
+
+        func attestKey(_ keyId: String, clientDataHash: Data) async throws -> Data {
+            XCTAssertEqual(keyId, "test-\(keys)")
+            hashes.append(clientDataHash)
+            if let failure { throw DCError(failure) }
+            return Data([1])
+        }
+    }
+
+    func testAppAttestRetry() async throws {
+        let attempt = ProEnrollment()
+        let apple = Apple()
+        var time = ContinuousClock.now
+        var challenges = 0
+        var uploads = 0
+        func register(_ request: ProConnection.Registration) async throws -> ProReply {
+            if request.op == "publicChallenge" {
+                challenges += 1
+                return ProReply(challenge: String(repeating: String(challenges), count: 64), attest: true)
+            }
+            XCTAssertEqual(request.op, "publicActivate")
+            XCTAssertEqual(request.challenge, String(repeating: String(challenges), count: 64))
+            XCTAssertEqual(request.keyID, "test-\(challenges)")
+            XCTAssertEqual(request.proof, Data([1]))
+            uploads += 1
+            return ProReply(configured: true)
+        }
+        func activate() async throws {
+            _ = try await attempt.activate(.automatic, service: apple, register: register, now: { time })
+        }
+        for _ in 0..<2 {
+            do { try await activate(); XCTFail("Expected temporary failure") }
+            catch ProEnrollment.ProofFailure.temporary {}
+        }
+        XCTAssertEqual(apple.keys, 1)
+        XCTAssertEqual(challenges, 1)
+        XCTAssertEqual(uploads, 0)
+        XCTAssertEqual(apple.hashes.count, 2)
+        XCTAssertEqual(apple.hashes.first, apple.hashes.last)
+        apple.failure = nil
+        try await activate()
+        XCTAssertEqual(challenges, 1)
+        XCTAssertEqual(uploads, 1)
+
+        // A consumed challenge, expired challenge and rejected key each require a fresh start.
+        apple.failure = .serverUnavailable
+        do { try await activate(); XCTFail() } catch ProEnrollment.ProofFailure.temporary {}
+        XCTAssertEqual(challenges, 2)
+        time = time.advanced(by: .seconds(181))
+        apple.failure = .invalidKey
+        do { try await activate(); XCTFail() } catch ProConnection.Failure.unsupported {}
+        XCTAssertEqual(challenges, 3)
+        apple.failure = nil
+        try await activate()
+        XCTAssertEqual(challenges, 4)
+        XCTAssertEqual(apple.keys, 4)
+        XCTAssertEqual(uploads, 2)
+
+        // A support code must use its own challenge even if an automatic retry is pending.
+        apple.failure = .serverUnavailable
+        do { try await activate(); XCTFail() } catch ProEnrollment.ProofFailure.temporary {}
+        var steps = [String]()
+        let token = String(repeating: "e", count: 64)
+        _ = try await attempt.activate(.invite("SAMPLE"), service: apple, register: { request in
+            steps.append(request.op)
+            XCTAssertEqual(request.code, "SAMPLE")
+            XCTAssertNil(request.keyID)
+            XCTAssertNil(request.proof)
+            if request.op == "challenge" { return ProReply(challenge: token, attest: false) }
+            XCTAssertEqual(request.challenge, token)
+            return ProReply(configured: true)
+        })
+        XCTAssertEqual(steps, ["challenge", "activate"])
+    }
+
+    @MainActor func testInviteRequestOnlyIncludesSupportAddressAndReason() throws {
+        for mode in [ProInvitationMode.required, .verificationFailed] {
+            let mail = try XCTUnwrap(URLComponents(url: mode.requestURL, resolvingAgainstBaseURL: false))
+            XCTAssertEqual(mail.scheme, "mailto")
+            XCTAssertEqual(mail.path, AppInformation.supportEmail)
+            XCTAssertEqual(mail.queryItems?.map(\.name), ["subject"])
+            XCTAssertEqual(mail.queryItems?.first?.value?.contains("verification failed"), mode == .verificationFailed)
+        }
+    }
+}
+
 final class SpeechPreviewTests: XCTestCase {
     // Run on a disposable simulator. Never ship test weights in a target.
     private func installTestVoice() throws -> URL {

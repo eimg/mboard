@@ -52,10 +52,80 @@ def ordered(ids, *first):
     return [i for i in first if i in valid] + sorted(valid.difference(first), key=str.casefold)
 
 
-def catalog(provider, voices, writings):
+# Off and On are translated only by the server. Never send arbitrary catalog
+# fields or a client-supplied effort to an inference endpoint.
+EFFORTS = ("minimal", "low", "medium", "high", "xhigh", "max")
+
+
+def routed_efforts(info):
+    if not isinstance(info, dict) or type(info.get("mandatory")) is not bool:
+        return None
+    if "supported_efforts" not in info:
+        # Models with a boolean switch but no selectable effort.
+        return () if info["mandatory"] else ("none", "enabled")
+    levels = info["supported_efforts"]
+    if levels is None:
+        levels = list(EFFORTS)
+    if not isinstance(levels, list):
+        return None
+    choices = [level for level in EFFORTS if level in levels]
+    if not choices:
+        return () if info["mandatory"] else None
+    off = choices[0] if info["mandatory"] else "none"
+    preferred = info.get("default_effort")
+    if preferred not in choices or preferred == off:
+        preferred = next((level for level in ("medium", *choices) if level in choices and level != off), None)
+    return (off, preferred) if preferred else ()
+
+
+def direct_efforts(provider, model):
+    # These providers' model lists have no effort metadata. Only use known
+    # combinations for Chat Completions and generateContent, including snapshots.
+    name = re.sub(r"-\d{4}-\d{2}-\d{2}$", "", model)
+    if provider == "OpenAI":
+        if name in {"gpt-5", "gpt-5-mini", "gpt-5-nano"}:
+            return ("minimal", "medium")
+        if name in {"gpt-6-astra", "gpt-6.1-sol", "gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.3-astra",
+                    "o1", "o3", "o3-mini", "o4-mini"}:
+            return ("low", "medium")
+        if name in {"gpt-5.1", "gpt-5.2", "gpt-5.4", "gpt-5.4-mini", "gpt-5.4-nano", "gpt-5.5",
+                    "gpt-5.6-luna", "gpt-5.6-terra", "gpt-5.6-sol", "gpt-6-luna", "gpt-6-sol", "gpt-6.1-terra"}:
+            return ("none", "medium")
+    elif provider == "Google Gemini":
+        if name in {"gemini-2.5-flash", "gemini-2.5-flash-lite"}:
+            return ("none", "auto")
+        if name == "gemini-2.5-pro":
+            return ("low", "auto")
+        if name in {"gemini-3-flash-preview", "gemini-3.1-flash-lite", "gemini-3.1-flash-lite-preview",
+                    "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-helium"}:
+            return ("minimal", "medium")
+        if name == "gemini-3-pro-preview":
+            return ("low", "high")
+        if name in {"gemini-3.1-pro-preview", "gemini-3.8-flash", "gemini-4-carbon",
+                    "gemini-4-neon", "gemini-4-hydrogen"}:
+            return ("low", "medium")
+    return None
+
+
+def catalog(provider, voices, writings, routed=None):
     if not voices or not writings:
         raise InvalidModel()
-    return dict(provider=provider, voices=voices, writings=writings)
+    efforts = {}
+    for model in writings:
+        pair = routed.get(model) if routed is not None else direct_efforts(provider, model)
+        if pair is not None:
+            efforts[model] = pair
+    return dict(provider=provider, voices=voices, writings=writings, efforts=efforts)
+
+
+def client_catalog(options):
+    # Expose only the UI capability. An empty pair means fixed reasoning.
+    modes = {model: ("required" if not pair else "optional" if pair[0] == "none" else "minimum")
+             for model, pair in options.get("efforts", {}).items()}
+    result = dict(provider=options["provider"], voices=options["voices"], writings=options["writings"])
+    if modes:
+        result["reasoning"] = modes
+    return result
 
 
 async def public_catalog(client, provider):
@@ -78,8 +148,8 @@ async def public_catalog(client, provider):
                     and "/api/v1/chat/completions" in item.get("endpoints", ["/api/v1/chat/completions"]))
         return any(p.get("status") == "live" for p in item.get("providers", []))
 
-    writings = ordered((m["id"] for m in text.json()["data"] if chat(m)),
-                       MODEL, "deepseek-ai/DeepSeek-V4.1-Flash", "openai/gpt-4.1-mini")
+    routed = {m["id"]: routed_efforts(m.get("reasoning")) for m in text.json()["data"] if chat(m)}
+    writings = ordered(routed, MODEL, "deepseek-ai/DeepSeek-V4.1-Flash", "openai/gpt-4.1-mini")
     if router:
         voices = (m["id"] for m in audio.json()["data"] if m.get("endpoints"))
     else:
@@ -89,7 +159,7 @@ async def public_catalog(client, provider):
             for p in m.get("inferenceProviderMapping", [])
         ))
     return catalog(provider, ordered(voices, SPEECH_MODEL, "openai/whisper-large-v3",
-                                    "openai/whisper-large-v3-turbo"), writings)
+                                    "openai/whisper-large-v3-turbo"), writings, routed)
 
 
 async def shared_catalog(state, provider):
@@ -115,10 +185,18 @@ def openai_text(model):
                               r"-pro(?:-|$)|computer-use|responses|^gpt-3\.5-turbo-0", model))
 
 
+# generateContent also serves specialist models. The models API doesn't list
+# input/output modalities, so exclude known specialists without pinning family names.
+GEMINI_SPECIALISTS = {
+    "audio", "banana", "computer", "decision", "embedding", "image", "live", "music",
+    "omni", "research", "robotics", "speech", "transcribe", "tts", "video",
+}
+
+
 def gemini_model(model):
-    return re.fullmatch(
-        r"gemini-(?:\d+(?:\.\d+)?-)?(?:flash(?:-lite)?|pro)(?:-(?:preview|latest|\d+))*", model
-    )
+    # This ID also becomes one URL path segment on inference.
+    return (re.fullmatch(r"gemini-[a-z0-9]+(?:[.-][a-z0-9]+)*", model) is not None
+            and GEMINI_SPECIALISTS.isdisjoint(re.split(r"[.-]", model)))
 
 
 async def discover(state, profile, authorized):
@@ -157,7 +235,9 @@ async def discover(state, profile, authorized):
         data = checked(response)
         for m in data["models"]:
             model = m["name"].removeprefix("models/")
-            if gemini_model(model) and "generateContent" in m.get("supportedGenerationMethods", []):
+            methods = m.get("supportedGenerationMethods")
+            if (isinstance(methods, list) and "generateContent" in methods
+                    and profile.key not in model and gemini_model(model)):
                 ids.append(model)
         token = data.get("nextPageToken")
         if not token:
@@ -166,7 +246,8 @@ async def discover(state, profile, authorized):
         if not isinstance(token, str) or profile.key in token:
             raise ValueError()
         params["pageToken"] = token
-    models = ordered(ids, "gemini-2.5-flash", "gemini-3-flash-preview", "gemini-2.5-flash-lite")
+    models = ordered(ids, "gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-2.5-flash",
+                     "gemini-3-flash-preview", "gemini-2.5-flash-lite")
     return catalog(provider, models, models)
 
 
@@ -177,12 +258,15 @@ def require_selection(profile, options):
 
 async def verify_models(state, profile):
     if profile.provider in ("OpenRouter", "Hugging Face"):
-        require_selection(profile, await shared_catalog(state, profile.provider))
+        options = await shared_catalog(state, profile.provider)
+        require_selection(profile, options)
+        return options.get("efforts", {}).get(profile.writing)
     elif profile.provider == "OpenAI":
         if not openai_voice(profile.voice) or not openai_text(profile.writing):
             raise InvalidModel()
     elif not gemini_model(profile.voice) or not gemini_model(profile.writing):
         raise InvalidModel()
+    return direct_efforts(profile.provider, profile.writing)
 
 
 def gemini_body(body, audio):
@@ -200,18 +284,39 @@ def gemini_body(body, audio):
 
 
 async def invoke(state, body, authorized, profile, audio):
-    await verify_models(state, profile)
+    efforts = await verify_models(state, profile)
     model = profile.voice if audio else profile.writing
+    # Omission is the old wire format. Keep those requests unchanged.
+    if "reasoning" not in profile.model_fields_set:
+        efforts = None
+    elif audio:
+        efforts = direct_efforts(profile.provider, model) if profile.provider == "Google Gemini" else None
+    effort = efforts[1 if profile.reasoning and not audio else 0] if efforts else None
     auth = headers(profile)
     client = state.client
     await authorized()
     if profile.provider == "Google Gemini":
+        payload = gemini_body(body, audio)
+        if effort:
+            if model.startswith("gemini-2.5-"):
+                thinking = {"thinkingBudget": {"none": 0, "low": 128, "auto": -1}[effort]}
+            else:
+                thinking = {"thinkingLevel": effort.upper()}
+            payload["generationConfig"]["thinkingConfig"] = thinking
         reply = checked(await client.post(f"{GEMINI}/{model}:generateContent", headers=auth,
-                                          json=gemini_body(body, audio)))
+                                          json=payload))
         candidate = reply["candidates"][0]
         if candidate.get("finishReason") != "STOP":
             raise ValueError()
-        return "".join(p.get("text", "") for p in candidate["content"]["parts"] if not p.get("thought"))
+        # A blank text part can mean silence. Missing or thought-only output
+        # is not a transcript and must still take the provider error path.
+        parts = candidate["content"]["parts"]
+        if not isinstance(parts, list):
+            raise ValueError()
+        visible = [part["text"] for part in parts if not part.get("thought")]
+        if not visible:
+            raise ValueError()
+        return "".join(visible)
     root = ROOTS[profile.provider]
     if audio:
         if profile.provider == "OpenRouter":
@@ -230,10 +335,17 @@ async def invoke(state, body, authorized, profile, audio):
     payload = {"model": model, "messages": body["messages"]}
     if profile.provider == "OpenAI":
         payload.update(max_completion_tokens=max(4096, body["max_tokens"]), store=False)
+        if effort:
+            payload["reasoning_effort"] = effort
     else:
         payload.update(max_tokens=body["max_tokens"], temperature=body["temperature"])
         if profile.provider == "OpenRouter":
             payload["provider"] = {"allow_fallbacks": False}
+        if effort:
+            if effort in ("enabled", "none"):
+                payload["reasoning"] = {"enabled": effort == "enabled"}
+            else:
+                payload["reasoning"] = {"effort": effort}
     reply = checked(await client.post(root + "chat/completions", headers=auth, json=payload))
     choice = reply["choices"][0]
     if choice.get("finish_reason") != "stop":

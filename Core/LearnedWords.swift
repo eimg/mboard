@@ -25,6 +25,7 @@ struct LearnedWords: Codable {
 
     struct Ranking {
         var words = [String]()
+        var associations = Set<String>()
         var personalCase = [String: String]()
     }
 
@@ -41,7 +42,7 @@ struct LearnedWords: Codable {
 
     func ranking(for language: Language, regional: RegionalLanguage? = nil, previous: String? = nil,
                  earlier: String? = nil, joined: Bool = false, prediction: Bool = false,
-                 prefix: String? = nil, at time: Date = Date()) -> Ranking {
+                 prefix: String? = nil, fuzzy: EnglishPrefix? = nil, at time: Date = Date()) -> Ranking {
         let needle = prefix.map(Completions.key)
         let context = previous.map { Context($0, earlier: earlier, joined: joined) }
         var scored = [(choice: Choice, pair: Double, single: Double, score: Double)]()
@@ -51,7 +52,10 @@ struct LearnedWords: Codable {
                       let context, choice.predecessors?[context.last] != nil || context.pair.flatMap({ choice.pairs?[$0] }) != nil
                 else { continue }
             } else if choice.language != (regional?.rawValue ?? language.rawValue) { continue }
-            if let needle, !Completions.key(choice.word).hasPrefix(needle) { continue }
+            if let needle {
+                let key = Completions.key(choice.word)
+                if !key.hasPrefix(needle) && fuzzy?.matches(key) != true { continue }
+            }
             let weight = choice.score(at: time)
             guard weight >= 0.25 else { continue }
             if choice.picked == false {
@@ -68,7 +72,8 @@ struct LearnedWords: Codable {
             ($0.pair, $0.single, $0.score, $0.choice.lastPicked) > ($1.pair, $1.single, $1.score, $1.choice.lastPicked)
         }
         var result = Ranking()
-        for (choice, _, _, _) in scored {
+        for (choice, pair, single, _) in scored {
+            if fuzzy != nil && max(pair, single) > 0 { result.associations.insert(Completions.key(choice.word)) }
             result.words.append(choice.word)
             if let spelling = choice.personalCase { result.personalCase[Completions.key(choice.word)] = spelling }
         }

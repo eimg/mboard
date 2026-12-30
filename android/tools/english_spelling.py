@@ -1,4 +1,4 @@
-"""Rebuild Android's correction vocabulary in the full MBoard checkout."""
+"""Rebuild both keyboards' correction vocabulary in the full MBoard checkout."""
 import bz2
 from collections import Counter
 import hashlib
@@ -31,4 +31,6 @@ def build():
 
 
 if __name__ == "__main__":
-    OUTPUT.write_text("\n".join(build()) + "\n", encoding="utf-8")
+    words = "\n".join(build()) + "\n"
+    for path in (OUTPUT, ANDROID.parent / "Core/Resources/EnglishSpelling.txt"):
+        path.write_text(words, encoding="utf-8")

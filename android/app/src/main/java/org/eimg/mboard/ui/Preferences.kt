@@ -142,7 +142,14 @@ class Preferences : MBoardActivity() {
                         "တစ်နာရီကြာ မှတ်ထားမည်။ ကြည့်ရန် ကီးဘုတ်ပေါ်ရှိ စာညှပ်ပုံကို နှိပ်ပါ။ " +
                         "လျှို့ဝှက်စာများ ပါနိုင်သည်။ ပိတ်လျှင် မှတ်တမ်းပျက်မည်။")
                 }, 0)
-                toggle("suggest", "စာလုံးအကြံပြုရန်", true)
+                val emoji = settingSwitch("Emoji အကြံပြုရန်", prefs.emojiSuggestions) {
+                    prefs.set("emojiSuggestions", it)
+                }.apply { isEnabled = prefs.suggest }
+                item(settingSwitch("စာလုံးအကြံပြုရန်", prefs.suggest) {
+                    prefs.set("suggest", it)
+                    emoji.isEnabled = it
+                }, 0)
+                item(emoji, 0)
                 toggle("autoReplace", "အတိုကောက် အစားထိုးရန် (Space)")
                 item(settingRow("ကိုယ်ပိုင်အဘိဓာန်", kind = RowKind.PAGE) {
                     startActivity(Intent(this@Preferences, PersonalWords::class.java))

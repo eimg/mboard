@@ -132,10 +132,13 @@ private extension EmojiRecents {
 final class EmojiRow: UIStackView {
     var onSelect: ((EmojiItem) -> Void)?
     private var loading: Task<Void, Never>?
-    private var recents = EmojiRecents()
 
-    func record(_ item: EmojiItem) {
-        recents.saveSelection(item)
+    // A toolbar suggestion can be selected before the picker or row has loaded.
+    func record(_ glyph: String) {
+        let saved = EmojiCatalog.savedGlyphs(UserDefaults.standard.object(forKey: "recentEmoji"))
+        var seen = Set<String>()
+        let order = ([glyph] + saved).filter { seen.insert($0).inserted }
+        UserDefaults.standard.set(Array(order.prefix(EmojiRecents.capacity)), forKey: "recentEmoji")
     }
 
     func refresh() {
@@ -146,7 +149,7 @@ final class EmojiRow: UIStackView {
             let catalog = await EmojiPicker.catalogTask.value
             guard let self, !Task.isCancelled, !isHidden else { return }
             let saved = UserDefaults.standard.object(forKey: "recentEmoji")
-            recents = catalog.recentHistory(from: saved)
+            let recents = catalog.recentHistory(from: saved)
             for item in catalog.typingRow(recents) {
                 let button = UIButton(type: .custom)
                 button.setTitle(item.glyph, for: .normal)
@@ -620,6 +623,10 @@ final class EmojiPicker: UIView, UICollectionViewDataSource, UICollectionViewDel
         collectionView.deselectItem(at: indexPath, animated: false)
         guard onInsert?(item.glyph) == true else { return }
         recents.saveSelection(item)
+        if isSearching {
+            onClose?()
+            return
+        }
         // A tap in the recent row must leave the same glyph under the finger.
         if browsing && indexPath.section != 0 { updateRecentRow() }
         if variants != nil {

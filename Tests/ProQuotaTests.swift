@@ -162,5 +162,14 @@ final class ProQuotaTests: XCTestCase {
         XCTAssertEqual(json?["op"] as? String, "personal")
         XCTAssertEqual((json?["request"] as? [String: String])?["op"], "dictate")
         XCTAssertNil(json?["key"])
+        XCTAssertNil(body.personal.reasoning)
+        var saved = profile
+        saved.providerPolicy = true
+        for choice in [nil, false, true] as [Bool?] {
+            saved.reasoning = choice
+            let request = PersonalEnvelope(personal: saved, request: ["op": "style"])
+            let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as? [String: Any])
+            XCTAssertEqual((fields["personal"] as? [String: Any])?["reasoning"] as? Bool, choice)
+        }
     }
 }

@@ -70,9 +70,8 @@ struct NextWordContext: Equatable {
     private static let phrases: [String: [String]] = {
         var result = [String: [String]]()
         for phrase in Completions.joinedPhrases + [
-            "hello there", "hello again", "hi there", "hey there", "happy birthday",
-            "good night", "good luck", "how are you", "on my way", "see you soon",
-            "see you tomorrow", "be right back", "looking forward to", "for your help",
+            "how are you", "on my way", "see you soon",
+            "see you tomorrow", "see you tonight", "be right back", "looking forward to", "for your help",
             "for your time", "nice to meet", "have a good", "have a nice", "i love you"
         ] {
             let words = phrase.split(separator: " ")
@@ -99,7 +98,17 @@ struct NextWordContext: Equatable {
         return result
     }
 
-    private static func englishWords(after last: String, previous: String?) -> [String] {
+    static func continuations(before text: String, token: EnglishToken) -> [String] {
+        guard token.right.isEmpty, let last = token.previousWord(in: text) else { return [] }
+        let prefix = text.dropLast(token.left.count).suffix(128)
+        let words = prefix.reversed().prefix { !$0.isWhitespace || $0 == " " }.reversed().split(separator: " ")
+        let single = englishWords(after: Completions.key(last), previous: nil)
+        guard words.count >= 2 else { return single }
+        let pair = Completions.key(String(words[words.count - 2])) + " " + Completions.key(last)
+        return (phrases[pair] ?? []) + (corpus[pair] ?? []) + single
+    }
+
+    static func englishWords(after last: String, previous: String?) -> [String] {
         for key in [previous.map { $0 + " " + last }, last].compactMap({ $0 }) {
             let preferred = phrases[key] ?? []
             let matches = preferred + (corpus[key] ?? []).filter { !preferred.contains($0) }

@@ -143,8 +143,8 @@ internal class EmojiPanel(
                 if (!fromRecent && recentRow?.visibility == VISIBLE) updateRecents()
             }
             tick(false)
-            if (variants.isNotEmpty()) back()
-            else if (searching) close()
+            if (searching) close()
+            else if (variants.isNotEmpty()) back()
         }
     }
 

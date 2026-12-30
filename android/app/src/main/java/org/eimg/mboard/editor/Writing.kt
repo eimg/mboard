@@ -231,7 +231,8 @@ internal class Writing(
                 return@postDelayed
             }
             WordStore.lookup(context, at, my, shift, saved, pendingSpace(at),
-                allowHistory = !dictionaryOnly, regional = session.regional, owned = ownedWord(at), valid = { revision == id }) { list ->
+                allowHistory = !dictionaryOnly, offerEmoji = letters && !dictionaryOnly && session.regional == null,
+                regional = session.regional, owned = ownedWord(at), valid = { revision == id }) { list ->
                 offers = list.filter { (letters || it.kind != Offer.NEXT) && (!rules.sensitive || it.kind == Offer.WORD) }
                 shownAt = at
                 redraw()
@@ -267,9 +268,18 @@ internal class Writing(
             if (actual.epoch != epoch || !actual.collapsed || actual.position != privateEnd ||
                 !actual.left.endsWith(privateToken) || actual.right.firstOrNull()?.isWhitespace() == false) return false
             clear()
-            return edits.apply(actual, candidate.before, candidate.input, explicitText = true, remember = false) == VERIFIED
+            return edits.apply(actual, candidate.before, candidate.input, explicitText = true,
+                remember = false, wordSuggestion = candidate.kind == Offer.WORD) == VERIFIED
         }
         if (!at.matches(editor.read(SUGGESTION_RADIUS))) return false
+        if (candidate.kind == Offer.EMOJI) {
+            if (!rules.assist || session.regional != null || !prefs.emojiSuggestions || !at.atEnd ||
+                !session.finish() || editor.epoch != epoch) return false
+            clear()
+            if (edits.apply(at, 0, candidate.input, remember = false) != VERIFIED || editor.epoch != epoch) return false
+            prefs.recordEmoji(candidate.input)
+            return true
+        }
         val wasShortcut = offers.any { it.kind == Offer.SHORTCUT }
         val next = candidate.kind == Offer.NEXT
         val word = if (candidate.keep) candidate.input else candidate.title
@@ -284,7 +294,7 @@ internal class Writing(
         clear(preserveWords = next)
         edits.forget()
         if (!candidate.keep && edits.apply(at, candidate.before, candidate.input, candidate.after,
-                remember = false) != VERIFIED)
+                remember = false, wordSuggestion = candidate.kind == Offer.WORD) != VERIFIED)
             return false
         val result = editor.read(160)?.bounded() ?: return false
         if (next && learningEnabled) complete(at)

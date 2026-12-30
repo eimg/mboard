@@ -569,7 +569,7 @@ internal class Keys(context: Context, private val prefs: Prefs, private val targ
         if (sameControls && !wordsChanged) return
         toolColors = palette
         val words = tools.filter { it.word }
-        val suggestions = if (words.isEmpty()) null else SuggestionRow(context, words.last().offer == Offer.KEEP)
+        val suggestions = if (words.isEmpty()) null else SuggestionRow(context, words.last().offer?.keepInPair == true)
         val microphone = tools.lastOrNull()?.takeIf { it.weight == 0f }?.content
             ?.takeIf { it.parent === bar && it === bar.getChildAt(bar.childCount - 1) }
         if (sameControls) {

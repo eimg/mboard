@@ -111,6 +111,10 @@ class Smoke : Instrumentation() {
         }
     }
 
+    private fun onToolbar(label: String) = uiAutomation.windows.firstOrNull {
+        it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD
+    }?.root?.findAccessibilityNodeInfosByText(label)?.any { it.contentDescription == label } == true
+
     private fun tap(key: String, longPress: Boolean = false) {
         awaitResult("Missing key $key") {
             val root = uiAutomation.windows.firstOrNull {
@@ -251,9 +255,6 @@ class Smoke : Instrumentation() {
             ClipData.Item("မင်္ဂလာပါ 👋", null, android.net.Uri.parse("https://example.org/post"))))
         field("prose", "က")
         checkBottomRow()
-        fun onToolbar(name: String) = uiAutomation.windows.firstOrNull {
-            it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD
-        }?.root?.findAccessibilityNodeInfosByText(name)?.any { it.contentDescription == name } == true
         val hideAvailable = onToolbar("Hide keyboard")
         if (targetContext.resources.configuration.smallestScreenWidthDp < 600) {
             check(onToolbar("Saved Text"))
@@ -862,7 +863,7 @@ class Smoke : Instrumentation() {
                             val models = org.json.JSONArray((1..30).map { "Text-$it" })
                             return org.json.JSONObject().put("catalog", org.json.JSONObject()
                                 .put("provider", provider).put("voices", org.json.JSONArray(listOf("elevenlabs/scribe-v3")))
-                                .put("writings", models))
+                                .put("writings", models).put("reasoning", org.json.JSONObject().put("Text-1", "optional")))
                         }
                     }
                 }
@@ -896,6 +897,13 @@ class Smoke : Instrumentation() {
                 check(root.button("Test Connection")!!.performClick())
                 true
             }
+            waitFor("Default reasoning") { root ->
+                val reasoning = root.descendants.filterIsInstance<android.widget.Switch>()
+                    .firstOrNull { it.text == "Reasoning" } ?: return@waitFor false
+                check(!reasoning.isChecked)
+                reasoning.performClick()
+                true
+            }
             waitFor("Model selection") { it.button("Text Model")?.performClick() == true }
             waitFor("Search focus") { root ->
                 val field = root.descendants.filterIsInstance<EditText>().firstOrNull() ?: return@waitFor false
@@ -924,6 +932,7 @@ class Smoke : Instrumentation() {
             }
             waitFor("Lost tested key or selection") { root ->
                 root.button("Text Model")?.text?.endsWith("Text 29") == true &&
+                    root.descendants.filterIsInstance<android.widget.Switch>().none { it.text == "Reasoning" } &&
                     root.descendants.filterIsInstance<EditText>().single().text.toString() == "sample"
             }
         } finally {
@@ -1354,9 +1363,6 @@ class Smoke : Instrumentation() {
                         check(activity.field.onTextContextMenuItem(android.R.id.paste))
                     }
                     expect("Hel")
-                    fun onToolbar(label: String) = uiAutomation.windows.firstOrNull {
-                        it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD
-                    }?.root?.findAccessibilityNodeInfosByText(label)?.any { it.contentDescription == label } == true
                     awaitResult("Restore shortcuts after host Paste", {
                         "paste=${onToolbar("Quick Paste")} completion=${onToolbar("Hello")}"
                     }) { onToolbar("Language Tools") }
@@ -1391,13 +1397,41 @@ class Smoke : Instrumentation() {
                     tap("Close panel")
                     expect("")
                     tap("Switch to English")
+                    tap("I")
+                    tap("I'll")
+                    expect("I'll")
+                    tap("Space")
+                    expect("I'll ")
+                    runOnMainSync { activity.field.text.clear() }
+                    expect("")
+                    for (c in "Good mir") tap(if (c == ' ') "Space" else c.toString())
+                    expect("Good mir")
+                    tap("morning")
+                    for (c in "jeyb") tap(c.toString())
+                    awaitResult("Fuzzy completion") { onToolbar("keyboard") }
+                    tap("Space")
+                    expect("Good morning jeyb ")
+                    for (c in "hellowrold") tap(c.toString())
+                    expect("Good morning jeyb hellowrold")
+                    tap("hello world")
+                    for (c in "howareyou") tap(c.toString())
+                    awaitResult("Missing spaces") { onToolbar("how are you") }
+                    tap("Space")
+                    expect("Good morning jeyb hello world howareyou ")
+                    runOnMainSync { activity.field.text.clear() }
+                    expect("")
                     // Train with two deliberate choices. Replay before the next
                     // space and verify both deferred gaps in the real editor.
                     for (c in "Fairway") tap(c.toString())
                     tap("Space")
+                    // A label can survive a prefix change while its old tap is revoked.
+                    // Wait through the keyboard debounce before choosing that same label.
                     for (c in "techn") tap(c.toString())
+                    uiAutomation.waitForIdle(200, 5000)
                     tap("technology")
+                    expect("Fairway technology")
                     for (c in "pag") tap(c.toString())
+                    uiAutomation.waitForIdle(200, 5000)
                     tap("page")
                     expect("Fairway technology page")
                     tap("Space")
@@ -1453,6 +1487,13 @@ class Smoke : Instrumentation() {
                     expect("3+4=❤️၁က😂😂👍🏽")
                     tap("က")
                     expect("3+4=❤️၁က😂😂👍🏽က")
+                    runOnMainSync { activity.field.text.clear() }
+                    expect("")
+                    for (c in "စိတ်ဆိုးတယ်") tap(c.toString())
+                    expect("စိတ်ဆိုးတယ်")
+                    tap("😡")
+                    expect("စိတ်ဆိုးတယ်😡")
+                    noSuggestionUndo()
                     if (android.os.Build.VERSION.SDK_INT >= 30) {
                         runOnMainSync {
                             activity.getSystemService(InputMethodManager::class.java)

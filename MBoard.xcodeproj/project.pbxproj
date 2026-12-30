@@ -92,6 +92,7 @@
 		B16000000000000000000004 /* KeyboardLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4E9C405C2A9F0CF1B3961AA /* KeyboardLayout.swift */; };
 		B16000000000000000000005 /* BurmeseComposition.swift in Sources */ = {isa = PBXBuildFile; fileRef = E03C7204A53E5071D4E7037F /* BurmeseComposition.swift */; };
 		B23000000000000000000001 /* NextWords.swift in Sources */ = {isa = PBXBuildFile; fileRef = B23000000000000000000003 /* NextWords.swift */; };
+		E7B5A030FD9F419AD1732ED1 /* EnglishPrefix.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7B5A030FD9F419AD1732ED3 /* EnglishPrefix.swift */; };
 		B16000000000000000000006 /* Completions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23018F244F02631D0297641F /* Completions.swift */; };
 		B16000000000000000000007 /* LearnedWords.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AD126C42AE14DAB89518A29 /* LearnedWords.swift */; };
 
@@ -118,6 +119,7 @@
 		52966F44E0EEC36AAF510923 /* KeyButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FA6FA22C147B663FBCDFDD9 /* KeyButton.swift */; };
 		B25000000000000000000001 /* SuggestionButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = B25000000000000000000002 /* SuggestionButton.swift */; };
 		B23000000000000000000002 /* NextWords.swift in Sources */ = {isa = PBXBuildFile; fileRef = B23000000000000000000003 /* NextWords.swift */; };
+		E7B5A030FD9F419AD1732ED2 /* EnglishPrefix.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7B5A030FD9F419AD1732ED3 /* EnglishPrefix.swift */; };
 		777F90BAD79D19F37AB68DC8 /* Completions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23018F244F02631D0297641F /* Completions.swift */; };
 		EA290979DFA6445BB39DB7FE /* LearnedWords.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AD126C42AE14DAB89518A29 /* LearnedWords.swift */; };
 		86E2FE1668C5C9F1C1B8A440 /* Keyboard.appex in Embed Keyboard Extension */ = {isa = PBXBuildFile; fileRef = 2AA3D9F4716B12774721E86E /* Keyboard.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -133,6 +135,8 @@
 		B6B1EBB99ACD445786DE6E9B /* BurmeseWords-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 3728CB7F4C444193BEBF3C99 /* BurmeseWords-LICENSE.txt */; };
 		A92C40000000000000000001 /* RegionalWords-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = A92C40000000000000000000 /* RegionalWords-LICENSE.txt */; };
 		B23000000000000000000004 /* EnglishNextWords.tsv in Resources */ = {isa = PBXBuildFile; fileRef = B23000000000000000000005 /* EnglishNextWords.tsv */; };
+		BE75AE4F995F4816852CA554 /* EmojiSuggestions.tsv in Resources */ = {isa = PBXBuildFile; fileRef = BE75AE4F995F4816852CA555 /* EmojiSuggestions.tsv */; };
+		E7B5A030FD9F419AD1732ED4 /* EnglishSpelling.txt in Resources */ = {isa = PBXBuildFile; fileRef = E7B5A030FD9F419AD1732ED5 /* EnglishSpelling.txt */; };
 		1D7BDDCC4EE94BFDBFCD8CBF /* BurmeseWords.txt in Resources */ = {isa = PBXBuildFile; fileRef = B43471751BD84EC694A00C3B /* BurmeseWords.txt */; };
 		B23000000000000000000010 /* BurmeseNextWords.tsv in Resources */ = {isa = PBXBuildFile; fileRef = B23000000000000000000020 /* BurmeseNextWords.tsv */; };
 		B23000000000000000000011 /* BurmeseRanked.txt in Resources */ = {isa = PBXBuildFile; fileRef = B23000000000000000000021 /* BurmeseRanked.txt */; };
@@ -362,6 +366,7 @@
 		1FA6FA22C147B663FBCDFDD9 /* KeyButton.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KeyButton.swift; sourceTree = "<group>"; };
 		B25000000000000000000002 /* SuggestionButton.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SuggestionButton.swift; sourceTree = "<group>"; };
 		B23000000000000000000003 /* NextWords.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NextWords.swift; sourceTree = "<group>"; };
+		E7B5A030FD9F419AD1732ED3 /* EnglishPrefix.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EnglishPrefix.swift; sourceTree = "<group>"; };
 		23018F244F02631D0297641F /* Completions.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Completions.swift; sourceTree = "<group>"; };
 		4AD126C42AE14DAB89518A29 /* LearnedWords.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LearnedWords.swift; sourceTree = "<group>"; };
 		2AA3D9F4716B12774721E86E /* Keyboard.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = Keyboard.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -382,6 +387,8 @@
 		3728CB7F4C444193BEBF3C99 /* BurmeseWords-LICENSE.txt */ = {isa = PBXFileReference; includeInIndex = 1; path = "../../Core/Resources/BurmeseWords-LICENSE.txt"; sourceTree = "<group>"; };
 		A92C40000000000000000000 /* RegionalWords-LICENSE.txt */ = {isa = PBXFileReference; includeInIndex = 1; path = "../../Core/Resources/RegionalWords-LICENSE.txt"; sourceTree = "<group>"; };
 		B23000000000000000000005 /* EnglishNextWords.tsv */ = {isa = PBXFileReference; includeInIndex = 1; path = ../../Core/Resources/EnglishNextWords.tsv; sourceTree = "<group>"; };
+		BE75AE4F995F4816852CA555 /* EmojiSuggestions.tsv */ = {isa = PBXFileReference; includeInIndex = 1; path = ../../Core/Resources/EmojiSuggestions.tsv; sourceTree = "<group>"; };
+		E7B5A030FD9F419AD1732ED5 /* EnglishSpelling.txt */ = {isa = PBXFileReference; includeInIndex = 1; path = ../../Core/Resources/EnglishSpelling.txt; sourceTree = "<group>"; };
 		B43471751BD84EC694A00C3B /* BurmeseWords.txt */ = {isa = PBXFileReference; includeInIndex = 1; path = ../../Core/Resources/BurmeseWords.txt; sourceTree = "<group>"; };
 		B23000000000000000000020 /* BurmeseNextWords.tsv */ = {isa = PBXFileReference; includeInIndex = 1; path = ../../Core/Resources/BurmeseNextWords.tsv; sourceTree = "<group>"; };
 		B23000000000000000000021 /* BurmeseRanked.txt */ = {isa = PBXFileReference; includeInIndex = 1; path = ../../Core/Resources/BurmeseRanked.txt; sourceTree = "<group>"; };
@@ -527,6 +534,8 @@
 				3728CB7F4C444193BEBF3C99 /* BurmeseWords-LICENSE.txt */,
 				A92C40000000000000000000 /* RegionalWords-LICENSE.txt */,
 				B23000000000000000000005 /* EnglishNextWords.tsv */,
+				BE75AE4F995F4816852CA555 /* EmojiSuggestions.tsv */,
+				E7B5A030FD9F419AD1732ED5 /* EnglishSpelling.txt */,
 				B43471751BD84EC694A00C3B /* BurmeseWords.txt */,
 				B23000000000000000000020 /* BurmeseNextWords.tsv */,
 				B23000000000000000000021 /* BurmeseRanked.txt */,
@@ -626,6 +635,7 @@
 				E03C7204A53E5071D4E7037F /* BurmeseComposition.swift */,
                 EAA000000000000000000002 /* EmojiCatalog.swift */,
 				B23000000000000000000003 /* NextWords.swift */,
+				E7B5A030FD9F419AD1732ED3 /* EnglishPrefix.swift */,
 				23018F244F02631D0297641F /* Completions.swift */,
 				B18000000000000000000002 /* TextReplacements.swift */,
 				B9AC00000000000000000002 /* AddressSuggestions.swift */,
@@ -941,6 +951,8 @@
 				B6B1EBB99ACD445786DE6E9B /* BurmeseWords-LICENSE.txt in Resources */,
 				A92C40000000000000000001 /* RegionalWords-LICENSE.txt in Resources */,
 				B23000000000000000000004 /* EnglishNextWords.tsv in Resources */,
+				BE75AE4F995F4816852CA554 /* EmojiSuggestions.tsv in Resources */,
+				E7B5A030FD9F419AD1732ED4 /* EnglishSpelling.txt in Resources */,
 				1D7BDDCC4EE94BFDBFCD8CBF /* BurmeseWords.txt in Resources */,
 				B23000000000000000000010 /* BurmeseNextWords.tsv in Resources */,
 				B23000000000000000000011 /* BurmeseRanked.txt in Resources */,
@@ -1057,6 +1069,7 @@
 				B2F000000000000000000003 /* MyanmarTypography.swift in Sources */,
 				B16000000000000000000005 /* BurmeseComposition.swift in Sources */,
 				B23000000000000000000001 /* NextWords.swift in Sources */,
+				E7B5A030FD9F419AD1732ED1 /* EnglishPrefix.swift in Sources */,
 				B16000000000000000000006 /* Completions.swift in Sources */,
 				B18000000000000000000003 /* TextReplacements.swift in Sources */,
 				B9AC00000000000000000003 /* AddressSuggestions.swift in Sources */,
@@ -1179,6 +1192,7 @@
 				B1900000000000000000000B /* GuideTextView.swift in Sources */,
 				D24B1F89DF7858278209C620 /* BurmeseComposition.swift in Sources */,
 				B23000000000000000000002 /* NextWords.swift in Sources */,
+				E7B5A030FD9F419AD1732ED2 /* EnglishPrefix.swift in Sources */,
 				777F90BAD79D19F37AB68DC8 /* Completions.swift in Sources */,
 				B18000000000000000000001 /* TextReplacements.swift in Sources */,
 				B9AC00000000000000000001 /* AddressSuggestions.swift in Sources */,
@@ -1354,7 +1368,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 45;
+				CURRENT_PROJECT_VERSION = 46;
 				CODE_SIGN_ENTITLEMENTS = Shared/MBoard.entitlements;
 				INFOPLIST_FILE = Keyboard/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks";
@@ -1366,7 +1380,7 @@
 				FRAMEWORK_SEARCH_PATHS = ("$(inherited)", "$(NARA_RUNTIME)/..");
 				OTHER_LDFLAGS = ("$(inherited)", "-lc++", "-framework", Accelerate, "-framework", WebKit, "$(NARA_RUNTIME)/onnxruntime", "-framework", CoreML, "-framework", JavaScriptCore);
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
-				MARKETING_VERSION = 0.8.7;
+				MARKETING_VERSION = 0.9.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.eimg.mboard.keyboard;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
@@ -1383,12 +1397,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 45;
+				CURRENT_PROJECT_VERSION = 46;
 				CODE_SIGN_ENTITLEMENTS = Shared/MBoard.entitlements;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 0.8.7;
+				MARKETING_VERSION = 0.9.0;
 				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
 				SWIFT_OBJC_BRIDGING_HEADER = VoiceNotes/AppBridge.h;
 				"NARA_RUNTIME[sdk=iphoneos*]" = "$(SRCROOT)/Dictation/Assets/Nara/ios-arm64/onnxruntime.framework";
@@ -1408,10 +1422,10 @@
 			buildSettings = {
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 45;
+				CURRENT_PROJECT_VERSION = 46;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 0.8.7;
+				MARKETING_VERSION = 0.9.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.eimg.mboard.uitests;
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
@@ -1488,13 +1502,13 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 45;
+				CURRENT_PROJECT_VERSION = 46;
 				CODE_SIGN_ENTITLEMENTS = App/MBoard.entitlements;
 				APP_ATTEST_ENVIRONMENT = production;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 0.8.7;
+				MARKETING_VERSION = 0.9.0;
 				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
 				SWIFT_OBJC_BRIDGING_HEADER = VoiceNotes/AppBridge.h;
 				"NARA_RUNTIME[sdk=iphoneos*]" = "$(SRCROOT)/Dictation/Assets/Nara/ios-arm64/onnxruntime.framework";
@@ -1515,10 +1529,10 @@
 			buildSettings = {
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 45;
+				CURRENT_PROJECT_VERSION = 46;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 0.8.7;
+				MARKETING_VERSION = 0.9.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.eimg.mboard.uitests;
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
@@ -1540,7 +1554,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 45;
+				CURRENT_PROJECT_VERSION = 46;
 				CODE_SIGN_ENTITLEMENTS = Shared/MBoard.entitlements;
 				INFOPLIST_FILE = Keyboard/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks";
@@ -1552,7 +1566,7 @@
 				FRAMEWORK_SEARCH_PATHS = ("$(inherited)", "$(NARA_RUNTIME)/..");
 				OTHER_LDFLAGS = ("$(inherited)", "-lc++", "-framework", Accelerate, "-framework", WebKit, "$(NARA_RUNTIME)/onnxruntime", "-framework", CoreML, "-framework", JavaScriptCore);
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
-				MARKETING_VERSION = 0.8.7;
+				MARKETING_VERSION = 0.9.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.eimg.mboard.keyboard;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
@@ -1566,13 +1580,13 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CLANG_ENABLE_OBJC_WEAK = NO;
-				CURRENT_PROJECT_VERSION = 45;
+				CURRENT_PROJECT_VERSION = 46;
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = VoiceNotes/VoiceActivity/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = MBoard;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
-				MARKETING_VERSION = 0.8.7;
+				MARKETING_VERSION = 0.9.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.eimg.mboard.VoiceActivity;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
@@ -1587,13 +1601,13 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CLANG_ENABLE_OBJC_WEAK = NO;
-				CURRENT_PROJECT_VERSION = 45;
+				CURRENT_PROJECT_VERSION = 46;
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = VoiceNotes/VoiceActivity/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = MBoard;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
-				MARKETING_VERSION = 0.8.7;
+				MARKETING_VERSION = 0.9.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.eimg.mboard.VoiceActivity;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;

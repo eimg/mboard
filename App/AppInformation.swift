@@ -98,7 +98,7 @@ struct AppInformation: View {
 
     var closeMenu: (() -> Void)? = nil
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    private let email = "eimg@fairwayweb.com"
+    static let supportEmail = "eimg@fairwayweb.com"
     private let issues = URL(string: "https://github.com/eimg/mboard/issues")!
     @State private var copiedEmail = false
 
@@ -154,6 +154,7 @@ struct AppInformation: View {
                     }
                 }
                 Section {
+                    let email = Self.supportEmail
                     HStack(spacing: 8) {
                         Link(destination: URL(string: "mailto:" + email)!) {
                             Group {

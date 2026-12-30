@@ -373,7 +373,7 @@ class ProSetupTest {
                     override fun checkRegistration(resume: Boolean) = reply
                     override fun testKey(provider: String, key: String, saved: Boolean): JSONObject {
                         if (offline) throw ProError(503)
-                        return JSONObject("""{"catalog":{"provider":"$provider","voices":["a","b","c","d","e","f","g"],"writings":["c"]},"quota":{}}""")
+                        return JSONObject("""{"catalog":{"provider":"$provider","voices":["a","b","c","d","e","f","g"],"writings":["c"],"reasoning":{"c":"minimum"}},"quota":{}}""")
                     }
                 }
             }
@@ -391,7 +391,10 @@ class ProSetupTest {
             views().filterIsInstance<EditText>().single().setText("synthetic")
             button("Test Connection")!!.performClick()
             fun switch() = views().filterIsInstance<Switch>().singleOrNull { it.text == "Use BYOK" }
+            fun reasoning() = views().filterIsInstance<Switch>().single { it.text == "Reasoning" }
             settle { switch()?.isEnabled == true }
+            assertFalse(reasoning().isChecked)
+            reasoning().performClick()
             assertFalse(prefs.personal)
             assertNull(saved)
             val sheet = getLatestDialog()
@@ -421,6 +424,7 @@ class ProSetupTest {
             assertFalse(prefs.flag(Prefs.PRO_ENABLED))
             assertEquals("b", saved!!.getString("voice"))
             assertTrue(saved!!.getBoolean("providerPolicy"))
+            assertTrue(saved!!.getBoolean("reasoning"))
             assertFalse(prefs.data.all.containsValue("synthetic"))
             open()
             val returning = getLatestDialog()
@@ -430,12 +434,18 @@ class ProSetupTest {
                 .single { it.text.startsWith("Voice Model") }
             assertTrue(voiceRow().text.endsWith("B"))
             settle { voiceRow().isEnabled }
+            assertTrue(reasoning().isChecked)
+            val session = prefs.proSession
+            reasoning().performClick()
+            assertNotEquals(session, prefs.proSession)
+            assertFalse(saved!!.getBoolean("reasoning"))
             voiceRow().performClick()
             views().filterIsInstance<android.widget.ListView>().single().performItemClick(null, 2, 2)
             main.idle()
             assertEquals("c", saved!!.getString("voice"))
             assertTrue(prefs.personal && prefs.proEnabled)
-            returning.window!!.decorView.descendants().filterIsInstance<Switch>().single().performClick()
+            returning.window!!.decorView.descendants().filterIsInstance<Switch>()
+                .single { it.text == "Use BYOK" }.performClick()
             settle { !prefs.personal && prefs.proEnabled }
             assertNotNull(saved)
             // An enrolled user who switched Pro off before choosing BYOK must

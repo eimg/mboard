@@ -4,7 +4,9 @@ The current answers cover org.eimg.mboard 0.8.0 (27). The earlier 0.4.2 (11) dec
 
 ## Release review
 
-For 0.8.7 (30), verify default-on local learning and upgrades with an explicit opt-out. Check that English, Burmese and mixed-language associations stay on device and that Forget and Clear remove them. Publish the updated [privacy text](web/privacy.html) with the change.
+For 0.9.0 (31), verify default-on local learning and upgrades with an explicit opt-out. Check that English, Burmese and mixed-language associations stay on device and that Forget and Clear remove them. Publish the updated [privacy text](web/privacy.html) with the change.
+
+Verify that phrase matching for emoji runs offline and disabling recent emoji stops new entries. Check that the BYOK reasoning preference stays with the protected profile. Review the service totals and retention periods against the privacy policy. Check that the statistics database contains no identifiers, request text or audio.
 
 Check that saved emails and hostnames stay local and out of ordinary prose suggestions. Test private fields, disabling remembering and clearing saved entries. Verify the new automatic registration and BYOK paths, the 60-second audio limit and the 10,000-code-point draft limit. Check that Paste & Suggest requires an explicit tap before the clipboard text goes online.
 

@@ -27,6 +27,7 @@ import byok
 import intent
 import refine
 import speech
+import service_stats
 from enrollment import PAUSED, RECOVERY_SEATS, Access, Activation, Grant, digest
 from settings import CONFIG
 from voice_schema import (
@@ -252,6 +253,11 @@ class Ledger:
                 db.execute(
                     "UPDATE unlocked_budget SET amount=amount+? WHERE day=?", (charge - amount, day)
                 )
+        return charge
+
+
+class NoRoute(ValueError):
+    pass
 
 
 class Limit(Exception):
@@ -275,8 +281,10 @@ class InFlight:
         self.running = self.queued = self.peak = self.peak_queue = 0
         self.since = int(time.time())
         self.metrics = Counter()
+        self.history = None
+        self.history_path = None
 
-    async def acquire(self, kid):
+    async def acquire(self, kid, observation=None):
         full = self.slots.locked()
         if self.active.get(kid, 0) >= CONFIG.outstanding_per_client or (
             full and self.queued >= self.backlog
@@ -287,6 +295,8 @@ class InFlight:
         if full:
             self.queued += 1
             self.peak_queue = max(self.peak_queue, self.queued)
+            if observation is not None:
+                observation.queued = self.queued
         acquired = False
         try:
             async with asyncio.timeout(self.wait):
@@ -315,7 +325,20 @@ class InFlight:
         self.slots.release()
 
 
+def sync_totals(state):
+    slots = state.inflight
+    if slots.history_path is None:
+        return
+    try:
+        if slots.history is None:
+            slots.history = service_stats.History(slots.history_path)
+        slots.history.sync(state.ledger, datetime.now(UTC))
+    except sqlite3.Error:
+        slots.metrics["stats_error"] += 1
+
+
 def purge(state):
+    sync_totals(state)
     # A brief database lock must not end the cleanup task. Retry next minute.
     for expire in (lambda: state.ledger.expire(int(time.time())), state.access.expire):
         try:
@@ -343,6 +366,7 @@ async def life(app):
     CONFIG.require_deployment()
     state = app.state
     state.inflight = InFlight()
+    state.inflight.history_path = service_stats.path_for(CONFIG.database)
     state.ledger = Ledger(CONFIG.database)
     state.access = Access(state.ledger.db)
     state.key = (Path(os.environ["CREDENTIALS_DIRECTORY"]) / "openrouter").read_text().strip()
@@ -359,6 +383,7 @@ async def life(app):
                 await asyncio.sleep(60)
                 purge(state)
 
+        sync_totals(state)
         state.ledger.expire(int(time.time()))
         state.access.expire()
         task = asyncio.create_task(cleanup())
@@ -367,6 +392,9 @@ async def life(app):
         finally:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
+            sync_totals(state)
+            if state.inflight.history is not None:
+                state.inflight.history.db.close()
             state.ledger.db.close()
 
 
@@ -401,7 +429,7 @@ async def select_route(state, model):
     await refresh_routes(state)
     allowed = [p for p in ROUTES[model] if (model, p) in state.routes]
     if not allowed:
-        raise ValueError("No eligible route")
+        raise NoRoute("No eligible route")
     return allowed
 
 
@@ -455,12 +483,39 @@ async def key_quota(state, personal):
     return quota
 
 
-async def invoke(state, body, authorized, personal=None, *, pcm_bytes=0):
+async def invoke(state, body, authorized, personal, observation, *, pcm_bytes=0):
+    group = observation.provider(body["model"] == SPEECH_MODEL)
+    started = time.monotonic()
+    observation.values[group + ".attempts"] += 1
+    try:
+        text = await provider_result(state, body, authorized, personal, observation, pcm_bytes)
+    except ClientDisconnect:
+        observation.values[group + ".disconnected"] += 1
+        raise
+    except (Limit, PermissionError, byok.InvalidModel, byok.InvalidKey, byok.Exhausted):
+        observation.values[group + ".denied"] += 1
+        raise
+    except asyncio.CancelledError:
+        # The outer processing deadline cancels the in-progress attempt.
+        observation.values[group + ".cancelled"] += 1
+        raise
+    except Exception as error:
+        reason = "no_route" if isinstance(error, NoRoute) else service_stats.failure(error)
+        observation.reason = reason
+        observation.values[group + "." + reason] += 1
+        raise
+    finally:
+        service_stats.duration(observation.values, group, time.monotonic() - started)
+    observation.values[group + (".success" if text else ".no_speech")] += 1
+    return text
+
+
+async def provider_result(state, body, authorized, personal, observation, pcm_bytes):
     audio = body["model"] == SPEECH_MODEL
     credential = personal.key if personal else state.key
     if personal and personal.providerPolicy:
         text = await byok.invoke(state, body, authorized, personal, audio)
-        return validated_text(text, credential)
+        return validated_text(text, credential, speech_result=audio)
     if personal:
         body["model"] = personal.voice if audio else personal.writing
     routes = await eligible(state, body["model"])
@@ -494,7 +549,12 @@ async def invoke(state, body, authorized, personal=None, *, pcm_bytes=0):
     if personal and resp.get("model", body["model"]) != body["model"]:
         raise ValueError()
     if not personal:
-        state.ledger.settle(reservation, reserve, (resp.get("usage") or {}).get("cost"), kid)
+        charge = state.ledger.settle(reservation, reserve, (resp.get("usage") or {}).get("cost"), kid)
+        if charge is not None:
+            observation.values["reported_micros"] += charge
+            observation.values[observation.provider(audio) + ".reported_micros"] += charge
+        else:
+            observation.values["cost_missing"] += 1
     if audio:
         text = resp["text"]
     else:
@@ -502,10 +562,12 @@ async def invoke(state, body, authorized, personal=None, *, pcm_bytes=0):
         if choice["finish_reason"] != "stop":
             raise ValueError()
         text = choice["message"]["content"]
-    return validated_text(text, credential)
+    return validated_text(text, credential, speech_result=audio)
 
 
-def validated_text(text, credential, *, limit=MAX_DRAFT):
+def validated_text(text, credential, *, limit=MAX_DRAFT, speech_result=False):
+    if speech_result and isinstance(text, str) and len(text) <= limit and not text.strip():
+        return ""
     if (
         not isinstance(text, str)
         or len(text) > limit
@@ -535,7 +597,7 @@ def quick_replies(text, credential):
     return replies
 
 
-async def write(state, data, raw, authorized, personal=None):
+async def write(state, data, raw, authorized, personal, observation):
     for attempt in range(2 if data.op == "intent" else 1):
         if data.op == "intent":
             messages = intent.messages(raw, data.draft, retry=bool(attempt))
@@ -573,10 +635,11 @@ async def write(state, data, raw, authorized, personal=None):
                 "max_tokens": tokens,
                 "reasoning": {"enabled": False},
             },
-            authorized, personal,
+            authorized, personal, observation,
         )
         if data.op != "intent" or not intent.echoes(raw, text, data.draft):
             return text
+    observation.reason = "instruction_echo"
     raise ValueError("Repeated instruction")
 
 
@@ -637,6 +700,7 @@ async def stats(request: Request):
     ).fetchone()
     return {
         "since": slots.since,
+        "history_enabled": slots.history is not None,
         "running": slots.running,
         "waiting": slots.queued,
         "peak": slots.peak,
@@ -691,8 +755,9 @@ async def voice(request: Request):
     counts = request.app.state.inflight.metrics
     route = "activation" if request.url.path == "/v1/activate" else "voice_or_status"
     status = 500
+    observation = service_stats.Observation()
     try:
-        result = await handle(request)
+        result = await handle(request, observation)
         status = getattr(result, "status_code", 200)
         return result
     finally:
@@ -700,6 +765,14 @@ async def voice(request: Request):
         elapsed = time.monotonic() - start
         bucket = next((n for n in (1, 2, 4, 8, 16, 32, 60) if elapsed <= n), "over60")
         counts[f"{route}_seconds_{bucket}"] += 1
+        state = request.app.state
+        if state.inflight.history is not None:
+            observation.finish(route, status, elapsed)
+            try:
+                state.inflight.history.record(state, observation, datetime.now(UTC))
+            except sqlite3.Error:
+                # A report reader or a failed stats disk must not change a paid result.
+                counts["stats_error"] += 1
 
 
 async def read_body(request, access=None):
@@ -719,11 +792,12 @@ async def read_body(request, access=None):
             access.end_upload(source)
 
 
-async def handle(request: Request):
+async def handle(request: Request, observation):
     state = request.app.state
     h = request.headers
     kid = h.get("x-mboard-key", "")
     if PAUSED.exists():
+        observation.reason = "paused"
         return reject(503)
     registering = request.url.path == "/v1/activate"
     if not re.fullmatch("[a-f0-9]{64}", kid):
@@ -768,10 +842,18 @@ async def handle(request: Request):
         )
         if abs(time.time() - stamp) > 90:
             return reject(401)
-    except (ClientDisconnect, TimeoutError):
+    except ClientDisconnect:
+        observation.reason = "upload_disconnect"
+        return reject(408)
+    except TimeoutError:
+        observation.reason = "upload_timeout"
         return reject(408)
     except (ValueError, InvalidSignature):
         return reject(401)
+    # Preserve yesterday's totals before the first request replaces a quota row.
+    history = state.inflight.history
+    if history is not None and history.day != datetime.now(UTC).date().isoformat():
+        sync_totals(state)
     out = {"configured": True, "asr": SPEECH_MODEL, "model": MODEL}
     if registering:
         if activation.op in ("catalog", "personalChallenge", "personalActivate"):
@@ -785,7 +867,8 @@ async def handle(request: Request):
                     return {**out, "catalog": await catalog(state)}
                 code, detail = state.access.personal_register(kid, activation)
                 return {**out, **detail} if code == 200 else reject(code)
-            except Exception:
+            except Exception as error:
+                observation.reason = service_stats.failure(error)
                 return reject(503)
         checking = activation.op in ("check", "resume")
         automatic = activation.automatic
@@ -817,7 +900,8 @@ async def handle(request: Request):
                     return reject(status)
                 out["quota"] = state.ledger.quota(kid, current[1])
             return {**out, **detail} if code == 200 else reject(code)
-        except Exception:  # noqa: BLE001 - Fail closed without logging request or provider data.
+        except Exception as error:
+            observation.reason = "activation_" + service_stats.failure(error)
             return reject(503 if checking or automatic else 403)
     try:
         personal = None
@@ -828,6 +912,11 @@ async def handle(request: Request):
             personal, data = envelope, Payload(op="status")
         elif isinstance(envelope, PersonalRequest):
             personal, data = envelope.personal, envelope.request
+            # Only a signed profile can opt in. The default hint lets upgraded
+            # apps keep the old body until the worker advertises the control.
+            if (personal.providerPolicy and "reasoning" not in personal.model_fields_set
+                    and h.get("x-mboard-reasoning-default") == "off"):
+                personal.reasoning = False
             if not personal.providerPolicy and (personal.voice not in VOICE or personal.writing not in WRITING):
                 return reject(400)
             out.update(asr=personal.voice, model=personal.writing, provider=personal.provider)
@@ -841,6 +930,14 @@ async def handle(request: Request):
         del body
     except ValueError:
         return reject(400)
+
+    if personal:
+        observation.mode = service_stats.PROVIDERS[personal.provider]
+    if data.op == "style":
+        observation.feature = ("quick_reply" if data.style in REPLY_SENDERS else
+                               "translate" if data.style in TRANSLATIONS else "refine")
+    elif data.op in ("dictate", "intent"):
+        observation.feature = data.op
 
     def recovery_event(event):
         if not personal and state.ledger.db.execute(
@@ -872,9 +969,10 @@ async def handle(request: Request):
         if status != 200:
             return reject(401)
         return dict(out, quota=state.ledger.quota(kid, current[1]))
-    if not await state.inflight.acquire(kid):
+    if not await state.inflight.acquire(kid, observation):
         recovery_event("throttle")
         return reject(429)
+    observation.running = state.inflight.running
     try:
         await authorized()
         async with asyncio.timeout(50):
@@ -889,31 +987,40 @@ async def handle(request: Request):
                     options = await catalog(state)
                 await authorized()
                 if testing:
-                    return dict(configured=True, catalog=options, quota=quota)
+                    return dict(configured=True, catalog=byok.client_catalog(options), quota=quota)
                 byok.require_selection(personal, options)
                 return dict(out, quota=quota)
             raw = ""
             if pcm:
                 if not speech.has_signal(pcm):
+                    observation.reason = "silence"
                     return dict(out, raw="", message="No speech recognized.")
                 t = time.monotonic()
                 raw = await invoke(
                     state,
                     {"model": SPEECH_MODEL, "language": "my", "input_audio": speech.wav_data(pcm)},
-                    authorized, personal, pcm_bytes=len(pcm),
+                    authorized, personal, observation, pcm_bytes=len(pcm),
                 )
                 await authorized()
+                if not raw:
+                    observation.reason = "empty_transcript"
+                    return dict(out, raw="", message="No speech recognized.")
                 out.update(raw=raw, speechMS=round((time.monotonic() - t) * 1000))
                 if data.op == "dictate":
                     return dict(out, text=raw)
             t = time.monotonic()
-            text = await write(state, data, raw, authorized, personal)
+            text = await write(state, data, raw, authorized, personal, observation)
             await authorized()
             out["writingMS"] = round((time.monotonic() - t) * 1000)
             if data.style in REPLY_SENDERS:
-                return dict(out, replies=quick_replies(text, personal.key if personal else state.key))
+                try:
+                    return dict(out, replies=quick_replies(text, personal.key if personal else state.key))
+                except ValueError:
+                    observation.reason = "invalid_replies"
+                    return reject(503)
             return dict(out, text=text)
     except ClientDisconnect:
+        observation.reason = "processing_disconnect"
         return reject(408)
     except byok.InvalidModel:
         return reject(406)
@@ -924,7 +1031,8 @@ async def handle(request: Request):
         return reject(402)
     except PermissionError:
         return reject(401)
-    except Exception:  # noqa: BLE001 - Fail closed without logging request or provider data.
+    except Exception as error:
+        observation.reason = observation.reason or service_stats.failure(error)
         return reject(503)
     finally:
         state.inflight.release(kid)
