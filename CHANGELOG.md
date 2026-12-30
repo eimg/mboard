@@ -1,8 +1,6 @@
 # Changelog
 
-## 0.9.0 · iOS build 46 · Android build 31 · In preparation
-
-This replaces the local 0.8.7 candidate (iOS 45, Android 30) and includes its changes.
+## 0.9.0 · iOS build 46 · Android build 31 · Store drafts
 
 - Tap a suggested emoji after a Burmese or English phrase. Emoji search recognizes more everyday expressions and returns to typing when you choose a result or skin tone.
 - English suggestions can finish mistyped words and restore missing spaces, including `good mir` → `good morning` and `hellowrold` → `hello world`. Space keeps your spelling.
@@ -10,6 +8,9 @@ This replaces the local 0.8.7 candidate (iOS 45, Android 30) and includes its ch
 - With your own API key, choose **Reasoning** for supported writing models. It starts off. Gemini model lists recognize more compatible models.
 - Short keyboard notices and more detailed Pro settings messages identify device verification, BYOK model access and balance problems.
 - On iOS, retry temporary Apple verification failures or request an Invite Code by email. Pro now treats a blank transcript as no speech and skips the writing step. The service keeps aggregate usage, performance and cost statistics.
+
+## 0.8.7 · iOS build 45 · Android build 30 · Released
+
 - English and Burmese suggestions now learn the words and phrases you use together on this device. Existing learning opt-outs are preserved.
 - Complete email addresses and websites with a tap. Manage saved addresses separately from learned words. Hold a saved address or hostname to forget it.
 - **Translate** previews the result before changing the field. Pick a different language to translate the original again. Tap **✓** to apply a short edit or review options for a longer draft.
@@ -19,7 +20,7 @@ This replaces the local 0.8.7 candidate (iOS 45, Android 30) and includes its ch
 - Supported devices can activate free Pro without an Invite Code when registration is open. Both apps offer an invitation request if verification fails. Using your own API key no longer requires hardware verification.
 - On Android, use handwriting in Google Keep and other text fields that manage their own suggestions.
 
-## 0.8.6 · iOS build 44 · Android build 29 · Store drafts
+## 0.8.6 · iOS build 44 · Android build 29 · Released
 
 - In **Language Tools → More**, choose **Quick Reply** in Pro for three suggestions. Tap **Auto** to choose who you’re replying to. Review a suggestion before tapping it to insert it. More also contains View Transcript, Restore Original Draft and Clear Preview.
 - **MBoard → Pro** shows your remaining allowance. With **BYOK**, you can use your own OpenRouter, Hugging Face, OpenAI or Google Gemini key and choose voice and writing models. Your provider’s billing and data policies apply.

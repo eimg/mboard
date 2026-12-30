@@ -1,12 +1,14 @@
 # MBoard for Android · Google Play
 
-### Android 0.9.0 · Local candidate, build 31
+### Android 0.9.0 · Production draft, build 31
 
-Build 31 replaces local build 30. All 495 host tests passed, including 458 recorded typing sequences. Debug, release and editor probe lint passed, along with unsigned APK and bundle checks. An Android 15 emulator passed the typing, suggestion, BYOK and external editor checks. The existing Play draft remains separate pending device checks and signing.
+The live release is 0.8.7 (30). All 495 host tests passed, including 458 recorded typing sequences. Debug, release and editor probe lint passed, along with unsigned APK and bundle checks. An Android 15 emulator passed the typing, suggestion, BYOK and external editor checks.
 
-Check the [upgrade and device flows](../DEVICE_CHECKLIST.md), the matching [Pro service](../../server/README.md), invitation fallback and [Data safety worksheet](DATA-SAFETY.md) before submission. The new release notes and gallery are prepared locally.
+The [production draft](https://play.google.com/console/u/0/developers/5114552774148533208/app/4973542312700130372/tracks/4698247139538484072/releases/11/prepare) contains signed bundle 31 and release notes in English and Burmese. The upload certificate matches the previous release. Both listing drafts clarify Pro availability and keep the existing screenshots. The reviewer instructions still cover the optional Invite Code and Suggest Replies. No changes were sent for review.
 
-### Android 0.8.6 · Previous production draft, build 29
+The maintainer completed device testing. The [Pro service](../../server/README.md) is deployed and the reviewer invitation has capacity. The [published privacy policy](https://eimg.github.io/mboard/android/privacy.html) matches the December 30 source. Play showed no outstanding declarations.
+
+### Android 0.8.6 · Released, build 29
 
 All 467 Android host tests passed, including 458 recorded typing sequences. Debug, release and probe lint passed, along with APK checks and verification of the release bundle’s R8 mapping and JNI names. An Android 15 emulator passed typing, BYOK setup and Language Tools smoke checks. The unsigned release APK and bundle match across 45 assets, 14 native libraries and both baseline profiles.
 

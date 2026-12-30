@@ -6,22 +6,21 @@
 | App Store Connect | https://appstoreconnect.apple.com/apps/6839504034/distribution |
 | Bundle ID | com.eimg.mboard |
 | Subtitle | Voice Typing & Translation |
-| Last recorded public version | [0.8.5 (43)](https://apps.apple.com/mm/app/id6839504034), Ready for Sale in App Store Connect |
-| Last recorded draft | [0.8.6 (44)](https://appstoreconnect.apple.com/apps/6839504034/distribution/ios/version/inflight), Prepare for Submission |
-| Local candidate | 0.9.0 (46) · In preparation |
+| Last recorded public version | [0.8.7 (45)](https://apps.apple.com/mm/app/id6839504034), Ready for Sale in App Store Connect |
+| Last recorded draft | [0.9.0 (46)](https://appstoreconnect.apple.com/apps/6839504034/distribution/ios/version/inflight), Prepare for Submission |
 | Support | https://github.com/eimg/mboard/blob/main/SUPPORT.md |
 | Privacy policy | https://github.com/eimg/mboard/blob/main/PRIVACY.md |
 | App Privacy | [Published responses](https://appstoreconnect.apple.com/apps/6839504034/distribution/privacy), updated December 24, 2026. No tracking. |
 
 Follow the [store copy guide](CONTRIBUTING.md#store-copy) when revising the listing or review notes.
 
-## Local candidate · 0.9.0 (46)
+## Draft · 0.9.0 (46)
 
-Build 46 replaces the local 0.8.7 (45) candidate. The unsigned Release build reports 0.9.0 (46) for the app, keyboard and Live Activity. All 266 Swift package tests passed with the four local voice packs. Simulator checks covered English completions, emoji suggestions, Pro setup with simulated verification, WebKit dictation and recording across tab changes.
+The signed archive reports 0.9.0 (46) for the app, keyboard and Live Activity. All 266 Swift package tests passed with the four local voice packs. Simulator checks covered English completions, emoji suggestions, Pro setup with simulated verification, WebKit dictation and recording across tab changes.
 
-Check upgrades from builds 43, 44 and 45, including learned-word opt-outs, keyboard shortcuts, Pro access and saved recordings. Verify the [matching service](server/README.md) and invitation fallback before review. Recheck the archive privacy report, device behavior and distribution signing before upload.
+Apple processed build 46 as valid and it is attached to the draft. All eight screenshot checksums and the 22 archived privacy manifests match 0.8.7. The maintainer completed device testing. The [Pro service](server/README.md) is deployed and the reviewer invitation has capacity. The draft has not been submitted.
 
-## Previous draft · 0.8.6 (44)
+## Released · 0.8.6 (44)
 
 The signed archive contains 0.8.6 (44) for the app, keyboard and Live Activity. Apple processed build 44 as valid and it is attached to the draft. All 257 Swift package tests passed with the four local voice packs. Simulator checks covered Quick Reply, Burmese text at larger sizes, BYOK setup, draft recovery, WebKit capture, offline recognition and interrupted recordings. On the iPhone simulator, the original BF16 model and the unpacked `translation-v1` release both matched all 12 [reference translations](UITests/reference.jsonl) and passed the separate memory recovery, retry and input-limit checks.
 
@@ -109,9 +108,7 @@ Download handwriting, translation and Read Aloud voices as needed for offline us
 
 - Tap an emoji suggestion after typing in Burmese or English.
 - Fix mistyped English words and missing spaces with a tap.
-- Complete email addresses and websites from the keyboard.
-- Preview translations and switch languages without changing the original draft.
-- Add Suggest Replies to the toolbar and set writing preferences for each Pro tool.
+- Get clearer guidance when Pro registration or a model connection fails.
 
 ## What’s New in 0.8.6
 
