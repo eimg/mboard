@@ -190,7 +190,7 @@ For Rawang and Parauk Wa entry on the English keyboard, `LayoutsTest` covers bot
 
 Run `KeyboardTest.offlineSpeechNeedsATapAndLateRepliesCannotInsertTwice` to check that an offline result reappears after expanding the toolbar, waits for a tap and ignores a late Pro reply.
 
-Run `KeyboardTest.narrowSuggestionsKeepTheLiteralAndRestoreThreeAtFullWidth` for shared sizing, separation and the quoted spelling during resizing. Use `KeyboardTest.tabletSuggestionsShareTheToolbarAndSurviveNarrowing` for the shortcut layout and `KeyboardTest.newCopiesReplaceSuggestionsAndExpandedToolsWithoutChangingTheDraft` for stable menu and mic positions, dismissal across panel visits, and suggestions resuming on the next key after Undo.
+Run `KeyboardTest.narrowSuggestionsKeepTheLiteralAndRestoreThreeAtFullWidth` for shared sizing, separation and the quoted spelling during resizing. Use `KeyboardTest.tabletSuggestionsShareTheToolbarAndSurviveNarrowing` for the shortcut layout and `KeyboardTest.newCopiesReplaceSuggestionsAndExpandedToolsWithoutChangingTheDraft` for stable menu and mic positions, dismissal across panel visits, and suggestions resuming on the next key after Undo. Run `KeyboardTest.hostPasteAndEditorActionsKeepShortcutsUntilTyping` and `bash ci/smoke.sh editing` on the disposable emulator to check host Paste, Text editing and the next typed key.
 
 The dictionary tests replay [shared suggestion examples](app/src/test/resources/Suggestions.tsv) with empty history. In the full MBoard checkout, run `python3 Scripts/check-suggestions.py` from the repository root after building both test projects to compare ordered titles and insertions with iOS. The standalone Android tests work without Swift.
 

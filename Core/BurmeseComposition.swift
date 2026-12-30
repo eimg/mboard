@@ -459,6 +459,14 @@ struct HostContext: Equatable {
         return a.utf8.elementsEqual(b.utf8)
     }
 
+    func isHostEdit(after prior: Self) -> Bool {
+        guard document != nil, document == prior.document, selection?.isEmpty != false,
+              self != prior else { return false }
+        let previous = (prior.before ?? "") + (prior.selection ?? "") + (prior.after ?? "")
+        let current = (before ?? "") + (after ?? "")
+        return !previous.utf8.elementsEqual(current.utf8)
+    }
+
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.document == rhs.document && sameText(lhs.selection, rhs.selection)
             && sameText(lhs.before, rhs.before) && sameText(lhs.after, rhs.after)

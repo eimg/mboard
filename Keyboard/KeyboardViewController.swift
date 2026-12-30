@@ -442,6 +442,7 @@ final class KeyboardViewController: UIInputViewController {
         let capitalizePrediction: Bool
     }
     private var suggestionRequest: SuggestionRequest?
+    private var lastSuggestionContext: HostContext?
     private var dismissedSuggestionsAt: HostContext?
     // UIKit can expose only the first letter after a sentence boundary, then
     // report an empty field when that letter is deleted. Never infer draft text.
@@ -1072,6 +1073,7 @@ final class KeyboardViewController: UIInputViewController {
         closeEmoji()
         finishComposition()
         cancelGestures()
+        lastSuggestionContext = nil
         dismissedSuggestionsAt = nil
         clearSuggestions()
         updateToolbarLayout()
@@ -1451,7 +1453,7 @@ final class KeyboardViewController: UIInputViewController {
             doubleSpace = DoubleSpaceShortcut()
             if let text { textDocumentProxy.insertText(text) }
             else { textDocumentProxy.deleteBackward() }
-            didType()
+            didType(explicitEdit: true)
             if dismissAfterSearch { dismissKeyboard() }
         }, close: { [weak self] in self?.closeTool() })
         presentTool(panel, document: document)
@@ -2805,7 +2807,7 @@ final class KeyboardViewController: UIInputViewController {
         let insertion = addSpace ? " " + value : value
         guard let edit = capitalizePronoun(before: insertion, at: context) else { return }
         insertAndObserve(insertion, at: edit.context, originalSpelling: edit.original)
-        didType(key: (insertion, edit.context))
+        didType(explicitEdit: isInsertingEmoji, key: (insertion, edit.context))
     }
 
     private var learnsEnglish: Bool { learnsWords && language == .english }
@@ -2887,8 +2889,12 @@ final class KeyboardViewController: UIInputViewController {
         let raw = HostContext(textDocumentProxy)
         let context = editor.contextForSuggestions(raw)
         // Keep the toolbar through Undo, panel dismissal and late host callbacks.
-        if explicitEdit { clearSuggestions() }
-        dismissedSuggestionsAt = explicitEdit ? context : nil
+        if explicitEdit {
+            clearSuggestions()
+            dismissedSuggestionsAt = context
+        } else if !isSearchingEmoji {
+            dismissedSuggestionsAt = nil
+        }
         clippedDraftCaret = nil
         if let (value, prior) = key, prior.document == raw.document, prior.selection?.isEmpty != false,
            prior.before?.last?.isPunctuation == true, prior.after?.isEmpty != false, permitsLocalTextActions {
@@ -2944,6 +2950,7 @@ final class KeyboardViewController: UIInputViewController {
         caseChoice = nil
         let lostPrefix = clippedDraftCaret?.matchesWorkspace(before) == true
         editor.backspace(in: editHost)
+        if emojiPicker != nil, before != editHost.context { dismissedSuggestionsAt = suggestionContext }
         clippedDraftCaret = lostPrefix ? HostContext(document: before.document, before: nil, after: nil, selection: nil) : nil
         updateReturnAvailability()
         caseChoice = lastChoice?.afterBackspace(from: before, in: editHost)
@@ -3407,13 +3414,13 @@ final class KeyboardViewController: UIInputViewController {
         defer { updateToolbarLayout() }
         guard translationCaretTask == nil else { return }
         let field = textDocumentProxy.addressField
+        lastSuggestionContext = field == nil ? nil : (observedContext ?? suggestionContext)
         if let dismissedSuggestionsAt {
-            if field != nil, dismissedSuggestionsAt.matchesWorkspace(observedContext ?? suggestionContext) { return }
+            if let context = lastSuggestionContext, dismissedSuggestionsAt.matchesWorkspace(context) { return }
             self.dismissedSuggestionsAt = nil
         }
-        if let field, !textDocumentProxy.personalContact, toolPanel == nil,
+        if let field, let context = lastSuggestionContext, !textDocumentProxy.personalContact, toolPanel == nil,
            translationPanel == nil, speechPreview.isHidden, quickPaste == nil, emojiPicker == nil, !isMovingCursor {
-            let context = observedContext ?? suggestionContext
             if let query = AddressQuery(before: context.before ?? "", field: field) {
                 typingHistory = TypingHistory()
                 deferredSpace = DeferredEnglishSpace()
@@ -3426,7 +3433,7 @@ final class KeyboardViewController: UIInputViewController {
                 return
             }
         }
-        guard field == .prose else {
+        guard field == .prose, let context = lastSuggestionContext else {
             typingHistory = TypingHistory()
             deferredSpace = DeferredEnglishSpace()
             clearSuggestions()
@@ -3437,7 +3444,6 @@ final class KeyboardViewController: UIInputViewController {
             clearSuggestions()
             return
         }
-        let context = observedContext ?? suggestionContext
         let mode = language
         let allCaps = (capsLockDocument != nil && capsLockDocument == context.document)
             || (capitalizationStyle != .off && textDocumentProxy.autocapitalizationType == .allCharacters)
@@ -3660,6 +3666,18 @@ final class KeyboardViewController: UIInputViewController {
            clippedDraftCaret.document != context.document || context.selection?.isEmpty == false ||
            context.after?.isEmpty == false || clippedDraftCaret.before == nil {
             self.clippedDraftCaret = nil
+        }
+        // Host Paste, Cut, Undo and Redo bypass didType. Compare the visible
+        // text across the caret so selecting or moving alone still predicts.
+        if translationCaretTask == nil, automaticUndoTask == nil, !isMovingCursor,
+           let prior = lastSuggestionContext, textDocumentProxy.addressField != nil {
+            let current = editor.contextForSuggestions(context)
+            if current.isHostEdit(after: prior) {
+                clearSuggestions()
+                dismissedSuggestionsAt = current
+                // A Cut creates a new clip that should still be offered.
+                if !(prior.before ?? "").utf8.starts(with: (current.before ?? "").utf8) { dismissQuickPaste() }
+            }
         }
         if context.document != fieldDocument { finishAddress() }
         if translationCaretTask != nil, context.document != fieldDocument { clearTranslation() }

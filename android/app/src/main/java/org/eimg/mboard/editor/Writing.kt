@@ -7,11 +7,13 @@ import org.eimg.mboard.engine.*
 import org.eimg.mboard.engine.VerifiedEdits.Result.*
 import org.eimg.mboard.ui.Prefs
 
+private const val SUGGESTION_RADIUS = 320
+
 /** Only constructed for eligible text input. Retain no content beyond this field. */
 internal class Writing(
     private val context: Context, private val prefs: Prefs, private val editor: AndroidEditor,
     private val edits: VerifiedEdits, private val session: Session,
-    private val rules: FieldRules, private val redraw: () -> Unit
+    private val rules: FieldRules, private val redraw: () -> Unit, private val dismissPaste: () -> Unit
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val dictionaryOnly = !rules.assist
@@ -66,6 +68,29 @@ internal class Writing(
     private var offers: List<Candidate> = emptyList()
     private var shownAt: Window? = null
     private var dismissedAt: Window? = null
+    private var observed: Window? = null
+
+    // The host edit menu bypasses the keyboard. Compare only the overlap of
+    // the two bounded windows, including any previously selected text.
+    private fun hostChanged(before: Window, now: Window): Boolean {
+        if (!now.collapsed || before.epoch != now.epoch || before.matches(now)) return false
+        val old = before.left + before.selected + before.right
+        val new = now.left + now.right
+        val offset = now.position - now.left.length - (before.position - before.left.length)
+        val i = maxOf(0, offset)
+        val j = maxOf(0, -offset)
+        val overlap = minOf(old.length - i, new.length - j)
+        if (overlap > 0 && !old.regionMatches(i, new, j, overlap)) return true
+        // At the end, even a paste of repeated characters changes the length.
+        return before.right.length < SUGGESTION_RADIUS && now.right.length < SUGGESTION_RADIUS &&
+            before.position + before.selected.length + before.right.length != now.position + now.right.length
+    }
+
+    fun typing() {
+        observed = null
+        dismissedAt = null
+    }
+
     var insertedGap = false
         private set
     private var expanded = false
@@ -125,10 +150,10 @@ internal class Writing(
     }
 
     fun addressKey(value: String) {
-        val before = if (prefs.addressSuggestions && prefs.rememberAddresses) editor.readForExplicitEdit(320) else null
+        val before = if (prefs.addressSuggestions && prefs.rememberAddresses) editor.readForExplicitEdit(SUGGESTION_RADIUS) else null
         if (editor.epoch != epoch) return
         session.commitLiteral(value)
-        if (before != null && editor.epoch == epoch) addresses.inserted(before, value, editor.readForExplicitEdit(320))
+        if (before != null && editor.epoch == epoch) addresses.inserted(before, value, editor.readForExplicitEdit(SUGGESTION_RADIUS))
         else addresses.cancel()
     }
 
@@ -143,23 +168,32 @@ internal class Writing(
         }
     }
 
+    private val enabled get() = when {
+        rules.addressField -> prefs.addressSuggestions
+        rules.sensitive || rules.nameOrAddress -> prefs.suggest
+        else -> prefs.suggest || prefs.addressSuggestions
+    }
+
     private fun suggestionWindow() = when {
-        rules.addressField -> editor.readForExplicitEdit(320)
+        rules.addressField -> editor.readForExplicitEdit(SUGGESTION_RADIUS)
         rules.sensitive -> Window(epoch, privateToken.length, privateToken, "")
-        else -> editor.read(320)
+        else -> editor.read(SUGGESTION_RADIUS)
     }
 
     // Bind dismissal to the result of this edit, never to the old candidate row.
     fun afterExplicitEdit() {
         invalidate()
-        dismissedAt = if (prefs.addressSuggestions || prefs.suggest && rules.canSuggest) suggestionWindow() else null
+        dismissedAt = if (enabled) suggestionWindow() else null
+        observed = dismissedAt
     }
 
     fun request(my: Boolean, shift: Shift, letters: Boolean) {
         // Leave the row in place during debounce, but revoke every old tap immediately.
         invalidate(keepLabels = prefs.suggest && !rules.addressField && !rules.sensitive)
-        if (!prefs.addressSuggestions && (rules.addressField || !prefs.suggest)) return
-        if (!prefs.suggest && (rules.sensitive || rules.nameOrAddress)) return
+        if (!enabled) {
+            observed = null
+            return
+        }
         val id = revision
         // Held Delete repeats every 68 ms. Wait through repeats and their
         // selection callbacks so intermediate prefixes never flash on screen.
@@ -168,6 +202,17 @@ internal class Writing(
             deleting = false
             val at = suggestionWindow()
             if (revision != id) return@postDelayed
+            val prior = observed
+            observed = at
+            if (!rules.sensitive && prior != null && at != null && hostChanged(prior, at)) {
+                // Select All and Paste may be delivered as a single callback,
+                // even if the pasted text is shorter than the original.
+                if (at.position > prior.position || !prior.left.startsWith(at.left)) dismissPaste()
+                dismissedAt = at
+                offers = emptyList()
+                redraw()
+                return@postDelayed
+            }
             if (dismissedAt?.matches(at) == true) return@postDelayed
             dismissedAt = null
             if (at == null || !at.collapsed || at.left.isEmpty() || dictionaryOnly && at.left.endsWith('=') ||
@@ -197,7 +242,7 @@ internal class Writing(
     // Remove stale labels without resetting composition or spacing history.
     fun hideCandidates(dismiss: Boolean = false) {
         // Opening a tool clears the lookup. Keep the user's dismissal for this caret.
-        if (dismiss) dismissedAt = shownAt ?: editor.read(320)
+        if (dismiss) dismissedAt = shownAt ?: editor.read(SUGGESTION_RADIUS)
         invalidate()
     }
 
@@ -224,7 +269,7 @@ internal class Writing(
             clear()
             return edits.apply(actual, candidate.before, candidate.input, explicitText = true, remember = false) == VERIFIED
         }
-        if (!at.matches(editor.read(320))) return false
+        if (!at.matches(editor.read(SUGGESTION_RADIUS))) return false
         val wasShortcut = offers.any { it.kind == Offer.SHORTCUT }
         val next = candidate.kind == Offer.NEXT
         val word = if (candidate.keep) candidate.input else candidate.title

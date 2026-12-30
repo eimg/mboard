@@ -1431,6 +1431,12 @@ final class HostEditingTests: XCTestCase {
         }
         let hello = Completion(title: "hello", suffix: "lo")
         let prefix = context("say hel", "!")
+        XCTAssertTrue(prefix.isHostEdit(after: context("say ", "!")))
+        XCTAssertTrue(prefix.isHostEdit(after: context("say ", "!", "hey")))
+        XCTAssertTrue(prefix.isHostEdit(after: context("say hello", "!")))
+        XCTAssertFalse(prefix.isHostEdit(after: context("say ", "hel!")))
+        XCTAssertFalse(prefix.isHostEdit(after: context("say ", "!", "hel")))
+        XCTAssertFalse(prefix.isHostEdit(after: HostContext(document: UUID(), before: "hi", after: nil, selection: nil)))
         XCTAssertTrue(hello.confirmed(from: prefix, to: context("ello", "!")))
         XCTAssertFalse(hello.confirmed(from: prefix, to: prefix))
         XCTAssertFalse(hello.confirmed(from: prefix, to: context("odd hello", "!")))

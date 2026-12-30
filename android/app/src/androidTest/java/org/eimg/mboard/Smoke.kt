@@ -1345,6 +1345,26 @@ class Smoke : Instrumentation() {
                         expect("one two\nabc xyz")
                         tap("Back to keyboard")
                     }
+                    // Exercise the app's own Paste command, bypassing the IME.
+                    tap("Switch to English")
+                    runOnMainSync {
+                        activity.getSystemService(ClipboardManager::class.java)
+                            .setPrimaryClip(ClipData.newPlainText("test", "Hel"))
+                        activity.field.selectAll()
+                        check(activity.field.onTextContextMenuItem(android.R.id.paste))
+                    }
+                    expect("Hel")
+                    fun onToolbar(label: String) = uiAutomation.windows.firstOrNull {
+                        it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD
+                    }?.root?.findAccessibilityNodeInfosByText(label)?.any { it.contentDescription == label } == true
+                    awaitResult("Restore shortcuts after host Paste", {
+                        "paste=${onToolbar("Quick Paste")} completion=${onToolbar("Hello")}"
+                    }) { onToolbar("Language Tools") }
+                    SystemClock.sleep(350) // Let delayed suggestions and clipboard notifications arrive.
+                    check(onToolbar("Language Tools") && !onToolbar("Hello"))
+                    tap("l")
+                    expect("Hell")
+                    awaitResult("Resume predictions after host Paste") { onToolbar("Hello") }
                     return@runCatching
                 }
                 if (suite == "assist") {

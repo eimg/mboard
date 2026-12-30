@@ -3175,6 +3175,59 @@ class KeyboardTest {
         assertEquals("", url.text.toString())
     }
 
+    @Test fun hostPasteAndEditorActionsKeepShortcutsUntilTyping() {
+        val clipboard = historyClipboard()
+        prefs.myanmar = false
+        val field = start()
+        fun settle() {
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(200, java.util.concurrent.TimeUnit.MILLISECONDS)
+            learnedWords()
+        }
+        fun checkToolbar() {
+            settle()
+            assertTrue(has("Language Tools"))
+            assertFalse(has("Quick Paste"))
+            assertFalse(has("Hello"))
+        }
+        settle()
+        clipboard.setPrimaryClip(ClipData.newPlainText("test", "Hel"))
+        assertTrue(field.onTextContextMenuItem(android.R.id.paste))
+        assertEquals("Hel", field.text.toString())
+        service.onUpdateSelection(0, 0, 3, 3, -1, -1)
+        checkToolbar()
+        tap("l")
+        awaitSuggestion("Hello")
+        // Selection alone can restore predictions. Replacing a different word
+        // at the same offsets should leave the toolbar available.
+        field.setSelection(0, 4)
+        service.onUpdateSelection(4, 4, 0, 4, -1, -1)
+        settle()
+        field.setSelection(4)
+        service.onUpdateSelection(0, 4, 4, 4, -1, -1)
+        awaitSuggestion("Hello")
+        field.text.replace(0, 4, "Hope")
+        service.onUpdateSelection(4, 4, 4, 4, -1, -1)
+        settle()
+        field.text.replace(0, 4, "Hell")
+        service.onUpdateSelection(4, 4, 4, 4, -1, -1)
+        checkToolbar()
+        field.text.replace(0, 4, "Hel")
+        field.setSelection(3)
+        service.onUpdateSelection(4, 4, 3, 3, -1, -1)
+        checkToolbar()
+        field.setSelection(2)
+        service.onUpdateSelection(3, 3, 2, 2, -1, -1)
+        settle()
+        field.setSelection(3)
+        service.onUpdateSelection(2, 2, 3, 3, -1, -1)
+        awaitSuggestion("Hello")
+
+        clipboard.setPrimaryClip(ClipData.newPlainText("test", "l"))
+        tap("Keyboard tools", "Text editing", "Paste", "Close panel")
+        assertEquals("Hell", field.text.toString())
+        checkToolbar()
+    }
+
     @Test fun newCopiesReplaceSuggestionsAndExpandedToolsWithoutChangingTheDraft() {
         val clipboard = historyClipboard()
         prefs.myanmar = false

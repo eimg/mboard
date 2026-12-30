@@ -247,7 +247,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             }
         }
         quickPaste.watch(rules.canInsertText && prefs.quickPaste)
-        writing = if (rules.canSuggest || rules.addressField) Writing(this, prefs, editor, edits, session, rules, ::toolbar) else null
+        writing = if (rules.canSuggest || rules.addressField) Writing(this, prefs, editor, edits, session, rules, ::toolbar, quickPaste::dismiss) else null
         surface?.let(::configureEmojiRow)
         autoShift()
         render(true)
@@ -268,7 +268,10 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             quickPaste.dismiss()
             val inserted = current() && editor.write(glyph)
             if (current()) {
-                if (inserted) feedback(false)
+                if (inserted) {
+                    writing?.afterExplicitEdit()
+                    feedback(false)
+                }
                 if (shift != Shift.LOCKED) shift = Shift.OFF
                 autoShift()
                 render()
@@ -529,7 +532,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             if (!current() || !editor.usable) false else {
                 feedback(false)
                 quickPaste.dismiss()
-                editor.write(text)
+                editor.write(text).also { if (it && current()) writing?.afterExplicitEdit() }
             }
         }, delete = { repeating ->
             if (!mayDelete(repeating, ::current)) false else {
@@ -561,7 +564,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         lateinit var panel: EmojiPanel
         fun current() = active && emoji === panel && editor.epoch == epoch && !rules.sensitive
         panel = EmojiPanel(this, prefs, my, board.boardHeight, { text ->
-            current() && editor.write(text)
+            current() && editor.write(text).also { if (it && current()) writing?.afterExplicitEdit() }
         }, {
             if (emoji === panel) {
                 board.refreshEmojiRow()
@@ -781,7 +784,16 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             if (!hasSelection && command in listOf(EditCommand.CUT, EditCommand.COPY, EditCommand.DESELECT))
                 return@EditingPad false
             val sent = editor.edit(command, extend, selectionEnd)
-            if (sent) feedback(false)
+            if (sent && active && tray === panel && editor.epoch == epoch) {
+                when (command) {
+                    EditCommand.CUT, EditCommand.PASTE, EditCommand.UNDO, EditCommand.REDO -> {
+                        if (command == EditCommand.PASTE) quickPaste.dismiss()
+                        writing?.afterExplicitEdit()
+                    }
+                    else -> Unit
+                }
+                feedback(false)
+            }
             sent
         }
     }
@@ -1156,6 +1168,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
                 } else null
                 tools += Tool(option.title, weight = share, offer = option.kind, hold = forget) {
                     if (active && writing?.accept(option, my) == true) {
+                        writing?.typing()
                         quickPaste.dismiss()
                         lowerIAt = null
                         spaces.clear()
@@ -1215,7 +1228,10 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         val epoch = editor.epoch
         expandedToolbar = false
         when (key.command) {
-            Command.TYPE, Command.SPACE, Command.ENTER, Command.DELETE -> quickPaste.dismiss()
+            Command.TYPE, Command.SPACE, Command.ENTER, Command.DELETE -> {
+                writing?.typing()
+                quickPaste.dismiss()
+            }
             else -> Unit
         }
         // Even if typing returns to exactly the same context, require an explicit Insert.
@@ -1407,7 +1423,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         val explicitEdit = !edits.onDelete
         if (edits.undo() == VerifiedEdits.Result.VERIFIED) {
             writing?.afterUndo()
-            if (explicitEdit) writing?.afterExplicitEdit()
+            if (explicitEdit) writing?.afterExplicitEdit() else writing?.typing()
         } else {
             surface?.cancelTouch()
             writing?.clear()

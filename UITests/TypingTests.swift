@@ -1552,6 +1552,55 @@ final class TypingTests: XCTestCase {
         XCTAssertEqual(field.value as? String, draft)
     }
 
+    func testHostPasteKeepsShortcutsUntilTyping() throws {
+        #if targetEnvironment(simulator)
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-lastMBoardTab", "keyboard"]
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("English", in: app)
+        let enabled = setMenuChoice("Word Suggestions", enabled: true, in: app)
+        defer { if !enabled { setMenuChoice("Word Suggestions", enabled: false, in: app) } }
+        for key in ["h", "e", "l"] {
+            app.buttons.matching(NSPredicate(format: "identifier =[c] %@", "key." + key)).firstMatch.tap()
+        }
+        let completion = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'completion.'")).firstMatch
+        XCTAssertTrue(completion.waitForExistence(timeout: 4))
+        let draft = try XCTUnwrap(field.value as? String)
+        let start = field.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 18, dy: 24))
+        start.doubleTap()
+        app.menuItems["Cut"].firstMatch.tap()
+        XCTAssertEqual(field.value as? String, "")
+        start.tap()
+        let paste = app.menuItems["Paste"].firstMatch
+        if !paste.waitForExistence(timeout: 2) { start.press(forDuration: 0.7) }
+        paste.tap()
+        XCTAssertEqual(field.value as? String, draft)
+        XCTAssertFalse(completion.waitForExistence(timeout: 0.8))
+        XCTAssertTrue(app.buttons["toolbarTranslate"].isHittable)
+        app.buttons["key.l"].tap()
+        XCTAssertTrue(completion.waitForExistence(timeout: 4))
+        start.doubleTap()
+        paste.tap()
+        XCTAssertEqual(field.value as? String, draft)
+        XCTAssertFalse(completion.waitForExistence(timeout: 0.8))
+        XCTAssertTrue(app.buttons["toolbarTranslate"].isHittable)
+        // An emoji query is local to the picker. It must not resume draft predictions.
+        openEmoji(in: app)
+        app.buttons["emoji.search.query"].tap()
+        app.buttons["key.l"].tap()
+        app.buttons["Back to emoji list"].tap()
+        app.buttons["Back to Keyboard"].tap()
+        XCTAssertEqual(field.value as? String, draft)
+        XCTAssertFalse(completion.waitForExistence(timeout: 0.8))
+        XCTAssertTrue(app.buttons["toolbarTranslate"].isHittable)
+        #else
+        throw XCTSkip("Use synthetic clipboard data on the simulator.")
+        #endif
+    }
+
     func testQuickPasteToolbarAndUndo() throws {
         #if targetEnvironment(simulator)
         continueAfterFailure = false
