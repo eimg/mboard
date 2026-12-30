@@ -4,13 +4,13 @@ import Foundation
 /// setting. Let the app's SDK own its entire cache in the group. The extension
 /// references only the completed pack and uses its own scratch and lock files.
 /// This layout is specific to the pinned SDK. Never parse or redistribute a model.
-struct HandwritingStore {
+struct HandwritingStore: Sendable {
     let group: URL
     let support: URL
     let bundleID: String
 
     private let sdk = "com.google.mlkit.vision.digitalinkrecognition"
-    private let files = FileManager.default
+    private var files: FileManager { .default }
     private var shared: URL { group.appendingPathComponent("Library/Application Support/Handwriting-v1") }
     private var owner: URL { shared.appendingPathComponent("Manager") }
     private var download: URL { owner.appendingPathComponent("Download") }
