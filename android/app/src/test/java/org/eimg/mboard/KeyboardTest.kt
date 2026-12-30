@@ -2004,6 +2004,40 @@ class KeyboardTest {
         assertEquals("Hi", field.text.toString())
     }
 
+    @org.robolectric.annotation.Config(sdk = [26, 35])
+    @Test fun confirmedLetterDoesNotFetchTheDocumentAgainOnAcknowledgement() {
+        prefs.myanmar = false
+        var extracts = 0
+        val field = start(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE, "b".repeat(10_000)) {
+            object : InputConnectionWrapper(it, false) {
+                override fun getSurroundingText(beforeLength: Int, afterLength: Int, flags: Int): SurroundingText? = null
+                override fun getExtractedText(request: ExtractedTextRequest?, flags: Int): android.view.inputmethod.ExtractedText? {
+                    extracts++
+                    return super.getExtractedText(request, flags)
+                }
+            }
+        }
+        for ((mode, letter) in listOf(0 to "b", 2 to "a")) {
+            prefs.set("alternates", mode)
+            val end = field.length()
+            extracts = 0
+            tap(letter)
+            assertEquals(end + 1, field.selectionEnd)
+            service.onUpdateSelection(end, end, end + 1, end + 1, -1, -1)
+            assertTrue("At most one pre-edit and one post-edit extraction", extracts <= 2)
+        }
+        // A cursor move must still use the host's current text.
+        field.setSelection(0)
+        service.onUpdateSelection(field.length(), field.length(), 0, 0, -1, -1)
+        val capital = view.descendants().single { it.contentDescription == "H" }
+        tap("H")
+        assertSame(capital, view.descendants().single { it.contentDescription == "h" })
+        field.setSelection(0)
+        service.onUpdateSelection(1, 1, 0, 0, -1, -1)
+        tap("A")
+        assertTrue(field.text.startsWith("AH"))
+    }
+
     @Test fun rawangHoldsKeepDoubleVLiteralAndDoubleOUnchanged() {
         prefs.myanmar = false
         prefs.set("alternates", 2)
@@ -2414,9 +2448,19 @@ class KeyboardTest {
     @Test fun burmeseSpellingAcrossShiftAndNumberRow() {
         prefs.set("numbers", true)
         val field = start()
-        tap("Shift", "ဉ", "ပ", "မ", "ာ", "Space", "၄", "င", "်", "း", "Space",
+        val ka = view.descendants().single { it.contentDescription == "က" }
+        assertTrue(ka.isLongClickable)
+        tap("Shift")
+        assertSame(ka, view.descendants().single { it.contentDescription == "ဥ" })
+        assertFalse(ka.isLongClickable)
+        tap("ဉ")
+        assertEquals("က", ka.contentDescription)
+        assertTrue(ka.isLongClickable)
+        tap("ပ", "မ", "ာ", "Space", "၄", "င", "်", "း", "Space",
             "၀", "င", "်", "Space", "၂", "ဝ", "၂", "၆")
         assertEquals("ဥပမာ ၎င်း ဝင် ၂၀၂၆", field.text.toString())
+        assertTrue(ka.performLongClick())
+        assertTrue(field.text.endsWith("ဥ"))
     }
 
     @Test fun paliSanskritPreferenceRefreshesAlternateActionsBetweenFields() {
@@ -3385,9 +3429,10 @@ class KeyboardTest {
     fun narrowSuggestionsKeepTheLiteralAndRestoreThreeAtFullWidth() {
         start()
         val titles = listOf("မြန်", "မြန်မာနိုင်ငံတော်", "“မြန်မာနိုင်ငံသား”")
+        var picked: String? = null
         fun display(items: List<String>, literal: Boolean) {
             val choices = items.mapIndexed { i, title ->
-                Tool(title, offer = if (literal && i == items.lastIndex) Offer.KEEP else Offer.WORD)
+                Tool(title, offer = if (literal && i == items.lastIndex) Offer.KEEP else Offer.WORD) { picked = title }
             }
             (view as Keys).toolbar(listOf(Tool("", "Menu", 0f, icon = R.drawable.mboard_mask)) +
                 choices + listOf(Tool("", "Show toolbar", 0f, icon = R.drawable.ic_show_toolbar),
@@ -3408,13 +3453,20 @@ class KeyboardTest {
             for ((a, b) in visible.zipWithNext()) assertTrue(a.paddingRight + b.paddingLeft >= service.dp(10))
         }
         val words = listOf("internationally", "international", "internationalization")
+        val menu = view.descendants().single { it.contentDescription == "Menu" }
+        val oldWord = view.descendants().single { it.contentDescription == titles.first() }
         display(words, literal = false)
         layoutKeyboard(420)
+        assertSame(menu, view.descendants().single { it.contentDescription == "Menu" })
+        oldWord.performClick()
+        assertNull(picked)
         val pair = view.descendants().filterIsInstance<TextView>().filter {
             it.visibility == View.VISIBLE && it.contentDescription in words
         }.toList()
         assertEquals(words.take(2), pair.map { it.contentDescription })
         assertEquals(service.dp(17).toFloat(), pair.first().textSize, 0.1f)
+        pair.first().performClick()
+        assertEquals(words.first(), picked)
     }
 
     @Test

@@ -248,6 +248,8 @@ Release builds enable R8 and resource shrinking. Keep the matching mapping file 
 
 A new environment generates its own debug certificate. Keep app and tests from the same build. No signing key is included in the export. For a quick check in a fresh emulator, install just the app with `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
 
+Run `KeyboardTest.confirmedLetterDoesNotFetchTheDocumentAgainOnAcknowledgement` on API 26 and 35 to check the extraction count in a long note, including with double-tap alternates. Run `KeyboardTest.burmeseSpellingAcrossShiftAndNumberRow` and `KeyboardTest.overlappingFingerReleasesUseCurrentCase` for Shift, holds and two-thumb typing. `KeyboardTest.narrowSuggestionsKeepTheLiteralAndRestoreThreeAtFullWidth` also checks that refreshed suggestions reject stale taps and keep the surrounding controls.
+
 ## Reproduce IME interactions
 
 The scripts require an **unlocked, disposable emulator** with a named serial. They install APKs. Keyboard suites clear MBoard data, enable the software keyboard and select MBoard. Use synthetic data only. Do not target a physical device. The editor probe is a separate package and UID. The scripts check the emulator property in addition to the serial.

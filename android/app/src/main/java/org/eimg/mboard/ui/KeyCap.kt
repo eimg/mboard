@@ -167,13 +167,16 @@ internal class KeyCap(
     }
 
     fun updateLetter(next: Key) {
-        if (held && key != next) cancelTouch()
+        if (key == next) return
+        if (held) cancelTouch()
         if (key.emphasized != next.emphasized) {
             setTextColor(if (next.emphasized) palette.onAccent else palette.ink)
             background = faceBackground(if (next.emphasized) palette.accent else palette.soft)
         }
         if (key.command == Command.SHIFT) icon = symbol(next)
+        val holdsChanged = key.choices.isEmpty() != next.choices.isEmpty()
         key = next
+        if (holdsChanged) bindAlternates()
         if (isPressed) popup.updatePreview(this, next.label)
         legend = keyFace(next.label)
         hint = if (prefs.hints && !privateField) next.choices.firstOrNull()?.let(::keyFace) else null
@@ -245,7 +248,15 @@ internal class KeyCap(
             target.openEmoji()
             true
         }
-        if (key.choices.isNotEmpty()) setOnLongClickListener {
+        if (key.choices.isNotEmpty()) bindAlternates()
+    }
+
+    // Shift can remove all alternates from a Burmese key, then restore them.
+    private fun bindAlternates() {
+        if (key.choices.isEmpty()) {
+            setOnLongClickListener(null)
+            isLongClickable = false
+        } else setOnLongClickListener {
             target.feedback(true)
             target.accept(key, key.choices.first())
             true

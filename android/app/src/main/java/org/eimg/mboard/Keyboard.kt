@@ -107,6 +107,9 @@ internal class Keyboard : InputMethodService(), TouchTarget {
     private var previousTap: Tap? = null
     private var manualLower = false
     private var lowerIAt: Int? = null
+    // One acknowledgement of a letter already checked by autoShift. Never
+    // use this position to authorize an edit or to supply suggestion text.
+    private var confirmedLetterEnd = -1
     private class Tap(val time: Long, val key: Key, val window: Window)
 
     internal var panelPalette: Palette = light
@@ -331,6 +334,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         lastShift = -1000L
         manualLower = false
         lowerIAt = null
+        confirmedLetterEnd = -1
     }
 
     private fun closeField(hiding: Boolean = false): Boolean {
@@ -407,6 +411,10 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd,
             candidatesStart, candidatesEnd)
         if (!active) return
+        val letterAck = confirmedLetterEnd >= 1 && newSelStart == confirmedLetterEnd &&
+            newSelEnd == newSelStart && oldSelStart == newSelStart - 1 && oldSelEnd == oldSelStart &&
+            candidatesStart < 0 && candidatesEnd < 0
+        confirmedLetterEnd = -1
         selectionStart = newSelStart
         selectionEnd = newSelEnd
         replacement?.let {
@@ -442,8 +450,8 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             voiceNotice = null
             expandedToolbar = false
         }
-        val checkCaps = changed && !my && prefs.caps != Caps.OFF && rules.capitals != CapitalRequest.NONE && shift != Shift.LOCKED &&
-            shift != Shift.ONCE && layer == Layer.LETTERS
+        val checkCaps = changed && !letterAck && !my && prefs.caps != Caps.OFF &&
+            rules.capitals != CapitalRequest.NONE && shift != Shift.LOCKED && shift != Shift.ONCE && layer == Layer.LETTERS
         val disputed = session.composing &&
             !session.confirms(newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         val epoch = editor.epoch
@@ -458,7 +466,8 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             val next = if (shouldCapitalize(live)) Shift.AUTO else Shift.OFF
             if (next != shift) {
                 shift = next
-                render()
+                // Suggestions and the toolbar update once below, after cursorChanged.
+                surface?.render(currentLayout())
             }
         }
         if (newSelStart != newSelEnd) writing?.clear()
@@ -483,14 +492,31 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         return Typing.upper(context, rules.capitals, prefs.caps)
     }
 
-    private fun autoShift() {
+    private fun autoShift(typed: String? = null) {
+        confirmedLetterEnd = -1
         if (my || shift == Shift.LOCKED || layer != Layer.LETTERS) return
-        shift = if (!manualLower && prefs.caps != Caps.OFF && rules.capitals != CapitalRequest.NONE &&
-            shouldCapitalize(editor.read(128))) Shift.AUTO else Shift.OFF
+        if (manualLower || prefs.caps == Caps.OFF || rules.capitals == CapitalRequest.NONE) {
+            shift = Shift.OFF
+            return
+        }
+        val epoch = editor.epoch
+        val letter = typed?.singleOrNull()?.takeIf { it.isLatinLetter() }
+        // A verified double-tap candidate already confirms the last letter.
+        // Earlier context cannot affect capitalization immediately after it.
+        val verified = if (letter != null) previousTap?.window else null
+        val at = verified ?: editor.read(128)
+        if (editor.epoch != epoch) return
+        shift = if (shouldCapitalize(at)) Shift.AUTO else Shift.OFF
+        if (letter != null && at?.collapsed == true && at.left.lastOrNull() == letter &&
+            selectionStart == selectionEnd && selectionEnd == at.position - 1 &&
+            !session.composing && session.expectedCaret == at.position) {
+            confirmedLetterEnd = at.position
+        }
     }
 
     private fun currentLayout(): Layout {
-        val decimal = DecimalFormatSymbols.getInstance(Locale.getDefault()).decimalSeparator.toString()
+        val decimal = if (rules.field == Field.NUMBER && rules.decimal)
+            DecimalFormatSymbols.getInstance(Locale.getDefault()).decimalSeparator.toString() else "."
         return Layout(my, layer, shift, rules, prefs.numbers, returnLabel, decimal, languageSwitch,
             prefs.myanmarDigits, prefs.paliSanskrit, regional,
             adjacentLanguage().label)
@@ -1221,6 +1247,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
 
     override fun accept(key: Key, alternate: String?, repeating: Boolean) {
         if (!active || ink != null || emoji != null || tray != null || resizing != null) return
+        confirmedLetterEnd = -1
         if (repeating && hasSelection) {
             surface?.cancelTouch()
             return
@@ -1314,7 +1341,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
                 if (space && layer != Layer.NUMPAD) layer = Layer.LETTERS
                 if (shift != Shift.LOCKED) shift = Shift.OFF
                 manualLower = false
-                autoShift()
+                autoShift(value)
             }
         }
         render()
@@ -1450,6 +1477,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
 
     override fun moveCursor(steps: Int) {
         if (!active || steps == 0 || ink != null || tray != null || resizing != null) return
+        confirmedLetterEnd = -1
         lowerIAt = null
         detachSpeech()
         voiceNotice = null

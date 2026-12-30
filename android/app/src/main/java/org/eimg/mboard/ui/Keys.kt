@@ -425,14 +425,14 @@ internal class Keys(context: Context, private val prefs: Prefs, private val targ
                labelPercent: Int? = null) {
         if (draft == null && labelPercent == null && !force && layout == current && budget == heightLimit) return
         val previous = current
-        // Preserve the second pointer when a sentence capital is consumed.
-        if (draft == null && labelPercent == null && !force && previous != null && !layout.my && !layout.numeric &&
+        // Shift changes legends, not key geometry. Only an overlapping English
+        // letter can safely keep its pointer when the active layer changes.
+        if (draft == null && labelPercent == null && !force && previous != null && !layout.numeric &&
             layout.layer == Layer.LETTERS &&
-            layout == previous.copy(shift = layout.shift) && budget == heightLimit &&
-            caps.any { it.isPressed }) {
+            layout == previous.copy(shift = layout.shift) && budget == heightLimit) {
             val next = layout.rows().flatten()
             if (next.size == caps.size && caps.indices.all { i -> !caps[i].isPressed ||
-                    next[i].label.singleOrNull()?.lowercaseChar()?.let { it in 'a'..'z' } == true }) {
+                    !layout.my && next[i].label.singleOrNull()?.lowercaseChar()?.let { it in 'a'..'z' } == true }) {
                 caps.indices.forEach { i -> caps[i].updateLetter(next[i]) }
                 current = layout
                 return
@@ -552,35 +552,51 @@ internal class Keys(context: Context, private val prefs: Prefs, private val targ
     fun toolbar(tools: List<Tool>) {
         // Keep accessibility focus and avoid reinflating the idle strip for each keystroke.
         // Both recycled and fresh buttons look up the latest action by index.
-        val same = toolColors == palette && this.tools.size == tools.size && tools.indices.all { i ->
+        var wordsChanged = false
+        val sameControls = toolColors == palette && this.tools.size == tools.size && tools.indices.all { i ->
             val a = this.tools[i]
             val b = tools[i]
-            a.caption == b.caption && a.name == b.name && a.icon == b.icon &&
+            val same = a.caption == b.caption && a.name == b.name && a.icon == b.icon &&
                 a.weight == b.weight && a.accent == b.accent && a.copyTime == b.copyTime && a.content === b.content &&
                 a.enabled == b.enabled && a.hold?.name == b.hold?.name && a.offer == b.offer &&
                 a.online == b.online && a.holdOnly == b.holdOnly
+            if (same) return@all true
+            if (!a.word || !b.word || a.weight != b.weight) return@all false
+            wordsChanged = true
+            true
         }
         this.tools = tools
-        if (same) return
+        if (sameControls && !wordsChanged) return
         toolColors = palette
-        hideHint()
-        val token = ++toolbarVersion
-        // Detaching the live microphone disposes its recording. Keep it
-        // mounted while the controls to its left are replaced.
-        val microphone = tools.lastOrNull()?.takeIf { it.weight == 0f }?.content
-            ?.takeIf { it.parent === bar && it === bar.getChildAt(bar.childCount - 1) }
-        if (microphone != null) bar.removeViews(0, bar.childCount - 1) else bar.removeAllViews()
         val words = tools.filter { it.word }
         val suggestions = if (words.isEmpty()) null else SuggestionRow(context, words.last().offer == Offer.KEEP)
+        val microphone = tools.lastOrNull()?.takeIf { it.weight == 0f }?.content
+            ?.takeIf { it.parent === bar && it === bar.getChildAt(bar.childCount - 1) }
+        if (sameControls) {
+            // Each control before the word row occupies one child. Replace
+            // just that row so stale taps keep their detached targets.
+            val index = tools.indexOfFirst { it.word }
+            val params = bar.getChildAt(index).layoutParams
+            bar.removeViewAt(index)
+            bar.addView(suggestions, index, params)
+        } else {
+            hideHint()
+            toolbarVersion++
+            // Detaching the live microphone disposes its recording.
+            if (microphone != null) bar.removeViews(0, bar.childCount - 1) else bar.removeAllViews()
+        }
+        val token = toolbarVersion
         for ((index, tool) in tools.withIndex()) {
+            if (sameControls && !tool.word) continue
             if (tool.content != null) {
                 if (tool.content === microphone) bar.bringChildToFront(tool.content)
                 else if (tool.weight == 0f) bar.addView(tool.content, context.dp(46), -1)
                 else bar.weighted(tool.content, tool.weight, height = -1)
                 continue
             }
+            val wordRow = if (tool.word) suggestions else null
             fun currentTool(): Tool? {
-                if (showingPanel || token != toolbarVersion) return null
+                if (showingPanel || token != toolbarVersion || wordRow != null && wordRow.parent !== bar) return null
                 return this.tools.getOrNull(index)?.takeIf { it.enabled }
             }
             val invoke: () -> Unit = { currentTool()?.takeUnless { it.holdOnly }?.tap?.invoke() }
