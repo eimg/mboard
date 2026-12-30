@@ -289,7 +289,7 @@ class Access:
             return 422, {}
         item = self.challenges.get((kid, "resume"))
         if not item or item[0] <= time.monotonic() or item[1] != data.challenge:
-            return 422, {}
+            return 422, {"reason": "retry_registration"}
         del self.challenges[(kid, "resume")]
         status, verified = await self.android_grant(data, point)
         if status != 200:
@@ -347,7 +347,7 @@ class Access:
             return 200, {"challenge": token, "attest": point not in self.developers and not known}
         item = self.challenges.get(kid)
         if not item or item[0] <= time.monotonic() or item[1:] != (code, data.challenge):
-            return 403, {}
+            return 403, {"reason": "retry_registration"}
         del self.challenges[kid]
         known = self.db.execute("SELECT 1 FROM devices WHERE kid=? AND paired=0", (kid,)).fetchone()
         # Only standard grants can reuse a previous proof. A returning
@@ -375,7 +375,7 @@ class Access:
                 self.enrollments["proof.apple_rejected"] += 1
                 return (422 if automatic else 403), {}
         if PAUSED.exists() or item[0] <= time.monotonic():
-            return 403, {}
+            return 403, {"reason": "retry_registration"}
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
             if automatic:

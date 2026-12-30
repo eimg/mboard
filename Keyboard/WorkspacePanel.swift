@@ -534,7 +534,7 @@ final class WorkspacePanel: KeyboardToolPanel {
         applyMode()
         limitTarget()
         loadLanguages()
-        abort(ProConnection.message(ProConnection.Failure.enrollment))
+        abort(ProConnection.keyboardMessage(ProConnection.Failure.enrollment))
     }
 
     // Leave the switch readable but inactive while working or listening.
@@ -1352,15 +1352,14 @@ final class WorkspacePanel: KeyboardToolPanel {
                 guard let self, !Task.isCancelled else { return }
                 if error as? ProConnection.Failure == .enrollment { endPro(); return }
                 if op == "dictate", valid, ProConnection.permitsSpeechRecovery(error) {
-                    recoverSpeech(ProConnection.message(error))
+                    recoverSpeech(ProConnection.keyboardMessage(error))
                     return
                 }
                 // Spoken instructions must never become dictated text.
-                let busy = error as? ProConnection.Failure == .busy
                 let message = destination != nil && error is URLError
                     ? "အင်တာနက် စစ်ပါ။ Offline ပြောင်းရန် Pro Mode ကို တို့ပါ။"
-                    : ProConnection.message(error)
-                abort(message, retryStyle: busy && valid ? style : nil)
+                    : ProConnection.keyboardMessage(error)
+                abort(message, retryStyle: ProConnection.permitsRetry(error) && valid ? style : nil)
             }
         }
         render(style == Self.quickReply ? "ပြန်စာရေးနေသည်…" : translatingOnline ? "ဘာသာပြန်နေသည်…" : refining ? "စာပြင်နေသည်…" : "ခဏစောင့်ပါ...")

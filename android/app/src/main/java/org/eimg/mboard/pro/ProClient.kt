@@ -17,22 +17,6 @@ import java.security.spec.ECGenParameterSpec
 import java.util.UUID
 import javax.net.ssl.HttpsURLConnection
 
-internal class ProError(val status: Int) : Exception() {
-    val explanation get() = when (status) {
-        401 -> "Pro ကို အတည်မပြုနိုင်ပါ။ ခဏနေမှ ပြန်စမ်းပါ။"
-        403 -> "Invite Code ကို စစ်ဆေးပြီး ပြန်စမ်းပါ။"
-        410 -> "MBoard တွင် Pro ကို ပြန်ဖွင့်ပါ။"
-        406 -> "ဤ Key ဖြင့် ရွေးထားသော Model ကို သုံး၍ မရပါ။ BYOK တွင် ပြန်စစ်ပါ။"
-        424 -> "Provider က API Key ကို လက်မခံပါ။ Key ကို ပြန်စစ်ပါ။"
-        400 -> "API Key နှင့် Model ရွေးချယ်မှုကို စစ်ဆေးပါ။"
-        423 -> "ဤစက်တွင် Pro အသုံးပြုခွင့်ကို ရပ်ဆိုင်းထားပါသည်။"
-        422 -> "ဤစက်မှာ Pro ကို ဖွင့်လို့ မရသေးပါ။ MBoard ကို ဆက်သွယ်နိုင်ပါတယ်။"
-        402 -> "အသုံးပြုမှု ကန့်သတ်ချက် ပြည့်သွားပါပြီ။ နောက်မှ ပြန်စမ်းပါ။"
-        429, 503 -> "လောလောဆယ် မအားသေးပါ။ ခဏနေမှ ပြန်စမ်းပါ။"
-        else -> "MBoard Pro ကို ဆက်သွယ်၍ မရပါ။ အင်တာနက် စစ်ပြီး ပြန်စမ်းပါ။"
-    }
-}
-
 internal open class ProClient(private val context: Context?) {
     constructor() : this(null)
 
@@ -54,7 +38,7 @@ internal open class ProClient(private val context: Context?) {
 
         internal fun personalActivation(request: JSONObject, reply: JSONObject): JSONObject {
             // An older server may still request attestation. Never generate it for BYOK.
-            if (reply.getBoolean("attest")) throw ProError(503)
+            if (reply.getBoolean("attest")) throw ProError(503, ProProblem.BYOK_REGISTRATION)
             return request.put("op", "personalActivate").put("challenge", token(reply))
         }
 
@@ -162,8 +146,13 @@ internal open class ProClient(private val context: Context?) {
 
     private fun registerKeyDevice() {
         val request = JSONObject().put("op", "personalChallenge").put("publicKey", encode(point))
-        val reply = post("/v1/activate", request)
-        post("/v1/activate", personalActivation(request, reply))
+        try {
+            val reply = post("/v1/activate", request)
+            post("/v1/activate", personalActivation(request, reply))
+        } catch (error: Exception) {
+            if (error is ProError && error.status == 423) throw error
+            throw ProError((error as? ProError)?.status ?: 0, ProProblem.BYOK_REGISTRATION)
+        }
     }
 
     open fun testKey(provider: String, key: String, saved: Boolean): JSONObject {
@@ -255,7 +244,22 @@ internal open class ProClient(private val context: Context?) {
                 check(!cancelled && prefs?.proSession == session)
                 it.write(body)
             }
-            if (http.responseCode != 200) throw ProError(http.responseCode)
+            val status = http.responseCode
+            if (status != 200) {
+                val hint = http.getHeaderField("X-MBoard-Error")
+                val problem = ProProblem.from(status, hint)
+                throw ProError(status, when {
+                    path == "/v1/activate" && (status == 400 || status == 409) ->
+                        ProProblem.REGISTRATION_RETRY
+                    status == 403 && request.getString("op") in listOf("publicChallenge", "publicActivate") ->
+                        ProProblem.VERIFICATION
+                    problem == ProProblem.INVALID_CODE && request.getString("op") == "activate" ->
+                        ProProblem.INVITE_VERIFICATION
+                    problem == ProProblem.MODEL_UNAVAILABLE && request.getString("op") == "testKey" ->
+                        ProProblem.CATALOG
+                    else -> problem
+                })
+            }
             return JSONObject(http.inputStream.bufferedReader().use { it.readText() })
                 .also { check(it.getBoolean("configured")) }
         } finally {

@@ -254,38 +254,132 @@ enum ProConnection {
     static let maximumScalars = 10_000
     static let phraseSeconds = 60
     static let defaultHost = "mboard-pro.eimaung.com"
-    enum Failure: Error { case credential, modelUnavailable, rejectedKey, byokRegistration, enrollment, suspended, verification, inviteRequired, invalidCode, busy, limited, unavailable, unsupported }
+    enum Failure: Error, CaseIterable {
+        case voiceModel, textModel, bothModels, noVoice, noText
+        case noModels, voiceRequest, textRequest, catalog, providerAccess
+        case providerQuota, providerBusy, registrationRetry, credential, savedKey
+        case modelUnavailable, rejectedKey, byokRegistration, enrollment, suspended
+        case verification, inviteRequired, invalidCode, inviteVerification, busy
+        case limited, unavailable, unsupported, voiceOutput, textOutput
 
-    static func permitsSpeechRecovery(_ error: Error) -> Bool {
-        if let network = error as? URLError { return network.code != .cancelled }
+        // Only pair known hints with their original status. Never display server text.
+        static func detail(_ status: Int?, _ reason: String?) -> Failure? {
+            switch (status, reason) {
+            case (406, "voice_model"): return .voiceModel
+            case (406, "text_model"): return .textModel
+            case (406, "models"): return .bothModels
+            case (406, "no_voice"): return .noVoice
+            case (406, "no_text"): return .noText
+            case (406, "no_models"): return .noModels
+            case (406, "voice_request"): return .voiceRequest
+            case (406, "text_request"): return .textRequest
+            case (406, "catalog"): return .catalog
+            case (424, "provider_access"): return .providerAccess
+            case (402, "provider_quota"): return .providerQuota
+            case (503, "provider_busy"): return .providerBusy
+            case (503, "voice_output"): return .voiceOutput
+            case (503, "text_output"): return .textOutput
+            case (403, "retry_registration"), (422, "retry_registration"): return .registrationRetry
+            default: return nil
+            }
+        }
+
+        var compact: String {
+            switch self {
+            case .voiceModel: return "Voice Model ပြောင်းပါ"
+            case .textModel: return "Text Model ပြောင်းပါ"
+            case .bothModels: return "BYOK Model ပြောင်းပါ"
+            case .noVoice: return "Voice Model မရှိပါ"
+            case .noText: return "Text Model မရှိပါ"
+            case .noModels: return "BYOK Model မရှိပါ"
+            case .voiceRequest: return "Voice Model စစ်ပါ"
+            case .textRequest: return "Text Model စစ်ပါ"
+            case .catalog: return "BYOK ပြန်စစ်ပါ"
+            case .providerAccess: return "Key ခွင့်ပြုချက် စစ်ပါ"
+            case .providerQuota: return "BYOK လက်ကျန် စစ်ပါ"
+            case .providerBusy: return "ခဏနေမှ ပြန်စမ်းပါ"
+            case .voiceOutput: return "Voice Model ပြန်စမ်းပါ"
+            case .textOutput: return "Text Model ပြန်စမ်းပါ"
+            case .registrationRetry: return "Pro ပြန်ဖွင့်ပါ"
+            case .credential: return "BYOK ပြန်စစ်ပါ"
+            case .savedKey: return "BYOK Key ပြန်ထည့်ပါ"
+            case .modelUnavailable: return "BYOK Model စစ်ပါ"
+            case .rejectedKey: return "API Key စစ်ပါ"
+            case .byokRegistration: return "BYOK ပြန်ချိတ်ပါ"
+            case .enrollment: return "Pro ပြန်ဖွင့်ပါ"
+            case .suspended: return "Pro ရပ်ဆိုင်းထားသည်"
+            case .verification: return "Pro ပြန်စစ်ပါ"
+            case .inviteRequired: return "Invite Code လိုသည်"
+            case .invalidCode: return "Invite Code စစ်ပါ"
+            case .inviteVerification: return "Pro ပြန်စစ်ပါ"
+            case .busy: return "ခဏနေမှ ပြန်စမ်းပါ"
+            case .limited: return "Pro Limit ပြည့်ပြီ"
+            case .unavailable: return "Pro ပြန်စမ်းပါ"
+            case .unsupported: return "Pro အကူအညီ တောင်းပါ"
+            }
+        }
+
+        func explanation(provider: String) -> String {
+            switch self {
+            case .voiceModel: return "BYOK တွင် ရွေးထားသော Voice Model ကို \(provider) မှာ မရနိုင်တော့ပါ။ အခြား Voice Model ရွေးပါ။"
+            case .textModel: return "BYOK တွင် ရွေးထားသော Text Model ကို \(provider) မှာ မရနိုင်တော့ပါ။ အခြား Text Model ရွေးပါ။"
+            case .bothModels: return "\(provider) တွင် ယခင် Model နှစ်ခုလုံး မရနိုင်တော့ပါ။ BYOK တွင် Voice Model နှင့် Text Model အသစ် ပြန်ရွေးပါ။"
+            case .noVoice: return "ဤ Key ဖြင့် \(provider) တွင် MBoard သုံးနိုင်သော Voice Model မတွေ့ပါ။ အသံမှ စာပြောင်းခွင့်ရှိသော Key သို့မဟုတ် အခြား Provider ကို သုံးပါ။"
+            case .noText: return "ဤ Key ဖြင့် \(provider) တွင် MBoard သုံးနိုင်သော Text Model မတွေ့ပါ။ စာရေးခွင့်ရှိသော Key သို့မဟုတ် အခြား Provider ကို သုံးပါ။"
+            case .noModels: return "\(provider) တွင် MBoard သုံးနိုင်သော Model မတွေ့ပါ။ Key ၏ Model အသုံးပြုခွင့်ကို စစ်ပါ သို့မဟုတ် အခြား Provider ရွေးပါ။"
+            case .voiceRequest: return "\(provider) က အသံမှ စာပြောင်းရန် တောင်းဆိုမှုကို လက်မခံပါ။ BYOK တွင် Voice Model ပြောင်းပြီး ပြန်စမ်းပါ။"
+            case .textRequest: return "\(provider) က စာရေးရန် တောင်းဆိုမှုကို လက်မခံပါ။ BYOK တွင် Text Model ပြောင်းပြီး ပြန်စမ်းပါ။"
+            case .catalog: return "\(provider) ထံမှ Model စာရင်း မရသေးပါ။ ခဏစောင့်ပြီး ထပ်စစ်ပါ။"
+            case .providerAccess: return "\(provider) က အသုံးပြုခွင့် မပေးပါ။ Provider အကောင့်တွင် API Key ၏ ခွင့်ပြုချက်နှင့် Model အသုံးပြုခွင့်ကို စစ်ပါ။"
+            case .providerQuota: return "\(provider) ၏ အသုံးပြုခွင့် ကန့်သတ်ချက် ပြည့်သွားပါပြီ။ Provider အကောင့်တွင် လက်ကျန်ငွေနှင့် Usage Limit ကို စစ်ပါ။"
+            case .providerBusy: return "\(provider) သို့ အချိန်တိုအတွင်း တောင်းဆိုမှု များနေပါသည်။ ခဏစောင့်ပြီး ပြန်စမ်းပါ။"
+            case .voiceOutput: return "\(provider) ၏ Voice Model ထံမှ သုံးနိုင်သော ရလဒ် မရပါ။ ပြန်စမ်းပါ သို့မဟုတ် အခြား Voice Model ရွေးပါ။"
+            case .textOutput: return "\(provider) ၏ Text Model ထံမှ သုံးနိုင်သော ရလဒ် မရပါ။ ပြန်စမ်းပါ သို့မဟုတ် အခြား Text Model ရွေးပါ။"
+            case .registrationRetry: return "စက်အတည်ပြုမှုကို အစမှ ပြန်လုပ်ရန် လိုပါသည်။ ခဏစောင့်ပြီး Pro ကို ပြန်ဖွင့်ပါ။"
+            case .credential: return "BYOK တွင် Provider၊ API Key နှင့် Model ရွေးချယ်မှုကို ပြန်စစ်ပါ။"
+            case .savedKey: return "ဤစက်တွင် သိမ်းထားသော API Key ကို ဖတ်၍ မရပါ။ စက်ကို လော့ခ်ဖွင့်ပြီး ပြန်စမ်းပါ။ မရသေးလျှင် BYOK တွင် Key ပြန်ထည့်ပါ။"
+            case .modelUnavailable: return "\(provider) တွင် ရွေးထားသော Model ကို သုံး၍ မရပါ။ BYOK တွင် Voice Model နှင့် Text Model ကို ပြန်စစ်ပါ။"
+            case .rejectedKey: return "\(provider) က API Key ကို လက်မခံပါ။ Provider မှန်မမှန် စစ်ပြီး အသုံးပြုခွင့်ရှိသော Key ကို ပြန်ထည့်ပါ။"
+            case .byokRegistration: return "MBoard တွင် ဤစက်ကို မှတ်ပုံတင်၍ မရသေးပါ။ API Key ကို မစစ်ရသေးပါ။ အင်တာနက် စစ်ပြီး ပြန်စမ်းပါ။"
+            case .enrollment: return "ဤစက်အတွက် Pro ကို ထပ်မံဖွင့်ရန် လိုပါသည်။ MBoard တွင် Pro ကို ပြန်ဖွင့်ပါ။"
+            case .suspended: return "ဤစက်၏ Pro အသုံးပြုခွင့်ကို ရပ်ဆိုင်းထားပါသည်။ အကူအညီအတွက် MBoard ကို ဆက်သွယ်ပါ။"
+            case .verification: return "ဤစက်၏ Pro မှတ်ပုံတင်မှုကို အတည်မပြုနိုင်ပါ။ စက်၏ နေ့စွဲနှင့် အချိန် မှန်မမှန် စစ်ပြီး ပြန်စမ်းပါ။"
+            case .inviteRequired: return "လောလောဆယ် Pro ကို အလိုအလျောက် ဖွင့်၍ မရပါ။ Invite Code ထည့်ပါ သို့မဟုတ် Request Invite Code ကို နှိပ်ပါ။"
+            case .invalidCode: return "Invite Code ကို အတည်မပြုနိုင်ပါ။ စာလုံးများကို ပြန်စစ်ပါ။ လိုအပ်လျှင် Code အသစ် တောင်းပါ။"
+            case .inviteVerification: return "Invite Code နှင့် ဤစက်ကို အတည်မပြုနိုင်ပါ။ Code ကို စစ်ပြီး ပြန်စမ်းပါ။ မရသေးလျှင် MBoard ထံ အကူအညီ တောင်းပါ။"
+            case .busy: return "Pro ဝန်ဆောင်မှု လောလောဆယ် မအားသေးပါ။ ခဏစောင့်ပြီး ပြန်စမ်းပါ။"
+            case .limited: return "Pro အသုံးပြုခွင့် ကန့်သတ်ချက် ပြည့်သွားပါပြီ။ လက်ကျန်နှင့် ပြန်သုံးနိုင်မည့်အချိန်ကို Pro တွင် စစ်ပါ။"
+            case .unavailable: return "MBoard Pro နှင့် ချိတ်ဆက်၍ မရသေးပါ။ အင်တာနက် စစ်ပြီး ပြန်စမ်းပါ။"
+            case .unsupported: return "ဤစက်ကို အတည်မပြုနိုင်ပါ။ MBoard ထံမှ စက်အတည်ပြုရန် မလိုသော Invite Code တောင်းပါ။"
+            }
+        }
+    }
+
+    static func permitsRetry(_ error: Error) -> Bool {
         switch error as? Failure {
-        case .unavailable, .busy: return true
+        case .busy, .providerBusy, .voiceOutput, .textOutput: return true
         default: return false
         }
     }
 
-    static func message(_ error: Error) -> String {
-        switch error {
-        case Failure.credential: return "API Key နှင့် Model ရွေးချယ်မှုကို စစ်ဆေးပါ။"
-        case Failure.modelUnavailable: return "ဤ Key ဖြင့် ရွေးထားသော Model ကို သုံး၍ မရပါ။ BYOK တွင် ပြန်စစ်ပါ။"
-        case Failure.rejectedKey: return "Provider က API Key ကို လက်မခံပါ။ Key ကို ပြန်စစ်ပါ။"
-        case Failure.byokRegistration: return "BYOK ကို ချိတ်ဆက်၍ မရသေးပါ။ API Key ကို မစစ်ရသေးပါ။ ခဏနေမှ ပြန်စမ်းပါ။"
-        case Failure.inviteRequired: return "လောလောဆယ် Pro ဖွင့်ရန် Invite Code လိုပါသည်။"
-        case Failure.invalidCode: return "Invite Code ကို ပြန်စစ်ပါ။"
-        case Failure.enrollment: return "MBoard တွင် Pro ကို ပြန်ဖွင့်ပါ။"
-        case Failure.suspended: return "ဤစက်တွင် Pro အသုံးပြုခွင့်ကို ရပ်ဆိုင်းထားပါသည်။"
-        case Failure.verification: return "Pro ကို အတည်မပြုနိုင်ပါ။ ခဏနေမှ ပြန်စမ်းပါ။"
-        case Failure.unsupported:
-            #if DEBUG
-            return "ဤစက်အတွက် စမ်းသပ်အသုံးပြုခွင့် လိုအပ်ပါသည်။"
-            #else
-            return "ဤစက်ကို အတည်မပြုနိုင်ပါ။"
-            #endif
-        case Failure.busy: return "လောလောဆယ် မအားသေးပါ။ ခဏနေမှ ပြန်စမ်းပါ။"
-        case Failure.limited: return "အသုံးပြုမှု ကန့်သတ်ချက် ပြည့်သွားပါပြီ။ နောက်မှ ပြန်စမ်းပါ။"
-        case is URLError: return "အင်တာနက်အဆက်အသွယ် စစ်ဆေးပေးပါ။"
-        default: return "ခဏနေမှ ပြန်ကြိုးစားပါ။"
-        }
+    static func permitsSpeechRecovery(_ error: Error) -> Bool {
+        if let network = error as? URLError { return network.code != .cancelled }
+        return error as? Failure == .unavailable || permitsRetry(error)
+    }
+
+    static func missingSelection(voice: Bool, text: Bool) -> Failure {
+        voice && text ? .bothModels : voice ? .voiceModel : .textModel
+    }
+
+    static func keyboardMessage(_ error: Error) -> String {
+        if error is URLError { return "အင်တာနက် စစ်ပါ" }
+        return ((error as? Failure) ?? .unavailable).compact
+    }
+
+    static func message(_ error: Error, provider: String = "") -> String {
+        if error is URLError { return "MBoard ကို ဆက်သွယ်၍ မရပါ။ အင်တာနက် စစ်ပြီး ပြန်စမ်းပါ။" }
+        return ((error as? Failure) ?? .unavailable).explanation(
+            provider: BYOKTest.providers.contains(provider) ? provider : "Provider")
     }
 
     private static let switches = ProSwitches(suite: UserDefaults(suiteName: "group.com.eimg.mboard"))
@@ -312,8 +406,9 @@ enum ProConnection {
         query[kSecReturnData as String] = true
         var item: CFTypeRef?
         guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
-              let data = item as? Data else { throw Failure.credential }
-        return try JSONDecoder().decode(ProProfile.self, from: data)
+              let data = item as? Data,
+              let profile = try? JSONDecoder().decode(ProProfile.self, from: data) else { throw Failure.savedKey }
+        return profile
     }
 
     static func save(_ profile: ProProfile?) throws {
@@ -506,11 +601,21 @@ enum ProConnection {
             enabled = false
             throw Failure.enrollment
         }
-        return try decodeReply(status, data, registration: request as? Registration)
+        let reason = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "X-MBoard-Error")
+        return try decodeReply(status, data, registration: request as? Registration, reason: reason)
         #endif
     }
 
-    static func decodeReply(_ status: Int?, _ data: Data, registration: Registration? = nil) throws -> ProReply {
+    static func decodeReply(_ status: Int?, _ data: Data, registration: Registration? = nil,
+                            reason: String? = nil) throws -> ProReply {
+        if let detail = Failure.detail(status, reason) { throw detail }
+        if let registration {
+            if registration.op == "personalChallenge" || registration.op == "personalActivate" {
+                if status != 200 && status != 423 { throw Failure.byokRegistration }
+            } else if status == 400 || status == 409 {
+                throw Failure.registrationRetry
+            }
+        }
         if registration?.op == "publicChallenge" || registration?.op == "publicActivate" {
             if status == 428 { throw Failure.inviteRequired }
             if status == 422 { throw Failure.unsupported }
@@ -521,17 +626,13 @@ enum ProConnection {
             let reply = try JSONDecoder().decode(ProReply.self, from: data)
             guard reply.configured == true else { throw Failure.unavailable }
             return reply
-        case 401, 422:
-            if registration?.op == "personalChallenge" || registration?.op == "personalActivate" {
-                throw Failure.byokRegistration
-            }
-            throw Failure.verification
+        case 401, 422: throw Failure.verification
         case 410: throw Failure.enrollment
         case 400: throw Failure.credential
         case 406: throw Failure.modelUnavailable
         case 424: throw Failure.rejectedKey
         case 423: throw Failure.suspended
-        case 403: throw Failure.invalidCode
+        case 403: throw registration?.op == "activate" ? Failure.inviteVerification : Failure.invalidCode
         case 402: throw Failure.limited
         case 429, 503: throw Failure.busy
         default: throw Failure.unavailable

@@ -23,6 +23,7 @@ import java.text.DateFormat
 import java.util.Date
 import org.eimg.mboard.pro.ProClient
 import org.eimg.mboard.pro.ProError
+import org.eimg.mboard.pro.ProProblem
 import org.eimg.mboard.pro.request
 import org.eimg.mboard.speech.canRecord
 
@@ -420,7 +421,12 @@ class ProSetup : MBoardActivity() {
                 }
             }
             if (tested != null && !valid()) {
-                modelRows.item(byokFooter("ရွေးထားသော Model မရနိုင်တော့ပါ။ အသစ်ပြန်ရွေးပါ။", errorColor))
+                val missing = when {
+                    voice !in voices && writing !in writings -> ProProblem.BOTH_MODELS
+                    voice !in voices -> ProProblem.VOICE_MODEL
+                    else -> ProProblem.TEXT_MODEL
+                }
+                modelRows.item(byokFooter(missing.explanation(provider.selected), errorColor))
             } else if (reasoningMode() == "required") {
                 modelRows.item(byokFooter("ဤ Text Model တွင် Reasoning ကို ပိတ်၍ မရပါ။"))
             } else if (adjustable()) {
@@ -468,7 +474,12 @@ class ProSetup : MBoardActivity() {
                 val speech = choices("voices")
                 val text = choices("writings")
                 if (options?.optString("provider") != name || speech.isEmpty() || text.isEmpty()) {
-                    feedback((result.exceptionOrNull() as? ProError ?: ProError(503)).explanation)
+                    val problem = when (val failure = result.exceptionOrNull()) {
+                        is ProError -> failure.problem
+                        is java.io.IOException -> ProProblem.UNAVAILABLE
+                        else -> ProProblem.CATALOG
+                    }
+                    feedback(problem.explanation(name))
                     if (returning) retryModels.visibility = View.VISIBLE else {
                         test.visibility = View.VISIBLE
                         test.isEnabled = true
@@ -480,7 +491,9 @@ class ProSetup : MBoardActivity() {
                 if (voice.isEmpty()) voice = voices.first()
                 if (writing.isEmpty()) writing = writings.first()
                 tested = response
-                if (returning) feedback() else feedback("Connected", connected = true)
+                if (returning) feedback() else feedback(
+                    "Connected\nKey နှင့် Model စာရင်းကိုသာ စစ်ထားပါသည်။ အသံနှင့် စာ ပို့သုံးရာတွင် အသုံးပြုခွင့်နှင့် လက်ကျန်ငွေ လိုနိုင်ပါသည်။",
+                    connected = true)
                 renderModels()
             }
         }
@@ -556,6 +569,7 @@ class ProSetup : MBoardActivity() {
             }, 0)
         }
         invalidate()
+        if (saved == null && credential.exists()) feedback(ProProblem.SAVED_KEY.explanation())
 
         sheet.setOnDismissListener {
             modelDialog?.dismiss()
@@ -635,8 +649,8 @@ class ProSetup : MBoardActivity() {
             setPadding(dp(22), dp(8), dp(22), 0)
             isFocusableInTouchMode = true
             val intro = when (reason) {
-                InviteReason.VERIFICATION_FAILED -> "ဒီစက်မှာ MBoard Pro ကို အလိုအလျောက် ဖွင့်လို့ မရသေးပါ။ Invite Code ရှိရင် ထည့်ပါ။ မရှိသေးရင် MBoard ကို ဆက်သွယ်တောင်းနိုင်ပါတယ်။"
-                InviteReason.REQUIRED -> "လောလောဆယ် Pro ဖွင့်ရန် Invite Code လိုပါသည်။"
+                InviteReason.VERIFICATION_FAILED -> "Android မှတစ်ဆင့် ဤစက်ကို အတည်မပြုနိုင်ပါ။ Invite Code ထည့်ပါ သို့မဟုတ် Request Invite Code ဖြင့် အကူအညီ တောင်းပါ။"
+                InviteReason.REQUIRED -> ProProblem.INVITE_REQUIRED.explanation()
                 null -> "Pro သုံးနိုင်တဲ့ စက်တွေမှာ အခမဲ့ သုံးနိုင်ပါတယ်။"
             }
             item(label(intro, 15f))
@@ -684,12 +698,12 @@ class ProSetup : MBoardActivity() {
             if (code != null && code.length < 6) return@setOnClickListener showStatus("Invite Code ထည့်ပါ။", false)
             showStatus("ချိတ်ဆက်နေပါသည်…", true)
             request(enroll = { if (code == null) activatePublic() else activate(code) }) { error ->
-                if (error.status == 422) inviteReason = InviteReason.VERIFICATION_FAILED
-                if (!needsCode && (error.status == 428 || error.status == 422)) {
+                if (error.problem == ProProblem.UNSUPPORTED) inviteReason = InviteReason.VERIFICATION_FAILED
+                if (!needsCode && (error.status == 428 || error.problem == ProProblem.UNSUPPORTED)) {
                     sheet.dismiss()
                     invitation(reason = inviteReason)
                 } else {
-                    showStatus(error.explanation, false)
+                    showStatus(error.explanation(), false)
                 }
             }
         }
@@ -723,9 +737,10 @@ class ProSetup : MBoardActivity() {
                 if (!personal && error.status == 410) {
                     prefs.managedEnrolled = false
                     update()
-                    return@done invitation(error.explanation)
+                    return@done invitation(error.explanation())
                 }
-                return@done update(error.explanation, canRetry = true)
+                val provider = if (personal) prefs.text("personalProvider", "") else null
+                return@done update(error.explanation(provider), canRetry = true)
             }
             if (!personal) prefs.managedEnrolled = true
             updateQuota(response, personal)

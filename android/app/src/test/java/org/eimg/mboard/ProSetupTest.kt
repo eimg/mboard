@@ -14,6 +14,7 @@ import org.eimg.mboard.pro.BYOKStore
 import org.eimg.mboard.pro.ProCapture
 import org.eimg.mboard.pro.ProClient
 import org.eimg.mboard.pro.ProError
+import org.eimg.mboard.pro.ProProblem
 import org.eimg.mboard.pro.ProService
 import org.eimg.mboard.speech.SpeechPasses
 import org.eimg.mboard.speech.SpeechStop
@@ -221,9 +222,9 @@ class ProSetupTest {
         prefs.proEnabled = true
         assertFalse(prefs.flag(Prefs.PRO_ENABLED))
         // No local credential. The client must fail before attempting a managed operation.
-        assertEquals(424, assertThrows(ProError::class.java) {
+        assertEquals(ProProblem.SAVED_KEY, assertThrows(ProError::class.java) {
             ProClient(app).refine("synthetic", "Natural")
-        }.status)
+        }.problem)
         prefs.personal = false
         Robolectric.buildActivity(ProSetup::class.java).setup().use {
             val screen = it.get()
@@ -743,8 +744,25 @@ class ProSetupTest {
         assertEquals("personalActivate", activation.getString("op"))
         assertEquals("ab".repeat(32), activation.getString("challenge"))
         assertEquals(setOf("op", "publicKey", "challenge"), activation.keys().asSequence().toSet())
-        assertThrows(ProError::class.java) {
+        assertEquals(ProProblem.BYOK_REGISTRATION, assertThrows(ProError::class.java) {
             ProClient.personalActivation(request, challenge.put("attest", true))
+        }.problem)
+    }
+
+    @Test fun proNoticesUseOnlyRecognizedReasonsAndKeepKeyboardCopyShort() {
+        assertEquals(ProProblem.VOICE_MODEL, ProProblem.from(406, "voice_model"))
+        assertEquals(ProProblem.VOICE_OUTPUT, ProProblem.from(503, "voice_output"))
+        assertEquals(ProProblem.TEXT_OUTPUT, ProProblem.from(503, "text_output"))
+        assertEquals(ProProblem.NO_TEXT, ProProblem.from(406, "no_text"))
+        assertEquals(ProProblem.PROVIDER_ACCESS, ProProblem.from(424, "provider_access"))
+        assertEquals(ProProblem.PROVIDER_QUOTA, ProProblem.from(402, "provider_quota"))
+        assertEquals(ProProblem.REGISTRATION_RETRY, ProProblem.from(422, "retry_registration"))
+        assertEquals(ProProblem.VERIFICATION, ProProblem.from(401, "voice_model"))
+        assertEquals(ProProblem.MODEL_UNAVAILABLE, ProProblem.from(406, "untrusted"))
+        for (problem in ProProblem.entries) {
+            assertFalse(problem.explanation("untrusted").contains("untrusted"))
+            assertTrue(problem.compact.isNotBlank() && '\n' !in problem.compact)
+            assertTrue(problem.compact.length < problem.explanation().length)
         }
     }
 

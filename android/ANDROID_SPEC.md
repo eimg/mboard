@@ -199,6 +199,8 @@ On tablets and floating keyboards fit the emoji grid to the measured width at ab
 
 ## Optional MBoard Pro
 
+In setup, distinguish Android verification failures, restricted enrollment and retryable registration failures. A stale challenge allows another attempt without sending users to the invitation form. Distinguish local credential read failures from provider rejection. Explain which model needs replacing, if known. Test Connection checks metadata only. Use short, single-line keyboard notices and longer Burmese guidance in setup. Map only known [service error categories](../server/README.md#client-error-messages) to local messages.
+
 Both apps use the [same service](../server/README.md). A successful blank transcript means no speech and skips the writing step. Missing or invalid provider fields remain errors. The service stores aggregate counts and latency buckets separately from quota records. The statistics contain no installation identifiers, keys, audio or text.
 
 Recheck Pro before recording, sending each segment or draft, and accepting a result. Losing access cancels pending online work and leaves the current preview and Undo available offline. Require a new session after reactivation. A changed selection closes the panel even when it opened over highlighted text. When Android cannot supply a readable editor window, keep Paste, Copy, offline translation and listening available. Disable recording, online actions and field edits.

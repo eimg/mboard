@@ -27,7 +27,7 @@ internal class PersonalKey(context: Context) : BYOKStore {
 
     private fun key(create: Boolean): SecretKey {
         (store.getKey(alias, null) as? SecretKey)?.let { return it }
-        if (!create) throw ProError(424)
+        if (!create) throw ProError(424, ProProblem.SAVED_KEY)
         return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").run {
             init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
@@ -52,7 +52,7 @@ internal class PersonalKey(context: Context) : BYOKStore {
         cipher.init(Cipher.DECRYPT_MODE, key(false), GCMParameterSpec(128, bytes, 0, 12))
         val plain = cipher.doFinal(bytes, 12, bytes.size - 12)
         try { JSONObject(plain.toString(Charsets.UTF_8)) } finally { plain.fill(0) }
-    } catch (_: Exception) { throw ProError(424) }
+    } catch (_: Exception) { throw ProError(424, ProProblem.SAVED_KEY) }
 
     override fun save(profile: JSONObject) = synchronized(storage) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")

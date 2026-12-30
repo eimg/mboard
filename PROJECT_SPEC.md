@@ -207,6 +207,8 @@ Keep the server's quota enforcement and operational history separate. Persist on
 
 ## MBoard Pro on iOS
 
+In Pro setup, distinguish registration, verification, invitation and BYOK failures. A stale challenge allows retry without asking for a new invitation. Explain when registration failed before testing a key. An ordinary invitation may require device verification. Keep the support request available for recovery. Show which model needs replacing, if known, and keep the existing name visible. Explain that Test Connection checks metadata only. Give short, single-line Burmese notices for the suggestion bar and brief guidance in Language Tools. Keep longer guidance in the scrollable app forms. Use only known [service error categories](server/README.md#client-error-messages) and local UI strings.
+
 Use the shared guides to explain the online microphone indicator, one-phrase offline gesture, temporary mode switch, draft and Undo preservation and which actions send a draft.
 
 Pro starts off. A malformed switch or damaged session counter must never enable uploads or restore MBoard billing. A missing counter on upgrade keeps the legacy session. Put **Writing Preferences** and then **Pro Guide** below the model card, with links to Offline & Pro and Language Tools, setup, quota and data handling. Use one Pro switch with quota and an attached BYOK row, followed by the voice and text model card. Identify BYOK only when selected. Keep registration disclosures in the confirmation prompt.

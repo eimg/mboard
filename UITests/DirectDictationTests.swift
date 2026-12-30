@@ -1257,7 +1257,7 @@ final class DirectTranslationTests: XCTestCase {
 }
 
 extension DirectDictationTests {
-    func testProRegistrationCheck() throws {
+    @MainActor func testProRegistrationCheck() throws {
         let request = ProConnection.Registration(op: "check", publicKey: Data([1]), code: nil)
         let fields = try JSONDecoder().decode([String: String].self, from: ProConnection.encoded(request))
         XCTAssertEqual(Set(fields.keys), ["op", "publicKey"])
@@ -1294,6 +1294,24 @@ extension DirectDictationTests {
             XCTAssertThrowsError(try ProConnection.decodeReply(status, Data(), registration: request)) {
                 XCTAssertEqual($0 as? ProConnection.Failure, expected)
             }
+        }
+        for (status, hint, expected) in [(406, "voice_model", ProConnection.Failure.voiceModel),
+                                         (503, "voice_output", .voiceOutput), (503, "text_output", .textOutput),
+                                         (406, "no_text", .noText), (402, "provider_quota", .providerQuota),
+                                         (424, "provider_access", .providerAccess), (422, "retry_registration", .registrationRetry),
+                                         (401, "voice_model", .verification), (406, "untrusted", .modelUnavailable)] {
+            XCTAssertThrowsError(try ProConnection.decodeReply(status, Data(), reason: hint)) {
+                XCTAssertEqual($0 as? ProConnection.Failure, expected)
+            }
+        }
+        XCTAssertTrue(ProConnection.permitsSpeechRecovery(ProConnection.Failure.voiceOutput))
+        XCTAssertFalse(ProConnection.permitsSpeechRecovery(ProConnection.Failure.providerAccess))
+        // Leave space for the toolbar controls on a narrow phone.
+        for failure in ProConnection.Failure.allCases {
+            let notice = ProConnection.keyboardMessage(failure)
+            let width = (notice as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 15)]).width
+            XCTAssertLessThanOrEqual(width, 190, "\(failure)")
+            XCTAssertFalse(ProConnection.message(failure, provider: "untrusted").contains("untrusted"))
         }
     }
 

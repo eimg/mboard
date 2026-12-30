@@ -447,10 +447,7 @@ async def key_quota(state, personal):
     result = await state.client.get(
         ROOT + "key", headers={"Authorization": "Bearer " + personal.key}, timeout=8
     )
-    if result.status_code in (401, 403):
-        raise byok.InvalidKey()
-    result.raise_for_status()
-    data = result.json()["data"]
+    data = byok.checked(result)["data"]
     fields = ("limit", "limit_remaining", "usage", "effective_budget")
     if (
         not isinstance(data, dict)
@@ -540,12 +537,11 @@ async def provider_result(state, body, authorized, personal, observation, pcm_by
         json={**body, "provider": pref},
         headers={"Authorization": "Bearer " + credential},
     )
-    if personal and res.status_code in (402, 403):
-        raise Limit()
-    if personal and res.status_code == 401:
-        raise byok.InvalidKey()
-    res.raise_for_status()
-    resp = res.json()
+    if personal:
+        resp = byok.checked(res, "voice_request" if audio else "text_request")
+    else:
+        res.raise_for_status()
+        resp = res.json()
     if personal and resp.get("model", body["model"]) != body["model"]:
         raise ValueError()
     if not personal:
@@ -665,9 +661,15 @@ def validate(data: Payload):
     return b""
 
 
-def reject(code, retry=4):
+def reject(code, retry=4, *, reason=None):
     # Close now. An unread upload would otherwise keep its worker connection open.
     headers = {"Connection": "close"}
+    # Keep the original body and status for older clients. Never forward provider
+    # messages, model names, enrollment internals or request data.
+    if reason in {"no_voice", "no_text", "no_models", "models", "voice_model", "text_model",
+                  "voice_request", "text_request", "catalog", "provider_access", "provider_quota",
+                  "provider_busy", "voice_output", "text_output", "retry_registration"}:
+        headers["X-MBoard-Error"] = reason
     if code in (429, 503):
         headers["Retry-After"] = str(retry)
     return JSONResponse({"message": "Unavailable."}, status_code=code, headers=headers)
@@ -893,13 +895,13 @@ async def handle(request: Request, observation):
             else:
                 code, detail = await state.access.register(kid, activation)
                 if automatic and code == 403:
-                    return reject(422)
+                    code = 422
             if code == 200 and "challenge" not in detail and "registered" not in detail:
                 status, current = state.access.registration(kid)
                 if status != 200:
                     return reject(status)
                 out["quota"] = state.ledger.quota(kid, current[1])
-            return {**out, **detail} if code == 200 else reject(code)
+            return {**out, **detail} if code == 200 else reject(code, reason=detail.get("reason"))
         except Exception as error:
             observation.reason = "activation_" + service_stats.failure(error)
             return reject(503 if checking or automatic else 403)
@@ -973,6 +975,7 @@ async def handle(request: Request, observation):
         recovery_event("throttle")
         return reject(429)
     observation.running = state.inflight.running
+    output_stage = None
     try:
         await authorized()
         async with asyncio.timeout(50):
@@ -996,6 +999,7 @@ async def handle(request: Request, observation):
                     observation.reason = "silence"
                     return dict(out, raw="", message="No speech recognized.")
                 t = time.monotonic()
+                output_stage = "voice_output"
                 raw = await invoke(
                     state,
                     {"model": SPEECH_MODEL, "language": "my", "input_audio": speech.wav_data(pcm)},
@@ -1009,6 +1013,7 @@ async def handle(request: Request, observation):
                 if data.op == "dictate":
                     return dict(out, text=raw)
             t = time.monotonic()
+            output_stage = "text_output"
             text = await write(state, data, raw, authorized, personal, observation)
             await authorized()
             out["writingMS"] = round((time.monotonic() - t) * 1000)
@@ -1017,22 +1022,27 @@ async def handle(request: Request, observation):
                     return dict(out, replies=quick_replies(text, personal.key if personal else state.key))
                 except ValueError:
                     observation.reason = "invalid_replies"
-                    return reject(503)
+                    return reject(503, reason=output_stage if personal else None)
             return dict(out, text=text)
     except ClientDisconnect:
         observation.reason = "processing_disconnect"
         return reject(408)
-    except byok.InvalidModel:
-        return reject(406)
+    except byok.InvalidModel as error:
+        return reject(406, reason=error.reason)
+    except byok.AccessDenied:
+        return reject(424, reason="provider_access")
     except byok.InvalidKey:
         return reject(424)
-    except (Limit, byok.Exhausted):
+    except (Limit, byok.Exhausted) as error:
         recovery_event("limit")
-        return reject(402)
+        return reject(402, reason="provider_quota" if isinstance(error, byok.Exhausted) else None)
     except PermissionError:
         return reject(401)
     except Exception as error:
         observation.reason = observation.reason or service_stats.failure(error)
-        return reject(503)
+        if personal and observation.reason in ("invalid_output", "instruction_echo"):
+            return reject(503, reason=output_stage)
+        busy = personal and isinstance(error, httpx.HTTPStatusError) and error.response.status_code == 429
+        return reject(503, reason="provider_busy" if busy else None)
     finally:
         state.inflight.release(kid)

@@ -27,6 +27,21 @@ For an optional one-minute load check, run `.venv/bin/python -B load_check.py`. 
 - [voice_schema.py](voice_schema.py) defines request types, translation targets and models. [speech.py](speech.py) prepares audio in memory. [intent.py](intent.py) composes or edits text from spoken instructions, matches the requested style and checks for repeated instructions.
 - [codes.py](codes.py) manages invitations. [clients.py](clients.py) lists installation usage and suspends or resumes one registration. Both are local commands. No HTTP administration API is needed.
 
+## Client error messages
+
+The apps use the HTTP status and an optional `X-MBoard-Error` response header. Preserve this header at the reverse proxy. With an older worker or an unknown or mismatched hint, clients fall back to the status and operation. The response body stays generic. The header only selects local copy. Never put provider messages, model IDs, keys, installation data or proof details into it.
+
+| Status | Optional hint | Meaning |
+| --- | --- | --- |
+| 403 or 422 | `retry_registration` | Start a fresh registration attempt. The previous challenge is no longer usable. |
+| 406 | `no_voice`, `no_text`, `no_models` | The catalog lacks a compatible option in one or both categories. |
+| 406 | `voice_model`, `text_model`, `models` | One or both saved choices are unavailable. |
+| 406 | `voice_request`, `text_request`, `catalog` | The provider rejected a request at this step. |
+| 424 | `provider_access` | Access was denied. Check permissions before replacing the key. |
+| 402 | `provider_quota` | The provider reported a billing or quota limit. |
+| 503 | `provider_busy` | The provider rate-limited the request. |
+| 503 | `voice_output`, `text_output` | The voice or writing step returned unusable output. Keep the existing recovery options. |
+
 ## BYOK access and quota
 
 **Test Connection** completes the Personal device challenge, then signs a POST to `/v1/voice` with `op` set to `testKey`, `provider`, `key` and `providerPolicy: true`. Only provider metadata is requested. No audio, draft or inference is allowed during the test. A successful check does not establish a credit balance, permission to run every model or Burmese accuracy.

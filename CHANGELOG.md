@@ -8,6 +8,7 @@ This replaces the local 0.8.7 candidate (iOS 45, Android 30) and includes its ch
 - English suggestions can finish mistyped words and restore missing spaces, including `good mir` → `good morning` and `hellowrold` → `hello world`. Space keeps your spelling.
 - Toolbar shortcuts stay visible after pasting or undoing in the host app. Word completions preserve the typed prefix. Android also handles editors that delay selection updates and reuses more keyboard controls while typing.
 - With your own API key, choose **Reasoning** for supported writing models. It starts off. Gemini model lists recognize more compatible models.
+- Short keyboard notices and more detailed Pro settings messages identify device verification, BYOK model access and balance problems.
 - On iOS, retry temporary Apple verification failures or request an Invite Code by email. Pro now treats a blank transcript as no speech and skips the writing step. The service keeps aggregate usage, performance and cost statistics.
 - English and Burmese suggestions now learn the words and phrases you use together on this device. Existing learning opt-outs are preserved.
 - Complete email addresses and websites with a tap. Manage saved addresses separately from learned words. Hold a saved address or hostname to forget it.

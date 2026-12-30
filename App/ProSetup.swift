@@ -38,7 +38,10 @@ final class ProEnrollment {
             do { return try await ProConnection.testKey(candidate) }
             catch ProConnection.Failure.verification { /* Renew an expired installation grant below. */ }
         }
-        _ = try await ProEnrollment().activate(.personal)
+        do { _ = try await ProEnrollment().activate(.personal) }
+        catch ProConnection.Failure.suspended { throw ProConnection.Failure.suspended }
+        catch is CancellationError { throw CancellationError() }
+        catch { throw ProConnection.Failure.byokRegistration }
         return try await ProConnection.testKey(candidate)
     }
 
@@ -370,6 +373,7 @@ struct ProSetup: View {
     private func loadSelection() {
         guard let saved = try? ProConnection.profile() else {
             // Fail closed if the credential is temporarily inaccessible.
+            message = ProConnection.message(ProConnection.Failure.savedKey)
             ProConnection.enabled = false
             enabled = false
             if !ProConnection.hasSavedKey {
@@ -437,12 +441,13 @@ struct ProSetup: View {
                 ProConnection.enabled = false
                 enabled = false
                 if !personal { requestInvitation(renewing: true) }
-            case ProConnection.Failure.suspended, ProConnection.Failure.verification, ProConnection.Failure.credential:
+            case ProConnection.Failure.suspended, ProConnection.Failure.verification,
+                 ProConnection.Failure.credential, ProConnection.Failure.savedKey:
                 ProConnection.enabled = false
                 enabled = false
-                message = ProConnection.message(error)
+                message = ProConnection.message(error, provider: provider)
             default:
-                message = ProConnection.message(error)
+                message = ProConnection.message(error, provider: provider)
             }
         }
     }
@@ -507,7 +512,7 @@ struct ProSetup: View {
     private func requestInvitation(renewing: Bool = false) {
         enrolled = false
         invitationMode = .automatic
-        invitationError = renewing ? "Pro ကို ပြန်ဖွင့်ပါ။" : ""
+        invitationError = renewing ? ProConnection.message(ProConnection.Failure.enrollment) : ""
         showInvitation = true
     }
 
@@ -563,16 +568,16 @@ struct ProSetup: View {
                     invitationMode = .required
                 case ProConnection.Failure.unsupported:
                     invitationMode = .verificationFailed
-                    if source != .automatic { invitationError = "ဤစက်ကို အတည်မပြုနိုင်ပါ။ Invite Code အသစ် တောင်းနိုင်ပါသည်။" }
+                    if source != .automatic { invitationError = ProConnection.message(error) }
                 case ProEnrollment.ProofFailure.temporary:
                     if source == .automatic { invitationMode = .retryApple }
-                    invitationError = "Apple ဖြင့် အတည်ပြု၍ မရသေးပါ။ ခဏနေမှ ပြန်ကြိုးစားပါ။"
+                    invitationError = "Apple မှတစ်ဆင့် ဤစက်ကို အတည်ပြု၍ မရသေးပါ။ ခဏစောင့်ပြီး ပြန်စမ်းပါ။"
                 default:
                     if source == .automatic { invitationMode = .automatic }
                     invitationError = ProConnection.message(error)
                 }
             } else {
-                message = ProConnection.message(error)
+                message = ProConnection.message(error, provider: provider)
             }
         }
     }
@@ -597,9 +602,9 @@ private struct ProInvitation: View {
     private var introduction: String {
         switch mode {
         case .automatic, .retryApple: return "Pro သုံးနိုင်တဲ့ စက်တွေမှာ အခမဲ့ သုံးနိုင်ပါတယ်။"
-        case .required: return "လောလောဆယ် Pro ဖွင့်ရန် Invite Code လိုပါသည်။"
+        case .required: return ProConnection.message(ProConnection.Failure.inviteRequired)
         case .verificationFailed:
-            return "ဒီစက်မှာ Pro ကို အလိုအလျောက် ဖွင့်လို့ မရသေးပါ။ Invite Code ရှိရင် ထည့်ပါ။ မရှိရင် တောင်းနိုင်ပါတယ်။"
+            return "Apple မှတစ်ဆင့် ဤစက်ကို အတည်မပြုနိုင်ပါ။ Invite Code ထည့်ပါ သို့မဟုတ် Request Invite Code ဖြင့် အကူအညီ တောင်းပါ။"
         }
     }
 
@@ -921,6 +926,16 @@ private struct BYOKSetup: View {
         NavigationStack {
             Form {
                 credentials
+                if !message.isEmpty {
+                    Section {
+                        Text(message).font(.footnote).modifier(ProNoticeLayout()).foregroundStyle(.red)
+                            .accessibilityIdentifier("byokMessage")
+                        if showingSaved && tested == nil && !refreshing {
+                            Button("Retry") { refreshSaved() }
+                        }
+                        if needsSettings { Button("Open Settings") { openMBoardSystemSettings() } }
+                    }
+                }
                 if showingSaved || tested != nil {
                     Section {
                         modelRow("Voice Model", tested?.catalog?.voices ?? [], $voice)
@@ -938,8 +953,10 @@ private struct BYOKSetup: View {
                     } footer: {
                         if refreshing {
                             ProgressView().controlSize(.small).accessibilityLabel("Refreshing models")
-                        } else if tested != nil && !validModels {
-                            Text("ရွေးထားသော Model မရနိုင်တော့ပါ။ အသစ်ပြန်ရွေးပါ။").modifier(ProNoticeLayout())
+                        } else if let options = tested?.catalog, !validModels {
+                            let missing = ProConnection.missingSelection(voice: !options.voices.contains(voice),
+                                                                         text: !options.writings.contains(writing))
+                            Text(ProConnection.message(missing, provider: provider)).modifier(ProNoticeLayout())
                         } else if reasoningMode == "required" {
                             Text("ဤ Text Model တွင် Reasoning ကို ပိတ်၍ မရပါ။").modifier(ProNoticeLayout())
                         } else if adjustable {
@@ -963,16 +980,6 @@ private struct BYOKSetup: View {
                             Text("Use BYOK ဖွင့်လျှင် အသံနှင့် ရွေးချယ်ပို့သော စာကို \(provider) သို့ ပို့ရန် သဘောတူပါသည်။ သင့် Key မှ ကုန်ကျနိုင်ပြီး Zero Data Retention ကို အာမမခံပါ။")
                                 .modifier(ProNoticeLayout())
                         }
-                    }
-                }
-                if !message.isEmpty {
-                    Section {
-                        Text(message).font(.footnote).modifier(ProNoticeLayout()).foregroundStyle(.red)
-                            .accessibilityIdentifier("byokMessage")
-                        if showingSaved && tested == nil && !refreshing {
-                            Button("Retry") { refreshSaved() }
-                        }
-                        if needsSettings { Button("Open Settings") { openMBoardSystemSettings() } }
                     }
                 }
                 if showingSaved || (saved == nil && hasSavedKey) {
@@ -1013,6 +1020,8 @@ private struct BYOKSetup: View {
                 if let saved, BYOKTest.providers.contains(saved.provider) {
                     provider = saved.provider
                     refreshSaved()
+                } else if hasSavedKey {
+                    message = ProConnection.message(ProConnection.Failure.savedKey)
                 }
             }
             .onDisappear {
@@ -1043,6 +1052,8 @@ private struct BYOKSetup: View {
             if !showingSaved {
                 if tested != nil {
                     Label("Connected", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    Text("Key နှင့် Model စာရင်းကိုသာ စစ်ထားပါသည်။ အသံနှင့် စာ ပို့သုံးရာတွင် အသုံးပြုခွင့်နှင့် လက်ကျန်ငွေ လိုနိုင်ပါသည်။")
+                        .font(.footnote).modifier(ProNoticeLayout())
                 } else {
                     Button {
                         focused = false
@@ -1104,7 +1115,7 @@ private struct BYOKSetup: View {
             message = ""
         } catch {
             restoreModels()
-            message = ProConnection.message(error)
+            message = "Model ရွေးချယ်မှုကို ဤစက်တွင် သိမ်း၍ မရပါ။ ယခင်ရွေးချယ်မှုကို ပြန်ထားပါသည်။"
         }
     }
 
@@ -1151,7 +1162,11 @@ private struct BYOKSetup: View {
             tested = reply
             message = ""
         } catch {
-            if !Task.isCancelled { message = ProConnection.message(error) }
+            if !Task.isCancelled {
+                let failure: Error = error as? ProConnection.Failure == .modelUnavailable
+                    ? ProConnection.Failure.catalog : error
+                message = ProConnection.message(failure, provider: provider)
+            }
         }
     }
 
@@ -1169,16 +1184,17 @@ private struct BYOKSetup: View {
             try save(profile)
             apply(profile, reply)
         } catch {
-            if !Task.isCancelled { message = ProConnection.message(error) }
+            if !Task.isCancelled {
+                message = "ဤစက်တွင် BYOK ဆက်တင်များကို သိမ်း၍ မရပါ။ စက်ကို လော့ခ်ဖွင့်ပြီး ပြန်စမ်းပါ။"
+            }
         }
     }
-
 
     private func remove() {
         cancelRefresh()
         do {
             try save(nil)
             stop(true)
-        } catch { message = ProConnection.message(error) }
+        } catch { message = "သိမ်းထားသော API Key ကို ဤစက်မှ ဖျက်၍ မရပါ။ စက်ကို လော့ခ်ဖွင့်ပြီး ပြန်စမ်းပါ။" }
     }
 }

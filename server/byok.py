@@ -20,23 +20,30 @@ class InvalidKey(Exception):
     pass
 
 
+class AccessDenied(InvalidKey):
+    """The provider refused access. The key itself may be valid."""
+
+
 class InvalidModel(Exception):
-    pass
+    def __init__(self, reason):
+        self.reason = reason
 
 
 class Exhausted(Exception):
     pass
 
 
-def checked(response):
-    if response.status_code in (401, 403):
+def checked(response, stage="catalog"):
+    if response.status_code == 401:
         raise InvalidKey()
+    if response.status_code == 403:
+        raise AccessDenied()
     if response.status_code == 402:
         raise Exhausted()
     if response.status_code == 429 and b"insufficient_quota" in response.content:
         raise Exhausted()
     if response.status_code in (400, 404, 422):
-        raise InvalidModel()
+        raise InvalidModel(stage)
     response.raise_for_status()
     return response.json()
 
@@ -109,7 +116,8 @@ def direct_efforts(provider, model):
 
 def catalog(provider, voices, writings, routed=None):
     if not voices or not writings:
-        raise InvalidModel()
+        raise InvalidModel("no_models" if not voices and not writings else
+                           "no_voice" if not voices else "no_text")
     efforts = {}
     for model in writings:
         pair = routed.get(model) if routed is not None else direct_efforts(provider, model)
@@ -211,10 +219,10 @@ async def discover(state, profile, authorized):
         info = checked(res)
         token = info.get("auth", {}).get("accessToken", {})
         if info.get("type") != "user" or token.get("role") == "write":
-            raise InvalidKey()
+            raise AccessDenied()
         permissions = (token.get("fineGrained") or {}).get("global")
         if permissions is not None and "inference.serverless.write" not in permissions:
-            raise InvalidKey()
+            raise AccessDenied()
         return await shared_catalog(state, provider)
     if provider == "OpenAI":
         data = checked(await client.get(OPENAI + "models", headers=auth, timeout=8))
@@ -252,8 +260,13 @@ async def discover(state, profile, authorized):
 
 
 def require_selection(profile, options):
-    if profile.voice not in options["voices"] or profile.writing not in options["writings"]:
-        raise InvalidModel()
+    require_models(profile.voice in options["voices"], profile.writing in options["writings"])
+
+
+def require_models(voice, writing):
+    if not voice or not writing:
+        raise InvalidModel("models" if not voice and not writing else
+                           "voice_model" if not voice else "text_model")
 
 
 async def verify_models(state, profile):
@@ -262,10 +275,9 @@ async def verify_models(state, profile):
         require_selection(profile, options)
         return options.get("efforts", {}).get(profile.writing)
     elif profile.provider == "OpenAI":
-        if not openai_voice(profile.voice) or not openai_text(profile.writing):
-            raise InvalidModel()
-    elif not gemini_model(profile.voice) or not gemini_model(profile.writing):
-        raise InvalidModel()
+        require_models(openai_voice(profile.voice), openai_text(profile.writing))
+    else:
+        require_models(gemini_model(profile.voice), gemini_model(profile.writing))
     return direct_efforts(profile.provider, profile.writing)
 
 
@@ -304,7 +316,7 @@ async def invoke(state, body, authorized, profile, audio):
                 thinking = {"thinkingLevel": effort.upper()}
             payload["generationConfig"]["thinkingConfig"] = thinking
         reply = checked(await client.post(f"{GEMINI}/{model}:generateContent", headers=auth,
-                                          json=payload))
+                                          json=payload), "voice_request" if audio else "text_request")
         candidate = reply["candidates"][0]
         if candidate.get("finishReason") != "STOP":
             raise ValueError()
@@ -331,7 +343,7 @@ async def invoke(state, body, authorized, profile, audio):
                 data["language"] = "my"
             result = await client.post(root + "audio/transcriptions", headers=auth,
                                        data=data, files={"file": ("speech.wav", wav, "audio/wav")})
-        return checked(result)["text"]
+        return checked(result, "voice_request")["text"]
     payload = {"model": model, "messages": body["messages"]}
     if profile.provider == "OpenAI":
         payload.update(max_completion_tokens=max(4096, body["max_tokens"]), store=False)
@@ -346,7 +358,7 @@ async def invoke(state, body, authorized, profile, audio):
                 payload["reasoning"] = {"enabled": effort == "enabled"}
             else:
                 payload["reasoning"] = {"effort": effort}
-    reply = checked(await client.post(root + "chat/completions", headers=auth, json=payload))
+    reply = checked(await client.post(root + "chat/completions", headers=auth, json=payload), "text_request")
     choice = reply["choices"][0]
     if choice.get("finish_reason") != "stop":
         raise ValueError()

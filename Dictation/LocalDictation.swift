@@ -51,14 +51,12 @@ final class LocalDictation {
 
     init(capture: (any DictationAudioCapture)? = nil,
          microphoneAllowed: @escaping () -> Bool = { AVAudioSession.sharedInstance().recordPermission == .granted },
-         transcribe: @escaping (Utterance, Bool) async throws -> [String] = {
-             try await Transcriber.shared.syllables(in: $0, keepLoaded: $1)
-         },
-         unload: @escaping () async -> Void = { await Transcriber.shared.unload() }) {
+         transcribe: ((Utterance, Bool) async throws -> [String])? = nil,
+         unload: (() async -> Void)? = nil) {
         self.capture = capture ?? WebAudioCapture()
         self.microphoneAllowed = microphoneAllowed
-        self.transcribe = transcribe
-        self.unload = unload
+        self.transcribe = transcribe ?? { try await Transcriber.shared.syllables(in: $0, keepLoaded: $1) }
+        self.unload = unload ?? { await Transcriber.shared.unload() }
         let capture = self.capture
         capture.onStarted = { [weak self] hardwareRate in
             guard let self, self.phase == .starting else { return }
@@ -245,7 +243,7 @@ final class LocalDictation {
                 guard !Task.isCancelled else { return }
                 self?.logMemory("inference_failed")
                 let message = (error as? SpeechProblem)?.message ?? (online != nil
-                    ? ProConnection.message(error) : "အသံကို စာအဖြစ် ပြောင်း၍ မရပါ။ ပြန်နှိပ်ပါ။")
+                    ? ProConnection.keyboardMessage(error) : "အသံကို စာအဖြစ် ပြောင်း၍ မရပါ။ ပြန်နှိပ်ပါ။")
                 self?.fail(message)
             }
         }

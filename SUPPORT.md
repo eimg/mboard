@@ -21,7 +21,18 @@ From 0.8.0, enable **Emoji တန်း (Emoji Row)** below Number Row in Keyboa
 
 To remove a saved email address or website, hold the full suggestion and choose **Forget This Suggestion**. Open **MBoard logo → Keyboard Options → Email & Websites** to clear all addresses or turn off remembering. Common domains remain available until you turn off **Email & URL Suggestions**.
 
-For optional online dictation, open **MBoard → Pro**. If Apple verification is temporarily unavailable, tap **Try Again** or **Use Invite Code**. On either platform, tap **Request Invite Code** below the code field to email support privately. Enter a code from support in **Invite Code** and tap **Enable Pro**. You can also use **BYOK** without device verification on either platform. Keep your invitation code or API key private. Never include either in a support request. Open **BYOK** to change saved models, or test and replace a key while Pro stays on. If the model list cannot refresh, your saved choices remain visible. Tap **Retry** when you are online. Hold a marked mic until **Offline** appears, then release to dictate offline once. In **Language Tools**, tap **Pro Mode** to use Offline for that session. Turn Pro off for offline use by default.
+For optional online dictation, open **MBoard → Pro**. If Apple verification is temporarily unavailable, tap **Try Again**. If a registration attempt expires, try enabling Pro again. If your iPhone, iPad or Android device still cannot be verified, tap **Request Invite Code** and keep the suggested email subject. Tell support which step failed. An ordinary invitation may still require verification. Support can check whether a recovery code is available. Never send your API key or invitation code.
+
+**BYOK** works without Apple or Android device verification. MBoard first registers your installation. If that step fails, retry before changing your key. **Test Connection** checks credentials and model lists without sending audio or text. Actual requests can still require additional permissions or credit.
+
+| Keyboard or setup notice | What to do |
+| --- | --- |
+| Voice Model or Text Model | Open **Pro → BYOK** and change the indicated model. If the list is empty, check provider access or try another provider. |
+| Key access or balance | Check your provider’s API permissions, billing and usage limits. If MBoard cannot read the saved key on this device, unlock it and try again before re-entering the key. |
+| Model list failed to refresh | Your saved choices remain visible. Tap **Retry** when online. |
+| Pro limit | Check the balance and reset time in **Pro**. You can keep using offline dictation. |
+
+Hold a marked mic until **Offline** appears, then release to dictate offline once. In **Language Tools**, tap **Pro Mode** to use Offline for that session. Turn Pro off for offline use by default.
 
 In 0.8.0, the bookmark stays beside Quick Paste. Open **MBoard logo → Saved Text** when suggestions hide it. With Full Access off, add or edit entries in **MBoard → သိမ်းထားသောစာများ** (in 0.7.0 and 0.7.1, **Keyboard Preferences → Saved Text**). Turn off **MBoard logo → Keyboard Options → Quick Paste** to hide the temporary Paste button. Undo appears only when MBoard can verify the insertion.
 
@@ -42,6 +53,8 @@ Tap the waveform to play the original, adjust the speed or seek. In **Details**,
 If a call or audio change interrupts a note, reopen MSpeech and check the recovered text. Speech since the last saved section may be missing. If saving fails, copy the text somewhere safe and retry after freeing storage. **Discard Unfinished Recording** permanently deletes an unreadable recording. It leaves saved notes intact.
 
 If **Htet Myat** was included in your previous version, download it once in **MBoard → Offline Tools → အသံထွက်ဖတ်ပြခြင်း**. All four samples play offline. The first voice you download is selected automatically and works offline without microphone permission. If you copy something else while Paste is loading, tap Paste again.
+
+If **Read Aloud** says “Couldn’t play speech,” check the selected voice and audio output, then try a short sample at **1×**. If it happens again, tell support your device, OS and MBoard versions, the voice and speed, and whether it happened in the keyboard or MSpeech Lite. Mention any pause, speed change or headphone disconnect. Keep private text and recordings out of the report.
 
 When keyboard memory is low, MBoard frees idle resources and retries once. Even a single letter needs enough memory to load the model. If the warning remains, wait a moment and tap **Try Again**. Save your draft before leaving the editor. For toolbar translation, finish dictation and leave the cursor at the end of the draft without selecting text. The toolbar and Triple Back Tap accept up to 2,000 written units (32 KiB, counting each Burmese syllable once). Some editors hide the middle of a selection. Add Below always keeps the original with a blank line before the translation. Replace is disabled when the editor shows the original only in sections. A replacement may be irreversible. MBoard offers Undo only after a verified replacement. Check that the app accepted the complete addition in fields with character limits.
 

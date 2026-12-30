@@ -390,7 +390,7 @@ internal class WorkspacePanel(
     }
 
     /** A rejected registration ends online work for the rest of this session. */
-    private fun endPro(message: String = ProError(401).explanation) {
+    private fun endPro(message: String = ProError(410).compact) {
         disablePro()
         state = state.supported()
         abort(message)
@@ -1147,11 +1147,11 @@ internal class WorkspacePanel(
             if (!host.proAllowed()) return@request endPro()
             response.fold(receive) { failure ->
                 val error = context.proError(failure)
-                if (error.status == 401) return@request endPro(error.explanation)
+                if (error.status == 401) return@request endPro(error.compact)
                 if (inFlight != null && error.recoverable) return@request recoverSpeech()
                 // Never append spoken instructions to the draft.
                 val hint = if (error.status == 0 && style in PRO_STYLES.values)
-                    "အင်တာနက် စစ်ပါ။ Offline ပြောင်းရန် Pro Mode ကို တို့ပါ။" else error.explanation
+                    "အင်တာနက် စစ်ပါ။ Offline ပြောင်းရန် Pro Mode ကို တို့ပါ။" else error.compact
                 abort(hint, style.takeIf { error.status == 429 || error.status == 503 })
             }
         }

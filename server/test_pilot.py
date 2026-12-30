@@ -717,7 +717,9 @@ class PrivatePilot(unittest.TestCase):
         access.db.commit()
         challenge = sign("challenge").json()
         self.assertFalse(challenge["attest"])
-        self.assertEqual(sign("activate", challenge="stale").status_code, 403)
+        stale = sign("activate", challenge="stale")
+        self.assertEqual(stale.status_code, 403)
+        self.assertEqual(stale.headers["X-MBoard-Error"], "retry_registration")
         self.assertEqual(sign("activate", challenge=challenge["challenge"]).status_code, 200)
         self.assertEqual(self.post(b'{"op":"status"}').status_code, 200)
         access.developers.remove(point)
@@ -1083,7 +1085,9 @@ class PersonalPilot(unittest.TestCase):
         self.assertNotIn(self.secret, filtered.text)
         # The model IDs are still allowed, but the saved ZDR route has vanished.
         self.state.routes.remove((pilot.MODEL, "digitalocean"))
-        self.assertEqual(self.post(body).status_code, 406)
+        failure = self.post(body)
+        self.assertEqual(failure.status_code, 406)
+        self.assertEqual(failure.headers["X-MBoard-Error"], "text_model")
         client.post.assert_not_awaited()
         client.get.return_value = httpx.Response(401, text=self.secret)
         failure = self.post(body)
@@ -1196,7 +1200,9 @@ class PersonalPilot(unittest.TestCase):
             self.state.client.post.return_value = httpx.Response(
                 200, request=httpx.Request("POST", "https://mock.invalid"),
                 json={"candidates": [{"finishReason": "STOP", "content": {"parts": parts}}]})
-            self.assertEqual(self.post(json.dumps(personal).encode()).status_code, status)
+            result = self.post(json.dumps(personal).encode())
+            self.assertEqual(result.status_code, status)
+            self.assertEqual(result.headers.get("X-MBoard-Error"), "voice_output" if status == 503 else None)
 
     def test_personal_instruction_rechecks_access_and_honors_both_models(self):
         import httpx
@@ -1490,13 +1496,25 @@ class PersonalPilot(unittest.TestCase):
                        voice="whisper-1", writing="gpt-4.1-mini")
         body = json.dumps(dict(op="personal", personal=profile,
                                request=dict(op="style", style="Natural", draft="hello"))).encode()
-        for upstream, expected in [(401, 424), (402, 402), (404, 406), (307, 503), (429, 503)]:
+        cases = [(401, 424, None), (403, 424, "provider_access"), (402, 402, "provider_quota"),
+                 (404, 406, "text_request"), (307, 503, None), (429, 503, "provider_busy")]
+        for upstream, expected, reason in cases:
             self.state.client.post.return_value = httpx.Response(
                 upstream, request=httpx.Request("POST", "https://api.openai.com"), text=key)
             result = self.post(body)
             self.assertEqual(result.status_code, expected)
-            self.assertNotIn(key, result.text)
-        self.assertEqual(self.state.client.post.await_count, 5)
+            self.assertEqual(result.headers.get("X-MBoard-Error"), reason)
+            self.assertNotIn(key, result.text + str(result.headers))
+        self.assertEqual(self.state.client.post.await_count, len(cases))
+        test = json.dumps(dict(op="testKey", provider="OpenAI", key=key, providerPolicy=True)).encode()
+        for available, reason in [(["whisper-1"], "no_text"), (["gpt-4.1-mini"], "no_voice"), ([], "no_models")]:
+            self.state.client.get.return_value = httpx.Response(
+                200, request=httpx.Request("GET", "https://api.openai.com"),
+                json={"data": [{"id": model} for model in available]})
+            result = self.post(test)
+            self.assertEqual(result.status_code, 406)
+            self.assertEqual(result.headers.get("X-MBoard-Error"), reason)
+        self.assertEqual(self.state.client.post.await_count, len(cases))
         self.assertIsNone(self.db.execute("SELECT * FROM budget").fetchone())
 
 

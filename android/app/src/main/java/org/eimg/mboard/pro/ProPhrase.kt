@@ -160,9 +160,9 @@ internal class ProPhrase(
                 }
             }, {
                 val error = app.proError(it)
-                if (!error.recoverable) fail(error.explanation)
+                if (!error.recoverable) fail(error.compact)
                 else {
-                    failure = error.explanation
+                    failure = error.compact
                     recover()
                 }
             })
