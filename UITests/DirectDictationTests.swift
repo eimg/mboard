@@ -878,6 +878,22 @@ final class DirectTranslationTests: XCTestCase {
         XCTAssertEqual(results, ["sample"])
     }
 
+    func testSavedTextDraftPreservesWhitespaceAndComposesAtTheCaret() {
+        var draft = SavedTextDraft("  👋🏽\n  ")
+        draft.move(to: 3) // Inside a surrogate pair.
+        XCTAssertEqual(draft.caret, draft.text.utf16.count)
+        draft.move(to: 2)
+        draft.type("ေ", burmese: true)
+        draft.type("က", burmese: true)
+        XCTAssertEqual(draft.text, "  ကေ👋🏽\n  ")
+        draft.type("!", burmese: false)
+        draft.deleteBackward()
+        XCTAssertEqual(draft.text, "  ကေ👋🏽\n  ")
+        draft.move(to: draft.caret + "👋🏽".utf16.count)
+        draft.deleteBackward()
+        XCTAssertEqual(draft.text, "  ကေ\n  ")
+    }
+
     @MainActor func testSavedTextPasteRequiresReviewAndExplicitSave() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -926,9 +942,11 @@ final class DirectTranslationTests: XCTestCase {
         }
         panel.layoutIfNeeded()
         let table = try XCTUnwrap(descendants(panel).compactMap { $0 as? UITableView }.first)
+        XCTAssertFalse(descendants(panel).contains { $0.accessibilityIdentifier == "pasteToSave" })
         let new = SavedText(title: "  ", text: "\n\n\nမြန်မာ\nသင်္ကြန်  ")
         let updated = try store.save(previous + [new], replacing: previous)
-        for _ in 0..<100 where table.numberOfRows(inSection: 0) != updated.count + 1 {
+        let expected = SavedTextGrid(updated, columns: 2)
+        for _ in 0..<100 where table.numberOfRows(inSection: 0) != expected.rows.count {
             try await Task.sleep(nanoseconds: 10_000_000)
         }
         panel.layoutIfNeeded()
@@ -970,7 +988,7 @@ final class DirectTranslationTests: XCTestCase {
         XCTAssertEqual(try store.load().map(\.text), ["Reply"])
     }
 
-    @MainActor func testSavedTextReflowsAtNewTextSizeInOneColumn() throws {
+    @MainActor func testSavedTextReflowsAtNewTextSize() throws {
         guard #available(iOS 17.0, *) else { throw XCTSkip("Trait overrides require iOS 17") }
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -981,7 +999,7 @@ final class DirectTranslationTests: XCTestCase {
         panel.frame = CGRect(x: 0, y: 0, width: 375, height: 345)
         var previousCard: CGFloat = 0
         var previousHint: CGFloat = 0
-        for category in [UIContentSizeCategory.extraSmall, .extraExtraLarge] {
+        for category in [UIContentSizeCategory.extraSmall, .accessibilityMedium] {
             panel.traitOverrides.preferredContentSizeCategory = category
             panel.updateTraitsIfNeeded()
             XCTAssertEqual(panel.traitCollection.preferredContentSizeCategory, category)
@@ -989,7 +1007,11 @@ final class DirectTranslationTests: XCTestCase {
             panel.layoutIfNeeded()
             let table = try XCTUnwrap(descendants(panel).compactMap { $0 as? UITableView }.first)
             table.layoutIfNeeded()
-            let labels = table.visibleCells.flatMap { descendants($0) }.compactMap { $0 as? UILabel }
+            let visible = table.visibleCells.flatMap { descendants($0) }
+            let card = try XCTUnwrap(visible.first { $0.accessibilityLabel == mixed } as? UIButton)
+            let width = category.isAccessibilityCategory ? table.bounds.width : (table.bounds.width - 8) / 2
+            XCTAssertEqual(card.bounds.width, width, accuracy: 1)
+            let labels = visible.compactMap { $0 as? UILabel }
             func check(_ label: UILabel?, previous: inout CGFloat) throws {
                 let text = try XCTUnwrap(label?.attributedText)
                 let font = try XCTUnwrap(text.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)
@@ -1000,7 +1022,9 @@ final class DirectTranslationTests: XCTestCase {
                 previous = font.pointSize
             }
             try check(labels.first { $0.text == mixed }, previous: &previousCard)
-            try check(labels.first { $0.accessibilityIdentifier == "savedTextHint" }, previous: &previousHint)
+            let hint = try XCTUnwrap(table.dataSource?.tableView(table, cellForRowAt: IndexPath(row: 2, section: 0)))
+            try check(descendants(hint).first { $0.accessibilityIdentifier == "savedTextHint" } as? UILabel,
+                      previous: &previousHint)
         }
     }
 
@@ -1019,8 +1043,12 @@ final class DirectTranslationTests: XCTestCase {
             panel.layoutIfNeeded()
             let table = try XCTUnwrap(descendants(panel).compactMap { $0 as? UITableView }.first)
             table.layoutIfNeeded()
-            let columns = width >= 680 ? 2 : 1
-            XCTAssertEqual(table.numberOfRows(inSection: 0), columns == 2 ? 3 : 4)
+            let columns = width >= 680 ? 3 : 2
+            let grid = SavedTextGrid(items, columns: columns)
+            XCTAssertEqual(table.numberOfRows(inSection: 0), grid.rows.count)
+            table.scrollToRow(at: IndexPath(row: try XCTUnwrap(grid.row(for: items[2].id)), section: 0),
+                              at: .middle, animated: false)
+            table.layoutIfNeeded()
             let last = try XCTUnwrap(descendants(table).first { $0.accessibilityLabel == "Website, https://example.com" })
             XCTAssertEqual(last.bounds.width, (table.bounds.width - CGFloat(columns - 1) * 8) / CGFloat(columns), accuracy: 1)
         }

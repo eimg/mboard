@@ -717,17 +717,17 @@ class VisualTest {
         press("Close panel")
         assertTrue(SavedText(service).save(emptyList(), items))
         press("Saved Text")
-        for (width in listOf(1280, 679, 680)) {
+        for (width in listOf(1280, 319, 320, 679, 680)) {
             capture("TabletSavedText$width", keys, width, keys.boardHeight)
             val tray = panel()
             val rows = tray.body.descendants().filter { it.isLongClickable }.toList()
             assertEquals(items.size, rows.size)
-            assertEquals(width >= 680, rows[0].top == rows[1].top)
+            assertEquals(width >= 320, rows[0].top == rows[1].top)
             assertTrue(rows[2].top > rows[0].bottom)
             assertTrue(rows.all { it.height >= 48 && it.right <= tray.body.width })
             assertEquals(minOf(920, width - 24), tray.header.width)
             assertEquals(width, tray.header.left + tray.header.right)
-            if (width >= 680) assertEquals(220, tray.buttons.width)
+            assertEquals(0, tray.buttons.childCount)
         }
         press("Close panel")
         press("Keyboard tools")

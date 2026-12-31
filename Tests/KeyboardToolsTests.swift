@@ -57,6 +57,21 @@ final class KeyboardToolsTests: XCTestCase {
         }
     }
 
+    func testSavedTextGridKeepsGroupsSeparateAndFindsCardsAfterReflow() {
+        let items = (0..<9).map { SavedText(text: "Reply \($0)", pinned: $0 == 0) }
+        for columns in 1...3 {
+            let grid = SavedTextGrid(items, columns: columns)
+            XCTAssertEqual(grid.row(for: items[0].id), 1)
+            XCTAssertEqual(grid.row(for: items[1].id), 3)
+            for (offset, item) in items.dropFirst().enumerated() {
+                let row = 3 + offset / columns
+                XCTAssertEqual(grid.row(for: item.id), row)
+                XCTAssertEqual(grid.firstCard(from: row), items[1 + offset / columns * columns].id)
+            }
+            XCTAssertNil(grid.row(for: UUID()))
+        }
+    }
+
     func testSavedTextRejectsStaleEditsAfterUnicodeSpellingChanges() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

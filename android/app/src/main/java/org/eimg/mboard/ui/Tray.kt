@@ -14,14 +14,15 @@ import org.eimg.mboard.engine.Dimensions
 // A section owns its rows. Changing the viewport only remeasures the same
 // controls, preserving focus, click handlers and the order seen by TalkBack.
 @SuppressLint("ViewConstructor") // Programmatic only, like the parent tray.
-private class PanelGrid(context: Context, private val spacing: Int, private val minCellHeight: Int) : ViewGroup(context) {
+private class PanelGrid(context: Context, private val spacing: Int, private val minCellHeight: Int,
+                        private val pairedWidth: Int) : ViewGroup(context) {
     private var columns = 1
     private val gutter = context.dp(10)
     private var gap = 0
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
-        val threshold = context.dp(Dimensions.WIDE_PANEL_WIDTH) - 2 * context.dp(12)
+        val threshold = context.dp(pairedWidth) - 2 * context.dp(12)
         columns = if (width >= threshold && resources.configuration.fontScale < 1.5f) 2 else 1
         gap = context.dp(if (columns == 2) 8 else spacing)
         val cellWidth = (width - gutter * (columns - 1)) / columns
@@ -114,10 +115,11 @@ internal open class Tray(context: Context, title: String, private val close: () 
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
-    fun gridItem(view: View, spacing: Int, minCellHeight: Int = 0) {
-        if (!context.tabletWindow) return body.item(view, spacing)
+    fun gridItem(view: View, spacing: Int, minCellHeight: Int = 0, pairedWidth: Int? = null) {
+        if (!context.tabletWindow && pairedWidth == null) return body.item(view, spacing)
         val last = body.getChildAt(body.childCount - 1) as? PanelGrid
-        val grid = last ?: PanelGrid(context, spacing, minCellHeight).also { body.item(it, 0) }
+        val grid = last ?: PanelGrid(context, spacing, minCellHeight, pairedWidth ?: Dimensions.WIDE_PANEL_WIDTH)
+            .also { body.item(it, 0) }
         grid.addView(view)
     }
 

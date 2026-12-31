@@ -13,6 +13,7 @@ import android.view.View
 import android.util.AtomicFile
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Toast
@@ -133,7 +134,7 @@ internal class SavedText(context: Context) {
 
 @SuppressLint("ViewConstructor")
 internal class SavedTextTray(context: Context, private val edits: VerifiedEdits, private val current: () -> Boolean,
-    private val edited: () -> Unit, close: () -> Unit) : Tray(context, "Saved Text", close) {
+    private val edited: () -> Unit, close: () -> Unit) : Tray(context, "Clipboard", close) {
     val store = SavedText(context)
     var historyChanged: (() -> Unit)? = null
 
@@ -152,7 +153,14 @@ internal class SavedTextTray(context: Context, private val edits: VerifiedEdits,
         visibility = View.GONE
     }
 
-    init { header.addView(undo, 0, LinearLayout.LayoutParams(context.dp(96), context.dp(40))) }
+    // Keep the contextual menu inside the IME window, including floating mode.
+    val cards = FrameLayout(context)
+    init {
+        header.addView(undo, 0, LinearLayout.LayoutParams(context.dp(48), context.dp(40)))
+        removeView(scroll)
+        cards.addView(scroll, FrameLayout.LayoutParams(-1, -1))
+        addView(cards, 1, LinearLayout.LayoutParams(-1, 0, 1f))
+    }
 
     fun insert(text: String): Boolean {
         val sent = current() && edits.insertExplicitText(text, current)
@@ -176,7 +184,7 @@ internal class SavedTextTray(context: Context, private val edits: VerifiedEdits,
 }
 
 private fun Context.snippetRow(text: String, title: String = "", pinned: Boolean = false,
-    insert: () -> Unit, preview: () -> Unit) = column().apply {
+    compact: Boolean = false, insert: () -> Unit, preview: () -> Unit) = column().apply {
     val heading = title.trim()
     val body = text.trim().previewPrefix(160)
     minimumHeight = dp(48)
@@ -196,7 +204,7 @@ private fun Context.snippetRow(text: String, title: String = "", pinned: Boolean
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }, 0)
     }
-    if (heading.isEmpty()) line(body, 2)
+    if (heading.isEmpty()) line(body, if (compact) 1 else 2)
     else {
         line(heading, 1)
         line(body, 1, secondary = true)
@@ -219,7 +227,8 @@ internal fun Context.savedTextPanel(tray: SavedTextTray, history: RecentClips, l
     manage: (String?) -> Unit) {
     val store = tray.store
     fun error(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
-    var action: View? = null
+    var expanded = false
+    val headerActions = mutableListOf<View>()
     // A clipboard event or Back can replace the controls while a click is queued.
     var generation = 0
     fun onPage(tap: () -> Unit): () -> Unit {
@@ -228,17 +237,21 @@ internal fun Context.savedTextPanel(tray: SavedTextTray, history: RecentClips, l
     }
     fun button(title: String, primary: Boolean = false, tap: () -> Unit) =
         tray.button(title, primary, onPage(tap))
-    fun page(review: Boolean, scrollY: Int = 0) {
+    fun page(review: Boolean, scrollY: Int = 0, overlay: Boolean = false) {
         generation++
         tray.historyChanged = null
         store.onChange = null
         tray.refreshTitle(review)
+        headerActions.forEach { tray.header.removeView(it) }
+        headerActions.clear()
+        if (tray.cards.childCount > 1) tray.cards.removeViewAt(1)
+        tray.scroll.importantForAccessibility = if (overlay) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        tray.buttons.removeAllViews()
+        if (overlay) return
         tray.body.removeAllViews()
         tray.scroll.isFillViewport = false
         tray.body.gravity = android.view.Gravity.TOP
-        tray.buttons.removeAllViews()
-        action?.let { tray.header.removeView(it) }
-        action = null
         tray.scroll.scrollTo(0, 0)
         if (scrollY > 0) {
             // Back from a short preview needs the rebuilt list's full scroll range.
@@ -247,7 +260,7 @@ internal fun Context.savedTextPanel(tray: SavedTextTray, history: RecentClips, l
         }
     }
     fun headerAction(icon: Int, title: String, tap: () -> Unit) {
-        action = iconButton(icon, title, tap = onPage(tap)).also {
+        headerActions += iconButton(icon, title, tap = onPage(tap)).also {
             tray.header.addView(it, tray.header.childCount - 1, LinearLayout.LayoutParams(dp(48), -1))
         }
     }
@@ -264,35 +277,75 @@ internal fun Context.savedTextPanel(tray: SavedTextTray, history: RecentClips, l
             if (added != null) history.remove(added.text)
             show(revealId = reveal)
         }
-        fun preview(item: Snippet, adding: Boolean, recent: RecentClips.Clip? = null) {
+        fun insertSaved(item: Snippet) {
+            if (store.load()?.contains(item) != true || !tray.insert(item.text))
+                error("Couldn’t insert. Reopen Saved Text.")
+        }
+        fun insertCopy(clip: RecentClips.Clip) {
+            if (clip in history.snapshot() && !tray.insert(clip.text))
+                error("Couldn’t confirm insertion. Check your text.")
+        }
+        fun preview(item: Snippet, recent: RecentClips.Clip? = null) {
             if (!live() || (recent != null && recent !in history.snapshot())) return
             val previous = tray.scroll.scrollY
-            page(true)
-            tray.message(item.text)
-            button("Back") { show(previous) }
-            if (adding) {
-                if (recent != null) {
-                    tray.historyChanged = { if (recent !in history.snapshot()) show() }
-                    button("Delete") {
-                        if (recent in history.snapshot()) history.remove(recent.text)
+            page(true, overlay = true)
+            headerAction(R.drawable.ic_back, "Back") { show(previous) }
+            val options = column().apply { background = tile(colors.card, 14) }
+            fun option(title: String, icon: Int, description: String = title, tap: () -> Unit) {
+                options.item(action(title, tap = onPage(tap)).apply {
+                    contentDescription = description
+                    background = ripple(colors.card, 12)
+                    minimumHeight = dp(48)
+                    if (icon == R.drawable.ic_trash) {
+                        setTextColor(if (android.graphics.Color.luminance(colors.card) < .4) 0xFFFF8982.toInt() else 0xFFAE2020.toInt())
                     }
+                    val glyph = getDrawable(icon)?.mutate()?.apply {
+                        setTint(currentTextColor)
+                        setBounds(0, 0, dp(18), dp(18))
+                    }
+                    setCompoundDrawablesRelative(glyph, null, null, null)
+                    compoundDrawablePadding = dp(8)
+                    gravity = android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.START
+                }, 0)
+            }
+            option("Insert", R.drawable.ic_clipboard) {
+                if (recent == null) insertSaved(item) else insertCopy(recent)
+                show(previous)
+            }
+            if (recent != null) {
+                tray.historyChanged = { if (recent !in history.snapshot()) show() }
+                option("Save", R.drawable.ic_saved_text) {
+                    if (recent in history.snapshot()) save(items + item, item) else show()
                 }
-                button("Save", true) {
-                    if (recent == null || recent in history.snapshot()) save(items + item, item)
-                    else show()
+                option("Delete", R.drawable.ic_trash) {
+                    if (recent in history.snapshot()) history.remove(recent.text) else show()
                 }
             } else {
-                headerAction(R.drawable.ic_trash, "Delete saved text") {
+                option(if (item.pinned) "Unpin" else "Pin", R.drawable.ic_pin) {
+                    save(items.map { if (it == item) item.copy(pinned = !item.pinned) else it }, reveal = item.id)
+                }
+                option("Edit", R.drawable.ic_edit) { manage(item.id) }
+                option("Delete", R.drawable.ic_trash, "Delete saved text") {
                     page(true)
                     tray.message("Delete saved text?")
                     button("Cancel") { show(previous) }
                     button("Delete", true) { save(items - item) }
                 }
-                button("Edit") { manage(item.id) }
-                button(if (item.pinned) "Unpin" else "Pin", true) {
-                    save(items.map { if (it == item) item.copy(pinned = !item.pinned) else it }, reveal = item.id)
-                }
             }
+            val menu = row().apply {
+                setBackgroundColor(androidx.core.graphics.ColorUtils.setAlphaComponent(colors.base, 224))
+                val dismiss = onPage { show(previous) }
+                setOnClickListener { dismiss() }
+                weighted(ScrollView(this@savedTextPanel).apply {
+                    addView(label(item.text).apply {
+                        background = tile(colors.card, 14)
+                        setPadding(dp(12), dp(10), dp(12), dp(10))
+                        setLineSpacing(dp(6).toFloat(), 1f)
+                    })
+                }, width = 1.35f)
+                weighted(ScrollView(this@savedTextPanel).apply { addView(options) }, gap = 8)
+            }
+            tray.cards.addView(menu, FrameLayout.LayoutParams(-1, -1))
         }
         tray.historyChanged = { show(tray.scroll.scrollY) }
         headerAction(R.drawable.ic_clipboard, "Paste to save") {
@@ -300,35 +353,57 @@ internal fun Context.savedTextPanel(tray: SavedTextTray, history: RecentClips, l
             else {
                 val text = explicitPaste(4096)
                 if (text.isNullOrBlank()) error("Copy one text item up to 4096 characters.")
-                else preview(Snippet(text), true)
+                else {
+                    val previous = tray.scroll.scrollY
+                    page(true)
+                    tray.message(text)
+                    button("Cancel") { show(previous) }
+                    button("Save", true) {
+                        val added = Snippet(text)
+                        save(items + added, added)
+                    }
+                }
             }
         }
+        headerAction(R.drawable.ic_edit, "Manage saved text") { manage(null) }
         val recent = history.snapshot()
-        fun section(title: String) = groupHeading(title, 13f, colors.muted).also { tray.body.item(it, 6) }
-        if (items.isNotEmpty() && recent.isNotEmpty()) section("Saved")
+        fun card(view: View) = tray.gridItem(view, 5, minCellHeight = if (tabletWindow) 72 else 48, pairedWidth = 320)
+        if (recent.isNotEmpty()) {
+            val collapsible = items.isNotEmpty() && recent.size > 2
+            tray.body.item(row().apply {
+                weighted(groupHeading("Recently copied", 13f, colors.muted))
+                if (collapsible) {
+                    val title = if (expanded) "Show less" else "Show all (${recent.size})"
+                    addView(action(title, tap = onPage {
+                        expanded = !expanded
+                        show()
+                    }).apply {
+                        textSize = 13f
+                        minimumHeight = dp(44)
+                        setPadding(dp(8), 0, dp(8), 0)
+                        background = ripple(0, 12)
+                    })
+                }
+            }, 0)
+            val copies = if (collapsible && !expanded) recent.take(2) else recent
+            for (clip in copies) {
+                card(snippetRow(clip.text, compact = items.isNotEmpty() && !expanded, insert = onPage { insertCopy(clip) },
+                    preview = onPage { preview(Snippet(clip.text), clip) }))
+            }
+        } else expanded = false
+        if (items.isNotEmpty()) tray.body.item(groupHeading("Saved Text", 13f, colors.muted), 6)
         for (item in items) {
-            val row = snippetRow(item.text, item.title, item.pinned, insert = onPage {
-                if (store.load()?.contains(item) != true || !tray.insert(item.text))
-                    error("Couldn’t insert. Reopen Saved Text.")
-            }, preview = onPage { preview(item, false) })
-            tray.gridItem(row, 5, minCellHeight = 72)
+            val row = snippetRow(item.text, item.title, item.pinned,
+                insert = onPage { insertSaved(item) }, preview = onPage { preview(item) })
+            card(row)
             if (item.id == revealId) {
                 val reveal = onPage { tray.scroll.reveal(row) }
                 tray.scroll.doOnNextLayout { reveal() }
             }
         }
-        if (recent.isNotEmpty()) {
-            val heading = section("Recently copied")
-            if (items.isNotEmpty()) button("Recent (${recent.size})") { tray.scroll.reveal(heading) }
-            for (clip in recent) {
-                tray.gridItem(snippetRow(clip.text, insert = onPage {
-                    if (clip in history.snapshot() && !tray.insert(clip.text))
-                        error("Couldn’t confirm insertion. Check your text.")
-                }, preview = onPage { preview(Snippet(clip.text), true, clip) }), 5, minCellHeight = 72)
-            }
-        } else if (items.isEmpty()) {
+        if (items.isEmpty() && recent.isEmpty()) {
             val pasteHint = "ကူးထားသောစာကို သိမ်းရန် အပေါ်က ကလစ်ဘုတ်ပုံကို နှိပ်ပါ။"
-            val manageHint = "စာအသစ်ရေးရန် Manage ကို နှိပ်ပါ။"
+            val manageHint = "စာအသစ်ရေးရန် ခဲတံပုံကို နှိပ်ပါ။"
             if (tabletWindow) {
                 tray.scroll.isFillViewport = true
                 tray.body.gravity = android.view.Gravity.CENTER
@@ -339,8 +414,14 @@ internal fun Context.savedTextPanel(tray: SavedTextTray, history: RecentClips, l
                     accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
                 }, 0, width = -2)
             } else tray.message("$pasteHint $manageHint")
+        } else if (recent.size + items.size <= 3) {
+            val hint = if (recent.isEmpty()) "ထည့်ရန် တို့ပါ။ ပြင်ရန် သို့မဟုတ် အပေါ်တင်ရန် ဖိထားပါ။"
+                else "ထည့်ရန် တို့ပါ။ ကူးထားသောစာကို သိမ်းရန် ဖိထားပြီး Save ကို နှိပ်ပါ။"
+            tray.body.item(label(hint, 14f, colors.muted).apply {
+                setLineSpacing(dp(6).toFloat(), 1f)
+                gravity = android.view.Gravity.CENTER
+            }, 12)
         }
-        button("Manage") { manage(null) }
     }
     show()
 }

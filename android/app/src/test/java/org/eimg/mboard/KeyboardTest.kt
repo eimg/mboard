@@ -500,13 +500,25 @@ class KeyboardTest {
         tap("Saved Text")
         val scroll = view.descendants().filterIsInstance<org.eimg.mboard.ui.SavedTextTray>().single().scroll
         fun card(name: String) = view.descendants().single { it.contentDescription == name && it.isLongClickable }
-        fun visible(row: View) = row.top >= scroll.scrollY && row.bottom <= scroll.scrollY + scroll.height
+        fun visible(row: View): Boolean {
+            val rect = Rect()
+            row.getDrawingRect(rect)
+            scroll.offsetDescendantRectToMyCoords(row, rect)
+            return rect.top >= scroll.scrollY && rect.bottom <= scroll.scrollY + scroll.height
+        }
         val library = List(12) { Snippet("Saved $it", pinned = it == 0) }
         // A different writer adds items while this panel is already open.
         assertTrue(store.save(emptyList(), library))
         layoutKeyboard()
         assertTrue(visible(card("Pinned, Saved 0")))
-        pressPanel("Recent (10)")
+        assertEquals(card("Copy 8").top, card("Copy 9").top)
+        assertTrue(card("Copy 9").right < card("Copy 8").left)
+        assertFalse("Copy 0" in historyRows())
+        pressPanel("Show all (10)")
+        layoutKeyboard()
+        assertTrue("Copy 0" in historyRows())
+        pressPanel("Show less")
+        layoutKeyboard()
         assertTrue(visible(card("Copy 9")))
         card("Copy 9").performLongClick()
         layoutKeyboard()
@@ -546,7 +558,7 @@ class KeyboardTest {
         clipboard.setPrimaryClip(android.content.ClipData.newPlainText("test", "hello"))
         tap("Keyboard tools", "Saved Text")
         fun press(text: String) = view.descendants().filterIsInstance<TextView>().single { it.text == text }.performClick()
-        val guidance = "ကူးထားသောစာကို သိမ်းရန် အပေါ်က ကလစ်ဘုတ်ပုံကို နှိပ်ပါ။ စာအသစ်ရေးရန် Manage ကို နှိပ်ပါ။"
+        val guidance = "ကူးထားသောစာကို သိမ်းရန် အပေါ်က ကလစ်ဘုတ်ပုံကို နှိပ်ပါ။ စာအသစ်ရေးရန် ခဲတံပုံကို နှိပ်ပါ။"
         assertTrue(view.descendants().any { it is TextView && it.text == guidance })
         tap("Paste to save")
         assertFalse(view.descendants().any { it is TextView && it.text == guidance })
@@ -3041,10 +3053,14 @@ class KeyboardTest {
             .single { it.text == label }
         val save = button("Save")
         val delete = button("Delete")
-        pressPanel("Back")
+        tap("Back")
         save.performClick()
         assertTrue(SavedText(activity).load()!!.isEmpty())
         delete.performClick()
+        assertEquals(listOf("temporary"), historyRows())
+        view.descendants().single { it.contentDescription == "temporary" }.performLongClick()
+        pressPanel("Insert")
+        tap("Undo saved text")
         assertEquals(listOf("temporary"), historyRows())
     }
 

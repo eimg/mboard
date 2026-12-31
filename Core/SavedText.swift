@@ -27,6 +27,43 @@ struct SavedText: Identifiable, Codable, Equatable {
     }
 }
 
+/// A section starts a new row even if the preceding section ends in a single card.
+struct SavedTextGrid {
+    enum Row {
+        case heading(String)
+        case cards([SavedText])
+        case hint
+    }
+
+    let columns: Int
+    private(set) var rows: [Row] = []
+
+    init(_ items: [SavedText], columns: Int) {
+        self.columns = columns
+        for pinned in [true, false] {
+            let group = items.filter { $0.pinned == pinned }
+            guard !group.isEmpty else { continue }
+            rows.append(.heading(pinned ? "Pinned" : "Saved"))
+            for start in stride(from: 0, to: group.count, by: columns) {
+                rows.append(.cards(Array(group[start..<min(start + columns, group.count)])))
+            }
+        }
+        if (1...3).contains(items.count) { rows.append(.hint) }
+    }
+
+    func row(for id: UUID) -> Int? {
+        rows.firstIndex {
+            guard case let .cards(cards) = $0 else { return false }
+            return cards.contains { $0.id == id }
+        }
+    }
+
+    func firstCard(from row: Int) -> UUID? {
+        for case let .cards(cards) in rows.dropFirst(row) { return cards.first?.id }
+        return nil
+    }
+}
+
 struct SavedTextStore {
     #if os(iOS)
     // The app and extension may both be visible in separate iPad windows.

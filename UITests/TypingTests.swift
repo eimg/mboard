@@ -1781,14 +1781,26 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue(card.waitForExistence(timeout: 3))
         let before = app.textViews["practice"].value as? String
         card.press(forDuration: 0.8)
+        visibleMenuItem("Preview", in: app).tap()
         XCTAssertTrue(app.buttons["Back"].waitForExistence(timeout: 2))
         XCTAssertEqual(app.textViews["practice"].value as? String, before)
         if pin {
+            app.buttons["Edit"].tap()
+            let draft = app.textViews["savedDraft"]
+            XCTAssertTrue(draft.waitForExistence(timeout: 2))
+            app.buttons["က"].tap()
+            XCTAssertEqual(draft.value as? String, "ကခက")
+            XCTAssertEqual(app.textViews["practice"].value as? String, before)
+            app.buttons["Cancel"].tap()
+            XCTAssertTrue(card.waitForExistence(timeout: 2))
+            card.press(forDuration: 0.8)
+            visibleMenuItem("Preview", in: app).tap()
             app.buttons["Pin"].tap()
             let pinned = app.buttons.matching(NSPredicate(format: "label CONTAINS 'ကခ'")).firstMatch
             XCTAssertTrue(pinned.waitForExistence(timeout: 2))
-            pinned.press(forDuration: 0.8)
-            app.buttons["Unpin"].tap()
+            app.buttons["savedTextEdit"].tap()
+            pinned.tap()
+            visibleMenuItem("Unpin", in: app).tap()
         } else { app.buttons["Back"].firstMatch.tap() }
         card.tap()
         card.tap()
