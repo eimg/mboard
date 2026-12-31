@@ -910,6 +910,42 @@ final class DirectTranslationTests: XCTestCase {
         }
     }
 
+    @MainActor func testOpenSavedTextRevealsAdditionsAndRefreshesAfterDeletion() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = SavedTextStore(root: root)
+        var inserted = [String]()
+        let panel = SavedTextPanel(store: store, writable: false, current: { true },
+                                   insert: { inserted.append($0) }, close: {})
+        panel.frame = CGRect(x: 0, y: 0, width: 320, height: 270)
+        panel.layoutIfNeeded()
+        let previous = (0..<20).map { SavedText(text: "Reply \($0)") }
+        try store.save(previous, replacing: [])
+        for _ in 0..<100 where !descendants(panel).contains(where: { $0 is UITableView }) {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        panel.layoutIfNeeded()
+        let table = try XCTUnwrap(descendants(panel).compactMap { $0 as? UITableView }.first)
+        let new = SavedText(title: "  ", text: "\n\n\nမြန်မာ\nသင်္ကြန်  ")
+        let updated = try store.save(previous + [new], replacing: previous)
+        for _ in 0..<100 where table.numberOfRows(inSection: 0) != updated.count + 1 {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        panel.layoutIfNeeded()
+        table.layoutIfNeeded()
+        let visible = table.visibleCells.flatMap { descendants($0) }
+        let card = try XCTUnwrap(visible.first { $0.accessibilityLabel == new.preview } as? UIButton)
+        card.sendActions(for: .touchUpInside)
+        XCTAssertEqual(inserted, [new.text])
+        try store.save([], replacing: updated)
+        for _ in 0..<100 where table.superview != nil {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertTrue(descendants(panel).contains { $0.accessibilityIdentifier == "savedTextEmpty" })
+        card.sendActions(for: .touchUpInside)
+        XCTAssertEqual(inserted, [new.text])
+    }
+
     @MainActor func testSavedTextIgnoresPendingPasteAfterAnotherAction() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

@@ -79,11 +79,13 @@ final class KeyboardToolsTests: XCTestCase {
         try store.save([item], replacing: [])
         let first = try XCTUnwrap(store.changes(since: empty))
         XCTAssertEqual(first.items, [item])
+        XCTAssertEqual(SavedTextStore.addedID(in: first.items, since: empty.items), item.id)
         XCTAssertNil(try store.changes(since: first))
         item.text = "ခ"
         try store.save([item], replacing: first.items)
         let changed = try XCTUnwrap(store.changes(since: first))
         XCTAssertEqual(changed.items, [item])
+        XCTAssertNil(SavedTextStore.addedID(in: changed.items, since: first.items))
         try FileManager.default.removeItem(at: root)
         XCTAssertEqual(try store.changes(since: changed)?.items, [])
     }
@@ -112,7 +114,9 @@ final class KeyboardToolsTests: XCTestCase {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let store = SavedTextStore(root: root)
-        let first = SavedText(title: "Reply", text: "  မင်္ဂလာပါ\nhello 👋🏽  ")
+        let first = SavedText(title: "  Reply ", text: "  \n\n\nမင်္ဂလာပါ\nhello 👋🏽  ")
+        XCTAssertEqual(first.displayTitle, "Reply")
+        XCTAssertEqual(first.preview, "မင်္ဂလာပါ\nhello 👋🏽")
         let pinned = SavedText(text: "Other", pinned: true)
         XCTAssertEqual(try store.load(), [])
         try store.save([first, pinned], replacing: [])

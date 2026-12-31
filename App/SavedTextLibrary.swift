@@ -3,13 +3,22 @@ import SwiftUI
 struct SavedTextLibrary: View {
     @State private var items = [SavedText]()
     @State private var draft: SavedText?
+    @State private var observer: SavedTextStore.Observation?
+    @State private var revealID: UUID?
     @State private var failed = false
     @Environment(\.scenePhase) private var phase
     private let store = SavedTextStore()
 
-    private func load() {
-        do { items = try store.load() }
-        catch { failed = true }
+    private func load(revealNew: Bool = true) {
+        // An open editor must compare against the version it started with.
+        guard draft == nil else { return }
+        do {
+            let latest = try store.load()
+            if revealNew, let id = SavedTextStore.addedID(in: latest, since: items) {
+                revealID = id
+            }
+            items = latest
+        } catch { failed = true }
     }
 
     private func save(_ next: [SavedText]) -> Bool {
@@ -20,6 +29,17 @@ struct SavedTextLibrary: View {
     }
 
     var body: some View {
+        ScrollViewReader { proxy in
+            library
+                .onChange(of: revealID) { id in
+                    guard let id else { return }
+                    proxy.scrollTo(id, anchor: .center)
+                    revealID = nil
+                }
+        }
+    }
+
+    private var library: some View {
         List {
             Section {
                 Button { draft = SavedText() } label: { Label("Add text", systemImage: "plus") }
@@ -33,8 +53,8 @@ struct SavedTextLibrary: View {
                         HStack {
                             if item.pinned { Image(systemName: "pin.fill") }
                             VStack(alignment: .leading, spacing: 4) {
-                                if !item.title.isEmpty { Text(verbatim: item.title).bold() }
-                                Text(verbatim: item.text).lineLimit(3)
+                                if !item.displayTitle.isEmpty { Text(verbatim: item.displayTitle).bold() }
+                                Text(verbatim: item.preview).lineLimit(3)
                             }
                             .burmeseLineSpacing()
                             .padding(.vertical, 4)
@@ -53,19 +73,30 @@ struct SavedTextLibrary: View {
         }
         .burmeseLineSpacing(relativeTo: .footnote)
         .setupColumn()
-        .onAppear(perform: load)
-        .onChange(of: phase) { if $0 == .active && draft == nil { load() } }
+        .onAppear {
+            observer = SavedTextStore.Observation { load() }
+            load(revealNew: false)
+        }
+        .onDisappear { observer = nil }
+        .onChange(of: phase) { phase in
+            if phase == .active {
+                observer = SavedTextStore.Observation { load() }
+                load()
+            } else { observer = nil }
+        }
         .alert("Couldn’t update Saved Text. Reopen the list and try again.", isPresented: $failed) {
             Button("OK") {}
         }
-        .sheet(item: $draft, onDismiss: load) { item in
+        .sheet(item: $draft, onDismiss: { load() }) { item in
             let existing = items.contains { $0.id == item.id }
             SavedTextEditor(item: item, existing: existing) { updated in
                 var next = items
                 if let index = next.firstIndex(where: { $0.id == item.id }) {
                     if let updated { next[index] = updated } else { next.remove(at: index) }
                 } else if let updated { next.append(updated) }
-                return save(next)
+                guard save(next) else { return false }
+                revealID = updated?.id
+                return true
             }
         }
     }

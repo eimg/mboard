@@ -299,6 +299,8 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
     private let insert: (String) -> Void
     private let close: () -> Void
     private var snapshot: SavedTextStore.Snapshot?
+    private var observer: SavedTextStore.Observation?
+    private var revealID: UUID?
     private var items: [SavedText] { snapshot?.items ?? [] }
     private let content = UIStackView()
     private var columns = 1
@@ -386,6 +388,7 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
             table.topEdgeEffect.isHidden = true
             table.bottomEdgeEffect.isHidden = true
         }
+        observer = SavedTextStore.Observation { [weak self] in self?.refreshLibrary() }
         showLibrary()
     }
 
@@ -413,14 +416,26 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
         UIAccessibility.post(notification: .announcement, argument: text)
     }
 
-    private func showLibrary() {
-        setPage(review: false)
+    func refreshLibrary() {
+        guard current(), !reviewing else { return }
+        showLibrary(onlyIfChanged: true)
+    }
+
+    private func showLibrary(onlyIfChanged: Bool = false, reveal id: UUID? = nil) {
         do {
-            if let change = try store.changes(since: snapshot) {
+            let change = try store.changes(since: snapshot)
+            if onlyIfChanged && change == nil { return }
+            setPage(review: false)
+            if let change {
+                if snapshot != nil {
+                    revealID = id ?? SavedTextStore.addedID(in: change.items, since: items)
+                }
                 snapshot = change
                 table.reloadData()
             }
         } catch {
+            setPage(review: false)
+            revealID = nil
             snapshot = nil
             table.reloadData()
             return message("Couldn’t open Saved Text.")
@@ -440,6 +455,7 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
         } else {
             // Returning from Preview keeps the same cells and scroll position.
             content.addArrangedSubview(table)
+            setNeedsLayout()
         }
     }
 
@@ -456,12 +472,22 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
         let category = traitCollection.preferredContentSizeCategory
         let next = UIDevice.current.userInterfaceIdiom == .pad && bounds.width >= KeyboardPanelLayout.wideWidth
             && !category.isAccessibilityCategory ? 2 : 1
-        guard columns != next || measuredCategory != category else { return }
-        measuredCategory = category
+        let reflow = columns != next || measuredCategory != category
+        guard reflow || revealID != nil else { return }
         let first = table.indexPathsForVisibleRows?.min().map { $0.row * columns }
-        columns = next
-        table.reloadData()
-        if let first, first > 0, !items.isEmpty {
+        if reflow {
+            measuredCategory = category
+            columns = next
+            table.reloadData()
+        }
+        if let id = revealID {
+            // The table may have just replaced a preview or the empty message.
+            content.layoutIfNeeded()
+            revealID = nil
+            if let index = items.firstIndex(where: { $0.id == id }) {
+                table.scrollToRow(at: IndexPath(row: index / columns, section: 0), at: .top, animated: false)
+            }
+        } else if let first, first > 0, !items.isEmpty {
             table.scrollToRow(at: IndexPath(row: min(first, items.count - 1) / columns, section: 0),
                               at: .top, animated: false)
         }
@@ -615,8 +641,8 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
         func configure(_ item: SavedText, panel: SavedTextPanel) {
             self.panel = panel
             self.item = item
-            let title = item.title.trimmingCharacters(in: .whitespacesAndNewlines)
-            let preview = String(item.text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(96))
+            let title = item.displayTitle
+            let preview = String(item.preview.prefix(96))
             pin.isHidden = !item.pinned
             heading.isHidden = title.isEmpty
             setText(title, on: heading, lines: 1, weight: .semibold)
@@ -676,7 +702,7 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
         if adding {
             _ = action("Save") { [weak self] in
                 guard let self else { return }
-                save(items + [item], from: previewID)
+                save(items + [item], from: previewID, reveal: item.id)
             }
         } else {
             let delete = action("Delete", destructive: true) {}
@@ -689,16 +715,16 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
                 guard let self else { return }
                 var changed = item
                 changed.pinned.toggle()
-                save(items.map { $0.id == item.id ? changed : $0 }, from: previewID)
+                save(items.map { $0.id == item.id ? changed : $0 }, from: previewID, reveal: item.id)
             }
         }
     }
 
-    private func save(_ next: [SavedText], from previewID: UUID) {
+    private func save(_ next: [SavedText], from previewID: UUID, reveal id: UUID? = nil) {
         guard self.previewID == previewID, writable, current() else { return }
         do {
             try store.save(next, replacing: items)
-            showLibrary()
+            showLibrary(reveal: id)
         } catch { message("Couldn’t save. Reopen Saved Text and try again.") }
     }
 }

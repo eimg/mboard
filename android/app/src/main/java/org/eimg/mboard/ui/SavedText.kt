@@ -3,8 +3,11 @@ package org.eimg.mboard.ui
 import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.content.Context
+import android.graphics.Rect
 import android.icu.text.BreakIterator
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.text.TextUtils
 import android.view.View
 import android.util.AtomicFile
@@ -13,6 +16,7 @@ import android.view.inputmethod.EditorInfo
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Toast
+import androidx.core.view.doOnNextLayout
 import org.eimg.mboard.R
 import org.eimg.mboard.engine.VerifiedEdits
 import org.eimg.mboard.engine.isWellFormedUtf16
@@ -35,7 +39,8 @@ internal data class Snippet(val text: String, val title: String = "", val pinned
     val id: String = UUID.randomUUID().toString()) {
     val valid get() = text.isNotBlank() && text.length <= 4096 && title.length <= 80 &&
         '\u0000' !in text && '\u0000' !in title && text.isWellFormedUtf16() && title.isWellFormedUtf16()
-    val caption get() = (if (pinned) "★ " else "") + title.ifBlank { text.previewPrefix(96) }
+    val preview get() = text.trim().previewPrefix(96)
+    val caption get() = (if (pinned) "★ " else "") + title.trim().ifEmpty { preview }
 }
 
 // Both clients run in the app process. Reject stale edits instead of overwriting newer entries.
@@ -45,6 +50,23 @@ internal class SavedText(context: Context) {
         const val LIMIT = 128
         // Even if every UTF-16 unit requires a six-byte JSON escape.
         private const val MAX_BYTES = 4 * 1024 * 1024
+        // Only active screens subscribe. Send no saved content and let each reader
+        // reload under the same lock as a normal open.
+        private val readers = mutableSetOf<SavedText>()
+    }
+
+    var onChange: ((String?) -> Unit)? = null
+        set(value) {
+            field = value
+            if (value == null) readers.remove(this) else readers.add(this)
+        }
+
+    private fun notifyReaders(addedId: String?) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            Handler(Looper.getMainLooper()).post { notifyReaders(addedId) }
+            return
+        }
+        readers.toList().forEach { if (it !== this) it.onChange?.invoke(addedId) }
     }
 
     private fun read() = file.openRead().use { stream ->
@@ -77,7 +99,14 @@ internal class SavedText(context: Context) {
         }.getOrNull()
     }
 
-    fun save(before: List<Snippet>, next: List<Snippet>): Boolean = synchronized(SavedText::class.java) {
+    fun save(before: List<Snippet>, next: List<Snippet>): Boolean {
+        if (!write(before, next)) return false
+        val previous = before.mapTo(mutableSetOf()) { it.id }
+        notifyReaders(next.firstOrNull { it.id !in previous }?.id)
+        return true
+    }
+
+    private fun write(before: List<Snippet>, next: List<Snippet>): Boolean = synchronized(SavedText::class.java) {
         if (!valid(next) || before != load()) return false
         runCatching {
             val data = JSONArray()
@@ -105,7 +134,15 @@ internal class SavedText(context: Context) {
 @SuppressLint("ViewConstructor")
 internal class SavedTextTray(context: Context, private val edits: VerifiedEdits, private val current: () -> Boolean,
     private val edited: () -> Unit, close: () -> Unit) : Tray(context, "Saved Text", close) {
+    val store = SavedText(context)
     var historyChanged: (() -> Unit)? = null
+
+    override fun dispose() {
+        store.onChange = null
+        historyChanged = null
+        super.dispose()
+    }
+
     private val undo = context.iconButton(R.drawable.ic_undo, "Undo saved text") {
         if (current() && edits.canUndo) {
             if (edits.undo() == VerifiedEdits.Result.VERIFIED && current()) edited()
@@ -170,9 +207,17 @@ private fun Context.snippetRow(text: String, title: String = "", pinned: Boolean
     setOnLongClickListener { preview(); true }
 }
 
+// Wait for the final scroll range and include the offset of any tablet grid.
+private fun ScrollView.reveal(row: View) {
+    val rect = Rect()
+    row.getDrawingRect(rect)
+    offsetDescendantRectToMyCoords(row, rect)
+    scrollTo(0, rect.top)
+}
+
 internal fun Context.savedTextPanel(tray: SavedTextTray, history: RecentClips, live: () -> Boolean,
     manage: (String?) -> Unit) {
-    val store = SavedText(this)
+    val store = tray.store
     fun error(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
     var action: View? = null
     // A clipboard event or Back can replace the controls while a click is queued.
@@ -186,6 +231,7 @@ internal fun Context.savedTextPanel(tray: SavedTextTray, history: RecentClips, l
     fun page(review: Boolean, scrollY: Int = 0) {
         generation++
         tray.historyChanged = null
+        store.onChange = null
         tray.refreshTitle(review)
         tray.body.removeAllViews()
         tray.scroll.isFillViewport = false
@@ -193,24 +239,30 @@ internal fun Context.savedTextPanel(tray: SavedTextTray, history: RecentClips, l
         tray.buttons.removeAllViews()
         action?.let { tray.header.removeView(it) }
         action = null
-        tray.scroll.scrollTo(0, scrollY)
+        tray.scroll.scrollTo(0, 0)
+        if (scrollY > 0) {
+            // Back from a short preview needs the rebuilt list's full scroll range.
+            val restore = onPage { tray.scroll.scrollTo(0, scrollY) }
+            tray.scroll.doOnNextLayout { restore() }
+        }
     }
     fun headerAction(icon: Int, title: String, tap: () -> Unit) {
         action = iconButton(icon, title, tap = onPage(tap)).also {
             tray.header.addView(it, tray.header.childCount - 1, LinearLayout.LayoutParams(dp(48), -1))
         }
     }
-    fun show(position: Int = 0) {
+    fun show(position: Int = 0, revealId: String? = null) {
         if (!live()) return
-        page(false, position)
+        page(false, if (revealId == null) position else 0)
+        store.onChange = { show(tray.scroll.scrollY, it) }
         val items = store.load() ?: return tray.message("Couldn’t open Saved Text.")
-        fun save(next: List<Snippet>, added: String? = null) {
+        fun save(next: List<Snippet>, added: Snippet? = null, reveal: String? = added?.id) {
             if (!live()) return
             if (next.size > SavedText.LIMIT) return error("Remove an item first (128 limit).")
             if (!store.save(items, next)) return error("Couldn’t save. Reopen Saved Text and try again.")
             tray.historyChanged = null
-            if (added != null) history.remove(added)
-            show()
+            if (added != null) history.remove(added.text)
+            show(revealId = reveal)
         }
         fun preview(item: Snippet, adding: Boolean, recent: RecentClips.Clip? = null) {
             if (!live() || (recent != null && recent !in history.snapshot())) return
@@ -226,7 +278,7 @@ internal fun Context.savedTextPanel(tray: SavedTextTray, history: RecentClips, l
                     }
                 }
                 button("Save", true) {
-                    if (recent == null || recent in history.snapshot()) save(items + item, item.text)
+                    if (recent == null || recent in history.snapshot()) save(items + item, item)
                     else show()
                 }
             } else {
@@ -238,7 +290,7 @@ internal fun Context.savedTextPanel(tray: SavedTextTray, history: RecentClips, l
                 }
                 button("Edit") { manage(item.id) }
                 button(if (item.pinned) "Unpin" else "Pin", true) {
-                    save(items.map { if (it == item) item.copy(pinned = !item.pinned) else it })
+                    save(items.map { if (it == item) item.copy(pinned = !item.pinned) else it }, reveal = item.id)
                 }
             }
         }
@@ -252,16 +304,28 @@ internal fun Context.savedTextPanel(tray: SavedTextTray, history: RecentClips, l
             }
         }
         val recent = history.snapshot()
-        fun section(title: String) = tray.body.item(groupHeading(title, 13f, colors.muted), 6)
+        fun section(title: String) = groupHeading(title, 13f, colors.muted).also { tray.body.item(it, 6) }
+        if (items.isNotEmpty() && recent.isNotEmpty()) section("Saved")
+        for (item in items) {
+            val row = snippetRow(item.text, item.title, item.pinned, insert = onPage {
+                if (store.load()?.contains(item) != true || !tray.insert(item.text))
+                    error("Couldn’t insert. Reopen Saved Text.")
+            }, preview = onPage { preview(item, false) })
+            tray.gridItem(row, 5, minCellHeight = 72)
+            if (item.id == revealId) {
+                val reveal = onPage { tray.scroll.reveal(row) }
+                tray.scroll.doOnNextLayout { reveal() }
+            }
+        }
         if (recent.isNotEmpty()) {
-            section("Recently copied")
+            val heading = section("Recently copied")
+            if (items.isNotEmpty()) button("Recent (${recent.size})") { tray.scroll.reveal(heading) }
             for (clip in recent) {
                 tray.gridItem(snippetRow(clip.text, insert = onPage {
                     if (clip in history.snapshot() && !tray.insert(clip.text))
                         error("Couldn’t confirm insertion. Check your text.")
                 }, preview = onPage { preview(Snippet(clip.text), true, clip) }), 5, minCellHeight = 72)
             }
-            if (items.isNotEmpty()) section("Saved")
         } else if (items.isEmpty()) {
             val pasteHint = "ကူးထားသောစာကို သိမ်းရန် အပေါ်က ကလစ်ဘုတ်ပုံကို နှိပ်ပါ။"
             val manageHint = "စာအသစ်ရေးရန် Manage ကို နှိပ်ပါ။"
@@ -276,12 +340,6 @@ internal fun Context.savedTextPanel(tray: SavedTextTray, history: RecentClips, l
                 }, 0, width = -2)
             } else tray.message("$pasteHint $manageHint")
         }
-        for (item in items) {
-            tray.gridItem(snippetRow(item.text, item.title, item.pinned, insert = onPage {
-                if (store.load()?.contains(item) != true || !tray.insert(item.text))
-                    error("Couldn’t insert. Reopen Saved Text.")
-            }, preview = onPage { preview(item, false) }), 5, minCellHeight = 72)
-        }
         button("Manage") { manage(null) }
     }
     show()
@@ -290,6 +348,7 @@ internal fun Context.savedTextPanel(tray: SavedTextTray, history: RecentClips, l
 class SavedTextActivity : MBoardActivity() {
     private val store by lazy { SavedText(this) }
     private lateinit var entries: LinearLayout
+    private lateinit var scroll: ScrollView
     private var items = emptyList<Snippet>()
     private class Draft(val original: Snippet?, val before: List<Snippet>, val title: FieldDraft,
                         val text: FieldDraft, val pinned: Boolean, val position: Int)
@@ -308,15 +367,26 @@ class SavedTextActivity : MBoardActivity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        page("Saved Text") {
+        val body = page("Saved Text") {
             note("သိမ်းထားသောစာများ · On this device only. Avoid passwords or codes. Tap an item to edit. " +
                 "For Recently copied, tap the bookmark on the keyboard. Hold a copy and tap Save to keep it here.")
             item(action("Add text", true) { edit(null) })
             entries = column()
             item(entries)
         }
+        scroll = body.parent as ScrollView
         @Suppress("DEPRECATION")
         (lastCustomNonConfigurationInstance as? Draft)?.let { edit(it.original, it) }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        store.onChange = ::refresh
+    }
+
+    override fun onStop() {
+        store.onChange = null
+        super.onStop()
     }
 
     override fun onResume() {
@@ -327,16 +397,20 @@ class SavedTextActivity : MBoardActivity() {
         items.find { it.id == id }?.let { edit(it) }
     }
 
-    private fun refresh() {
+    private fun refresh(revealId: String? = null) {
         entries.removeAllViews()
         items = store.load() ?: return entries.note("Couldn’t open Saved Text.")
         items.forEach { item ->
-            entries.item(settingRow(item.caption, if (item.title.isEmpty()) null else item.text.previewPrefix(96),
+            val row = settingRow(item.caption, if (item.title.isBlank()) null else item.preview,
                 kind = RowKind.PAGE) { edit(item) }.apply {
                 maxLines = 3
                 ellipsize = TextUtils.TruncateAt.END
                 background = ripple(colors.card, 14)
-            })
+            }
+            entries.item(row)
+            if (item.id == revealId) scroll.doOnNextLayout {
+                if (row.parent === entries) scroll.reveal(row)
+            }
         }
     }
 
@@ -366,11 +440,11 @@ class SavedTextActivity : MBoardActivity() {
         val dialog = AlertDialog.Builder(this).setTitle(if (original == null) "Add text" else "Edit text")
             .setView(ScrollView(this).apply { addView(fields) })
             .setNegativeButton("Cancel", null).setPositiveButton("Save", null).create()
-        fun save(next: List<Snippet>) {
+        fun save(next: List<Snippet>, revealId: String? = null) {
             if (!dialog.isShowing || isFinishing || isDestroyed) return
             if (store.save(before, next)) {
                 dialog.dismiss()
-                refresh()
+                refresh(revealId)
             } else text.error = "Couldn’t save. Reopen Saved Text and try again."
         }
         var position = draft?.position ?: before.indexOf(original)
@@ -409,11 +483,11 @@ class SavedTextActivity : MBoardActivity() {
             when {
                 original == null && before.size >= SavedText.LIMIT -> text.error = "Remove an item first (128 limit)."
                 !updated.valid -> text.error = "Enter text"
-                original == null -> save(before + updated)
+                original == null -> save(before + updated, updated.id)
                 else -> save(before.toMutableList().apply {
                     remove(original)
                     add(position, updated)
-                })
+                }, updated.id)
             }
         }
     }

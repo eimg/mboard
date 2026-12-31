@@ -998,6 +998,7 @@ final class KeyboardViewController: UIInputViewController {
     @objc private func hostBecameActive(_ notification: Notification) {
         guard isCurrentHost(notification) else { return }
         hostIsActive = true
+        (toolPanel as? SavedTextPanel)?.refreshLibrary()
         reloadToolbarActions()
         configureSettingsMenu()
         refreshQuickPaste()

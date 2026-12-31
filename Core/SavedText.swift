@@ -1,5 +1,8 @@
 import CryptoKit
 import Foundation
+#if os(iOS)
+import notify
+#endif
 
 struct SavedText: Identifiable, Codable, Equatable {
     var id = UUID()
@@ -14,6 +17,10 @@ struct SavedText: Identifiable, Codable, Equatable {
             lhs.title.utf8.elementsEqual(rhs.title.utf8) && lhs.text.utf8.elementsEqual(rhs.text.utf8)
     }
 
+    // Trim only the list labels. Review, editing and insertion use the original.
+    var displayTitle: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
+    var preview: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+
     var valid: Bool {
         text.utf16.count <= 4096 && title.utf16.count <= 80 && !text.contains("\0") && !title.contains("\0")
             && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -21,6 +28,26 @@ struct SavedText: Identifiable, Codable, Equatable {
 }
 
 struct SavedTextStore {
+    #if os(iOS)
+    // The app and extension may both be visible in separate iPad windows.
+    // The notification carries no content. Readers check the protected file.
+    private static let changed = "com.eimg.mboard.saved-text.changed"
+
+    final class Observation {
+        private let token: Int32
+
+        init?(_ refresh: @escaping () -> Void) {
+            var token: Int32 = 0
+            guard notify_register_dispatch(SavedTextStore.changed, &token, .main, { _ in
+                refresh()
+            }) == NOTIFY_STATUS_OK else { return nil }
+            self.token = token
+        }
+
+        deinit { notify_cancel(token) }
+    }
+    #endif
+
     enum Failure: Error { case unavailable, invalid, stale }
     static let limit = 128
     // 128 titles and bodies need under 4 MiB even at six JSON bytes per UTF-16 unit.
@@ -67,6 +94,13 @@ struct SavedTextStore {
         return Snapshot(items: try decode(data), digest: digest)
     }
 
+    // Detect additions by identity. A rename, pin or reorder must not steal
+    // the scroll position in another window.
+    static func addedID(in items: [SavedText], since previous: [SavedText]) -> UUID? {
+        let ids = Set(previous.map(\.id))
+        return items.first { !ids.contains($0.id) }?.id
+    }
+
     private static func valid(_ items: [SavedText]) -> Bool {
         items.count <= limit && Set(items.map(\.id)).count == items.count && items.allSatisfy(\.valid)
     }
@@ -98,6 +132,9 @@ struct SavedTextStore {
         }
         if let error { throw error }
         try result.get()
+        #if os(iOS)
+        notify_post(Self.changed)
+        #endif
         return sorted
     }
 }

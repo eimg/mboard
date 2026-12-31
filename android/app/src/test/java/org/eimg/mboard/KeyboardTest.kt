@@ -491,6 +491,38 @@ class KeyboardTest {
         assertFalse(view.descendants().any { it.contentDescription == "Saved Text" })
     }
 
+    @Test fun savedTextStaysVisibleWithHistoryAndRevealsTheNewCard() {
+        historyClipboard()
+        prefs.set(Prefs.HISTORY, true)
+        val store = SavedText(activity)
+        val field = start()
+        repeat(10) { copyText("Copy $it") }
+        tap("Saved Text")
+        val scroll = view.descendants().filterIsInstance<org.eimg.mboard.ui.SavedTextTray>().single().scroll
+        fun card(name: String) = view.descendants().single { it.contentDescription == name && it.isLongClickable }
+        fun visible(row: View) = row.top >= scroll.scrollY && row.bottom <= scroll.scrollY + scroll.height
+        val library = List(12) { Snippet("Saved $it", pinned = it == 0) }
+        // A different writer adds items while this panel is already open.
+        assertTrue(store.save(emptyList(), library))
+        layoutKeyboard()
+        assertTrue(visible(card("Pinned, Saved 0")))
+        pressPanel("Recent (10)")
+        assertTrue(visible(card("Copy 9")))
+        card("Copy 9").performLongClick()
+        layoutKeyboard()
+        pressPanel("Save")
+        layoutKeyboard()
+        assertEquals("Copy 9", store.load()!!.last().text)
+        assertTrue(visible(card("Copy 9")))
+        card("Copy 9").performClick()
+        assertEquals("Copy 9", field.text.toString())
+        val stale = card("Copy 9")
+        assertTrue(store.save(store.load()!!, library))
+        assertFalse(view.descendants().any { it.contentDescription == "Copy 9" })
+        stale.performClick()
+        assertEquals("Copy 9", field.text.toString())
+    }
+
     @Test fun savedTextUndoInUrlChecksTheEditorAgainBeforeChangingText() {
         assertTrue(SavedText(activity).save(emptyList(), listOf(Snippet("example.org", "Link"))))
         val field = start(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI, text = "https://")

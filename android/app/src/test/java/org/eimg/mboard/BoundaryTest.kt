@@ -206,6 +206,9 @@ class BoundaryTest {
     @Test fun savedTextAppCreatesAndEditsAnEntryInPrivateFields() {
         Robolectric.buildActivity(SavedTextActivity::class.java).setup().use { controller ->
             val screen = controller.get()
+            val store = SavedText(screen)
+            val existing = List(16) { Snippet("Earlier $it") }
+            assertTrue(store.save(emptyList(), existing))
             val buttons = screen.window.decorView.descendants().filterIsInstance<Button>()
             buttons.single { it.text == "Add text" }.performClick()
             val dialog = ShadowAlertDialog.getLatestAlertDialog()
@@ -224,14 +227,18 @@ class BoundaryTest {
                 assertEquals(original, field.text.toString())
             }
             dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick()
-            val store = SavedText(screen)
-            val entry = store.load()!!.single()
+            val entry = store.load()!!.last()
             assertEquals("မင်္ဂလာပါ\nHello", entry.text)
-            buttons.single { it.text.startsWith("Greeting") }.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            val row = buttons.single { it.text.startsWith("Greeting") }
+            assertTrue(row.getGlobalVisibleRect(android.graphics.Rect()))
+            row.performClick()
             val edit = ShadowAlertDialog.getLatestAlertDialog()
             edit.window!!.decorView.descendants().filterIsInstance<Switch>().single().performClick()
             edit.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick()
-            assertEquals(entry.copy(pinned = true), store.load()!!.single())
+            assertEquals(listOf(entry.copy(pinned = true)) + existing, store.load())
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(buttons.single { it.text.contains("Greeting") }.getGlobalVisibleRect(android.graphics.Rect()))
         }
     }
 
@@ -303,13 +310,13 @@ class BoundaryTest {
     @Test fun deletedSavedTextRowCannotOpenAnEditorWithAMissingPosition() {
         Robolectric.buildActivity(SavedTextActivity::class.java).setup().use { controller ->
             val store = SavedText(controller.get())
-            val item = Snippet("Only entry")
+            val item = Snippet("\n".repeat(100) + "Only entry", title = "  ")
             assertTrue(store.save(emptyList(), listOf(item)))
-            controller.pause().resume()
             val row = controller.get().window.decorView.descendants().filterIsInstance<Button>()
-                .single { it.text.toString() == item.text }
+                .single { it.text.toString() == "Only entry" }
+            assertEquals(item, store.load()!!.single())
             assertTrue(store.save(listOf(item), emptyList()))
-            controller.pause().resume()
+            assertNull(row.parent)
             row.performClick()
             assertFalse(ShadowAlertDialog.getLatestAlertDialog()?.isShowing == true)
         }
