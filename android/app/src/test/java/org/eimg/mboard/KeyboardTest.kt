@@ -1620,6 +1620,53 @@ class KeyboardTest {
         assertEquals(typed, field.text.toString())
     }
 
+    private fun layoutStyles() {
+        val picker = view.descendants().filterIsInstance<org.eimg.mboard.ui.RefinePicker>().single()
+        picker.measure(View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(500, View.MeasureSpec.EXACTLY))
+        picker.layout(0, 0, 720, 500)
+    }
+
+    @Test fun workspaceKeepsLocalPreviewWhenProofreadLosesEditorContext() {
+        val pro = online("Unexpected")
+        for (remaining in listOf(0, 8)) {
+            var clipped = false
+            val original = "Original draft. ".repeat(40)
+            val field = start(text = original) { host ->
+                object : InputConnectionWrapper(host, false) {
+                    override fun getExtractedText(request: ExtractedTextRequest?, flags: Int) =
+                        if (clipped) null else super.getExtractedText(request, flags)
+                    override fun getSurroundingText(beforeLength: Int, afterLength: Int, flags: Int): SurroundingText? =
+                        when {
+                            !clipped -> super.getSurroundingText(beforeLength, afterLength, flags)
+                            remaining == 0 -> null
+                            else -> SurroundingText(original.takeLast(remaining), remaining, remaining, original.length - remaining)
+                        }
+                    override fun getTextBeforeCursor(n: Int, flags: Int) =
+                        if (clipped) null else super.getTextBeforeCursor(n, flags)
+                }
+            }
+            activity.addContentView(view, android.widget.FrameLayout.LayoutParams(-1, -2))
+            if (has("Show toolbar")) tap("Show toolbar")
+            assertTrue(view.descendants().single { it.contentDescription == "Refine, Pro online" }.performClick())
+            layoutStyles()
+            tap("Proofread")
+            clipped = true
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(32, java.util.concurrent.TimeUnit.MILLISECONDS)
+            assertTrue((view as Keys).showingPanel)
+            assertFalse(has("Proofread"))
+            copyText("Short paste")
+            tap("Paste")
+            assertTrue(view.descendants().filterIsInstance<TextView>().any { it.text.toString() == "Short paste" })
+            assertFalse(view.descendants().any { it.contentDescription == "Refine" && it.isEnabled })
+            assertFalse(has("Insert") || has("Dictate") || has("Dictate, Pro online"))
+            assertEquals(0, pro.uploads)
+            assertEquals(original, field.text.toString())
+            assertEquals(original.length, field.selectionStart)
+            tap("Close panel")
+        }
+    }
+
     @Test fun workspaceShortcutsWaitForTheDraftAndIgnoreClosedPanels() {
         val pro = online("Revised")
         val blank = start()
@@ -1629,12 +1676,6 @@ class KeyboardTest {
         assertEquals("က", blank.text.toString())
         val field = start(text = "Original")
         activity.addContentView(view, android.widget.FrameLayout.LayoutParams(-1, -2))
-        fun layoutStyles() {
-            val picker = view.descendants().filterIsInstance<org.eimg.mboard.ui.RefinePicker>().single()
-            picker.measure(View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(500, View.MeasureSpec.EXACTLY))
-            picker.layout(0, 0, 720, 500)
-        }
         val wand = view.descendants().single { it.contentDescription == "Refine, Pro online" }
         assertTrue(wand.performClick())
         layoutStyles()

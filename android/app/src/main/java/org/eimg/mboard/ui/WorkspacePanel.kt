@@ -367,7 +367,7 @@ internal class WorkspacePanel(
 
     /** The model memory is needed elsewhere. Keep the visible text. */
     fun releaseMemory() {
-        if (row == Row.LISTEN) stopListening()
+        if (row == Row.LISTEN) stopListening(lowMemory = true)
     }
 
     /** The keyboard tried the edit once and could not confirm it. Never offer it again. */
@@ -1101,7 +1101,9 @@ internal class WorkspacePanel(
             if (style == QUICK_REPLY) return@send showReplies(reply, shortcut)
             val text = (reply.opt("text") as? String).orEmpty().trim()
             when {
-                text.isEmpty() || !fits(text) -> abort("ခဏနေမှ ပြန်ကြိုးစားပါ။")
+                text.isEmpty() -> abort("ခဏနေမှ ပြန်ကြိုးစားပါ။")
+                !text.fitsPro() -> abort(PRO_LIMIT)
+                !fits(text) -> abort(previewLimit.message)
                 target != null -> {
                     if (state.input == "my" && target != "my")
                         Languages.remember(context, Direction(false, if (target in CHINESE_SCRIPTS) "zh" else target))
@@ -1323,11 +1325,11 @@ internal class WorkspacePanel(
         voiceNotice.show("")
     }
 
-    private fun stopListening() {
-        if (directPlayback) return leave()
+    private fun stopListening(lowMemory: Boolean = false) {
+        if (directPlayback && !lowMemory) return leave()
         endPlayback()
         row = Row.EDIT
-        render()
+        render(if (lowMemory) "Low memory. Playback stopped." else null)
     }
 
     // ---- Presentation ----

@@ -322,6 +322,18 @@ final class HostEditingTests: XCTestCase {
         XCTAssertEqual(host.left, original)
         XCTAssertTrue(host.right.isEmpty)
         XCTAssertEqual(host.deletions, 0)
+
+        // The editor exposes the newline only after the boundary probe.
+        // That byte alone takes this draft over the capture limit.
+        let middle = EditingHost("abc", right: "\ndef")
+        middle.paragraphContext = true
+        let limit = ReadingLimit(units: 10, bytes: 3, message: "")
+        let clipped = TranslationField(anchor: middle.context, allowsLongDrafts: true, draftLimit: limit)
+        let oversized = await clipped.capture(in: middle)
+        XCTAssertEqual(oversized, .tooLong)
+        XCTAssertEqual(middle.left, "abc")
+        XCTAssertEqual(middle.right, "\ndef")
+        XCTAssertEqual(middle.deletions, 0)
     }
 
     @MainActor func testDelayedFirstWindowDoesNotRepeatTheCaretMove() async {

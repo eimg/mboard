@@ -1010,12 +1010,13 @@ final class KeyboardViewController: UIInputViewController {
 
     override func didReceiveMemoryWarning() {
         super.didReceiveMemoryWarning()
-        if toolPanel is HandwritingPanel || toolPanel is WorkspacePanel { closeTool() }
-        readAloud?.close("Low keyboard memory. Try again.")
         releaseTypingCaches()
         if localVoice.phase == .idle {
             localVoice.tearDown()
         }
+        if toolPanel is HandwritingPanel { closeTool() }
+        (toolPanel as? WorkspacePanel)?.handleMemoryWarning()
+        readAloud?.close("Low keyboard memory. Try again.")
     }
 
     private func releaseTypingCaches() {
@@ -1403,20 +1404,22 @@ final class KeyboardViewController: UIInputViewController {
             let limit: ReadingLimit = online ? .pro : .draft
             self.captureTranslation(request, via: nil, context: anchor, draftLimit: limit) { [weak self, weak panel] reply, restored, fullyVisible in
                 guard let self, let panel, self.toolPanel === panel else { return }
-                // All subsequent observations, insertions and edits use this
-                // one verified snapshot. Keep exact comparisons after opening.
                 if case .selected = reply { anchor = restored }
-                guard current() else { self.closeTool(); return }
-                if case .selected(let text) = reply {
-                    let verified = TranslationField(anchor: anchor, source: text, canReplace: fullyVisible,
-                                                    allowsLongDrafts: true, draftLimit: limit)
-                    panel.begin(verified, opening: action)
-                } else if reply == .tooLong {
-                    panel.begin(nil, notice: limit.message, opening: action == .suggestReplies ? action : .preview)
-                } else {
-                    panel.begin(nil, notice: "Couldn’t read the full draft.",
-                                opening: action == .suggestReplies ? action : .preview, retryRead: true)
+                let end = self.editHost.context
+                if !anchor.matchesWorkspace(end) {
+                    // The scan can stop in a different proxy window. Bind only
+                    // an independent preview to it, never a shortcut or edit.
+                    guard end.document == document, end.selection?.isEmpty != false else {
+                        self.closeTool()
+                        return
+                    }
+                    anchor = end
+                    guard current() else { self.closeTool(); return }
+                    panel.beginDetachedPreview(notice: reply == .tooLong ? limit.message : caretHint)
+                    return
                 }
+                guard current() else { self.closeTool(); return }
+                panel.finishDraftRead(reply, at: anchor, fullyVisible: fullyVisible, limit: limit, opening: action)
             }
         }
         panel.prepareForDraft(opening: opening)
@@ -3856,7 +3859,10 @@ private extension KeyboardViewController {
                 guard let self else { bridge?.finish(request); return }
                 var fullyVisible = false
                 var restoredAnchor = field.anchor
-                let reply = await field.capture(in: editHost, stopReading: { self.stopReading },
+                let shouldStop = {
+                    self.stopReading || (self.toolPanel as? WorkspacePanel)?.draftInterrupted == true
+                }
+                let reply = await field.capture(in: editHost, stopReading: shouldStop,
                                                 restoredEnd: workspace == nil ? nil : { restoredAnchor = $0 },
                                                 inspectedEnd: { fullyVisible = $0 })
                 guard !Task.isCancelled else { bridge?.finish(request); return }

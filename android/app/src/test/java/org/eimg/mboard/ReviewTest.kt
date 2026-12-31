@@ -742,6 +742,16 @@ class ReviewTest {
         assertEquals(3, closes)
     }
 
+    @Test fun memoryPressureStopsShortcutPlaybackWithoutClosingTheDraft() {
+        begin(opening = WorkspacePanel.Opening.READ_ALOUD)
+        button("Stop playback")
+        panel.releaseMemory()
+        assertEquals(0, closes)
+        assertTrue(shows(field.text.toString()))
+        assertTrue(button("Read Aloud").isEnabled)
+        assertTrue(button("Copy").isEnabled)
+    }
+
     @Test fun proPasteAndRefineAcceptTenThousandCodePoints() {
         begin(online = true)
         val draft = "a".repeat(9999) + "🙂"
@@ -753,6 +763,24 @@ class ReviewTest {
         settle { shows("Done") }
         assertEquals(draft to "Natural", pro.styles.single())
         assertFalse((draft + "a").fitsPro())
+
+        // Valid for a local preview, over the Pro code point limit.
+        val long = "ကျောင်း".repeat(1500)
+        assertFalse(long.fitsPro())
+        activity.copyPrivate(long)
+        button("Paste").performClick()
+        choose("Refine", "Proofread")
+        assertTrue(shows(long) && button("Copy").isEnabled)
+        assertEquals(1, pro.styles.size)
+        button("Undo").performClick()
+        assertTrue(shows("Done"))
+
+        pro.reply(long)
+        choose("Refine", "Proofread")
+        settle { button("Copy").isEnabled }
+        assertTrue(shows("Done"))
+        assertEquals(0, closes)
+        assertTrue(calls.isEmpty())
     }
 
     @Test fun longNoteCanBePastedWithoutRelaxingTranslatorLimits() {

@@ -25,6 +25,37 @@ private final class WorkspaceModeSwitch: UIControl {
     override var isHighlighted: Bool { didSet { alpha = isHighlighted ? 0.5 : 1 } }
 }
 
+// A full-height label can allocate a bitmap tens of thousands of pixels tall
+// in the keyboard extension. Keep the full text for layout and VoiceOver, but
+// draw only a few screens at a time, including room to scroll in either direction.
+private final class DraftPreviewScroll: UIScrollView {
+    final class Label: UILabel {
+        var drawingRect = CGRect.zero {
+            didSet { if oldValue != drawingRect { setNeedsDisplay() } }
+        }
+
+        override func drawText(in rect: CGRect) {
+            super.drawText(in: drawingRect)
+        }
+    }
+
+    let label = Label()
+    var textHeight: CGFloat = 0 {
+        didSet { setNeedsLayout() }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let page = ceil(bounds.height)
+        guard page > 0, bounds.width > 8 else { return }
+        let top = floor((contentSize.height - textHeight) / 2)
+        let height = min(textHeight, 3 * page)
+        let start = min(max(0, floor(bounds.minY / page) - 1) * page, textHeight - height)
+        label.frame = CGRect(x: 4, y: top + start, width: bounds.width - 8, height: height)
+        label.drawingRect = CGRect(x: 0, y: -start, width: label.bounds.width, height: textHeight)
+    }
+}
+
 final class WorkspacePanel: KeyboardToolPanel {
     private let undoButton = UIButton(type: .system)
     private let pasteRequest = PreviewPaste()
@@ -36,7 +67,8 @@ final class WorkspacePanel: KeyboardToolPanel {
         config.baseBackgroundColor = .systemGray5
         return UIPasteControl(configuration: config)
     }()
-    private let preview = UILabel(), status = UILabel(), scroll = UIScrollView()
+    private let status = UILabel(), scroll = DraftPreviewScroll()
+    private var preview: UILabel { scroll.label }
     private var previewViewport: CGSize = .zero
     private let refine = UIButton(type: .system), more = UIButton(type: .system), copyButton = UIButton(type: .system)
     private let continuous = UIButton(type: .system)
@@ -75,7 +107,8 @@ final class WorkspacePanel: KeyboardToolPanel {
     private var applyRow: UIView?
     private var voice: ReadAloud?
     private var stageID = UUID()
-    private let fullAccess: Bool, microphone: Bool, canInsert: Bool
+    private let fullAccess: Bool, microphone: Bool
+    private var canInsert: Bool
     private var pro: Bool
     private let proEnabled: () -> Bool
     enum Opening { case preview, translate, readAloud, refine, instruction, suggestReplies }
@@ -83,6 +116,8 @@ final class WorkspacePanel: KeyboardToolPanel {
     private var choicePage: UIView?
     private var pendingStyle: String?
     private(set) var loadingDraft = false
+    private(set) var draftInterrupted = false
+    private static let memoryNotice = "Low keyboard memory. Try again."
     private var pendingPaste: (items: [NSItemProvider], change: Int)?
     private var loadingIndicator: Task<Void, Never>?
     private(set) var online: Bool
@@ -420,6 +455,7 @@ final class WorkspacePanel: KeyboardToolPanel {
 
     func prepareForDraft(opening: Opening = .preview) {
         timeout?.invalidate()
+        draftInterrupted = false
         loadingDraft = true
         render()
         if opening == .refine && online { showStyles(shortcut: true) }
@@ -431,10 +467,56 @@ final class WorkspacePanel: KeyboardToolPanel {
         }
     }
 
+    func handleMemoryWarning() {
+        guard !retired else { return }
+        if loadingDraft {
+            // Let the scan finish reversing its last verified move before
+            // starting the workspace timer or allowing another read.
+            draftInterrupted = true
+            loadingIndicator?.cancel()
+            pendingStyle = nil
+            pendingPaste = nil
+            render(Self.memoryNotice)
+        } else {
+            clearStage()
+            abort(Self.memoryNotice)
+        }
+        UIAccessibility.post(notification: .announcement, argument: Self.memoryNotice)
+    }
+
+    func finishDraftRead(_ reply: TranslationBridge.Reply, at anchor: HostContext, fullyVisible: Bool,
+                         limit: ReadingLimit, opening: Opening) {
+        if draftInterrupted {
+            begin(nil, notice: Self.memoryNotice, retryRead: true)
+            return
+        }
+        switch reply {
+        case .selected(let text):
+            let field = TranslationField(anchor: anchor, source: text, canReplace: fullyVisible,
+                                         allowsLongDrafts: true, draftLimit: limit)
+            begin(field, opening: opening)
+        case .tooLong:
+            begin(nil, notice: limit.message, opening: opening == .suggestReplies ? opening : .preview)
+        case .noSelection:
+            begin(nil, notice: "Couldn’t read the full draft.",
+                  opening: opening == .suggestReplies ? opening : .preview, retryRead: true)
+        }
+    }
+
+    func beginDetachedPreview(notice: String) {
+        canInsert = false
+        insertText = nil
+        applyField = nil
+        readDraft = nil
+        pendingPaste = nil
+        begin(nil, notice: notice)
+    }
+
     func begin(_ field: TranslationField?, notice: String? = nil, opening: Opening = .preview, retryRead: Bool = false) {
         guard !retired else { return }
         loadingIndicator?.cancel()
         loadingDraft = false
+        draftInterrupted = false
         captured = field
         source = field
         draft = field?.source ?? ""
@@ -610,7 +692,7 @@ final class WorkspacePanel: KeyboardToolPanel {
         }
         let height = ceil(preview.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)
         let extent = max(scroll.bounds.height, height + 12)
-        preview.frame = CGRect(x: 4, y: floor((extent - height) / 2), width: width, height: height)
+        scroll.textHeight = height
         scroll.contentSize = CGSize(width: scroll.bounds.width, height: extent)
         if !liveText.isEmpty && !scroll.isDragging && !scroll.isDecelerating {
             scroll.contentOffset.y = max(0, extent - scroll.bounds.height)

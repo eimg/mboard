@@ -591,6 +591,100 @@ final class DirectTranslationTests: XCTestCase {
         }
     }
 
+    @MainActor func testProofreadKeepsLongDraftAndReportsLimits() async throws {
+        let text = String(repeating: "ကျောင်း\n", count: 1_500)
+        XCTAssertNotNil(ReadingLimit.pro.count(text))
+        XCTAssertGreaterThan(text.unicodeScalars.count, ProConnection.maximumScalars)
+        let anchor = HostContext(document: UUID(), before: text, after: "", selection: nil)
+        for early in [true, false] {
+            let panel = WorkspacePanel(online: true, fullAccess: true, microphone: false, canInsert: true,
+                                       proEnabled: { true }, current: { true }, close: { XCTFail("Dismissed draft") })
+            defer { panel.retire() }
+            panel.process = { _ in XCTFail("Sent oversized draft"); return ProReply(text: "Unexpected") }
+            panel.frame = CGRect(x: 0, y: 0, width: 320, height: 245)
+            panel.prepareForDraft(opening: .refine)
+            func finishRead() {
+                panel.finishDraftRead(.selected(text), at: anchor, fullyVisible: true, limit: .pro, opening: .refine)
+            }
+            if !early { finishRead() }
+            try styleButton("Proofread", in: panel).sendActions(for: .touchUpInside)
+            if early { finishRead() }
+            await Task.yield()
+            panel.layoutIfNeeded()
+            let views = descendants(panel)
+            let status = try XCTUnwrap(views.first { $0.accessibilityIdentifier == "proStatus" } as? UILabel)
+            XCTAssertFalse(status.text?.isEmpty ?? true)
+            let label = try XCTUnwrap(views.first { $0.accessibilityIdentifier == "proPreview" } as? UILabel)
+            let scroll = try XCTUnwrap(label.superview as? UIScrollView)
+            XCTAssertEqual(label.text, text)
+            XCTAssertGreaterThan(scroll.contentSize.height, label.bounds.height)
+            XCTAssertLessThanOrEqual(label.bounds.height, 3 * ceil(scroll.bounds.height))
+            scroll.contentOffset.y = scroll.contentSize.height - scroll.bounds.height
+            scroll.layoutIfNeeded()
+            XCTAssertGreaterThan(label.frame.maxY, scroll.bounds.midY)
+            XCTAssertEqual(label.text, text)
+        }
+    }
+
+    @MainActor func testOversizedScanDropsQueuedProofreadAtUnverifiedCaret() async throws {
+        let panel = WorkspacePanel(online: true, fullAccess: true, microphone: false, canInsert: true,
+                                   proEnabled: { true }, current: { true }, close: { XCTFail("Dismissed notice") })
+        defer { panel.retire() }
+        panel.process = { _ in XCTFail("Sent unverified draft"); return ProReply(text: "Unexpected") }
+        panel.prepareForDraft(opening: .refine)
+        try styleButton("Proofread", in: panel).sendActions(for: .touchUpInside)
+        panel.beginDetachedPreview(notice: ReadingLimit.pro.message)
+        let views = descendants(panel)
+        let status = try XCTUnwrap(views.first { $0.accessibilityIdentifier == "proStatus" } as? UILabel)
+        XCTAssertEqual(status.text, ReadingLimit.pro.message)
+        XCTAssertFalse(views.contains { $0.accessibilityIdentifier == "retryDraft" && !$0.isHidden })
+        let preview = try XCTUnwrap(views.first { $0.accessibilityIdentifier == "proPreview" } as? UILabel)
+        panel.paste(itemProviders: [NSItemProvider(object: "Shorter" as NSString)])
+        for _ in 0..<80 where preview.text != "Shorter" { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(preview.text, "Shorter")
+        let insert = try XCTUnwrap(views.first { $0.accessibilityIdentifier == "proInsert" } as? UIButton)
+        XCTAssertFalse(insert.isEnabled)
+    }
+
+    @MainActor func testProofreadMemoryWarningCancelsPendingAndInFlightWork() async throws {
+        let field = TranslationField(anchor: ProTestField().context)
+        let panel = WorkspacePanel(online: true, fullAccess: true, microphone: false, canInsert: true,
+                                   proEnabled: { true }, current: { true }, close: { XCTFail("Dismissed workspace") })
+        defer { panel.retire() }
+        var requests = 0
+        panel.process = { _ in
+            requests += 1
+            try? await Task.sleep(for: .seconds(5))
+            return ProReply(text: "Late reply")
+        }
+        panel.applyField = { _, _, _ in XCTFail("Applied a cancelled edit") }
+        panel.prepareForDraft(opening: .refine)
+        try styleButton("Proofread", in: panel).sendActions(for: .touchUpInside)
+        panel.handleMemoryWarning()
+        XCTAssertTrue(panel.draftInterrupted)
+        panel.finishDraftRead(.noSelection, at: field.anchor, fullyVisible: false, limit: .pro, opening: .refine)
+        panel.readDraft = { action in
+            XCTAssertEqual(action, .preview)
+            panel.begin(field, opening: action)
+        }
+        let retry = try XCTUnwrap(descendants(panel).first { $0.accessibilityIdentifier == "retryDraft" } as? UIButton)
+        retry.sendActions(for: .touchUpInside)
+        await Task.yield()
+        XCTAssertEqual(requests, 0)
+        let refine = try XCTUnwrap(descendants(panel).first { $0.accessibilityIdentifier == "proRefine" } as? UIButton)
+        refine.sendActions(for: .touchUpInside)
+        try styleButton("Proofread", in: panel).sendActions(for: .touchUpInside)
+        for _ in 0..<80 where requests == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(requests, 1)
+        panel.handleMemoryWarning()
+        try await Task.sleep(for: .milliseconds(30))
+        let views = descendants(panel)
+        XCTAssertEqual((views.first { $0.accessibilityIdentifier == "proPreview" } as? UILabel)?.text, field.source)
+        let status = try XCTUnwrap(views.first { $0.accessibilityIdentifier == "proStatus" } as? UILabel)
+        XCTAssertFalse(status.text?.isEmpty ?? true)
+        XCTAssertTrue(refine.isEnabled)
+    }
+
     @MainActor func testReadAloudShortcutWaitsForPasteAndClosesToTyping() throws {
         var closed = false
         let panel = WorkspacePanel(online: false, fullAccess: true, microphone: false, canInsert: true,

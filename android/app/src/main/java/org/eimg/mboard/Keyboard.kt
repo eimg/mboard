@@ -892,7 +892,13 @@ internal class Keyboard : InputMethodService(), TouchTarget {
                 if (!current()) return@post
                 val window = whole ?: editor.read(256)
                 if (!current()) return@post
-                if (initial != null && !initial.matches(window)) return@post dismiss()
+                if (initial != null && !initial.matches(window)) {
+                    // A host may answer the small toolbar read, then withhold
+                    // or clip the larger one. Never run a shortcut on that text.
+                    if (window != null && !window.matches(initial)) return@post dismiss()
+                    panel.begin(null, canInsert = false, notice = UNREADABLE_DRAFT, readable = false)
+                    return@post
+                }
                 at = window
                 anchored = window
                 val text = whole?.let { it.left + it.right }.orEmpty()
@@ -910,7 +916,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
                     whole != null && (action != WorkspacePanel.Opening.INSTRUCTION || text.isEmpty()) -> null
                     action != WorkspacePanel.Opening.INSTRUCTION && window != null &&
                         window.collapsed && window.left.isBlank() && window.right.isBlank() -> null
-                    else -> "စာမရွေးဘဲ စာအဆုံးတွင် တစ်ချက်တို့ပါ။ စာရိုက်ကွက်က စာအပြည့်အစုံ ဖတ်ခွင့်ပြုရန် လိုပါသည်။"
+                    else -> UNREADABLE_DRAFT
                 }
                 panel.begin(draft, window?.collapsed == true, notice, action, readable = window != null,
                     empty = whole != null && text.isEmpty())
@@ -1523,6 +1529,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
     }
 
     private companion object {
+        const val UNREADABLE_DRAFT = "စာမရွေးဘဲ စာအဆုံးတွင် တစ်ချက်တို့ပါ။ စာရိုက်ကွက်က စာအပြည့်အစုံ ဖတ်ခွင့်ပြုရန် လိုပါသည်။"
         const val FIELD_CHANGED = "စာပြောင်းသွား၍ မထည့်ပါ။"
         const val CHECK_FIELD = "ထည့်ထားသည့်စာကို စစ်ဆေးပါ။"
     }

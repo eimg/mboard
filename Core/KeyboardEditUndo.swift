@@ -376,11 +376,15 @@ struct TranslationField {
                 // The boundary probe itself can refresh the visible suffix.
                 if canSettleEnd, verifiedEnd(old), verifiedEnd(next) { break }
                 guard let seen = next.before, seen.last == "\n",
-                      (draft + "\n").utf8.suffix(seen.utf8.count).elementsEqual(seen.utf8),
-                      steps < 2 * stepLimit else { return .noSelection }
+                      (draft + "\n").utf8.suffix(seen.utf8.count).elementsEqual(seen.utf8) else { return .noSelection }
                 draft += "\n"
+                // Unlike an ordinary window, the probe has already crossed
+                // this byte. Include it when returning to the opening caret.
+                if oversized(draft) || steps >= 2 * stepLimit {
+                    await restore(prefix: prefix, traversed: draft, in: host)
+                    return steps >= 2 * stepLimit ? .noSelection : .tooLong
+                }
                 steps += 1
-                if oversized(draft) { return .tooLong }
                 continue
             }
             if oversized(draft + chunk) || steps >= 2 * stepLimit {
