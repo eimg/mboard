@@ -76,7 +76,7 @@ WRITING = {MODEL: ("digitalocean", "fireworks"), "openai/gpt-4.1-mini": ("openai
 ROUTES = VOICE | WRITING
 # USD, in millionths. Keep the reservation on ambiguous provider failures.
 DAY, MONTH = CONFIG.daily_micros, CONFIG.monthly_micros
-RECOVERY_DAY, RECOVERY_CLIENT = 500_000, 100_000
+RECOVERY_DAY, RECOVERY_CLIENT = 2_000_000, 250_000
 VOICE_HOLD, WRITING_HOLD = 2_000, 12_000
 CLIENT_MINUTE, CLIENT_DAY, CLIENT_USD_MICROS = (
     CONFIG.client_per_minute,
@@ -84,6 +84,8 @@ CLIENT_MINUTE, CLIENT_DAY, CLIENT_USD_MICROS = (
     CONFIG.client_daily_micros,
 )
 MAX_BODY = 2_800_000  # Full Base64 audio, JSON-escaped draft and BYOK envelope.
+SIGNED_WINDOW = 600  # Seconds on either side of server time, including upload.
+PREVIOUS_WINDOW = 90
 ACTIVATION_UPLOAD_SECONDS, VOICE_UPLOAD_SECONDS = (
     CONFIG.activation_upload_seconds,
     CONFIG.voice_upload_seconds,
@@ -93,9 +95,13 @@ ACTIVATION_UPLOAD_SECONDS, VOICE_UPLOAD_SECONDS = (
 class Ledger:
     def __init__(self, path):
         self.db = sqlite3.connect(path)
+        upgrading = self.db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='used'"
+        ).fetchone()
         self.db.executescript("""
         PRAGMA secure_delete=ON;
         CREATE TABLE IF NOT EXISTS used(nonce TEXT PRIMARY KEY, expires INTEGER);
+        CREATE TABLE IF NOT EXISTS replay_window(id INTEGER PRIMARY KEY CHECK(id=1), earliest INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS counts(key TEXT PRIMARY KEY, minute INTEGER, burst INTEGER, day TEXT, n INTEGER);
         CREATE INDEX IF NOT EXISTS expiry ON used(expires);
         CREATE TABLE IF NOT EXISTS budget(day TEXT PRIMARY KEY, amount INTEGER);
@@ -107,6 +113,14 @@ class Ledger:
         CREATE INDEX IF NOT EXISTS by_time ON recent(at);
         CREATE TABLE IF NOT EXISTS client_budget(kid TEXT PRIMARY KEY,day TEXT,amount INTEGER);
         """)
+        # The previous worker already purged some older nonces. Never reopen
+        # those timestamps. The floor stops binding after the first 510 seconds.
+        with self.db as db:
+            db.execute("BEGIN IMMEDIATE")
+            floor = int(time.time()) - PREVIOUS_WINDOW if upgrading else 0
+            if db.execute("INSERT OR IGNORE INTO replay_window VALUES(1,?)", (floor,)).rowcount:
+                db.execute("UPDATE used SET expires=expires+?", (SIGNED_WINDOW - PREVIOUS_WINDOW,))
+            self.earliest_stamp = db.execute("SELECT earliest FROM replay_window").fetchone()[0]
 
     def expire(self, now):
         day = datetime.fromtimestamp(now, UTC).date().isoformat()
@@ -149,7 +163,7 @@ class Ledger:
                 if recent >= CLIENT_MINUTE:
                     return 429
                 db.execute("INSERT INTO recent VALUES(?,?)", (kid, now))
-            db.execute("INSERT INTO used VALUES (?,?)", (nonce, stamp + 90))
+            db.execute("INSERT INTO used VALUES (?,?)", (nonce, stamp + SIGNED_WINDOW))
             db.execute(
                 "INSERT OR REPLACE INTO counts VALUES (?,?,?,?,?)",
                 (kid, minute, burst + 1, day, managed_count + int(paid and not personal)),
@@ -822,7 +836,15 @@ async def handle(request: Request, observation):
             return reject(400)
         stamp = int(h.get("x-mboard-time", ""))
         nonce = h.get("x-mboard-nonce", "")
-        if abs(time.time() - stamp) > 90 or not re.fullmatch("[0-9a-f]{32}", nonce):
+        if not re.fullmatch("[0-9a-f]{32}", nonce):
+            return reject(401)
+        clock = "clock.activation" if registering else "clock.voice_or_status"
+        skew = abs(int(time.time()) - stamp)
+        if skew > SIGNED_WINDOW:
+            observation.values[clock + ".rejected"] += 1
+            return reject(401)
+        if stamp < state.ledger.earliest_stamp:
+            observation.values[clock + ".before_upgrade"] += 1
             return reject(401)
         encoded = h.get("x-mboard-signature", "")
         if not encoded or len(encoded) > 96:
@@ -842,8 +864,12 @@ async def handle(request: Request, observation):
             (prefix + str(stamp) + "\n" + nonce + "\n").encode() + body,
             ec.ECDSA(hashes.SHA256()),
         )
-        if abs(time.time() - stamp) > 90:
+        final_skew = abs(int(time.time()) - stamp)
+        if final_skew > SIGNED_WINDOW:
+            observation.values[clock + ".expired_during_upload"] += 1
             return reject(401)
+        if max(skew, final_skew) > PREVIOUS_WINDOW:
+            observation.values[clock + ".tolerated"] += 1
     except ClientDisconnect:
         observation.reason = "upload_disconnect"
         return reject(408)

@@ -22,7 +22,7 @@ APP_ID = CONFIG.apple_app_id
 
 PAUSED = CONFIG.control_dir / "disabled"
 UPLOADS, UPLOADS_PER_SOURCE = CONFIG.activation_uploads, CONFIG.activation_uploads_per_peer
-RECOVERY_SEATS = 10
+RECOVERY_SEATS = 20
 
 
 class Grant(IntEnum):

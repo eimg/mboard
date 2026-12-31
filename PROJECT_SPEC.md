@@ -203,6 +203,8 @@ Offer a setup action for missing offline translation, Burmese reading voices and
 
 Both platforms use the same server response for silence and a successful speech result containing only whitespace or no text. Return an empty raw transcript and the no-speech message. Skip any writing step. Preserve errors for missing or invalid provider fields. Disconnects, upload deadlines and provider failures have separate aggregate counters.
 
+The Pro server accepts signed request timestamps up to ten minutes ahead or behind, including upload time. Keep replay protection through the end of the signed window. Keep the three-minute activation challenge and invitation expiry independent of phone time. Count clock mismatches by route and outcome in aggregate only. The server does not set or synchronize the device clock.
+
 Keep the server's quota enforcement and operational history separate. Persist only aggregate service counters and latency buckets across worker restarts. Compute daily active installations from existing quota counters across billing modes. Never copy identifiers, IP addresses, request data, credentials, drafts, model names, exception text or individual events into statistics. Keep hourly totals for 30 days, daily totals for 12 calendar months and monthly totals indefinitely. Reports are operator-only. The mobile apps send no additional data.
 
 ## MBoard Pro on iOS

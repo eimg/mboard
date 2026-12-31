@@ -172,7 +172,8 @@ class PrivatePilot(unittest.TestCase):
         for data, h, expected in [
             (body, {}, 401),
             (body + b" ", headers, 401),
-            (body, self.sign(body, -95), 401),
+            (body, self.sign(body, -601), 401),
+            (body, self.sign(body, -300), 200),
             (body, headers, 200),
             (body, headers, 409),
         ]:
@@ -192,7 +193,67 @@ class PrivatePilot(unittest.TestCase):
         # A bad clock cannot be mistaken for an expired registration.
         path = "/v1/activate"
         body = json.dumps(dict(op="resume", publicKey=base64.b64encode(self.point).decode())).encode()
-        self.assertEqual(self.post(body, self.sign(body, -95, path), path).status_code, 401)
+        self.assertEqual(self.post(body, self.sign(body, -601, path), path).status_code, 401)
+
+    def test_signed_clock_window_and_replay_cleanup(self):
+        self.state.inflight.history_path = ":memory:"
+        pilot.sync_totals(self.state)
+        history = self.state.inflight.history
+        self.addCleanup(history.db.close)
+        body = b'{"op":"status"}'
+        path = "/v1/activate"
+        check = json.dumps(dict(op="check", publicKey=base64.b64encode(self.point).decode())).encode()
+        now = int(time.time())
+        with patch.object(time, "time", return_value=now) as clock:
+            for delta, status in ((-601, 401), (-600, 200), (600, 200), (601, 401)):
+                self.assertEqual(self.post(check, self.sign(check, delta, path), path).status_code, status)
+            ahead = self.sign(body, 600)
+            self.assertEqual(self.post(body, ahead).status_code, 200)
+            self.assertEqual(self.post(body, self.sign(body, -601)).status_code, 401)
+
+            async def delayed(*_):
+                clock.return_value = now + 2
+                return body
+
+            with patch.object(pilot, "read_body", delayed):
+                self.assertEqual(self.post(body, self.sign(body, -599)).status_code, 401)
+            clock.return_value = now + 1200
+            self.state.ledger.expire(clock.return_value)
+            self.assertEqual(self.post(body, ahead).status_code, 409)
+            clock.return_value += 1
+            self.state.ledger.expire(clock.return_value)
+            self.assertEqual(self.post(body, ahead).status_code, 401)
+            self.assertIsNone(self.db.execute("SELECT 1 FROM used").fetchone())
+        totals = next(iter(service_stats.report(history.db, "day", 1).values()))
+        self.assertEqual(totals["clock.activation.tolerated"], 2)
+        self.assertEqual(totals["clock.activation.rejected"], 2)
+        self.assertEqual(totals["clock.voice_or_status.expired_during_upload"], 1)
+        self.assertEqual(totals["clock.voice_or_status.rejected"], 2)
+
+    def test_old_nonce_window_migrates_once_across_restart(self):
+        import sqlite3
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "quota.db"
+            old = sqlite3.connect(path)
+            with old:
+                old.execute("CREATE TABLE used(nonce TEXT PRIMARY KEY, expires INTEGER)")
+                old.execute("INSERT INTO used VALUES('fixture',1090)")
+            old.close()
+            for instant in (1000, 1100):
+                with patch.object(time, "time", return_value=instant):
+                    ledger = pilot.Ledger(path)
+                try:
+                    self.assertEqual(ledger.earliest_stamp, 910)
+                    ledger.expire(instant)
+                    self.assertEqual(ledger.db.execute("SELECT expires FROM used").fetchone(), (1600,))
+                    with patch.object(self.state.ledger, "earliest_stamp", ledger.earliest_stamp), \
+                            patch.object(time, "time", return_value=instant):
+                        body = b'{"op":"status"}'
+                        for stamp, status in ((909, 401), (910, 200)):
+                            self.assertEqual(self.post(body, self.sign(body, stamp - instant)).status_code, status)
+                finally:
+                    ledger.db.close()
 
     def test_unknown_grant_type_denied(self):
         self.db.execute("UPDATE devices SET paired=99")
@@ -794,7 +855,8 @@ class PrivatePilot(unittest.TestCase):
         with patch.object(time, "time", return_value=1000):
             codes.update(db, "recovery", first)
             self.assertTrue(self.state.access.allowed(first, "new"))
-            for i in range(9):
+            self.assertEqual(enrollment.RECOVERY_SEATS, 20)
+            for i in range(enrollment.RECOVERY_SEATS - 1):
                 codes.update(db, "recovery", enrollment.digest(f"TEST-OTHER-{i}"))
             codes.update(db, "pause", first)
             self.assertRaises(ValueError, codes.update, db, "recovery", "extra")
@@ -810,27 +872,31 @@ class PrivatePilot(unittest.TestCase):
         with self.db:
             self.db.execute("UPDATE devices SET paired=3")
             self.db.executemany(
-                "INSERT INTO devices VALUES(?,X'00','test',3)", [(str(i),) for i in range(5)]
+                "INSERT INTO devices VALUES(?,X'00','test',3)", [(str(i),) for i in range(8)]
             )
-        hold = ledger.reserve(100000, self.kid)
+        ledger.reserve(100_000, self.kid)
+        self.assertEqual(ledger.quota(self.kid, enrollment.Grant.RECOVERY)["percent"], 60)
+        hold = ledger.reserve(150_000, self.kid)
         self.assertRaises(pilot.Limit, ledger.reserve, 1, self.kid)
         self.assertEqual(
             self.post(b'{"op":"style","style":"Polite","draft":"test"}').status_code, 402
         )
         self.state.client.post.assert_not_awaited()
         self.assertEqual(self.state.access.recovery_events["limit"], 1)
-        for i in range(4):
-            ledger.reserve(100000, str(i))
-        self.assertRaises(pilot.Limit, ledger.reserve, 1, "4")
+        for i in range(7):
+            ledger.reserve(250_000, str(i))
+        self.assertTrue(ledger.quota("7", enrollment.Grant.RECOVERY)["shared"])
+        self.assertRaises(pilot.Limit, ledger.reserve, 1, "7")
         with self.db:
             self.db.execute("UPDATE devices SET paired=0 WHERE kid=?", (self.kid,))
-        ledger.settle(hold, 100000, 0.01, self.kid)
-        ledger.reserve(90000, "4")
+        ledger.settle(hold, 150_000, 0.01, self.kid)
+        self.assertFalse(ledger.quota("7", enrollment.Grant.RECOVERY)["shared"])
+        ledger.reserve(140_000, "7")
         self.assertEqual(
-            self.db.execute("SELECT amount FROM recovery_budget").fetchone(), (500000,)
+            self.db.execute("SELECT amount FROM recovery_budget").fetchone(), (2_000_000,)
         )
         self.assertIsNone(self.db.execute("SELECT amount FROM unlocked_budget").fetchone())
-        self.assertRaises(pilot.Limit, ledger.reserve, 1, "4")
+        self.assertRaises(pilot.Limit, ledger.reserve, 1, "7")
         self.assertEqual(self.post(b'{"op":"status"}').status_code, 200)
 
     def test_code_requires_attestation_and_revocation_is_immediate(self):
