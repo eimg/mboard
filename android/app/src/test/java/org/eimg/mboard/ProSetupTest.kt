@@ -16,6 +16,7 @@ import org.eimg.mboard.pro.ProClient
 import org.eimg.mboard.pro.ProError
 import org.eimg.mboard.pro.ProProblem
 import org.eimg.mboard.pro.ProService
+import org.eimg.mboard.pro.ProSigningClock
 import org.eimg.mboard.speech.SpeechPasses
 import org.eimg.mboard.speech.SpeechStop
 import org.eimg.mboard.speech.occupied
@@ -38,6 +39,28 @@ import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 class ProSetupTest {
+    @Test fun proSigningTime() {
+        val clock = ProSigningClock()
+        val server = 1_798_681_162L
+        val date = "Thu, 31 Dec 2026 01:39:22 GMT"
+        assertNull(clock.time(0))
+        assertEquals(server, clock.observe(date, 0, 0))
+        for (invalid in listOf(null, date.replace("Thu", "Fri"), date.replace("GMT", "PST"))) {
+            assertNull(clock.observe(invalid, 0, 0))
+        }
+        assertEquals(server + 3_600, clock.time(3_600_000))
+        assertNull(clock.time(21_600_000))
+        assertNull(clock.observe(date, 0, 121_000))
+        assertEquals(server + 1, clock.observe(date.replace(":22 ", ":23 "), 21_600_000, 21_600_000))
+        assertNull(clock.observe(date, 21_599_000, 21_599_999))
+        assertEquals(server + 3, clock.time(21_602_000))
+        for (delta in listOf(-3600, -601, -600, 0, 600, 601, 3600)) {
+            assertEquals(kotlin.math.abs(delta) > 600, clock.clockRejected(401, server + delta, server))
+        }
+        assertFalse(clock.clockRejected(401, server, null))
+        assertFalse(clock.clockRejected(503, server + 900, server))
+    }
+
     private val app = RuntimeEnvironment.getApplication()
     private val prefs = Prefs(app)
     private val main = shadowOf(Looper.getMainLooper())

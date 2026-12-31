@@ -2,6 +2,33 @@ import XCTest
 @testable import MBoardCore
 
 final class ProQuotaTests: XCTestCase {
+    @available(macOS 13, *)
+    func testProSigningTime() {
+        let clock = ProSigningClock()
+        let start = ContinuousClock.now
+        let server: Int64 = 1_798_681_162
+        XCTAssertNil(clock.time(at: start))
+        XCTAssertEqual(clock.observe("Thu, 31 Dec 2026 01:39:22 GMT", started: start, received: start), server)
+        for invalid in [nil, "Fri, 31 Dec 2026 01:39:22 GMT", "Thu, 31 Dec 2026 01:39:22 PST"] {
+            XCTAssertNil(clock.observe(invalid, started: start, received: start))
+        }
+        XCTAssertEqual(clock.time(at: start.advanced(by: .seconds(3_600))), server + 3_600)
+        XCTAssertNil(clock.time(at: start.advanced(by: .seconds(21_600))))
+        XCTAssertNil(clock.observe("Thu, 31 Dec 2026 01:39:22 GMT", started: start,
+                                   received: start.advanced(by: .seconds(121))))
+        let refresh = start.advanced(by: .seconds(21_600))
+        XCTAssertEqual(clock.observe("Thu, 31 Dec 2026 01:39:23 GMT", started: refresh, received: refresh), server + 1)
+        let older = refresh.advanced(by: .seconds(-1))
+        XCTAssertNil(clock.observe("Thu, 31 Dec 2026 01:39:22 GMT", started: older, received: older))
+        XCTAssertEqual(clock.time(at: refresh.advanced(by: .seconds(2))), server + 3)
+        for delta: Int64 in [-3_600, -601, -600, 0, 600, 601, 3_600] {
+            XCTAssertEqual(ProSigningClock.clockRejected(status: 401, stamp: server + delta, server: server),
+                           abs(delta) > 600)
+        }
+        XCTAssertFalse(ProSigningClock.clockRejected(status: 401, stamp: server, server: nil))
+        XCTAssertFalse(ProSigningClock.clockRejected(status: 503, stamp: server + 900, server: server))
+    }
+
     func testWritingPreferencesStaySeparateAndDoNotTruncate() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let store = WritingPreferences(root: root)

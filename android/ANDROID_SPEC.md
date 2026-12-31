@@ -199,6 +199,8 @@ On tablets and floating keyboards fit the emoji grid to the measured width at ab
 
 ## Optional MBoard Pro
 
+Follow the [shared Pro signing rules](../PROJECT_SPEC.md#pro-service-statistics-and-empty-speech). Use Android elapsed real time to advance the server’s UTC sample through sleep. Share it in memory across Pro clients. Keep cancellation, session, credential and billing checks in effect after a time check and on any setup retry.
+
 In setup, distinguish Android verification failures, restricted enrollment and retryable registration failures. A stale challenge allows another attempt without sending users to the invitation form. Distinguish local credential read failures from provider rejection. Explain which model needs replacing, if known. Test Connection checks metadata only. Use short, single-line keyboard notices and longer Burmese guidance in setup. Map only known [service error categories](../server/README.md#client-error-messages) to local messages.
 
 Both apps use the [same service](../server/README.md). A successful blank transcript means no speech and skips the writing step. Missing or invalid provider fields remain errors. The service stores aggregate counts and latency buckets separately from quota records. The statistics contain no installation identifiers, keys, audio or text.

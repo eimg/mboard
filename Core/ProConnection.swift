@@ -212,6 +212,49 @@ struct WritingPreferences {
     }
 }
 
+// A process-local UTC reference. ContinuousClock advances through sleep and
+// ignores edits to the phone's date, time zone or automatic time settings.
+@available(macOS 13, *)
+final class ProSigningClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var sample: (seconds: Int64, received: ContinuousClock.Instant)?
+
+    func time(at now: ContinuousClock.Instant = .now) -> Int64? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let sample else { return nil }
+        let age = sample.received.duration(to: now)
+        guard age >= .zero, age < .seconds(21_600) else { return nil }
+        return sample.seconds + age.components.seconds
+    }
+
+    // Only accept the standard HTTP Date from our non-redirecting HTTPS session.
+    @discardableResult
+    func observe(_ date: String?, started: ContinuousClock.Instant,
+                 received: ContinuousClock.Instant = .now) -> Int64? {
+        guard let date, date.utf8.count == 29, started <= received,
+              started.duration(to: received) <= .seconds(120) else { return nil }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss 'GMT'"
+        guard let instant = formatter.date(from: date), formatter.string(from: instant) == date,
+              instant.timeIntervalSince1970 > 0 else { return nil }
+        let seconds = Int64(instant.timeIntervalSince1970)
+        lock.lock()
+        defer { lock.unlock() }
+        if let sample, sample.received > received { return nil }
+        sample = (seconds, received)
+        return seconds
+    }
+
+    static func clockRejected(status: Int?, stamp: Int64, server: Int64?) -> Bool {
+        guard status == 401, let server else { return false }
+        return abs(server - stamp) > 600
+    }
+}
+
 #if os(iOS)
 import CryptoKit
 import Security
@@ -508,6 +551,21 @@ enum ProConnection {
         return URLSession(configuration: config, delegate: VoiceTransport(), delegateQueue: nil)
     }()
 
+    private static let clock = ProSigningClock()
+
+    // The front end answers HEAD / with an empty 404 and a fresh Date.
+    // No key, code, signature or user content is needed to align a cold process.
+    private static func alignClock() async {
+        guard clock.time() == nil, let url = URL(string: "https://\(defaultHost)/") else { return }
+        var probe = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 4)
+        probe.httpMethod = "HEAD"
+        let start = ContinuousClock.now
+        guard let (_, response) = try? await session.data(for: probe),
+              let http = response as? HTTPURLResponse, http.url == url,
+              http.statusCode == 404 || http.statusCode == 200 else { return }
+        clock.observe(http.value(forHTTPHeaderField: "Date"), started: start)
+    }
+
     static func call(_ request: ProRequest, sessionID: Int) async throws -> ProReply {
         guard enabled, sessionID == switches.session else { throw Failure.enrollment }
         if personal {
@@ -568,24 +626,6 @@ enum ProConnection {
         try Task.checkCancellation()
         let key = try signingKey()
         let body = try encoded(request)
-        let stamp = String(Int(Date().timeIntervalSince1970))
-        let nonce = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
-        var payload = Data("POST\n\(defaultHost)\n\(path)\n\(stamp)\n\(nonce)\n".utf8)
-        payload.append(body)
-        let signature = try key.signature(for: payload).derRepresentation
-        let kid = SHA256.hash(data: key.publicKey.x963Representation).map { String(format: "%02x", $0) }.joined()
-        var post = URLRequest(url: url, timeoutInterval: path == "/v1/activate" ? 20 : 60)
-        post.httpMethod = "POST"
-        post.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        post.setValue(kid, forHTTPHeaderField: "X-MBoard-Key")
-        post.setValue(stamp, forHTTPHeaderField: "X-MBoard-Time")
-        post.setValue(nonce, forHTTPHeaderField: "X-MBoard-Nonce")
-        post.setValue(signature.base64EncodedString(), forHTTPHeaderField: "X-MBoard-Signature")
-        // A pre-upgrade profile can request the fast default without adding
-        // fields that older workers reject. Explicit choices stay signed.
-        if personalRequest { post.setValue("off", forHTTPHeaderField: "X-MBoard-Reasoning-Default") }
-        post.httpBody = body
-        try Task.checkCancellation()
         let boundToSource = path == "/v1/voice" && !(request is BYOKTest)
         func checkSource() throws {
             guard boundToSource else { return }
@@ -593,16 +633,50 @@ enum ProConnection {
                   checkingEnrollment || (enabled && sessionID == switches.session) else { throw Failure.enrollment }
         }
         try checkSource()
-        let (data, response) = try await session.data(for: post)
-        try Task.checkCancellation()
-        try checkSource()
-        let status = (response as? HTTPURLResponse)?.statusCode
-        if status == 401, path == "/v1/voice", !checkingEnrollment {
-            enabled = false
-            throw Failure.enrollment
+        await alignClock()
+        var retried = false
+        while true {
+            try Task.checkCancellation()
+            try checkSource()
+            let started = ContinuousClock.now
+            let stamp = clock.time(at: started) ?? Int64(Date().timeIntervalSince1970)
+            let nonce = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+            var payload = Data("POST\n\(defaultHost)\n\(path)\n\(stamp)\n\(nonce)\n".utf8)
+            payload.append(body)
+            let signature = try key.signature(for: payload).derRepresentation
+            let kid = SHA256.hash(data: key.publicKey.x963Representation).map { String(format: "%02x", $0) }.joined()
+            var post = URLRequest(url: url, timeoutInterval: path == "/v1/activate" ? 20 : 60)
+            post.httpMethod = "POST"
+            post.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            post.setValue(kid, forHTTPHeaderField: "X-MBoard-Key")
+            post.setValue(String(stamp), forHTTPHeaderField: "X-MBoard-Time")
+            post.setValue(nonce, forHTTPHeaderField: "X-MBoard-Nonce")
+            post.setValue(signature.base64EncodedString(), forHTTPHeaderField: "X-MBoard-Signature")
+            // A pre-upgrade profile can request the fast default without adding
+            // fields that older workers reject. Explicit choices stay signed.
+            if personalRequest { post.setValue("off", forHTTPHeaderField: "X-MBoard-Reasoning-Default") }
+            post.httpBody = body
+            try Task.checkCancellation()
+            try checkSource()
+            let (data, response) = try await session.data(for: post)
+            try Task.checkCancellation()
+            try checkSource()
+            guard let http = response as? HTTPURLResponse, http.url == url else { throw Failure.unavailable }
+            let status = http.statusCode
+            let server = clock.observe(http.value(forHTTPHeaderField: "Date"), started: started)
+            if ProSigningClock.clockRejected(status: status, stamp: stamp, server: server) {
+                // Only setup and status can be signed again. Never resubmit user content.
+                guard !retried, path == "/v1/activate" || checkingEnrollment else { throw Failure.unavailable }
+                retried = true
+                continue
+            }
+            if status == 401, path == "/v1/voice", !checkingEnrollment {
+                enabled = false
+                throw Failure.enrollment
+            }
+            let reason = http.value(forHTTPHeaderField: "X-MBoard-Error")
+            return try decodeReply(status, data, registration: request as? Registration, reason: reason)
         }
-        let reason = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "X-MBoard-Error")
-        return try decodeReply(status, data, registration: request as? Registration, reason: reason)
         #endif
     }
 

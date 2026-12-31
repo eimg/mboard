@@ -1,12 +1,14 @@
 package org.eimg.mboard.pro
 
 import android.content.Context
-import org.eimg.mboard.ui.Prefs
+import android.os.SystemClock
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import org.eimg.mboard.ui.Prefs
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
 import java.net.URL
 import java.security.KeyPair
 import java.security.KeyPairGenerator
@@ -29,6 +31,7 @@ internal open class ProClient(private val context: Context?) {
         val providers = listOf("OpenRouter", "Hugging Face", "OpenAI", "Google Gemini")
         private const val HOST = "mboard-pro.eimaung.com"
         private const val ALIAS = "mboard.pro.sign"
+        private val clock = ProSigningClock()
         private val enrollmentLock = Any()
         internal fun binding(token: String, publicPoint: ByteArray): ByteArray =
             MessageDigest.getInstance("SHA-256").digest("MBoard Android v1:$token:".toByteArray() + publicPoint)
@@ -202,10 +205,44 @@ internal open class ProClient(private val context: Context?) {
     open fun refine(draft: String, style: String, preference: String? = null) = inference(
         JSONObject().put("op", "style").put("draft", draft).put("style", style).put("preference", preference))
 
+    // The front end returns Date even on its empty HEAD / 404. Send no Pro headers or body.
+    private fun alignClock() {
+        if (clock.time() != null) return
+        val http = URL("https://$HOST/").openConnection() as HttpsURLConnection
+        connection = http
+        try {
+            http.requestMethod = "HEAD"
+            http.instanceFollowRedirects = false
+            http.useCaches = false
+            http.connectTimeout = 4000
+            http.readTimeout = 4000
+            check(!cancelled)
+            val started = SystemClock.elapsedRealtime()
+            if (http.responseCode in listOf(404, 200)) clock.observe(http.getHeaderField("Date"), started)
+        } catch (_: IOException) {
+            // A failed probe must not prevent a correctly timed phone from signing.
+        } finally {
+            connection = null
+            http.disconnect()
+        }
+    }
+
     private fun post(path: String, request: JSONObject): JSONObject {
         check(!cancelled && prefs?.proSession == session)
         val body = request.toString().replace("\\/", "/").toByteArray()
-        val time = System.currentTimeMillis() / 1000
+        try {
+            alignClock()
+            return attempt(path, request, body, retried = false)
+                ?: checkNotNull(attempt(path, request, body, retried = true))
+        } finally {
+            body.fill(0)
+        }
+    }
+
+    private fun attempt(path: String, request: JSONObject, body: ByteArray, retried: Boolean): JSONObject? {
+        check(!cancelled && prefs?.proSession == session)
+        val started = SystemClock.elapsedRealtime()
+        val time = clock.time(started) ?: (System.currentTimeMillis() / 1000)
         val nonce = UUID.randomUUID().toString().replace("-", "")
         val signature = Signature.getInstance("SHA256withECDSA").run {
             initSign(signingKey.private)
@@ -245,6 +282,15 @@ internal open class ProClient(private val context: Context?) {
                 it.write(body)
             }
             val status = http.responseCode
+            val server = clock.observe(http.getHeaderField("Date"), started)
+            if (clock.clockRejected(status, time, server)) {
+                val operation = request.optJSONObject("request") ?: request
+                // Re-sign only setup or status. Never resubmit audio or drafts.
+                if (!retried && (path == "/v1/activate" || operation.getString("op") in listOf("status", "testKey"))) {
+                    return null
+                }
+                throw IOException("Pro clock mismatch")
+            }
             if (status != 200) {
                 val hint = http.getHeaderField("X-MBoard-Error")
                 val problem = ProProblem.from(status, hint)
@@ -263,7 +309,6 @@ internal open class ProClient(private val context: Context?) {
             return JSONObject(http.inputStream.bufferedReader().use { it.readText() })
                 .also { check(it.getBoolean("configured")) }
         } finally {
-            body.fill(0)
             connection = null
             http.disconnect()
         }
