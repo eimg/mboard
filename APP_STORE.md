@@ -7,15 +7,18 @@
 | Bundle ID | com.eimg.mboard |
 | Subtitle | Voice Typing & Translation |
 | Last recorded public version | [0.9.0 (46)](https://apps.apple.com/mm/app/id6839504034), Ready for Sale in App Store Connect |
+| Last recorded draft | [0.9.1 (47)](https://appstoreconnect.apple.com/apps/6839504034/distribution/ios/version/inflight), Prepare for Submission |
 | Support | https://github.com/eimg/mboard/blob/main/SUPPORT.md |
 | Privacy policy | https://github.com/eimg/mboard/blob/main/PRIVACY.md |
 | App Privacy | [Published responses](https://appstoreconnect.apple.com/apps/6839504034/distribution/privacy), updated December 24, 2026. No tracking. |
 
 Follow the [store copy guide](CONTRIBUTING.md#store-copy) when revising the listing or review notes.
 
-## Local candidate · 0.9.1 (47)
+## Draft · 0.9.1 (47)
 
 The signed archive reports 0.9.1 (47) for MBoard, the keyboard and Live Activity. Its 22 privacy manifests match 0.9.0. All 270 Swift package tests passed with the four local voice packs. iPhone and iPad simulator checks covered note search, recording recovery, Saved Text and keyboard controls.
+
+Apple processed build 47 as valid. It is attached to the draft, which has not been submitted. The listing, What’s New text, reviewer details and eight screenshot checksums match 0.9.0. The proposed 0.9.1 notes below are for consideration before submission.
 
 Before submission, check that upgrading from build 46 preserves notes, selected transcripts, translations and recordings across all pages. Verify offline suggestions and microphone capture on devices.
 
@@ -109,7 +112,7 @@ Built-in MSpeech Lite lets you take voice notes and turn speech into text. MBoar
 
 Download handwriting, translation and Read Aloud voices as needed for offline use.
 
-## What’s New in 0.9.1
+## Proposed What’s New in 0.9.1
 
 - Get earlier word suggestions in Burmese and English, including Burmese words you often type together.
 - Search saved voice notes by text or date and filter by recording.

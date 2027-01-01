@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.9.1 · iOS build 47 · Android build 32 · In preparation
+## 0.9.1 · iOS draft 47 · Android candidate 32
 
 - Burmese recognizes 272 more words and expressions. After you type familiar words together a few times, the keyboard can suggest the combination or its next word without adding a space.
 - English and Burmese suggestions use the previous words to offer completions sooner. For example, type `book a t` to see `table`. This works offline.
