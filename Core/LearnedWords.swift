@@ -73,7 +73,7 @@ struct LearnedWords: Codable {
         }
         var result = Ranking()
         for (choice, pair, single, _) in scored {
-            if fuzzy != nil && max(pair, single) > 0 { result.associations.insert(Completions.key(choice.word)) }
+            if !prediction && max(pair, single) > 0 { result.associations.insert(Completions.key(choice.word)) }
             result.words.append(choice.word)
             if let spelling = choice.personalCase { result.personalCase[Completions.key(choice.word)] = spelling }
         }

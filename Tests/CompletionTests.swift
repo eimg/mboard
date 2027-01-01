@@ -156,6 +156,16 @@ final class CompletionTests: XCTestCase {
         for line in try String(contentsOf: table, encoding: .utf8).split(separator: "\n") {
             let row = line.split(separator: "\t").map(String.init)
             XCTAssertEqual(words(row[0] + " ", .burmese), Array(row.dropFirst()))
+            for target in row.dropFirst() {
+                let prefix = String(target.unicodeScalars.prefix(1))
+                let text = row[0] + " " + prefix
+                let base = Completions.matches(before: text, after: "", language: .burmese)
+                let items = PrefixPredictions.shared.ranked(base, before: text, language: .burmese,
+                    associations: [], allCaps: false)
+                let match = try XCTUnwrap(items.first { $0.title == target }, text)
+                XCTAssertEqual(match.action, .append)
+                XCTAssertEqual(Array((prefix + match.suffix).utf8), Array(target.utf8))
+            }
         }
         for text in ["မနက်ဖြန်", "သွားမနက်ဖြန် ", "မနက်ဖြန်။ ", "မနက်ဖြန်\n", "good "] {
             XCTAssertTrue(words(text, .burmese).isEmpty, text)
@@ -164,6 +174,46 @@ final class CompletionTests: XCTestCase {
             let caret = HostContext(document: document, before: "thank ", after: right, selection: selection)
             XCTAssertNil(NextWordContext(at: caret, language: .english, pendingEnglishSpace: false))
         }
+    }
+
+    func testSpacedPrefixesUseMappedContextWithoutDisplacingEdits() throws {
+        let model = PrefixPredictions.shared
+        var history = LearnedWords()
+        func options(_ text: String) throws -> [Completion] {
+            let token = try XCTUnwrap(EnglishToken(before: text, after: ""))
+            let ranking = history.ranking(for: .english, previous: token.previousWord(in: text),
+                earlier: "book", prefix: token.word, fuzzy: EnglishPrefix(token.word))
+            let base = Completions.englishSuggestions(token, apple: [], guesses: [], learned: ranking.words,
+                allCaps: false, context: NextWordContext.continuations(before: text, token: token),
+                associations: ranking.associations)
+            let result = model.ranked(base, before: text, language: .english,
+                                      associations: ranking.associations, allCaps: false)
+            XCTAssertLessThanOrEqual(result.count, 3)
+            if base.contains(where: { $0.action != .append && !$0.keepsSpelling }) {
+                XCTAssertEqual(result, base)
+            }
+            return result
+        }
+        XCTAssertNil(PrefixTable(Data("MBP1".utf8)))
+        XCTAssertEqual(try options("book a t").first, Completion(title: "table", suffix: "able"))
+        model.release()
+        XCTAssertEqual(try options("book a T").first, Completion(title: "Table", suffix: "able"))
+        XCTAssertEqual(try options("book a TA").first, Completion(title: "TABLE", suffix: "BLE"))
+        XCTAssertFalse(try options("book a\nt").contains { $0.title == "table" })
+        XCTAssertEqual(try options("book a jeyb").first?.title, "keyboard")
+        XCTAssertEqual(try options("book a hellowrold").first?.title, "hello world")
+        XCTAssertEqual(try options("book a hellowrold").last?.action, .keep)
+        XCTAssertEqual(try options("good mir").first?.title, "morning")
+        let quoted = Completion(title: "ta", suffix: "", action: .keep)
+        let short = model.ranked([quoted], before: "book a ta", language: .english, associations: [], allCaps: false)
+        XCTAssertEqual(short.first?.title, "table")
+        XCTAssertEqual(short.last, quoted)
+        history.record("ticket", language: .english, previous: "a", earlier: "book")
+        let personal = try options("book a t")
+        XCTAssertEqual(personal.first, Completion(title: "ticket", suffix: "icket", learned: true))
+        XCTAssertTrue(personal.contains { $0.title == "table" })
+        let my = model.ranked([], before: "ကျောင်း မ", language: .burmese, associations: [], allCaps: false)
+        XCTAssertEqual(my.first, Completion(title: "မှာ", suffix: "ှာ"))
     }
 
     func testPersonalContinuationsSurviveReloadAndForgetEveryPosition() throws {

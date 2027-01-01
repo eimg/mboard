@@ -1,0 +1,22 @@
+MBoard offline prefix predictions
+
+MBoard normalized and deduplicated text, trained separate English and Burmese
+trigram models with KenLM, and retained ranked continuations for frequent
+contexts in PrefixPredictions.mbp. No model runtime or raw dialogues are
+included. The language data has separate terms from the application code.
+
+English rows
+Taskmaster-1 self-dialogues by Bill Byrne, Karthik Krishnamoorthi, Chinnadhurai
+Sankar, Arvind Neelakantan, Amit Dubey, Kyu-Young Kim and Andy Cedilnik,
+Google LLC. Source and adapted English rows under CC BY 4.0.
+https://github.com/google-research-datasets/Taskmaster/tree/master/TM-1-2019
+https://creativecommons.org/licenses/by/4.0/
+
+Burmese rows
+OpenSLR 80, line_index_female.tsv. Copyright 2018, 2019 Google, Inc.
+Source and adapted Burmese rows under CC BY-SA 4.0.
+https://www.openslr.org/80/
+https://creativecommons.org/licenses/by-sa/4.0/
+
+Data and build instructions
+https://github.com/eimg/mboard/blob/main/CONTRIBUTING.md#offline-prefix-predictions

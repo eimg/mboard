@@ -4,5 +4,6 @@ gradlew text eol=lf
 *.tsv text eol=lf
 app/src/main/assets/licenses/Translation.txt text eol=lf
 app/src/main/assets/licenses/Model-LICENSE.txt text eol=lf
+*.mbp binary
 *.ort binary
 *.so binary

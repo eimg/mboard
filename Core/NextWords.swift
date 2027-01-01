@@ -24,14 +24,15 @@ struct NextWordContext: Equatable {
         previousWord = words.dropLast().last.map { Completions.key(String($0)) }
     }
 
-    func suggestions(shift: Bool, allCaps: Bool, personal: [Completion] = []) -> [Completion] {
-        let words: [String]
+    static func bundled(_ language: Language, last: String, previous: String?) -> [String] {
         switch language {
-        case .english:
-            words = Self.englishWords(after: lastWord, previous: previousWord)
-        case .burmese:
-            words = Self.burmese[lastWord] ?? []
+        case .english: return englishWords(after: last, previous: previous)
+        case .burmese: return burmese[last] ?? []
         }
+    }
+
+    func suggestions(shift: Bool, allCaps: Bool, personal: [Completion] = []) -> [Completion] {
+        let words = Self.bundled(language, last: lastWord, previous: previousWord)
         var seen = Set(personal.map { Completions.key($0.title) })
         return personal + words.filter { seen.insert(Completions.key($0)).inserted }.prefix(max(0, 3 - personal.count)).map { word in
             let title: String

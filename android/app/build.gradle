@@ -54,7 +54,7 @@ android {
         }
     }
     androidResources {
-        noCompress += ["ort"]
+        noCompress += ["ort", "mbp"]
         // Exclude legacy generated models even when building from an older checkout.
         ignoreAssetsPattern = "*.nara:voice.json:*.mbt:*.wasm:*.mjs:ort.wasm.min.js:encoder.bin:decoder.bin:encoder.onnx:decoder.onnx:index.html:render.js:rules.json"
     }

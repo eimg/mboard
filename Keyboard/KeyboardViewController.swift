@@ -1021,6 +1021,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func releaseTypingCaches() {
+        PrefixPredictions.shared.release()
         cachedEnglishCompletions = nil
         KeyboardTheme.releaseSwatches()
     }
@@ -3504,6 +3505,8 @@ final class KeyboardViewController: UIInputViewController {
             addSuggestion(immediate, context: context, language: mode)
             addSuggestion(Completion(title: token.word, suffix: "", action: .keep), context: context, language: mode)
         }
+        let rankPrefix = regional == nil && symbolPage == nil && allowsEnglishWordEdits && after.isEmpty
+            && selected.isEmpty && replacements.isEmpty && immediate == nil
         let offerEmoji = emojiSuggestions && regional == nil && symbolPage == nil && allowsEnglishWordEdits
             && !textDocumentProxy.personalContact && selected.isEmpty && after.isEmpty && replacements.isEmpty && immediate == nil
         lookup = Task { [weak self] in
@@ -3538,16 +3541,18 @@ final class KeyboardViewController: UIInputViewController {
                         return RegionalWordList.load(extra).matches(before: before, after: after, learned: learned)
                     }
                     if !selected.isEmpty { return Completions.selectedBurmese(selected, learned: learned) }
-                    let completions: [Completion]
+                    let ordinary: [Completion]
                     if let token {
-                        completions = Completions.englishSuggestions(token, apple: apple, guesses: guesses,
+                        ordinary = Completions.englishSuggestions(token, apple: apple, guesses: guesses,
                             learned: learned, allCaps: allCaps, personalCase: ranking.personalCase,
                             context: NextWordContext.continuations(before: before, token: token),
                             associations: ranking.associations)
                     } else {
-                        completions = Completions.matches(before: String(before.unicodeScalars.suffix(96)),
+                        ordinary = Completions.matches(before: String(before.unicodeScalars.suffix(96)),
                             after: after, language: mode, learned: learned)
                     }
+                    let completions = rankPrefix ? PrefixPredictions.shared.ranked(ordinary, before: before,
+                        language: mode, associations: ranking.associations, allCaps: allCaps) : ordinary
                     guard whole, let owned else { return completions }
                     let next = NextWordContext.personal(in: history, after: owned.word, earlier: owned.previous,
                         spaced: false, shift: false, allCaps: allCaps)
@@ -4743,6 +4748,7 @@ private extension KeyboardViewController {
                 guard observesCurrentCaret else { return }
                 let online = !offline && displayedProMic
                 guard !online || (workspaceOnline && permitsLocalTextActions) else { refreshDictation(); return }
+                PrefixPredictions.shared.release()
                 let phrase = directResult.begin(at: context)
                 if !offline { playKeyFeedback(startingCapture: true) }
                 onlineAnchor = online ? context : nil

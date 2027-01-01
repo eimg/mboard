@@ -88,6 +88,24 @@ class LexiconTest {
         assertFalse("Miranda" in query("call mur"))
     }
 
+    @Test fun spacedPrefixesUseMappedContextWithoutDisplacingEdits() {
+        assertEquals("table", query("book a t").first())
+        assertEquals("Table", query("book a T").first())
+        assertEquals("TABLE", query("book a TA").first())
+        assertEquals("မှာ", query("ကျောင်း မ", true).first())
+        assertFalse("table" in query("book a\nt"))
+        assertFalse("table" in query("book a t", right = " end"))
+        assertEquals("keyboard", query("book a jeyb").first())
+        assertEquals("hello world", query("book a hellowrold").first())
+        assertEquals("“hellowrold”", query("book a hellowrold").last())
+        history.learn("ticket", "a", 30, earlier = "book")
+        val personal = query("book a t")
+        assertEquals("ticket", personal.first())
+        assertTrue("table" in personal)
+        val truncated = PrefixTable(java.nio.ByteBuffer.wrap("MBP1".toByteArray()))
+        assertTrue(truncated.words("book a").isEmpty())
+    }
+
     @Test fun predictionsAndSpacing() {
         assertEquals("you", query("how are ").first())
         assertTrue("morning" in query("good "))
@@ -124,6 +142,12 @@ class LexiconTest {
         for (row in rows) {
             assertTrue(row.all { it in dictionary.common })
             assertEquals(row.drop(1), query(row.first() + " ", true))
+            for (word in row.drop(1)) {
+                val text = row.first() + " " + word.first()
+                val match = dictionary.lookup(at(text), true, Shift.OFF, history, 30).first { it.title == word }
+                assertEquals(1, match.before)
+                assertEquals(word, match.input)
+            }
         }
         assertNull(Lexicon.previousWord("ဒီနေ့", true))
         assertNull(Lexicon.previousWord("msg@ဒီနေ့ ", true))
@@ -302,7 +326,9 @@ class LexiconTest {
 
     companion object {
         private val dictionary by lazy {
-            Lexicon { File("src/main/assets/language/$it").readLines() }
+            val folder = File("src/main/assets/language")
+            val table = PrefixTable(java.nio.ByteBuffer.wrap(folder.resolve("PrefixPredictions.mbp").readBytes()))
+            Lexicon(table) { folder.resolve(it).readLines() }
         }
     }
 }

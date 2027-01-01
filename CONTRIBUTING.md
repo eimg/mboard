@@ -313,6 +313,16 @@ On a physical iPhone, run both MBoard actions with standalone MSpeech absent. Co
 
 Run `swift test --filter ArithmeticSuggestionTests` and Android `LexiconTest` for parsing, chained operators, precedence, digit scripts, exact cancellation of fractions, half-even rounding and preview formatting. Run `testArithmeticSuggestionsInThePracticeField` on the iPhone simulator to check both tap actions, Space and Word Suggestions off. Use `KeyAlternativeHintTests/testLongArithmeticPreviewsFitNarrowSlotsAndExpandWithMoreRoom` for Burmese digits at different widths.
 
+## Offline prefix predictions
+
+The keyboard reads the same memory-mapped `PrefixPredictions.mbp` on both platforms. KenLM runs only when rebuilding the data. Normal app builds use the checked-in table.
+
+1. Put [Taskmaster-1 self-dialogs.json](https://raw.githubusercontent.com/google-research-datasets/Taskmaster/master/TM-1-2019/self-dialogs.json) and [OpenSLR 80 line_index_female.tsv](https://www.openslr.org/resources/80/line_index_female.tsv) in a separate input directory. Keep the filenames and bytes intact. The script verifies both hashes. See the [data credits and licenses](Core/Resources/PrefixPredictions-LICENSE.txt).
+2. Build `lmplz` from [KenLM revision 38cf695](https://github.com/kpu/kenlm/tree/38cf695980384b4981b6db552cbd616d79a75855). From the repository root, use Python 3.12 to verify both copies with `python3 Scripts/generate_prefix_predictions.py /path/to/inputs --lmplz /path/to/lmplz --check`. Omit `--check` to regenerate them together.
+3. The generator shuffles each language's documents with seed 72 and trains on the first 65%, reserving the rest for evaluation. It deduplicates sentences, trains trigrams and stores up to eight continuations per context within a 1 MiB file budget. Keep the source text and intermediate models out of the app.
+
+Run `swift test --filter CompletionTests` on macOS and the [Android prediction tests](android/README.md#build). Check that `book a t` offers `table`, a learned choice takes precedence, and `jeyb` and `hellowrold` still offer their corrections. On an iPhone, profile the keyboard extension with a full history during English and Burmese typing, memory pressure and transitions to dictation. Check that the mapping is released and ordinary completions remain available under pressure.
+
 ## Maintain English next-word suggestions
 
 Run `python3 android/tools/english_spelling.py` from the repository root to regenerate both copies of the frequency-ranked spelling list from the same CC0 snapshot. Keep the word boundary search, edit limits and QWERTY scoring in `Core/EnglishPrefix.swift` and Android’s `EnglishPrefix.kt` aligned. Use `swift test --filter CompletionTests` and Android’s `LexiconTest` for exact and mistyped prefixes, two- and three-word splits, protected single words and contextual and personal ranking. Run `swift test --filter HostEditingTests/testCompletionAppendsOnlyAtTheOriginalCaret` for `I` → `I'll` followed by Space and hosts that expose a selection or move the caret. On a simulator, run `MBoardUITests/TypingTests/testEnglishFuzzyCompletionInThePracticeField` to check tapping a correction, deferred spacing, repairing `hellowrold` and keeping `howareyou` with Space.

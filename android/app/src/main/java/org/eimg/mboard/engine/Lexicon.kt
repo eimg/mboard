@@ -4,7 +4,7 @@ internal data class WordContext(val word: String, val previous: String? = null,
     val earlier: String? = null, val joined: Boolean = false)
 
 /** Loaded once on the dictionary worker. Neither the engine nor its tests need Android. */
-internal class Lexicon(read: (String) -> List<String>) {
+internal class Lexicon(private val predictions: PrefixTable?, read: (String) -> List<String>) {
     private val myanmar = read("BurmeseWords.txt").sorted()
     private val conversational = read("conversational.txt").toSet()
     private val burmeseRanked = read("BurmeseRanked.txt").groupBy { it.first() }
@@ -93,11 +93,19 @@ internal class Lexicon(read: (String) -> List<String>) {
                 }
             }
             val runContext = owned?.takeIf { prefix == it.word }
-            history.rank(prefix, runContext?.previous, day, common, earlier = runContext?.earlier,
-                joined = runContext?.joined == true).forEach(::offer)
+            val learned = history.ranked(prefix, runContext?.previous, day, common, earlier = runContext?.earlier,
+                joined = runContext?.joined == true).take(3).toList()
+            learned.forEach { offer(it.text) }
             for (word in burmeseRanked[run[i]].orEmpty()) {
                 if (found.size == 3) break
                 offer(word)
+            }
+            if (i == 0 && at.atEnd && at.left.dropLast(run.length).endsWith(' ')) {
+                // Score the complete spaced run only. Never infer a new word inside a stack.
+                val left = at.left.dropLast(run.length)
+                val words = rerank(left, prefix, found.keys.toList(), learned, my = true)
+                found.clear()
+                words.forEach(::offer)
             }
             if (found.size >= 3) break
             val n = myanmar.binarySearch(prefix)
@@ -184,8 +192,47 @@ internal class Lexicon(read: (String) -> List<String>) {
         // available whenever an offer would change it or fewer than three matches exist.
         val choices = words.take(3)
         val keep = choices.size < 3 || choices.any { !it.startsWith(token) }
-        val result = choices.take(if (keep) 2 else 3).map { Candidate(it, it, first.length, last.length) }
+        // Never reorder a correction, word split, contraction or explicit change of case.
+        val ordered = if (at.atEnd && left.endsWith(' ') && plainCase && choices.all { it.startsWith(token) })
+            rerank(left, token, choices, learned, my = false, caps = allCaps)
+        else choices
+        val result = ordered.take(if (keep) 2 else 3).map { Candidate(it, it, first.length, last.length) }
         return if (keep) result + Candidate.keep(token) else result
+    }
+
+    private fun rerank(left: String, prefix: String, base: List<String>, learned: List<History.Score>,
+                       my: Boolean, caps: Boolean = false): List<String> {
+        val table = predictions ?: return base
+        val tokens = left.takeLast(128).substringAfterLast('\n').trimEnd(' ').lowercase()
+            .replace('’', '\'').split(' ').filter { it.isNotEmpty() }
+        val last = tokens.lastOrNull() ?: return base
+        val pair = if (tokens.size > 1) tokens.takeLast(2).joinToString(" ") else null
+        val needle = prefix.lowercase().replace('’', '\'')
+        fun matches(word: String) = word.length > prefix.length && word.startsWith(needle, true)
+        val model = (pair?.let(table::words).orEmpty() + table.words(last)).filter(::matches)
+        val bundled = if (my) continuations[last].orEmpty()
+            else pair?.let(::continuationsFor).orEmpty().ifEmpty { continuationsFor(last) }
+        val built = bundled.distinct().take(3).filter(::matches)
+        if (model.isEmpty() && built.isEmpty()) return base
+        val personal = base.filter { title ->
+            learned.any { it.text.equals(title, true) && (it.single > 0 || it.pair > 0) }
+        }
+        val result = mutableListOf<String>()
+        fun add(word: String?) {
+            if (word == null || result.size == 3 || result.any { it.equals(word, true) }) return
+            val suffix = word.drop(prefix.length)
+            result += base.firstOrNull { it.equals(word, true) }
+                ?: (prefix + if (caps) suffix.uppercase() else suffix)
+        }
+        add(personal.firstOrNull())
+        add(model.firstOrNull())
+        add(built.firstOrNull())
+        add(base.firstOrNull())
+        personal.forEach(::add)
+        model.forEach(::add)
+        built.forEach(::add)
+        base.forEach(::add)
+        return result
     }
 
     private fun swapped(a: String, b: String): Boolean {

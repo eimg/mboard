@@ -479,6 +479,7 @@ struct CreditsView: View {
                 if Bundle.keyboardResources.url(forResource: "Handwriting-Notices", withExtension: "txt") != nil {
                     license("Google ML Kit · Digital Ink", "Handwriting-Notices")
                 }
+                license("English and Burmese Predictions", "PrefixPredictions-LICENSE")
                 license("Burmese Word List", "BurmeseWords-LICENSE")
                 license("Pwo Karen Keyboards", "PwoKeyboards")
                 license("Mon Keyboard and Regional Word Lists", "RegionalWords-LICENSE")

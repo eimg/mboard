@@ -2308,6 +2308,15 @@ class KeyboardTest {
         assertEquals(listOf("Helcanary"), learnedWords())
     }
 
+    @Test fun mappedPrefixCompletesOnlyTheCurrentWord() = withLearning {
+        prefs.myanmar = false
+        val field = start(text = "book a ")
+        tap("t")
+        awaitSuggestion("table")
+        tap("table")
+        assertEquals("book a table", field.text.toString())
+    }
+
     @Test fun personalPredictionsChainAcrossTypedAndAcceptedWords() = withLearning {
         prefs.myanmar = false
         val field = start()

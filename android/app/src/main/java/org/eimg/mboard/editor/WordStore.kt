@@ -7,6 +7,8 @@ import android.util.AtomicFile
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.io.FileInputStream
+import java.nio.channels.FileChannel
 import java.util.concurrent.Executors
 import org.eimg.mboard.engine.*
 import org.eimg.mboard.ui.Prefs
@@ -145,7 +147,17 @@ internal object WordStore {
         }
     }
 
-    private fun lexicon(app: Context) = dictionary ?: Lexicon { name ->
+    private fun prefixTable(app: Context): PrefixTable? = try {
+        app.assets.openFd("language/PrefixPredictions.mbp").use { asset ->
+            FileInputStream(asset.fileDescriptor).use { input ->
+                PrefixTable(input.channel.map(FileChannel.MapMode.READ_ONLY, asset.startOffset, asset.length))
+            }
+        }
+    } catch (_: java.io.IOException) {
+        null // Missing or compressed asset. Keep ordinary completions available.
+    }
+
+    private fun lexicon(app: Context) = dictionary ?: Lexicon(prefixTable(app)) { name ->
         app.assets.open("language/$name").bufferedReader().use { it.readLines() }
     }.also { dictionary = it }
 

@@ -103,6 +103,8 @@ def check_product(path):
         require(not any(name.endswith(".nara") or name.startswith("assets/nara/pack/") and
                         name != "assets/nara/pack/english.js" for name in apk.namelist()),
                 "Read Aloud models must be downloaded separately")
+        require(apk.getinfo("assets/language/PrefixPredictions.mbp").compress_type == zipfile.ZIP_STORED,
+                "Prefix prediction table must be directly mappable")
         require(apk.getinfo("assets/speech/speech.ort").compress_type == zipfile.ZIP_STORED,
                 "Speech model must be directly mappable")
 

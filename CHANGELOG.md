@@ -3,6 +3,7 @@
 ## 0.9.0 · iOS build 46 · Android build 31 · Store drafts
 
 - Tap a suggested emoji after a Burmese or English phrase. Emoji search recognizes more everyday expressions and returns to typing when you choose a result or skin tone.
+- English and Burmese suggestions use the previous words to offer completions sooner. For example, type `book a t` to see `table`. This works offline.
 - English suggestions can finish mistyped words and restore missing spaces, including `good mir` → `good morning` and `hellowrold` → `hello world`. Space keeps your spelling.
 - Toolbar shortcuts stay visible after pasting or undoing in the host app. Word completions preserve the typed prefix. Android also handles editors that delay selection updates and reuses more keyboard controls while typing.
 - With your own API key, choose **Reasoning** for supported writing models. It starts off. Gemini model lists recognize more compatible models.
