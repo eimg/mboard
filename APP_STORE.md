@@ -18,7 +18,7 @@ Follow the [store copy guide](CONTRIBUTING.md#store-copy) when revising the list
 
 The signed archive reports 0.9.1 (47) for MBoard, the keyboard and Live Activity. Its 22 privacy manifests match 0.9.0. All 270 Swift package tests passed with the four local voice packs. iPhone and iPad simulator checks covered note search, recording recovery, Saved Text and keyboard controls.
 
-Apple processed build 47 as valid. It is attached to the draft, which has not been submitted. The listing, What’s New text, reviewer details and eight screenshot checksums match 0.9.0. The proposed 0.9.1 notes below are for consideration before submission.
+Apple processed build 47 as valid. It is attached to the draft, which has not been submitted. The draft uses the 0.9.1 What’s New text below. The rest of the listing, reviewer details and eight screenshot checksums match 0.9.0.
 
 Before submission, check that upgrading from build 46 preserves notes, selected transcripts, translations and recordings across all pages. Verify offline suggestions and microphone capture on devices.
 
@@ -112,11 +112,11 @@ Built-in MSpeech Lite lets you take voice notes and turn speech into text. MBoar
 
 Download handwriting, translation and Read Aloud voices as needed for offline use.
 
-## Proposed What’s New in 0.9.1
+## What’s New in 0.9.1
 
-- Get earlier word suggestions in Burmese and English, including Burmese words you often type together.
-- Search saved voice notes by text or date and filter by recording.
-- Hold a Saved Text card to preview it or tap Edit to manage your saved replies.
+• See Burmese and English word suggestions sooner as you type.
+• Search voice notes by text or date and filter for notes with recordings.
+• Press and hold a Saved Text card to preview it, or tap Edit to manage your replies.
 
 ## What’s New in 0.9.0
 
