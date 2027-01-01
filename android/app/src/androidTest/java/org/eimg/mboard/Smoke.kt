@@ -1374,6 +1374,23 @@ class Smoke : Instrumentation() {
                     return@runCatching
                 }
                 if (suite == "assist") {
+                    // A prefix change revokes the previous tap before the row
+                    // redraws. Accessibility can be idle during that interval,
+                    // even when the old and new suggestions have the same title.
+                    fun choose(title: String) {
+                        var visibleSince: Long? = null
+                        awaitResult("Stable suggestion $title") {
+                            if (!onToolbar(title)) {
+                                visibleSince = null
+                                return@awaitResult false
+                            }
+                            val now = SystemClock.elapsedRealtime()
+                            if (visibleSince == null) visibleSince = now
+                            now - checkNotNull(visibleSince) >= 250
+                        }
+                        uiAutomation.waitForIdle(200, 5000)
+                        tap(title)
+                    }
                     // The offline wand still opens customization on a hold.
                     tap("Refine", longPress = true)
                     tap("Read Aloud")
@@ -1398,7 +1415,7 @@ class Smoke : Instrumentation() {
                     expect("")
                     tap("Switch to English")
                     tap("I")
-                    tap("I'll")
+                    choose("I'll")
                     expect("I'll")
                     tap("Space")
                     expect("I'll ")
@@ -1406,14 +1423,16 @@ class Smoke : Instrumentation() {
                     expect("")
                     for (c in "Good mir") tap(if (c == ' ') "Space" else c.toString())
                     expect("Good mir")
-                    tap("morning")
+                    choose("morning")
+                    expect("Good morning")
                     for (c in "jeyb") tap(c.toString())
                     awaitResult("Fuzzy completion") { onToolbar("keyboard") }
                     tap("Space")
                     expect("Good morning jeyb ")
                     for (c in "hellowrold") tap(c.toString())
                     expect("Good morning jeyb hellowrold")
-                    tap("hello world")
+                    choose("hello world")
+                    expect("Good morning jeyb hello world")
                     for (c in "howareyou") tap(c.toString())
                     awaitResult("Missing spaces") { onToolbar("how are you") }
                     tap("Space")
@@ -1424,20 +1443,18 @@ class Smoke : Instrumentation() {
                     // space and verify both deferred gaps in the real editor.
                     for (c in "Fairway") tap(c.toString())
                     tap("Space")
-                    // A label can survive a prefix change while its old tap is revoked.
-                    // Wait through the keyboard debounce before choosing that same label.
                     for (c in "techn") tap(c.toString())
-                    uiAutomation.waitForIdle(200, 5000)
-                    tap("technology")
+                    expect("Fairway techn")
+                    choose("technology")
                     expect("Fairway technology")
                     for (c in "pag") tap(c.toString())
-                    uiAutomation.waitForIdle(200, 5000)
-                    tap("page")
+                    expect("Fairway technology pag")
+                    choose("page")
                     expect("Fairway technology page")
                     tap("Space")
                     for (c in "fairway") tap(c.toString())
-                    tap("technology")
-                    tap("page")
+                    choose("technology")
+                    choose("page")
                     expect("Fairway technology page fairway technology page")
                     runOnMainSync { activity.field.text.clear() }
                     expect("")
