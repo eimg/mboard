@@ -6,17 +6,21 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Bundle
+import android.os.CancellationSignal
 import android.provider.Settings
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.*
 import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.widget.doAfterTextChanged
 import org.eimg.mboard.R
 import org.eimg.mboard.speech.savedAudio
 import org.eimg.mboard.speech.NoteRecording
@@ -46,6 +50,86 @@ class VoiceNotes : MBoardActivity() {
     private lateinit var readerHeading: View
     private var continuousOnly = false
     private var hasContinuous = false
+    private var searching = false
+    private var withAudio = false
+    private var cancellation: CancellationSignal? = null
+    private val searchButton by lazy {
+        iconButton(R.drawable.ic_search, "Search saved notes") { toggleSearch(!searching) }
+    }
+    private val search by lazy {
+        reviewField("Search notes", 200).apply {
+            isSingleLine = true
+            minLines = 1
+            imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING or
+                EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            setOnEditorActionListener { _, action, _ ->
+                if (action != EditorInfo.IME_ACTION_SEARCH) false else {
+                    hideSearchKeyboard()
+                    listNotes()
+                    true
+                }
+            }
+        }
+    }
+    private val audioFilter by lazy {
+        CheckBox(this).apply {
+            text = "With recording"
+            setTextColor(colors.ink)
+            minHeight = dp(48)
+        }
+    }
+    private val searchQuery get() = if (searching) search.text.toString() else ""
+    private val searchSlot by lazy { FrameLayout(this) }
+    private val searchPanel by lazy {
+        search.doAfterTextChanged {
+            if (!searching) return@doAfterTextChanged
+            before = Long.MAX_VALUE
+            cancellation?.cancel()
+            generation++
+            history.visibility = View.GONE
+            detail.visibility = View.GONE
+            history.removeCallbacks(submitSearch)
+            history.postDelayed(submitSearch, 180)
+        }
+        audioFilter.setOnCheckedChangeListener { _, checked ->
+            withAudio = checked
+            if (searching) {
+                before = Long.MAX_VALUE
+                listNotes()
+            }
+        }
+        column().apply {
+            item(row().apply {
+                weighted(search)
+                addView(iconButton(R.drawable.ic_close, "Close search") { toggleSearch(false) }, dp(48), dp(48))
+            }, 0)
+            item(audioFilter, 0)
+        }
+    }
+    private val submitSearch = Runnable { if (searching) listNotes(refreshDates = false) }
+
+    private fun hideSearchKeyboard() {
+        search.clearFocus()
+        getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(search.windowToken, 0)
+    }
+
+    private fun toggleSearch(open: Boolean) {
+        searching = open
+        before = Long.MAX_VALUE
+        if (!open) {
+            hideSearchKeyboard()
+            search.text.clear()
+            audioFilter.isChecked = false
+            withAudio = false
+        }
+        renderRecorder()
+        if (open) {
+            (page.parent as? ScrollView)?.scrollTo(0, 0)
+            search.requestFocus()
+            search.post { if (searching) getSystemService(InputMethodManager::class.java).showSoftInput(search, 0) }
+        }
+        listNotes()
+    }
     private var requestedContinuous = false
     private val timer by lazy { label("", 16f, colors.ink, true) }
     private var following = true
@@ -55,7 +139,8 @@ class VoiceNotes : MBoardActivity() {
             revealDraft()
         }.apply { background = ripple(colors.card, 24) }
     }
-    private var hasCalendar = false
+    private var savedDayCount = 0
+    private val hasCalendar get() = savedDayCount >= MINIMUM_SAVED_DAYS
     private lateinit var page: LinearLayout
     private lateinit var calendar: View
     private val calendarHost by lazy { FrameLayout(this) }
@@ -69,7 +154,7 @@ class VoiceNotes : MBoardActivity() {
     private var selectedNote: Long? = null
     private var splitNotes = false
     private val dock by lazy { column().apply { gravity = Gravity.CENTER } }
-    private var hasHistory = false
+    private val hasHistory get() = savedDayCount > 0
     private lateinit var menuButton: View
     private lateinit var notice: TextView
     private val clearNotice = Runnable { message("") }
@@ -146,6 +231,12 @@ class VoiceNotes : MBoardActivity() {
             from = it.from
             to = it.to
             continuousOnly = it.continuousOnly
+            searching = it.searching
+            if (searching) {
+                search.setText(it.query)
+                withAudio = it.withAudio
+                audioFilter.isChecked = withAudio
+            }
         }
         if (tab) {
             prefs.set(SPEECH_TAB, true)
@@ -162,6 +253,7 @@ class VoiceNotes : MBoardActivity() {
                         background = tile(colors.card, 24)
                         paste = iconButton(R.drawable.ic_clipboard, "Paste") { reader?.paste() }
                         addView(paste, dp(48), dp(48))
+                        addView(searchButton, dp(48), dp(48))
                         addView(calendar, dp(48), dp(48))
                         menuButton = iconButton(R.drawable.ic_overflow, "MSpeech options") { openMenu() }
                         addView(menuButton, dp(48), dp(48))
@@ -205,7 +297,8 @@ class VoiceNotes : MBoardActivity() {
         when (result.resultCode) {
             SpeechMenuActivity.SHOW_ALL, SpeechMenuActivity.SHOW_CONTINUOUS -> {
                 continuousOnly = result.resultCode == SpeechMenuActivity.SHOW_CONTINUOUS
-                resetFilter()
+                before = Long.MAX_VALUE
+                if (searching) listNotes() else resetFilter()
             }
             SpeechMenuActivity.CLEAR_NOTES -> deleteNotes(null)
             SpeechMenuActivity.DELETE_AUDIO -> deleteRecordings(null)
@@ -273,6 +366,8 @@ class VoiceNotes : MBoardActivity() {
         controls = column()
         controls.gravity = Gravity.CENTER
         addView(controls, LinearLayout.LayoutParams(-1, -2, 1f).apply { topMargin = dp(14) })
+        if (!tab) item(searchButton)
+        item(searchSlot, 0)
         history = column()
         item(history)
         history.visibility = View.GONE
@@ -284,7 +379,8 @@ class VoiceNotes : MBoardActivity() {
     // Keep the query with the selected ID. Rotation must reload the same page, not
     // silently replace an older selection with the newest transcript.
     private data class HistoryPosition(val selection: Long?, val before: Long, val from: Long, val to: Long,
-                                       val continuousOnly: Boolean)
+                                       val continuousOnly: Boolean, val searching: Boolean,
+                                       val query: String, val withAudio: Boolean)
     private data class Retained(val note: Draft?, val reader: TextReader.Draft, val reading: Boolean,
                                 val history: HistoryPosition)
 
@@ -297,10 +393,12 @@ class VoiceNotes : MBoardActivity() {
                 field?.selectionStart ?: -1, field?.selectionEnd ?: -1)
         }
         return Retained(draft, reader?.snapshot() ?: readerDraft, reader != null,
-            HistoryPosition(selectedNote, before, from, to, continuousOnly))
+            HistoryPosition(selectedNote, before, from, to, continuousOnly, searching, searchQuery, withAudio))
     }
 
     override fun onDestroy() {
+        cancellation?.cancel()
+        history.removeCallbacks(submitSearch)
         pending?.observer = null
         recoveryDialog?.dismiss()
         notice.removeCallbacks(expireAudio)
@@ -329,7 +427,7 @@ class VoiceNotes : MBoardActivity() {
                     selectedNote = editor?.edit?.note?.id
                     editor?.let { longReader?.saved(it.edit.body(it.field.text.toString())) }
                     idle()
-                    if (splitNotes && selectedNote != null) listNotes()
+                    if ((splitNotes || searching) && selectedNote != null) listNotes()
                     else {
                         resetFilter()
                         history.post { (page.parent as? ScrollView)?.scrollTo(0, 0) }
@@ -472,6 +570,13 @@ class VoiceNotes : MBoardActivity() {
 
     private fun renderRecorder() {
         updateDetailVisibility()
+        val canSearch = canModify && reader == null && hasHistory
+        searchButton.visibility = if (canSearch && !searching) View.VISIBLE else View.GONE
+        if (canSearch && searching) {
+            if (searchSlot.childCount == 0) searchSlot.addView(searchPanel)
+        } else if (searchSlot.childCount != 0) {
+            searchSlot.removeAllViews()
+        }
         if (tab) {
             menuButton.isEnabled = canModify
             menuButton.alpha = if (canModify) 1f else .38f
@@ -492,7 +597,7 @@ class VoiceNotes : MBoardActivity() {
         }
         val active = recorder != null || saving
         val compact = tab && (hasHistory || active)
-        calendar.visibility = if (canModify && hasCalendar) View.VISIBLE else View.GONE
+        calendar.visibility = if (canModify && (hasCalendar || searching)) View.VISIBLE else View.GONE
         history.visibility = if (canModify && hasHistory) View.VISIBLE else View.GONE
         dock.visibility = when {
             editor != null || !compact -> View.GONE
@@ -650,6 +755,7 @@ class VoiceNotes : MBoardActivity() {
             editor != null -> discard()
             recorder is NoteRecording -> stopRecording()
             recorder != null -> idle()
+            searching -> toggleSearch(false)
             else -> home()
         }
     }
@@ -805,6 +911,11 @@ class VoiceNotes : MBoardActivity() {
                 if (event.saved != null) {
                     selectedNote = event.saved.id
                     if (!event.saved.continuous) continuousOnly = false
+                    if (searching) {
+                        searching = false
+                        search.text.clear()
+                        audioFilter.isChecked = false
+                    }
                     resetFilter()
                     (page.parent as? ScrollView)?.scrollTo(0, 0)
                     maintainAudio()
@@ -867,6 +978,7 @@ class VoiceNotes : MBoardActivity() {
     }
 
     private fun chooseDay() {
+        if (searching) hideSearchKeyboard()
         playback.stop()
         val version = generation
         val zone = ZoneId.systemDefault()
@@ -874,7 +986,7 @@ class VoiceNotes : MBoardActivity() {
             if (version != generation || isFinishing || isDestroyed || !canModify || reader != null || calendarHost.childCount > 0) return@run
             val dates = result.getOrNull()
             if (dates == null) return@run message("No saved dates available.", temporary = true)
-            if (dates.size < MINIMUM_SAVED_DAYS) return@run listNotes()
+            if (dates.isEmpty() || (!searching && dates.size < MINIMUM_SAVED_DAYS)) return@run listNotes()
             val selected = if (from == 0L) null else Instant.ofEpochMilli(from).atZone(zone).toLocalDate()
             dock.visibility = View.INVISIBLE
             calendarHost.addView(material {
@@ -889,7 +1001,7 @@ class VoiceNotes : MBoardActivity() {
         }
     }
 
-    private fun listNotes() {
+    private fun listNotes(refreshDates: Boolean = true) {
         playback.stop()
         collapse()
         val version = ++generation
@@ -897,10 +1009,18 @@ class VoiceNotes : MBoardActivity() {
         val start = from
         val end = to
         val only = continuousOnly
+        history.removeCallbacks(submitSearch)
+        cancellation?.cancel()
+        val signal = if (searching) CancellationSignal() else null
+        cancellation = signal
+        val query = searchQuery
+        val audio = withAudio
+        val currentDates = if (refreshDates) null else (savedDayCount to hasContinuous)
         Notebook.run(this, {
-            val notes = list(page, start, end, only)
+            val notes = list(page, start, end, only, query, audio, signal, lookAhead = true)
             // A single page (or a date filter) can hide older saved days.
-            Triple(notes, savedDays(ZoneId.systemDefault(), MINIMUM_SAVED_DAYS, only).size, hasContinuous())
+            if (currentDates != null) Triple(notes, currentDates.first, currentDates.second)
+            else Triple(notes, savedDays(ZoneId.systemDefault(), MINIMUM_SAVED_DAYS, only).size, hasContinuous())
         }) { result ->
             if (version != generation || isFinishing || isDestroyed) return@run
             history.removeAllViews()
@@ -908,14 +1028,18 @@ class VoiceNotes : MBoardActivity() {
             splitNotes = false
             detail.removeAllViews()
             cards.removeAllViews()
-            val (notes, dayCount, anyContinuous) = result.getOrElse {
-                hasHistory = false
-                hasCalendar = false
+            val (matches, dayCount, anyContinuous) = result.getOrElse {
+                savedDayCount = 0
                 renderRecorder()
                 return@run message("Cannot open notes on this device.")
             }
+            val notes = matches.take(Notebook.PAGE_SIZE)
             firstVisibleExpiry = notes.mapNotNull { it.audio?.expires?.takeIf { time -> time > 0 } }.minOrNull()
             hasContinuous = anyContinuous
+            if (notes.isEmpty() && page != Long.MAX_VALUE) {
+                before = Long.MAX_VALUE
+                return@run listNotes()
+            }
             if (only && !anyContinuous) {
                 continuousOnly = false
                 return@run resetFilter()
@@ -923,26 +1047,36 @@ class VoiceNotes : MBoardActivity() {
             with(history) {
                 if (only) item(action("∞  Continuous notes    ×") {
                     continuousOnly = false
-                    resetFilter()
+                    before = Long.MAX_VALUE
+                    if (searching) listNotes() else resetFilter()
                 })
                 val filtered = start != 0L || page != Long.MAX_VALUE
-                hasHistory = dayCount > 0
-                hasCalendar = dayCount >= MINIMUM_SAVED_DAYS
+                savedDayCount = dayCount
                 renderRecorder()
-                if (!hasHistory) return@run
+                if (!hasHistory) {
+                    if (searching) {
+                        searching = false
+                        search.text.clear()
+                        audioFilter.isChecked = false
+                    }
+                    return@run
+                }
                 if (start != 0L && notes.isEmpty()) note(day.format(start))
                 if (!tab || filtered) item(row().apply {
-                    val showDate = !tab && hasCalendar
+                    val showDate = !tab && (hasCalendar || searching)
                     if (showDate) weighted(action("Choose date") { chooseDay() })
                     val gap = if (showDate) 8 else 0
-                    if (filtered) weighted(action("Show all") { resetFilter() }, gap = gap)
-                    else weighted(action("Clear History…") { confirm(null) }, gap = gap)
+                    if (page != Long.MAX_VALUE && searching) {
+                        weighted(action("First page") { before = Long.MAX_VALUE; listNotes() }, gap = gap)
+                    } else if (filtered) {
+                        weighted(action(if (searching) "All dates" else "Show all") { resetFilter() }, gap = gap)
+                    } else if (!searching) weighted(action("Clear History…") { confirm(null) }, gap = gap)
                 })
-                if (notes.isEmpty()) note("No notes here.")
+                if (notes.isEmpty()) note(if (searching) "No matching notes." else "No notes here.")
                 item(cards, 0)
                 pageNotes = notes
                 showCards()
-                if (notes.size == 30) item(action("Older notes") {
+                if (matches.size > notes.size) item(action("Older notes") {
                     before = notes.last().id
                     listNotes()
                 })
@@ -1101,7 +1235,7 @@ class VoiceNotes : MBoardActivity() {
         longReader = LongNoteReader(this, note, playback, createTranslator(), { review(it) }) {
             longReader = null
             if (!isFinishing && !isDestroyed) listNotes()
-        }.also { it.show() }
+        }.also { it.show(searchQuery) }
     }
 
     private fun reader(record: Note, audio: LinearLayout) {
@@ -1214,7 +1348,7 @@ class VoiceNotes : MBoardActivity() {
             if (!isDestroyed && !isFinishing) {
                 when {
                     it.isFailure -> message("Could not delete. Please retry.")
-                    record != null && splitNotes -> listNotes()
+                    record != null && (splitNotes || searching) -> listNotes()
                     else -> resetFilter()
                 }
             }

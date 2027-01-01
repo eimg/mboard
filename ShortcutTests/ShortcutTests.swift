@@ -1,6 +1,7 @@
 import AVFoundation
 import Combine
 import DeviceCheck
+import SQLite3
 import SwiftUI
 import UIKit
 import WebKit
@@ -1139,11 +1140,14 @@ final class LongNoteTests: XCTestCase {
             let session = RecordingSession(store: store)
             XCTAssertEqual(session.notice?.kind, .history)
             XCTAssertFalse(session.invalidCheckpoint)
-            XCTAssertThrowsError(try session.clearHistory())
+            do {
+                try await session.clearHistory()
+                XCTFail("Unreadable checkpoint should prevent deletion")
+            } catch {}
             XCTAssertEqual(try store.load(), [saved])
             try files.removeItem(at: checkpoint)
             try files.moveItem(at: backup, to: checkpoint)
-            try session.clearHistory()
+            try await session.clearHistory()
             XCTAssertTrue(try store.load().isEmpty)
             if note.id == saved.id {
                 XCTAssertNil(try journal.restore())
@@ -1364,7 +1368,7 @@ extension LongNoteTests {
         restored.delete(entry)
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: store.recordingURL(other.id).path))
-        try restored.clearHistory()
+        try await restored.clearHistory()
         XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: store.recordings.path).isEmpty)
     }
 
@@ -1415,17 +1419,124 @@ extension LongNoteTests {
         }
     }
 
-    @MainActor func testDamagedSectionTimingDoesNotHideHistoryOrDiscardAudio() throws {
+    func testTranscriptMigrationAndPagedSearch() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = TranscriptStore(directory: directory)
         try FileManager.default.createDirectory(at: store.recordings, withIntermediateDirectories: true)
+        let now = Date(timeIntervalSinceReferenceDate: 10000)
+        var notes = (0..<TranscriptStore.pageSize).map {
+            SavedTranscript(id: UUID(), created: now, text: "Recent \($0)")
+        }
+        let old = SavedTranscript(id: UUID(), created: now.addingTimeInterval(-1), text: "Original",
+                                  alternatives: [.init(model: .raj, text: "မှတ်စု၁၂Ab%_")], selectedModel: .raj,
+                                  translations: ["en": "Note"], duration: 42, continuous: true,
+                                  recording: .init(expires: nil, sections: []))
+        notes.append(old)
+        try Data([1]).write(to: store.recordingURL(old.id))
+        try JSONEncoder().encode(notes).write(to: store.file)
+
+        var catalog = try store.catalog()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.file.path))
+        XCTAssertEqual(catalog.dates.count, notes.count)
+        XCTAssertEqual(catalog.continuous, [old.id])
+        try store.reconcileRecordings(&catalog)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: store.recordingURL(old.id).path))
+        let first = try store.page()
+        XCTAssertTrue(first.hasMore)
+        XCTAssertEqual(first.notes, Array(notes.dropLast()))
+        let last = try store.page(.init(page: 1))
+        XCTAssertFalse(last.hasMore)
+        XCTAssertEqual(last.notes, [old])
+
+        let day = DateInterval(start: old.created, end: now)
+        for term in ["စု12ab%_", "႑႒", "  AB%_  "] {
+            XCTAssertEqual(try store.page(.init(text: term, continuous: true, recorded: true, day: day)).notes, [old])
+        }
+        XCTAssertTrue(try store.page(.init(text: "Original")).notes.isEmpty)
+        XCTAssertTrue(try store.page(.init(text: "Recent", day: day)).notes.isEmpty)
+        _ = try store.update(old.id) { $0.selectedModel = nil }
+        XCTAssertTrue(try store.page(.init(text: "%_")).notes.isEmpty)
+        XCTAssertEqual(try store.page(.init(text: "original")).notes.first?.translations, old.translations)
+        try store.detachAudio([old.id])
+        XCTAssertTrue(try store.page(.init(recorded: true)).notes.isEmpty)
+        try store.delete(old.id)
+        XCTAssertFalse(try store.page().hasMore)
+        XCTAssertEqual(try store.load(), first.notes)
+    }
+
+    func testFailedTranscriptMigrationPreservesSourceForRetry() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = TranscriptStore(directory: directory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let note = SavedTranscript(id: UUID(), created: Date(), text: "Keep this")
+        for invalid in [Data("[".utf8), try JSONEncoder().encode([note, note])] {
+            try invalid.write(to: store.file)
+            XCTAssertThrowsError(try store.catalog())
+            XCTAssertEqual(try Data(contentsOf: store.file), invalid)
+        }
+        try JSONEncoder().encode([note]).write(to: store.file)
+        XCTAssertEqual(try store.load(), [note])
+
+        // Recreate both interruption windows around retirement of the JSON file.
+        func interruptCleanup() throws {
+            var db: OpaquePointer?
+            defer { sqlite3_close(db) }
+            XCTAssertEqual(sqlite3_open(store.database.path, &db), SQLITE_OK)
+            XCTAssertEqual(sqlite3_exec(db, "PRAGMA user_version=1", nil, nil, nil), SQLITE_OK)
+        }
+        try interruptCleanup()
+        try JSONEncoder().encode([note]).write(to: store.file)
+        XCTAssertEqual(try store.load(), [note])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.file.path))
+        try interruptCleanup()
+        XCTAssertEqual(try store.load(), [note])
+        try store.delete(note.id)
+        XCTAssertTrue(try TranscriptStore(directory: directory).load().isEmpty)
+    }
+
+    @MainActor func testSavedRecordingOnHiddenPageSurvivesLaunchAndClearsWithHistory() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = TranscriptStore(directory: directory)
+        try FileManager.default.createDirectory(at: store.recordings, withIntermediateDirectories: true)
+        let old = SavedTranscript(id: UUID(), created: .distantPast, text: "Older",
+                                  recording: .init(expires: nil, sections: []))
+        let expired = SavedTranscript(id: UUID(), created: .distantPast, text: "Expired",
+                                      recording: .init(expires: .distantPast, sections: []))
+        try Data([1]).write(to: store.recordingURL(old.id))
+        try Data([2]).write(to: store.recordingURL(expired.id))
+        try store.save((0..<TranscriptStore.pageSize).map {
+            SavedTranscript(id: UUID(), created: Date(), text: "Recent \($0)")
+        } + [old, expired])
+        let session = RecordingSession(store: store)
+        XCTAssertNil(session.notice)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.recordingURL(expired.id).path))
+        XCTAssertTrue(session.hasOlderNotes)
+        XCTAssertFalse(session.entries.contains(old))
+        try await session.showPage(.init(recorded: true))
+        XCTAssertEqual(session.entries, [old])
+        try session.saveEdit("Edited", for: old)
+        try await session.showPage(.init())
+        XCTAssertFalse(session.entries.contains { $0.id == old.id })
+        XCTAssertEqual(try store.page(.init(text: "edited")).notes.first?.id, old.id)
+        try await session.clearHistory()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.recordingURL(old.id).path))
+        XCTAssertTrue(try store.load().isEmpty)
+    }
+
+    @MainActor func testDamagedSectionTimingDoesNotHideHistoryOrDiscardAudio() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
         let sample = try XCTUnwrap(Bundle.main.url(forResource: "htet-myat", withExtension: "m4a", subdirectory: "voices"))
         let id = UUID()
         let other = UUID()
         let expiry = Date().addingTimeInterval(86_400)
-        try FileManager.default.copyItem(at: sample, to: store.recordingURL(id))
         for invalid in [#"{"start":0,"paragraph":true}"#, #"{"start":2,"end":1,"paragraph":true}"#] {
+            let store = TranscriptStore(directory: directory.appendingPathComponent(UUID().uuidString))
+            try FileManager.default.createDirectory(at: store.recordings, withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: sample, to: store.recordingURL(id))
             let json = """
             [{"id":"\(id)","created":2,"text":"First","recording":{"expires":\(expiry.timeIntervalSinceReferenceDate),
               "sections":[{"start":0,"end":1,"paragraph":true},\(invalid)]}},

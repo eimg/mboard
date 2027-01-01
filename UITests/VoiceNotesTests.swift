@@ -529,6 +529,22 @@ final class VoiceNotesTests: XCTestCase {
         return app
     }
 
+    func testSearchFindsNotesBeyondFirstPage() throws {
+        continueAfterFailure = false
+        let app = try launchCalendarHistory(days: 7)
+        let search = app.buttons["searchNotes"]
+        XCTAssertTrue(search.waitForExistence(timeout: 8))
+        search.tap()
+        let field = app.textFields["historySearchText"]
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        field.tap()
+        field.typeText("6 · 0")
+        let notes = app.staticTexts.matching(identifier: "transcript")
+        XCTAssertTrue(notes.matching(NSPredicate(format: "label == %@", "မှတ်တမ်း 6 · 0")).firstMatch.waitForExistence(timeout: 5))
+        app.buttons["closeHistorySearch"].tap()
+        XCTAssertTrue(notes.matching(NSPredicate(format: "label == %@", "မှတ်တမ်း 0 · 0")).firstMatch.waitForExistence(timeout: 5))
+    }
+
     func testRecorderUnsavedNoteRecovery() throws {
         continueAfterFailure = false
         let app = try launchCalendarHistory(days: 1, recorderError: "unsaved")

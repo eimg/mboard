@@ -100,23 +100,32 @@ extension TranscriptStore {
 
     // Called before any new capture. A crash may have left a partial M4A,
     // or the user may have restored a text backup without the local audio.
-    func reconcileRecordings(_ notes: inout [SavedTranscript]) throws -> Bool {
+    func reconcileRecordings(_ catalog: inout Catalog) throws {
         let files: [URL]
         do { files = try FileManager.default.contentsOfDirectory(at: recordings, includingPropertiesForKeys: nil) }
         catch let error as CocoaError where error.code == .fileReadNoSuchFile { files = [] }
-        var changed = false
-        var keep = Set<String>()
         let names = Set(files.map(\.lastPathComponent))
-        for index in notes.indices where notes[index].recording != nil {
-            let name = recordingURL(notes[index].id).lastPathComponent
-            if names.contains(name) { keep.insert(name) }
-            else { notes[index].recording = nil; changed = true }
+        var linked = Set<String>()
+        var missing = Set<UUID>()
+        let now = Date()
+        for (id, expiry) in catalog.recordings {
+            let name = recordingURL(id).lastPathComponent
+            if !names.contains(name) {
+                missing.insert(id)
+            } else {
+                linked.insert(name)
+                if let expiry, expiry <= now {
+                    try removeRecording(id)
+                    missing.insert(id)
+                }
+            }
         }
-        for url in files where url.pathExtension == "m4a" && !keep.contains(url.lastPathComponent) {
+        try detachAudio(missing)
+        for id in missing { catalog.recordings.removeValue(forKey: id) }
+        for url in files where url.pathExtension == "m4a" && !linked.contains(url.lastPathComponent) {
             guard UUID(uuidString: url.deletingPathExtension().lastPathComponent) != nil else { continue }
             try FileManager.default.removeItem(at: url)
         }
-        return changed
     }
 }
 

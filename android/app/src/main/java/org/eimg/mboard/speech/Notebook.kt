@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
 import org.eimg.mboard.engine.isWellFormedUtf16
@@ -11,6 +12,18 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.Executors
+
+// These digits are all one UTF-16 unit, so reader highlights and edit ranges stay valid.
+internal fun String.foldNoteDigits(): String {
+    if (none { it in '၀'..'၉' || it in '႐'..'႙' }) return this
+    return buildString(length) {
+        for (digit in this@foldNoteDigits) append(when (digit) {
+            in '၀'..'၉' -> '0' + (digit - '၀')
+            in '႐'..'႙' -> '0' + (digit - '႐')
+            else -> digit
+        })
+    }
+}
 
 internal data class Note(val id: Long, val created: Long, val body: String, val language: String?,
                          val translations: Map<String, String> = emptyMap(),
@@ -144,12 +157,35 @@ internal class Notebook(app: Context) : SQLiteOpenHelper(app, "voice-notes.db", 
     }
 
     fun list(before: Long = Long.MAX_VALUE, from: Long = 0, to: Long = Long.MAX_VALUE,
-             continuousOnly: Boolean = false): List<Note> {
-        val where = arrayOf(before.toString(), from.toString(), to.toString())
+             continuousOnly: Boolean = false, query: String = "", withAudio: Boolean = false,
+             cancellation: CancellationSignal? = null, lookAhead: Boolean = false): List<Note> {
+        val where = mutableListOf(before.toString(), from.toString(), to.toString())
+        val filters = buildString {
+            if (continuousOnly) append(" AND n.continuous=1")
+            if (withAudio) {
+                append(" AND n.audio IS NOT NULL AND (n.expires=0 OR n.expires>?)")
+                where.add(System.currentTimeMillis().toString())
+            }
+            val term = query.trim()
+            if (term.isNotEmpty()) {
+                // Literal substrings work inside unspaced Burmese. Fold only the digits
+                // actually requested, keeping the original text and offsets intact.
+                val digits = term.foldNoteDigits()
+                var body = "n.body"
+                for (digit in digits.filter { it in '0'..'9' }.toSet()) {
+                    val offset = digit - '0'
+                    body = "replace(replace($body,'${'၀' + offset}','$digit'),'${'႐' + offset}','$digit')"
+                }
+                append(" AND instr(lower($body),lower(?))>0")
+                where.add(digits)
+            }
+        }
+        val limit = if (lookAhead) PAGE_SIZE + 1 else PAGE_SIZE
         return readableDatabase.rawQuery(
             """SELECT n.id, n.stamp, n.body, n.language, t.result, n.continuous, n.seconds, n.audio, n.expires, n.offsets FROM notes n
                 LEFT JOIN translations t ON t.note=n.id AND t.language=n.language
-                WHERE n.id<? AND n.stamp>=? AND n.stamp<? ${if (continuousOnly) "AND n.continuous=1" else ""} ORDER BY n.id DESC LIMIT 30""", where
+                WHERE n.id<? AND n.stamp>=? AND n.stamp<? $filters ORDER BY n.id DESC LIMIT $limit""",
+            where.toTypedArray(), cancellation
         ).use { cursor ->
             buildList {
                 // The history page needs only the latest result. Load other languages on open.
@@ -343,6 +379,7 @@ internal class Notebook(app: Context) : SQLiteOpenHelper(app, "voice-notes.db", 
     }
 
     companion object {
+        const val PAGE_SIZE = 30
         const val LIMIT = 240000
         private val queue = Executors.newSingleThreadExecutor()
         private val main = Handler(Looper.getMainLooper())

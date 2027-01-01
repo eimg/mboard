@@ -45,6 +45,7 @@ class NotebookTest {
         Notebook(app).use { db ->
             val one = db.list().single { it.body == "One" }
             assertEquals(first, one.audio)
+            assertEquals(listOf("One"), db.list(query = "ONE", continuousOnly = true, withAudio = true).map { it.body })
             db.save(one, "Edited")
             assertFalse(db.delete(one))
             val updated = db.find(one.id)!!
@@ -53,6 +54,7 @@ class NotebookTest {
             missing.file.delete()
             assertEquals(expiry, db.maintainAudio())
             assertFalse(orphan.file.exists())
+            assertTrue(db.list(query = "Three", withAudio = true).isEmpty())
             assertNull(db.list().single { it.body == "Three" }.audio)
             assertNull(db.maintainAudio(expiry))
             assertFalse(first.file.exists())
@@ -193,9 +195,19 @@ class NotebookTest {
             repeat(35) { book.save(null, "Note $it", it.toLong()) }
             val first = book.list()
             assertEquals(30, first.size)
+            assertEquals(31, book.list(query = "note", lookAhead = true).size)
+            assertEquals(30, book.list(to = 30, query = "note", lookAhead = true).size)
             assertEquals(5, book.list(before = first.last().id).size)
             assertEquals(3, book.list(from = 10, to = 13).size)
-            assertEquals(35, book.clear())
+            assertEquals("Note 0", book.list(query = "nOTe ၀").single().body)
+            assertEquals(3, book.list(from = 10, to = 13, query = "te ႑").size)
+            val value = "မနက်ဖြန်သွားမယ် ၁၂၃_%'? ၀၁၂၃၄၅၆၇၈၉"
+            book.save(null, value)
+            assertEquals(value, book.list(query = "ဖြန်သွား").single().body)
+            assertEquals(value, book.list(query = "123_%'?").single().body)
+            assertEquals(value, book.list(query = "0123456789").single().body)
+            assertTrue(book.list(query = "note %").isEmpty())
+            assertEquals(36, book.clear())
             assertTrue(book.list().isEmpty())
         }
     }

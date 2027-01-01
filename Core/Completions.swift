@@ -719,6 +719,10 @@ enum Completions {
                         learned: [String] = [], allCaps: Bool = false) -> [Completion] {
         let prefixes = language == .english ? [englishPrefix(in: before)] : burmesePrefixes(in: before)
         if language == .burmese, insideBurmeseWord(prefixes, after: after, learned: learned) { return [] }
+        // Preserve personal ranking within each initial. An unspaced run
+        // can otherwise scan the entire learned list for every suffix.
+        let byInitial = language == .burmese && prefixes.count > 2 && learned.count >= 128
+            ? Dictionary(grouping: learned, by: { $0.unicodeScalars.first }) : nil
         for prefix in prefixes where !prefix.isEmpty {
             let needle = key(prefix)
             var result = [Completion]()
@@ -747,7 +751,11 @@ enum Completions {
                 result.append(Completion(title: prefix + suffix, suffix: suffix, learned: learned))
             }
 
-            for word in learned where result.count < 3 { add(word, learned: true) }
+            let candidates = byInitial.map { $0[prefix.unicodeScalars.first] ?? [] } ?? learned
+            for word in candidates {
+                if result.count == 3 { break }
+                add(word, learned: true)
+            }
             if language == .english {
                 // Keep one familiar everyday completion alongside Apple's leading choices.
                 for word in apple {

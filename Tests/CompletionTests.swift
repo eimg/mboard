@@ -765,6 +765,12 @@ final class CompletionTests: XCTestCase {
         XCTAssertTrue(phrases.contains(Completion(title: "အဆင်ပြေပါတယ်", suffix: "ပါတယ်")))
         let taAng = Completions.matches(before: "ႎေ", language: .burmese, learned: ["ႎေႏ"])
         XCTAssertEqual(taAng.first, Completion(title: "ႎေႏ", suffix: "ႏ", learned: true))
+        let ranked = ["ကျောင်းသား", "ကျောင်းသူ"]
+        let large = Array(repeating: "မနက်ဖြန်", count: 128) + ranked
+        for after in ["", "င်း", "သား"] {
+            XCTAssertEqual(Completions.matches(before: "သူပြန်ကျော", after: after, language: .burmese, learned: large),
+                           Completions.matches(before: "သူပြန်ကျော", after: after, language: .burmese, learned: ranked))
+        }
         let learned = Completions.matches(before: "သူကျော", language: .burmese, learned: ["ကျောင်းသား"])
         XCTAssertEqual(learned.first, Completion(title: "ကျောင်းသား", suffix: "င်းသား", learned: true))
         XCTAssertEqual("သူကျော" + (learned.first?.suffix ?? ""), "သူကျောင်းသား")

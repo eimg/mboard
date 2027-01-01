@@ -40,11 +40,16 @@ final class RecordingSession: ObservableObject {
             return session
         }
         #endif
-        return RecordingSession()
+        return RecordingSession(prepareInBackground: true)
     }()
 
     enum Phase { case ready, requesting, recording, transcribing }
     @Published private(set) var phase = Phase.ready
+    @Published private(set) var loadingHistory = false
+    @Published private(set) var catalog = TranscriptStore.Catalog()
+    @Published private(set) var historyRevision = 0
+    private(set) var loadedFilter: TranscriptFilter?
+    @Published private(set) var hasOlderNotes = false
     @Published private(set) var entries: [SavedTranscript] = []
     @Published private(set) var unsaved: SavedTranscript?
     struct Notice: Identifiable {
@@ -92,9 +97,17 @@ final class RecordingSession: ObservableObject {
     private var configurationChange: NSObjectProtocol?
     private var requestID: UUID?
 
-    init(store: TranscriptStore = TranscriptStore()) {
+    init(store: TranscriptStore = TranscriptStore(), prepareInBackground: Bool = false) {
         self.store = store
-        loadHistory()
+        if prepareInBackground {
+            loadingHistory = true
+            // Reserve the recorder during recovery but don't block an ordinary
+            // cold-start keyboard shortcut on a large history migration.
+            if FileManager.default.fileExists(atPath: journal.directory.path) { phase = .transcribing }
+            Task { await prepareHistory() }
+        } else {
+            loadHistory(Result { try store.prepareHistory() })
+        }
         // Remove a temporary recording left by an interrupted pre-release build.
         try? FileManager.default.removeItem(at: FileManager.default.temporaryDirectory.appendingPathComponent("microphone.caf"))
         interruption = NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification,
@@ -129,7 +142,7 @@ final class RecordingSession: ObservableObject {
     }
 
     func record(continuous: Bool = false) async {
-        guard phase == .ready, unsaved == nil else { return }
+        guard !loadingHistory, phase == .ready, unsaved == nil else { return }
         if let retryRead {
             self.retryRead = nil
             notice = nil
@@ -137,7 +150,7 @@ final class RecordingSession: ObservableObject {
             return
         }
         // Never overwrite a queued note if the app could not read it at launch.
-        if needsRecovery { loadHistory() }
+        if needsRecovery { await prepareHistory() }
         guard !needsRecovery, phase == .ready else { return }
         guard microphoneAvailable() else { return }
         notice = nil
@@ -388,17 +401,28 @@ final class RecordingSession: ObservableObject {
         endBackgroundTask()
     }
 
-    private func loadHistory() {
+    private func prepareHistory() async {
+        loadingHistory = true
+        let result = await Task.detached(priority: .userInitiated) { [store] in
+            Result { try store.prepareHistory() }
+        }.value
+        loadingHistory = false
+        phase = .ready
+        loadHistory(result)
+    }
+
+    private func loadHistory(_ result: Result<TranscriptStore.InitialHistory, Error>) {
         invalidCheckpoint = false
         do {
-            var history = try store.load()
-            do {
-                if try store.reconcileRecordings(&history) { try store.save(history) }
-            } catch {
-                // A problem with optional audio must not block text or journal recovery.
+            let initial = try result.get()
+            if initial.audioError {
                 notice = Notice(text: "Couldn’t check saved recordings. Your text is available.", kind: .history)
             }
-            entries = history
+            catalog = initial.catalog
+            entries = initial.page.notes
+            loadedFilter = TranscriptFilter()
+            hasOlderNotes = initial.page.hasMore
+            historyRevision += 1
             expireRecordings()
             try recoverRecording()
             needsRecovery = false
@@ -426,7 +450,7 @@ final class RecordingSession: ObservableObject {
 
     private func recoverRecording() throws {
         guard let (progress, pending) = try journal.restore() else { return }
-        if entries.contains(where: { $0.id == progress.note.id }) {
+        if catalog.dates[progress.note.id] != nil {
             try journal.clear()
             return
         }
@@ -552,52 +576,68 @@ final class RecordingSession: ObservableObject {
     func saveTranslation(_ result: String, for request: NoteTranslationRequest, intermediateEnglish: String? = nil) throws {
         try Task.checkCancellation()
         // The note may have been deleted or switched to another transcript during inference.
-        var saved = try store.load()
-        guard let index = saved.firstIndex(where: request.matches) else { return }
-        #if DEBUG && targetEnvironment(simulator)
-        if failNextTranslationSave {
-            failNextTranslationSave = false
-            throw CocoaError(.fileWriteOutOfSpace)
+        let updated = try store.update(request.id) { note in
+            guard request.matches(note) else { return }
+            #if DEBUG && targetEnvironment(simulator)
+            if failNextTranslationSave {
+                failNextTranslationSave = false
+                throw CocoaError(.fileWriteOutOfSpace)
+            }
+            #endif
+            if let intermediateEnglish { note.translations[request.englishKey] = intermediateEnglish }
+            note.translations[request.cacheKey] = result
         }
-        #endif
-        if let intermediateEnglish { saved[index].translations[request.englishKey] = intermediateEnglish }
-        saved[index].translations[request.cacheKey] = result
-        try store.save(saved)
-        entries = saved
+        if let updated {
+            replaceVisible(updated)
+            // Invalidate any outstanding read that predates this translation.
+            historyRevision += 1
+        }
+    }
+
+    private func replaceVisible(_ note: SavedTranscript) {
+        if let index = entries.firstIndex(where: { $0.id == note.id }) { entries[index] = note }
     }
 
     struct TranscriptChanged: Error {}
 
     func saveEdit(_ text: String, for original: SavedTranscript) throws {
-        var saved = try store.load()
         let previous = NoteTranslationRequest(original)
-        guard let index = saved.firstIndex(where: previous.matches),
-              saved[index].selectedModel == original.selectedModel else {
-            throw TranscriptChanged()
+        let updated = try store.update(original.id) { note in
+            guard previous.matches(note), note.selectedModel == original.selectedModel else { throw TranscriptChanged() }
+            if let model = note.selectedModel, let version = note.alternatives.firstIndex(where: { $0.model == model }) {
+                note.alternatives[version] = ModelTranscript(model: model, text: text)
+            } else {
+                note.text = text
+            }
+            if !note.containsVersion(previous.source) {
+                note.translations = note.translations.filter { previous.cachedLanguage(for: $0.key) == nil }
+            }
         }
-        if let model = saved[index].selectedModel,
-           let version = saved[index].alternatives.firstIndex(where: { $0.model == model }) {
-            saved[index].alternatives[version] = ModelTranscript(model: model, text: text)
-        } else {
-            saved[index].text = text
-        }
-        // Older versions with identical text share a translation cache.
-        if !saved[index].containsVersion(previous.source) {
-            saved[index].translations = saved[index].translations.filter { previous.cachedLanguage(for: $0.key) == nil }
-        }
-        try store.save(saved)
-        entries = saved
+        guard let updated else { throw TranscriptChanged() }
+        replaceVisible(updated)
+        if loadedFilter?.text.isEmpty == false { loadedFilter = nil }
+        historyRevision += 1
     }
 
-    // Only notes from earlier builds can have multiple saved versions.
     func selectModel(_ model: SpeechModel?, for id: UUID) {
         do {
-            var saved = try store.load()
-            guard let index = saved.firstIndex(where: { $0.id == id }) else { return }
-            saved[index].selectedModel = model
-            try store.save(saved)
-            entries = saved
+            if let note = try store.update(id, change: { $0.selectedModel = model }) {
+                replaceVisible(note)
+                if loadedFilter?.text.isEmpty == false { loadedFilter = nil }
+                historyRevision += 1
+            }
         } catch { notice = Notice(text: "ရွေးထားသော စာသားကို မသိမ်းနိုင်ပါ။ ပြန်စမ်းကြည့်ပါ။", kind: .history) }
+    }
+
+    func showPage(_ filter: TranscriptFilter) async throws {
+        guard loadedFilter != filter else { return }
+        let revision = historyRevision
+        let page = try await store.fetch(filter)
+        try Task.checkCancellation()
+        guard !loadingHistory, revision == historyRevision, openNote == nil else { throw CancellationError() }
+        loadedFilter = filter
+        hasOlderNotes = page.hasMore
+        entries = page.notes
     }
 
     private func releaseMicrophone() {
@@ -630,10 +670,15 @@ final class RecordingSession: ObservableObject {
     func saveResult() {
         guard let unsaved else { return }
         do {
-            var updated = try store.load()
-            updated.insert(unsaved, at: 0)
-            try store.save(updated)
-            entries = updated
+            try store.insert(unsaved)
+            catalog.add(unsaved)
+            entries.insert(unsaved, at: 0)
+            if entries.count > TranscriptStore.pageSize {
+                entries.removeLast()
+                hasOlderNotes = true
+            }
+            if loadedFilter != TranscriptFilter() { loadedFilter = nil }
+            historyRevision += 1
             self.unsaved = nil
             notice = nil
             if unsaved.recording != nil { expireRecordings() }
@@ -653,34 +698,41 @@ final class RecordingSession: ObservableObject {
 
     func recordingURL(_ id: UUID) -> URL { store.recordingURL(id) }
 
-    func deleteRecordings(_ notes: [SavedTranscript]) {
-        do { try removeRecordings(notes.filter { $0.recording != nil }) }
+    func deleteRecordings(ids: Set<UUID>) {
+        do { try removeRecordings(ids) }
         catch { notice = Notice(text: "Couldn’t remove all requested recordings. Try again.", kind: .history) }
     }
 
-    private func removeRecordings(_ notes: [SavedTranscript]) throws {
-        guard !notes.isEmpty else { return }
-        var saved = try store.load()
-        let ids = Set(notes.map(\.id))
-        // Keep successful deletions reflected in history even if a later file fails.
-        var failure: Error?
-        for index in saved.indices where ids.contains(saved[index].id) {
-            let id = saved[index].id
-            do { try store.removeRecording(id) }
-            catch { failure = error; continue }
-            saved[index].recording = nil
+    private func removeRecordings(_ ids: Set<UUID>) throws {
+        guard !ids.isEmpty else { return }
+        let result = store.removeFiles(ids.intersection(catalog.recordings.keys), clearNotes: false)
+        try applyRemoval(result)
+    }
+
+    private func applyRemoval(_ result: TranscriptStore.Removal) throws {
+        let removed = result.removed
+        if !removed.isEmpty {
+            var remaining = catalog.recordings
+            for id in removed { remaining.removeValue(forKey: id) }
+            catalog.recordings = remaining
+            if loadedFilter?.recorded == true { loadedFilter = nil }
+            for index in entries.indices where removed.contains(entries[index].id) {
+                entries[index].recording = nil
+            }
+            historyRevision += 1
         }
-        entries = saved
-        try store.save(saved)
-        if let failure { throw failure }
+        if let failure = result.failure { throw failure }
     }
 
     private func expireRecordings() {
+        guard !loadingHistory else { return }
         expirationTask?.cancel()
         let now = Date()
-        let expired = entries.filter { ($0.recording?.expires ?? .distantFuture) <= now }
-        deleteRecordings(expired)
-        guard let next = entries.compactMap({ $0.recording?.expires }).min() else { return }
+        let expired = catalog.recordings.compactMap { id, expiry in
+            (expiry ?? .distantFuture) <= now ? id : nil
+        }
+        deleteRecordings(ids: Set(expired))
+        guard let next = catalog.recordings.values.compactMap({ $0 }).min() else { return }
         let delay = next <= now ? 60 : min(86400, max(1, next.timeIntervalSinceNow))
         expirationTask = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(delay)) } catch { return }
@@ -697,21 +749,93 @@ final class RecordingSession: ObservableObject {
         needsRecovery = false
     }
 
-    func clearHistory() throws {
-        guard phase == .ready else { throw TranscriptChanged() }
-        try removeSavedCheckpoint { id in entries.contains { $0.id == id } }
-        try removeRecordings(entries.filter { $0.recording != nil })
-        try store.save([])
-        entries = []
+    func deleteAllRecordings() async {
+        do { try await removeLibrary(clearNotes: false) }
+        catch { notice = Notice(text: "Couldn’t remove all requested recordings. Try again.", kind: .history) }
+    }
+
+    func clearHistory() async throws {
+        try await removeLibrary(clearNotes: true)
+    }
+
+    private func removeLibrary(clearNotes: Bool) async throws {
+        guard !loadingHistory, phase == .ready else { throw TranscriptChanged() }
+        if clearNotes { try removeSavedCheckpoint { catalog.dates[$0] != nil } }
+        // Reserve the recorder while a confirmed bulk deletion is in flight.
+        // Keep file enumeration, secure deletion and the database commit off the UI thread.
+        loadingHistory = true
+        defer {
+            loadingHistory = false
+            historyRevision += 1
+            expireRecordings()
+        }
+        let recordings = catalog.recordings
+        let result = await Task.detached(priority: .userInitiated) { [store] in
+            store.removeFiles(Set(recordings.keys), clearNotes: clearNotes)
+        }.value
+        if clearNotes && result.failure == nil {
+            entries = []
+            catalog = .init()
+            loadedFilter = TranscriptFilter()
+            hasOlderNotes = false
+        } else {
+            try applyRemoval(result)
+        }
     }
 
     func delete(_ entry: SavedTranscript) {
+        guard !loadingHistory else { return }
         do {
             try removeSavedCheckpoint { $0 == entry.id }
-            if entry.recording != nil { try removeRecordings([entry]) }
-            let updated = try store.load().filter { $0.id != entry.id }
-            try store.save(updated)
-            entries = updated
+            try removeRecordings([entry.id])
+            try store.delete(entry.id)
+            catalog.remove(entry.id)
+            loadedFilter = nil
+            entries.removeAll { $0.id == entry.id }
+            historyRevision += 1
         } catch { notice = Notice(text: "စာကို ဖျက်၍ မရပါ။ ပြန်စမ်းကြည့်ပါ။", kind: .history) }
+    }
+}
+
+private extension TranscriptStore {
+    struct Removal {
+        var removed = Set<UUID>()
+        var failure: Error?
+    }
+
+    func removeFiles(_ ids: Set<UUID>, clearNotes: Bool) -> Removal {
+        var result = Removal()
+        for id in ids {
+            do { try removeRecording(id); result.removed.insert(id) }
+            catch { result.failure = error }
+        }
+        do {
+            // Avoid rewriting every payload immediately before deleting all rows.
+            if clearNotes && result.failure == nil { try clear() }
+            else { try detachAudio(result.removed) }
+        } catch {
+            // Startup reconciliation can retry detaching missing files.
+            result.failure = error
+        }
+        return result
+    }
+
+    struct InitialHistory {
+        let catalog: Catalog
+        let page: Page
+        let audioError: Bool
+    }
+
+    func prepareHistory() throws -> InitialHistory {
+        var index = try catalog()
+        var audioError = false
+        do { try reconcileRecordings(&index) } catch { audioError = true }
+        return InitialHistory(catalog: index, page: try page(), audioError: audioError)
+    }
+
+    // Leave the main actor for disk reads and retain structured cancellation.
+    func fetch(_ filter: TranscriptFilter) async throws -> Page {
+        try Task.checkCancellation()
+        return try page(filter)
     }
 }

@@ -12,6 +12,17 @@ internal class History {
     }
     private val words = linkedMapOf<String, Word>()
     private fun key(text: String, regional: RegionalLanguage?) = (regional?.code.orEmpty() + ":" + text.lowercase())
+
+    // Unspaced Myanmar text may need several suffix lookups per key. Keep the
+    // original order within each bucket so equal scores still break the same way.
+    private var buckets: Map<Char, List<Word>>? = null
+    private fun candidates(prefix: String, fuzzy: EnglishPrefix?): Collection<Word> {
+        val first = prefix.firstOrNull() ?: return words.values
+        if (fuzzy != null || !first.isMyanmarWord()) return words.values
+        val index = buckets ?: words.values.groupBy { it.word.first() }.also { buckets = it }
+        return index[first].orEmpty()
+    }
+
     val names get() = words.values.map { it.word }.distinct().sorted()
     fun copy() = History().also { copy ->
         for ((key, w) in words) {
@@ -20,13 +31,18 @@ internal class History {
     }
 
     fun forget(name: String) {
+        buckets = null
         words.entries.removeAll { it.value.word.equals(name, ignoreCase = true) }
         for (word in words.values) word.context.keys.removeAll { link ->
             (link.substringAfterLast(' ').let { it.startsWith('+') && it.drop(1) + word.word == name }) ||
                 link.split(' ').any { it.removePrefix("+").equals(name, ignoreCase = true) }
         }
     }
-    fun clear() = words.clear()
+
+    fun clear() {
+        buckets = null
+        words.clear()
+    }
 
     // A leading + distinguishes a continuation with no intervening space.
     private fun link(previous: String, joined: Boolean) = (if (joined) "+" else "") + previous.lowercase()
@@ -40,6 +56,7 @@ internal class History {
         if (!valid(text) || text.length == 1 && !text.first().isMyanmarWord()) return
         if (!explicit && text.lowercase() in Lexicon.typos && text == text.lowercase()) return
         val key = key(text, regional)
+        buckets = null
         val old = words.remove(key)
         val factor = old?.decay(day) ?: 1.0
         val increment = if (typed) 0.3 else if (explicit) 1.5 else 1.0
@@ -129,7 +146,7 @@ internal class History {
         if (prediction && previous.isNullOrBlank()) return emptySequence()
         val prior = previous?.let { link(it, joined) }
         val pair = if (earlier == null) null else earlier.lowercase() + " " + prior
-        return words.values.asSequence().filter { word ->
+        return candidates(prefix, fuzzy).asSequence().filter { word ->
             word.regional == regional &&
                 (word.word.startsWith(prefix, true) || fuzzy?.matches(word.word.lowercase()) == true) &&
                 (!prediction || prior in word.context || pair in word.context) &&
@@ -185,6 +202,7 @@ internal class History {
             if (version == 1) item.context.clear()
             fresh[key(item.word, item.regional)] = item
         }
+        buckets = null
         words.clear()
         words.putAll(fresh)
     }

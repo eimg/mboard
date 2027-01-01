@@ -63,6 +63,8 @@ Tap **∞** below the microphone on the empty screen or to its right in history 
 
 Stop returns to history and confirms when the continuous note is saved. Open **Details** on a long note to search, edit, translate, listen, copy or share. Hold a paragraph to copy it or edit the original. Copy and Share use the displayed language. The menu can filter history to continuous notes.
 
+Tap the magnifying glass to search all saved notes, including older pages. Type part of a Burmese sentence or an English phrase. The numbers `12`, `၁၂` and `႑႒` match each other. Choose a date, turn on **With recording**, or combine these with **Continuous Notes Only** in the menu. Open **Details** on a long result to see matching paragraphs. Search uses the saved transcript and runs on your device.
+
 Tap **…** in the header to open Menu. Open Saved Audio, voice management or help inside the sheet. Back returns to Menu and Close dismisses the sheet. From Voice Notes, you can also open Translation and manage recordings. On an individual note, **…** opens a compact menu with Edit and Share Text above a divider. Delete Recording appears only for notes with audio. Delete Note comes last.
 
 New quick and continuous notes keep their original audio on this device by default. In **MSpeech → Menu (…) → Original Recordings**, choose **Off**, **7 days**, **30 days** or **Until I delete them** for future notes. Existing recordings keep their original expiry dates. Delete a single recording from the note menu or all recordings in settings without removing text or translations. Deleting a note also removes its audio.

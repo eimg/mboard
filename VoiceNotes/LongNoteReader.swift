@@ -9,6 +9,8 @@ struct LongNoteReader: View {
     @State private var selection: TranslationTarget?
     @Binding var preferredTarget: TranslationTarget
     let defaultTarget: TranslationTarget
+    var initialQuery = ""
+    @State private var appliedQuery = false
 
     @State private var query = ""
     @State private var searching = false
@@ -62,6 +64,12 @@ struct LongNoteReader: View {
             }
         }
 
+        .onAppear {
+            guard !appliedQuery else { return }
+            appliedQuery = true
+            query = initialQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+            searching = !query.isEmpty
+        }
         .onChange(of: selection) { target in
             if let target { lastTarget = target } else { pending = nil }
             endSearch()
@@ -212,7 +220,11 @@ struct LongNoteReader: View {
 
     private func paragraphs(_ text: String, entry: SavedTranscript) -> some View {
         let lines = text.split(whereSeparator: \.isNewline).filter { !$0.allSatisfy(\.isWhitespace) }
-        let matching = lines.indices.filter { query.isEmpty || lines[$0].localizedCaseInsensitiveContains(query) }
+        let term = TranscriptFilter.folded(query)
+        let matching = lines.indices.filter {
+            query.isEmpty || lines[$0].localizedCaseInsensitiveContains(query)
+                || TranscriptFilter.folded(String(lines[$0])).range(of: term, options: .literal) != nil
+        }
         let offsets = selection == nil ? entry.recording?.paragraphs ?? [] : []
         let timed = !offsets.isEmpty && offsets.count == lines.count
         return ScrollView {

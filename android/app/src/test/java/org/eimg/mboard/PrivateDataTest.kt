@@ -704,6 +704,21 @@ class PrivateDataTest {
             val root = it.get().window.decorView
             fun micVisible() = root.descendants().any { v -> v.contentDescription == "Record Burmese" && v.isShown }
             await("Notes loaded") { root.descendants().any { v -> v.contentDescription == "Note options" } }
+            val search = root.descendants().single { v -> v.contentDescription == "Search saved notes" }
+            search.performClick()
+            val input = root.descendants().filterIsInstance<EditText>().single { v -> v.contentDescription == "Search notes" }
+            assertTrue(input.imeOptions and android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0)
+            input.setText("latest")
+            input.setText("OLDER")
+            shadowOf(Looper.getMainLooper()).idleFor(250, TimeUnit.MILLISECONDS)
+            await("Match beyond first page") { root.descendants().filterIsInstance<TextView>().any { v -> v.text == "Older day" } }
+            assertEquals(1, root.descendants().count { v -> v.contentDescription == "Note options" })
+            val audio = root.descendants().filterIsInstance<android.widget.CheckBox>().single { v -> v.text == "With recording" }
+            audio.performClick()
+            await("No recorded matches") { root.descendants().none { v -> v.contentDescription == "Note options" } }
+            assertEquals("OLDER", input.text.toString())
+            root.descendants().single { v -> v.contentDescription == "Close search" }.performClick()
+            await("History after search") { root.descendants().count { v -> v.contentDescription == "Note options" } == 30 }
             val calendar = root.descendants().single { v -> v.contentDescription == "Choose date" }
             assertTrue(calendar.isShown)
             val speaker = root.descendants().single { v -> v.contentDescription == "အသံထွက်ဖတ်ရန်" }
@@ -786,7 +801,7 @@ class PrivateDataTest {
                 assertTrue(content.descendants().any { it is TextView && it.text == "No matches" && it.isShown })
                 search.setText("line")
                 assertTrue(paragraphs().size in 1 until lines.size)
-                search.setText("line ${lines.lastIndex}")
+                search.setText("line ၅႑၁")
                 val match = paragraphs().single()
                 assertEquals(lines.last(), match.text.toString())
                 val marked = match.text as android.text.Spanned
@@ -1230,7 +1245,11 @@ class PrivateDataTest {
             assertEquals("Second", editorField().text.toString())
             editorField().setText("Changed")
             saveEditor()
-            await("Edited row and detail") { labels("Changed").size == 2 }
+            await("Edited row and detail") {
+                // Advance past the dialog window's frame barrier on Android 8.
+                shadowOf(Looper.getMainLooper()).idleFor(16, TimeUnit.MILLISECONDS)
+                labels("Changed").size == 2
+            }
             root.openNoteMenu().chooseMenu("Delete Note…")
             ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
             await("Return to newest") { labels("Changed").isEmpty() && labels("Third").size == 2 }

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Burmese suggestions respond faster with a large learned vocabulary.
+- Search all saved MSpeech Lite notes by text, date, continuous mode or original recording. Open a long result to read matching paragraphs.
+- On iPhone and iPad, history loads in pages and editing a note updates just that note. Existing notes migrate automatically.
+
 ## 0.9.0 · iOS build 46 · Android build 31 · Store drafts
 
 - Tap a suggested emoji after a Burmese or English phrase. Emoji search recognizes more everyday expressions and returns to typing when you choose a result or skin tone.

@@ -335,6 +335,28 @@ class LexiconTest {
         assertEquals(listOf("Hello"), history.rank("he", null, 10, emptySet()))
     }
 
+    @Test fun learnedPrefixTracksMutationsAndRestores() {
+        val history = History()
+        fun checkWords(vararg expected: String) {
+            assertEquals(expected.toList(), history.rank("မ", null, 30, emptySet()))
+        }
+        checkWords()
+        history.learn("မနက်", null, 30)
+        checkWords("မနက်")
+        history.learn("မိုး", null, 30, explicit = true)
+        checkWords("မိုး", "မနက်")
+        history.learn("မနက်", null, 30)
+        checkWords("မနက်", "မိုး")
+        val bytes = ByteArrayOutputStream()
+        history.save(DataOutputStream(bytes))
+        history.forget("မနက်")
+        checkWords("မိုး")
+        history.load(DataInputStream(ByteArrayInputStream(bytes.toByteArray())))
+        checkWords("မနက်", "မိုး")
+        history.clear()
+        checkWords()
+    }
+
     @Test fun learningControlsDecayLimitsAndPersistence() {
         repeat(2) { history.learn("MyWord", "hey", 1, typed = true) }
         assertTrue(history.rank("my", "hey", 1, emptySet()).isEmpty())

@@ -12,6 +12,7 @@ import android.widget.*
 import androidx.core.widget.doAfterTextChanged
 import org.eimg.mboard.R
 import org.eimg.mboard.speech.Note
+import org.eimg.mboard.speech.foldNoteDigits
 import org.eimg.mboard.translation.Passage
 import java.util.BitSet
 import java.util.Locale
@@ -87,7 +88,11 @@ internal class LongNoteReader(
         }
     }
 
-    fun show(): Unit = with(host) {
+    fun show(initialQuery: String = ""): Unit = with(host) {
+        if (initialQuery.isNotBlank()) {
+            search.setText(initialQuery.trim())
+            search.visibility = View.VISIBLE
+        }
         val content = column().apply {
             setPadding(dp(12), dp(8), dp(12), dp(12))
             setBackgroundColor(colors.card)
@@ -187,17 +192,19 @@ internal class LongNoteReader(
     }
 
     private fun render(): Unit = with(host) {
-        val query = search.text.toString().trim()
+        val query = search.text.toString().trim().foldNoteDigits()
+        val containsDigits = query.any { it in '0'..'9' }
         // Search before splitting so matches can span two rows. Store absolute UTF-16 offsets.
         val hits = BitSet()
         val matches = buildList {
             for (line in paragraphs) {
                 if (query.isNotEmpty()) {
-                    var at = line.value.indexOf(query, ignoreCase = true)
+                    val value = if (containsDigits) line.value.foldNoteDigits() else line.value
+                    var at = value.indexOf(query, ignoreCase = true)
                     if (at < 0) continue
                     while (at >= 0) {
                         hits.set(line.range.first + at)
-                        at = line.value.indexOf(query, at + query.length, ignoreCase = true)
+                        at = value.indexOf(query, at + query.length, ignoreCase = true)
                     }
                 }
                 var start = 0

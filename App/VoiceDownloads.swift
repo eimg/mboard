@@ -37,7 +37,7 @@ import notify
         if defaults.object(forKey: Self.noticeKey) == nil {
             let priorUse = KeyboardPreferences.readingVoiceID != nil ||
                 defaults.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "")?["lastMBoardTab"] != nil ||
-                [TranscriptStore().file, SavedAudioStore().root, KeyboardPreferences.sharedFile]
+                [TranscriptStore().file, TranscriptStore().database, SavedAudioStore().root, KeyboardPreferences.sharedFile]
                     .compactMap { $0 }.contains { FileManager.default.fileExists(atPath: $0.path) }
             defaults.set(priorUse && ReadingVoice.selected == nil, forKey: Self.noticeKey)
         }

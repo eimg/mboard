@@ -644,7 +644,6 @@ struct RecordingPreferences: View {
     @State private var confirming = false
 
     var body: some View {
-        let saved = session.entries.filter { $0.recording != nil }
         SpeechMenuPage(identifier: "closeRecordings", closeMenu: closeMenu) {
             Form {
                 Section {
@@ -656,7 +655,7 @@ struct RecordingPreferences: View {
                 } footer: {
                     Text("By default, new notes keep the original audio until you delete it. Choose Off to save only text for future notes. Audio stays on this device, outside backups, and uses about 15 MB per hour.")
                 }
-                if !saved.isEmpty {
+                if !session.catalog.recordings.isEmpty {
                     Section {
                         Button("Delete All Recordings…", role: .destructive) { confirming = true }
                     } footer: {
@@ -668,7 +667,7 @@ struct RecordingPreferences: View {
             .navigationBarTitleDisplayMode(.inline)
             .alert("Delete all original recordings?", isPresented: $confirming) {
                 Button("Delete Recordings", role: .destructive) {
-                    session.deleteRecordings(saved)
+                    Task { await session.deleteAllRecordings() }
                     if let closeMenu { closeMenu() } else { dismiss() }
                 }
                 Button("Cancel", role: .cancel) {}

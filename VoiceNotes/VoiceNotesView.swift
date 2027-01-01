@@ -16,7 +16,24 @@ struct VoiceNotesView: View {
     @ObservedObject var session: RecordingSession
     @ObservedObject private var keyboard = KeyboardDictation.shared
     @StateObject private var speech = NoteSpeech()
-    @State private var continuousOnly = false
+    @State private var filter = TranscriptFilter()
+    @State private var searching = false
+    @FocusState private var searchFocused: Bool
+    @State private var loadingPage = false
+    @State private var pageFailed = false
+    @State private var savedDates = Set<Date>()
+
+    private struct HistoryRequest: Equatable {
+        let filter: TranscriptFilter
+        let revision: Int
+        let reader: UUID?
+    }
+
+    private struct CalendarRequest: Equatable {
+        let count: Int
+        let continuous: Bool
+        let zone: TimeZone
+    }
     @State private var confirmingDiscard = false
     @State private var readingText = false
     @State private var readerDraft = ReaderDraft()
@@ -65,19 +82,14 @@ struct VoiceNotesView: View {
     private let blue = Color(uiColor: .systemBlue)
 
     private var listBackground: Color {
-        let hasHistory = session.unsaved != nil || !session.entries.isEmpty
+        let hasHistory = session.unsaved != nil || !session.catalog.dates.isEmpty
         return Color(uiColor: hasHistory && !showingDictation ? .systemGroupedBackground : .systemBackground)
     }
 
     var body: some View {
-        let history = continuousOnly ? session.entries.filter(\.continuous) : session.entries
-        let previous = session.unsaved == nil ? history.dropFirst() : history[...]
+        let previous = session.unsaved == nil ? session.entries.dropFirst() : session.entries[...]
         let days = showingDictation ? [] : TranscriptDay.grouped(previous, calendar: historyCalendar)
-        var savedDates = Set(days.map(\.date))
-        if !showingDictation, let latest = history.first {
-            savedDates.insert(historyCalendar.startOfDay(for: latest.created))
-        }
-        let hasCalendar = savedDates.count >= HistoryDatePicker.minimumSavedDays
+        let hasCalendar = savedDates.count >= HistoryDatePicker.minimumSavedDays || (searching && !savedDates.isEmpty)
         return NavigationStack {
             VStack(spacing: 0) {
                 keyboardSessionButton
@@ -100,8 +112,19 @@ struct VoiceNotesView: View {
                 }
                 if !showingDictation {
                     ToolbarItemGroup(placement: .navigationBarTrailing) {
+                        if !session.catalog.dates.isEmpty && !searching {
+                            Button {
+                                speech.close()
+                                searching = true
+                            } label: {
+                                Label("Search notes", systemImage: "magnifyingglass")
+                            }
+                            .accessibilityIdentifier("searchNotes")
+                            .disabled(session.phase != .ready)
+                        }
                         if hasCalendar {
                             Button {
+                                searchFocused = false
                                 speech.close()
                                 guard let newest = savedDates.max() else { return }
                                 let day = visibleHistory.topDay().flatMap { savedDates.contains($0) ? $0 : nil } ?? newest
@@ -134,6 +157,32 @@ struct VoiceNotesView: View {
             }
         }
         .environmentObject(speech)
+        .sheet(item: $calendarStart) { start in
+            HistoryDatePicker(dates: savedDates, calendar: historyCalendar, initial: start.day) { date in
+                let latest = session.entries.first
+                let target: UUID?
+                if session.unsaved == nil, let latest, historyCalendar.isDate(latest.created, inSameDayAs: date) {
+                    target = latest.id
+                } else {
+                    target = days.first { $0.date == date }?.entries.first?.id
+                }
+                if let target, !searching, !session.hasOlderNotes, filter.page == 0, filter.day == nil {
+                    pendingTranscript = target
+                } else {
+                    filter.day = historyCalendar.dateInterval(of: .day, for: date)
+                    filter.page = 0
+                }
+                calendarStart = nil
+            }
+            .presentationDragIndicator(.visible)
+        }
+        .task(id: HistoryRequest(filter: filter, revision: session.historyRevision, reader: session.openNote?.id)) {
+            await refreshPage()
+        }
+        .task(id: CalendarRequest(count: session.catalog.dates.count, continuous: filter.continuous, zone: timeZone)) {
+            let dates = await session.catalog.days(continuousOnly: filter.continuous, calendar: historyCalendar)
+            if !Task.isCancelled { savedDates = dates }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .willStartKeyboardDictation)) { _ in speech.close() }
         .onReceive(session.$entries) { notes in
             guard speech.original != nil else { return }
@@ -146,7 +195,8 @@ struct VoiceNotesView: View {
         .onChange(of: session.lastSavedID) { id in
             guard let latest = session.entries.first, latest.id == id else { return }
             selectedNoteID = latest.id
-            if !latest.continuous { continuousOnly = false }
+            searching = false
+            filter = TranscriptFilter(continuous: filter.continuous && latest.continuous)
             guard session.notice == nil, UIApplication.shared.applicationState == .active else { return }
             if latest.continuous {
                 recentlySaved = latest.id
@@ -160,10 +210,20 @@ struct VoiceNotesView: View {
             do { try await Task.sleep(for: .seconds(4)) } catch { return }
             recentlySaved = nil
         }
-        .onChange(of: session.entries.contains(where: \.continuous)) { hasContinuousNotes in
-            if !hasContinuousNotes { continuousOnly = false }
+        .onChange(of: !session.catalog.continuous.isEmpty) { hasContinuousNotes in
+            if !hasContinuousNotes { filter.continuous = false }
         }
-        .onChange(of: continuousOnly) { _ in
+        .onChange(of: session.catalog.dates.isEmpty) { empty in
+            if empty {
+                searching = false
+                filter = TranscriptFilter()
+            }
+        }
+        .onChange(of: timeZone) { _ in
+            filter.day = nil
+            filter.page = 0
+        }
+        .onChange(of: filter) { _ in
             speech.close()
             selectedNoteID = nil
         }
@@ -192,11 +252,12 @@ struct VoiceNotesView: View {
         .alert("Clear all history?", isPresented: $confirmingClear) {
             Button("Clear History", role: .destructive) {
                 speech.close()
-                do {
-                    try session.clearHistory()
-                    expandedTranslations.removeAll()
+                Task {
+                    do {
+                        try await session.clearHistory()
+                        expandedTranslations.removeAll()
+                    } catch { clearFailed = true }
                 }
-                catch { clearFailed = true }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -214,12 +275,12 @@ struct VoiceNotesView: View {
                   message: Text("This permanently deletes the audio. The transcript and translations will stay."),
                   primaryButton: .destructive(Text("Delete Recording")) {
                       speech.stopNote(entry.id)
-                      session.deleteRecordings([entry])
+                      session.deleteRecordings(ids: [entry.id])
                   }, secondaryButton: .cancel())
         }
         .sheet(item: $session.openNote) { entry in
             LongNoteReader(session: session, id: entry.id,
-                           preferredTarget: $preferredTarget, defaultTarget: defaultTarget)
+                           preferredTarget: $preferredTarget, defaultTarget: defaultTarget, initialQuery: filter.text)
                 .environmentObject(speech)
         }
         .sheet(item: $transcriptToEdit) { entry in
@@ -320,19 +381,21 @@ struct VoiceNotesView: View {
                     } label: {
                         Label("Saved Audio", systemImage: "waveform.circle")
                     }.accessibilityIdentifier("openSavedAudio")
-                    if !readingText && session.entries.contains(where: \.continuous) {
+                    if !readingText && !session.catalog.continuous.isEmpty {
                         Button {
-                            continuousOnly.toggle()
+                            filter.continuous.toggle()
+                            filter.page = 0
+                            if !searching { filter.day = nil }
                             closeMenu()
                         } label: {
                             HStack {
                                 Label("Continuous Notes Only", systemImage: "infinity")
                                 Spacer()
-                                if continuousOnly { Image(systemName: "checkmark").accessibilityHidden(true) }
+                                if filter.continuous { Image(systemName: "checkmark").accessibilityHidden(true) }
                             }
                         }
                         .foregroundStyle(.primary)
-                        .accessibilityAddTraits(continuousOnly ? .isSelected : [])
+                        .accessibilityAddTraits(filter.continuous ? .isSelected : [])
                         .accessibilityIdentifier("filterContinuous")
                     }
                 }
@@ -377,9 +440,9 @@ struct VoiceNotesView: View {
                             closeMenu()
                         } label: {
                             Label("Clear History…", systemImage: "trash")
-                                .foregroundStyle(session.entries.isEmpty ? Color.secondary : .red)
+                                .foregroundStyle(session.catalog.dates.isEmpty ? Color.secondary : .red)
                         }
-                        .disabled(session.entries.isEmpty)
+                        .disabled(session.loadingHistory || session.catalog.dates.isEmpty)
                         .accessibilityIdentifier("clearHistory")
                     }
                 }
@@ -406,24 +469,46 @@ struct VoiceNotesView: View {
     private func recorder(days: [TranscriptDay], savedDates: Set<Date>, split: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Group {
-                if showingDictation {
+                if session.loadingHistory {
+                    ProgressView("Opening notes…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if showingDictation {
                     VStack(spacing: 0) {
                         liveContent
                         recordingControls
                     }
-                } else if session.entries.isEmpty && session.unsaved == nil {
+                } else if session.catalog.dates.isEmpty && session.unsaved == nil {
                     emptyRecorder
                 } else {
                     VStack(spacing: 0) {
-                        if continuousOnly {
-                            Button { continuousOnly = false } label: {
+                        if searching { historySearch }
+                        if let day = filter.day {
+                            Button { filter.day = nil; filter.page = 0 } label: {
+                                Label(day.start.formatted(date: .long, time: .omitted), systemImage: "xmark.circle.fill")
+                                    .font(.subheadline).burmeseLineSpacing(relativeTo: .subheadline).frame(minHeight: 44)
+                            }.accessibilityLabel("Clear date filter")
+                        }
+                        if filter.continuous {
+                            Button { filter.continuous = false; filter.page = 0 } label: {
                                 Label("ဆက်တိုက် မှတ်စုများ", systemImage: "xmark.circle.fill")
                                     .burmeseLineSpacing(relativeTo: .subheadline)
                                     .font(.subheadline).frame(minHeight: 44)
                             }.accessibilityIdentifier("showAllNotes")
                         }
-                        noteBrowser(days: days, savedDates: savedDates, split: split)
-                            .safeAreaInset(edge: .bottom, spacing: 0) { historyControls }
+                        Group {
+                            if pageFailed && session.unsaved == nil {
+                                Button("Couldn’t load notes. Try again") { Task { await refreshPage() } }
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            } else if loadingPage && session.unsaved == nil {
+                                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                            } else if session.entries.isEmpty && session.unsaved == nil {
+                                Text("No matching notes").foregroundStyle(.secondary)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            } else {
+                                noteBrowser(days: days, savedDates: savedDates, split: split)
+                                    .id(filter.page)
+                            }
+                        }
+                        .safeAreaInset(edge: .bottom, spacing: 0) { historyControls }
                     }
                 }
             }
@@ -626,16 +711,63 @@ struct VoiceNotesView: View {
         .padding(.bottom, continuousRecording ? 10 : (horizontalSizeClass == .compact && !compact ? 24 : 12))
     }
 
+    private var historySearch: some View {
+        VStack(spacing: 4) {
+            HStack {
+                TextField("Search notes", text: Binding(get: { filter.text }, set: {
+                    filter.text = String($0.prefix(200))
+                    filter.page = 0
+                }))
+                .textFieldStyle(.roundedBorder)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .burmeseLineSpacing()
+                .focused($searchFocused)
+                .submitLabel(.search)
+                .accessibilityIdentifier("historySearchText")
+                .onAppear { searchFocused = true }
+                Button {
+                    searching = false
+                    filter.text = ""
+                    filter.recorded = false
+                    filter.page = 0
+                } label: {
+                    Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44)
+                }.accessibilityLabel("Close search").accessibilityIdentifier("closeHistorySearch")
+            }
+            Toggle("With recording", isOn: Binding(get: { filter.recorded }, set: {
+                filter.recorded = $0
+                filter.page = 0
+            })).font(.subheadline).accessibilityIdentifier("recordedNotesOnly")
+        }
+        .padding(.horizontal, 16).padding(.bottom, 8)
+    }
+
+    @MainActor private func refreshPage() async {
+        guard session.openNote == nil, !session.loadingHistory else { return }
+        pageFailed = false
+        guard !session.catalog.dates.isEmpty else { loadingPage = false; return }
+        let request = filter
+        loadingPage = session.loadedFilter != request && session.loadedFilter != nil
+        do {
+            if loadingPage && !request.text.isEmpty { try await Task.sleep(nanoseconds: 180_000_000) }
+            try await session.showPage(request)
+            if session.entries.isEmpty && filter.page > 0 { filter.page -= 1 }
+        } catch is CancellationError { return }
+        catch { if !Task.isCancelled { pageFailed = true } }
+        if !Task.isCancelled { loadingPage = false }
+    }
+
     private var showingDictation: Bool {
         session.phase == .recording || session.phase == .transcribing
     }
 
     @ViewBuilder private func noteBrowser(days: [TranscriptDay], savedDates: Set<Date>, split: Bool) -> some View {
-        let latest = session.unsaved ?? session.entries.first(where: { !continuousOnly || $0.continuous })
+        let latest = session.unsaved ?? session.entries.first
         if split, let latest {
             // Resolve the selection from live records so edits, version changes and deletion
             // never leave the actions operating on an old copy of the transcript.
-            let selected = session.entries.first { $0.id == selectedNoteID && (!continuousOnly || $0.continuous) } ?? latest
+            let selected = session.entries.first { $0.id == selectedNoteID } ?? latest
             GeometryReader { area in
                 HStack(alignment: .top, spacing: 0) {
                     history(days: days, savedDates: savedDates, latest: latest, selected: selected.id)
@@ -697,6 +829,10 @@ struct VoiceNotesView: View {
     private func history(days: [TranscriptDay], savedDates: Set<Date>, latest: SavedTranscript?, selected: UUID?) -> some View {
         return ScrollViewReader { proxy in
             List {
+                if filter.page > 0 {
+                    Button("Newer notes") { filter.page -= 1 }
+                        .accessibilityIdentifier("newerNotes")
+                }
                 if let latest {
                     historyItem(latest, latest: true, selected: selected)
                         .background(dayTracker(historyCalendar.startOfDay(for: latest.created), enabled: savedDates.count >= HistoryDatePicker.minimumSavedDays))
@@ -723,27 +859,20 @@ struct VoiceNotesView: View {
                             .accessibilityIdentifier("historyDay-\(Int(day.date.timeIntervalSince1970))")
                     }
                 }
+                if session.hasOlderNotes {
+                    Button("Older notes") { filter.page += 1 }
+                        .accessibilityIdentifier("olderNotes")
+                }
             }.listStyle(.plain)
+            .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
             .background(HistoryPositionMarker(viewport: visibleHistory, day: nil))
-            .sheet(item: $calendarStart, onDismiss: {
-                if let target = pendingTranscript {
+            .onChange(of: calendarStart == nil) { closed in
+                if closed, let target = pendingTranscript {
                     pendingTranscript = nil
                     selectedNoteID = target
                     proxy.scrollTo(target, anchor: .top)
                 }
-            }) { start in
-                HistoryDatePicker(dates: savedDates, calendar: historyCalendar, initial: start.day) { date in
-                    let target: UUID?
-                    if session.unsaved == nil, let latest, historyCalendar.isDate(latest.created, inSameDayAs: date) {
-                        target = latest.id
-                    } else {
-                        target = days.first { $0.date == date }?.entries.first?.id
-                    }
-                    pendingTranscript = target
-                    calendarStart = nil
-                }
-                .presentationDragIndicator(.visible)
             }
         }
     }

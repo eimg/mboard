@@ -152,6 +152,8 @@ On a disposable phone, run `TypingTests/testOfflineToolsAndGuides` for the downl
 
 ### MSpeech Lite
 
+Run `swift test --filter CompletionTests` for ranked Burmese matches with large learned histories. For note storage, run `ShortcutTests/LongNoteTests`, including failed import, interrupted cleanup, stale edits, recordings outside the first page and journal recovery. Run `VoiceNotesTests/testSearchFindsNotesBeyondFirstPage` on iPhone and iPad. Check unspaced Burmese and stacked marks at narrow widths and accessibility sizes, filter by date and recording, then open Details and verify the paragraph and audio position. On a disposable simulator, upgrade a legacy history and reopen after deleting a note. Check the text-only backup case without the local recordings.
+
 Run `MBoardUITests/VoiceNotesTests` for tab switching, recording, retry and discard, history, saved readings and note editing. The standalone app covers its own model selection and detailed recorder navigation. For shared changes, verify both apps independently. For saved-note translation use the installed English model and `TEST_RUNNER_MBOARD_DICTATION_TEST_GROUP` as below. The fixtures simulate missing files and failed writes without deleting the real shared model.
 
 Keep the model, vocabulary and licenses in the embedded Keyboard.appex only. To exercise real inference, install a Debug build on the simulator, copy the [Freococo example](https://huggingface.co/freococo/myanmar_asr/resolve/e40d48e354f6ee1b8e15e4fc513cfba7d624e80a/example.mp3) or the matching MSpeech test fixture into its data container as `tmp/voice-note-test.mp3` and set `TEST_RUNNER_MBOARD_TEST_NOTE=1` for xcodebuild. The test uses a temporary history on the simulator only.
