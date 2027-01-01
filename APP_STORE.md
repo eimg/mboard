@@ -6,19 +6,24 @@
 | App Store Connect | https://appstoreconnect.apple.com/apps/6839504034/distribution |
 | Bundle ID | com.eimg.mboard |
 | Subtitle | Voice Typing & Translation |
-| Last recorded public version | [0.8.7 (45)](https://apps.apple.com/mm/app/id6839504034), Ready for Sale in App Store Connect |
-| Last recorded draft | [0.9.0 (46)](https://appstoreconnect.apple.com/apps/6839504034/distribution/ios/version/inflight), Prepare for Submission |
+| Last recorded public version | [0.9.0 (46)](https://apps.apple.com/mm/app/id6839504034), Ready for Sale in App Store Connect |
 | Support | https://github.com/eimg/mboard/blob/main/SUPPORT.md |
 | Privacy policy | https://github.com/eimg/mboard/blob/main/PRIVACY.md |
 | App Privacy | [Published responses](https://appstoreconnect.apple.com/apps/6839504034/distribution/privacy), updated December 24, 2026. No tracking. |
 
 Follow the [store copy guide](CONTRIBUTING.md#store-copy) when revising the listing or review notes.
 
-## Draft · 0.9.0 (46)
+## Local candidate · 0.9.1 (47)
+
+The signed archive reports 0.9.1 (47) for MBoard, the keyboard and Live Activity. Its 22 privacy manifests match 0.9.0. All 270 Swift package tests passed with the four local voice packs. iPhone and iPad simulator checks covered note search, recording recovery, Saved Text and keyboard controls.
+
+Before submission, check that upgrading from build 46 preserves notes, selected transcripts, translations and recordings across all pages. Verify offline suggestions and microphone capture on devices.
+
+## Released · 0.9.0 (46)
 
 The signed archive reports 0.9.0 (46) for the app, keyboard and Live Activity. All 266 Swift package tests passed with the four local voice packs. Simulator checks covered English completions, emoji suggestions, Pro setup with simulated verification, WebKit dictation and recording across tab changes.
 
-Apple processed build 46 as valid and it is attached to the draft. All eight screenshot checksums and the 22 archived privacy manifests match 0.8.7. The maintainer completed device testing. The [Pro service](server/README.md) is deployed and the reviewer invitation has capacity. The draft has not been submitted.
+App Store Connect confirmed build 46 was released. All eight screenshot checksums and the 22 archived privacy manifests match 0.8.7. The maintainer completed device testing. At release, the [Pro service](server/README.md) was deployed and the reviewer invitation had capacity.
 
 ## Released · 0.8.6 (44)
 
@@ -104,6 +109,12 @@ Built-in MSpeech Lite lets you take voice notes and turn speech into text. MBoar
 
 Download handwriting, translation and Read Aloud voices as needed for offline use.
 
+## What’s New in 0.9.1
+
+- Get earlier word suggestions in Burmese and English, including Burmese words you often type together.
+- Search saved voice notes by text or date and filter by recording.
+- Hold a Saved Text card to preview it or tap Edit to manage your saved replies.
+
 ## What’s New in 0.9.0
 
 - Tap an emoji suggestion after typing in Burmese or English.
@@ -173,7 +184,7 @@ Copy a message, open the MBoard logo menu and tap Read in Burmese. Check the det
 
 Shift and Delete are wider. Key vibrations now default to Gentle. Choose Normal in Keyboard Preferences under Haptic Strength for the previous feel.
 
-## App Review notes for 0.9.0
+## App Review notes for 0.9.1
 
 Include a working fallback code in the private App Review field.
 
@@ -183,7 +194,7 @@ Include a working fallback code in the private App Review field.
 >
 > Free Pro uses OpenRouter. Background audio supports user-started continuous notes and shortcut dictation with Live Activity.
 
-## 0.9.0 store gallery
+## 0.9.1 store gallery
 
 Use four opaque portrait PNGs each for [iPhone](docs/images/iphone/) (1320 × 2868) and [13-inch iPad](docs/images/ipad/) (2064 × 2752). Reuse the second image from build 45 in each set. It shows EN beside the English result. Choosing a different target translates the original again. Keep the typing, MSpeech Lite and keyboard picker images from the published gallery.
 

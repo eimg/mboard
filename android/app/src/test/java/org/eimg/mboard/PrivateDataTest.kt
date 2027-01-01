@@ -796,6 +796,7 @@ class PrivateDataTest {
                 assertTrue("Offscreen paragraphs should not all have views", visible.size < lines.size)
                 content.descendants().single { it.contentDescription == "Search" }.performClick()
                 val search = content.descendants().filterIsInstance<EditText>().single()
+                assertTrue(search.imeOptions and android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0)
                 search.setText("missing")
                 assertTrue(paragraphs().isEmpty())
                 assertTrue(content.descendants().any { it is TextView && it.text == "No matches" && it.isShown })

@@ -678,10 +678,10 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
             let message = writable ? """
                 စာတိုများကို မှတ်သားထားရန်အတွက်
                 Paste to Save ကို နှိပ်ပါ၊ သို့မဟုတ်
-                MBoard App → Settings → Saved\u{00A0}Text တွင်\u{00A0}စီမံပါ။
+                MBoard → Saved\u{00A0}Text တွင်\u{00A0}စီမံပါ။
                 """ : """
                 စာတိုများကို မှတ်သားထားရန်အတွက်
-                MBoard App → Settings → Saved\u{00A0}Text တွင်\u{00A0}စီမံပါ။
+                MBoard → Saved\u{00A0}Text တွင်\u{00A0}စီမံပါ။
                 """
             let empty = TranslationResultScroll(centeredMessage: message)
             empty.label.accessibilityIdentifier = "savedTextEmpty"

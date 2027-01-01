@@ -52,6 +52,7 @@ class NotebookTest {
             assertEquals(first, updated.audio)
             assertTrue(db.attach(updated, "en", "Translation"))
             missing.file.delete()
+            assertEquals(listOf("Two", "Edited"), db.list(withAudio = true).map { it.body })
             assertEquals(expiry, db.maintainAudio())
             assertFalse(orphan.file.exists())
             assertTrue(db.list(query = "Three", withAudio = true).isEmpty())
@@ -106,6 +107,7 @@ class NotebookTest {
                 val id = db.save(null, "Keep text", audio = NoteAudio(file, 1234, emptyList()))
                 db.writableDatabase.execSQL("UPDATE notes SET expires=? WHERE id=?", arrayOf<Any>(value, id))
                 assertNull(db.find(id)!!.audio)
+                assertTrue(db.list(withAudio = true).isEmpty())
                 db.maintainAudio()
                 assertFalse(file.exists())
                 assertEquals("Keep text", db.find(id)!!.body)
@@ -209,6 +211,16 @@ class NotebookTest {
             assertTrue(book.list(query = "note %").isEmpty())
             assertEquals(36, book.clear())
             assertTrue(book.list().isEmpty())
+
+            // Missing files can fill a whole SQL batch after a restore. The
+            // older recording must still show up before maintenance runs.
+            val directory = NoteAudio.directory(RuntimeEnvironment.getApplication()).apply { mkdirs() }
+            fun audio() = NoteAudio(directory.resolve("${UUID.randomUUID()}.m4a"), 0, emptyList())
+            val kept = audio().also { it.file.writeBytes(byteArrayOf(1)) }
+            book.save(null, "Older", audio = kept)
+            repeat(Notebook.PAGE_SIZE + 1) { book.save(null, "Missing", audio = audio()) }
+            assertEquals("Older", book.list(withAudio = true, lookAhead = true).single().body)
+            book.clear()
         }
     }
 }

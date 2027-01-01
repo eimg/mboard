@@ -163,7 +163,7 @@ internal class Notebook(app: Context) : SQLiteOpenHelper(app, "voice-notes.db", 
         val filters = buildString {
             if (continuousOnly) append(" AND n.continuous=1")
             if (withAudio) {
-                append(" AND n.audio IS NOT NULL AND (n.expires=0 OR n.expires>?)")
+                append(" AND n.audio IS NOT NULL AND typeof(n.expires)='integer' AND (n.expires=0 OR n.expires>?)")
                 where.add(System.currentTimeMillis().toString())
             }
             val term = query.trim()
@@ -181,21 +181,29 @@ internal class Notebook(app: Context) : SQLiteOpenHelper(app, "voice-notes.db", 
             }
         }
         val limit = if (lookAhead) PAGE_SIZE + 1 else PAGE_SIZE
-        return readableDatabase.rawQuery(
-            """SELECT n.id, n.stamp, n.body, n.language, t.result, n.continuous, n.seconds, n.audio, n.expires, n.offsets FROM notes n
+        val sql = """SELECT n.id, n.stamp, n.body, n.language, t.result, n.continuous, n.seconds, n.audio, n.expires, n.offsets FROM notes n
                 LEFT JOIN translations t ON t.note=n.id AND t.language=n.language
-                WHERE n.id<? AND n.stamp>=? AND n.stamp<? $filters ORDER BY n.id DESC LIMIT $limit""",
-            where.toTypedArray(), cancellation
-        ).use { cursor ->
-            buildList {
-                // The history page needs only the latest result. Load other languages on open.
-                while (cursor.moveToNext()) {
-                    val language = cursor.getString(3)
-                    val saved = if (language == null) emptyMap() else mapOf(language to cursor.getString(4))
-                    add(Note(cursor.getLong(0), cursor.getLong(1), cursor.getString(2), language, saved,
-                        cursor.getInt(5) != 0, cursor.getInt(6), cursor.audio(7)))
+                WHERE n.id<? AND n.stamp>=? AND n.stamp<? $filters ORDER BY n.id DESC LIMIT $limit"""
+        return buildList {
+            // An attachment may disappear before maintenance runs. Count only
+            // usable recordings and continue past stale rows to fill the page.
+            do {
+                cancellation?.throwIfCanceled()
+                var scanned = 0
+                readableDatabase.rawQuery(sql, where.toTypedArray(), cancellation).use { cursor ->
+                    while (size < limit && cursor.moveToNext()) {
+                        scanned++
+                        val id = cursor.getLong(0)
+                        where[0] = id.toString()
+                        val audio = cursor.audio(7)
+                        if (withAudio && audio == null) continue
+                        val language = cursor.getString(3)
+                        val saved = if (language == null) emptyMap() else mapOf(language to cursor.getString(4))
+                        add(Note(id, cursor.getLong(1), cursor.getString(2), language, saved,
+                            cursor.getInt(5) != 0, cursor.getInt(6), audio))
+                    }
                 }
-            }
+            } while (size < limit && scanned == limit)
         }
     }
 

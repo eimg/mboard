@@ -185,7 +185,12 @@ struct TranscriptStore {
         var sql = "SELECT payload FROM notes WHERE 1"
         var values = [HistoryDatabase.Value]()
         if filter.continuous { sql += " AND continuous=1" }
-        if filter.recorded { sql += " AND recorded=1" }
+        if filter.recorded {
+            // A cleanup task may still be waiting to remove expired audio.
+            // Exclude it before pagination, even if file deletion failed.
+            sql += " AND recorded=1 AND (expires IS NULL OR (typeof(expires) IN ('integer','real') AND expires>?))"
+            values.append(.number(Date().timeIntervalSinceReferenceDate))
+        }
         if let day = filter.day {
             sql += " AND created>=? AND created<?"
             values += [.number(day.start.timeIntervalSinceReferenceDate), .number(day.end.timeIntervalSinceReferenceDate)]

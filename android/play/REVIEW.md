@@ -1,4 +1,4 @@
-# MBoard 0.9.0 (31) · Google Play sign-in details
+# MBoard 0.9.1 (32) · Google Play sign-in details
 
 Put the reusable invitation code first in the private Sign in details field (formerly App access). Follow the [store copy guide](../../CONTRIBUTING.md#store-copy) when updating this example.
 

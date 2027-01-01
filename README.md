@@ -15,7 +15,7 @@ MBoard is a native Burmese and English keyboard for iPhone, iPad and Android. Bo
 
 [MBoard Pro’s server source and tests](server/) cover the optional online features on both platforms. See [how Pro handles speech and drafts](PRIVACY.md#optional-mboard-pro).
 
-**MBoard 0.9.0** is in preparation for iOS and Android. See the [changelog](CHANGELOG.md) for changes by version.
+**MBoard 0.9.1** is in preparation for iOS and Android. See the [changelog](CHANGELOG.md) for changes by version.
 
 From 0.7.2, choose regional languages on the MBoard tab. In 0.7.0 and 0.7.1, open Keyboard Preferences. Hold the globe to switch layouts. If you used the included Htet Myat voice, download it once after upgrading. All four samples play offline.
 
@@ -75,7 +75,7 @@ For continuous notes and longer dictation, the app temporarily queues unprocesse
 
 On a wide iPad with two or more saved notes, choose a note on the left to read it or use its actions on the right. Both sides scroll independently. Use **Details** for long notes.
 
-Freococo works offline immediately. Short notes show up to five lines. Long notes show up to seven lines and a duration. Tap **Expand** on a truncated short note to read and copy the full text. Copy and Share always use the complete selected version. Open a note’s menu to share or delete it. The calendar appears after you have notes on seven distinct days. **MSpeech → Menu (…) → Clear History** asks for confirmation. Keyboard dictation stays out of this history. Standalone MSpeech keeps its own notes, speech downloads and preferences. Both apps can use the same downloaded English translation model.
+Freococo works offline immediately. Short notes show up to five lines. Long notes show up to seven lines and a duration. Tap **Expand** on a truncated short note to read and copy the full text. Copy and Share always use the complete selected version. Open a note’s menu to share or delete it. The calendar appears during search or once you have notes on seven distinct days. **MSpeech → Menu (…) → Clear History** asks for confirmation. Keyboard dictation stays out of this history. Standalone MSpeech keeps its own notes, speech downloads and preferences. Both apps can use the same downloaded English translation model.
 
 MSpeech Lite and the keyboard share the bundled quantized Freococo model. Both use native ONNX Runtime for recognition and Read Aloud. If a dictation shortcut is starting or active, finish that session before recording a note. Only notes with previously saved alternatives show a speech model selector. **Menu (…) → About MSpeech** explains the difference in Burmese and links to the standalone app for additional models and retranscription.
 
@@ -261,6 +261,7 @@ The default idle toolbar shows **MBoard Menu**, **Saved Text**, **Hide Keyboard*
 - Hold **?123** or **?၁၂၃** for the numpad, or tap the **3×3 grid** key on the first symbols page. Tap **!?#** to return to symbols. Switch between **123** and **၁၂၃** without changing your typing language. Hold **00** for three zeros or **ကျပ်** for more currencies.
 - With **Word Suggestions** on, type a calculation such as `12+7=` or `၁၂+၇=`. Tap the answer to replace the expression, tap the full equation to append the answer, or press Space to keep typing.
 - After an English word, tap Space to see likely next words. You can also tap consecutive suggestions, as in **thank → you → for**. Suggestions and learning start on and work offline. Repeatedly typing or choosing a phrase can bring each next word to the top, including across English and Burmese. Burmese can continue a word without a space or suggest expressions after Space, such as **မနက်ဖြန် → ပြန်တွေ့မယ်**.
+- Type `book a t` to see `table`. With Word Learning on, typing a combination like `မနက်ဖြန်သွားမယ်` repeatedly can teach MBoard to suggest the words together without a space.
 - Type `good mir` to see `morning` or `hellowrold` to see `hello world`. Tap to correct the word or add missing spaces. Space keeps your spelling.
 - Tap a suggestion to complete a word, correct a spelling, or restore a missing apostrophe. The top suggestion appears in the center. Tap a quoted English word to remember its spelling and capitalization on this device. One tap makes it eligible for future suggestions. **Word Suggestions** controls the dictionary bar. Turn off **Word Learning** to keep dictionary suggestions without personal ranking or new learning. Hold a learned suggestion to forget it, or use **Keyboard Options → Clear Learned Words → Clear for All Languages** in the keyboard menu.
 - Hold Space and drag left or right to move the cursor by character. Double-tap Space after a word in ordinary text to end the sentence. English adapts punctuation and action keys to the field. Email and URL fields use literal spaces. Numeric fields start on symbols when iOS allows the extension.

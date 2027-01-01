@@ -1,3 +1,3 @@
-• Tap an emoji suggestion after typing in Burmese or English.
-• Fix mistyped English words and missing spaces with a tap.
-• Get clearer guidance when Pro registration or a model connection fails.
+• Get earlier word suggestions in Burmese and English, including Burmese words you often type together.
+• Search saved voice notes by text or date and filter by recording.
+• Tap the bookmark to find recent copies above your saved replies.

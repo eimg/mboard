@@ -15,7 +15,7 @@ To dismiss the keyboard, tap the keyboard with the down arrow on the idle toolba
 
 Choose your keyboards in **MBoard → ကီးဘုတ်ဘာသာစကားများ**. With one keyboard enabled, Space widens and the globe disappears. Turning off the last keyboard restores Burmese. In 0.7.2 and 0.8.0, the language page is called **တိုင်းရင်းသားဘာသာစကားများ**. **တအာင်း** and **ပအိုဝ်ႏ** now have separate keyboards. If either was already enabled, hold the globe and choose **ဟံမ်းတအာင်း** or **ပအိုဝ်ႏ**. In 0.7.0 and 0.7.1, find regional layouts in **Keyboard Preferences**. Hold the globe beside Space to choose a layout. Swipe left on Space for the next one and right for the previous one. To move the cursor, hold Space before dragging.
 
-In 0.9.0, type `thanks` or `ချစ်တယ်` and tap the suggested emoji. To hide these suggestions, turn off **Emoji Suggestions** under **Keyboard Options** on iOS or **Keyboard Preferences** on Android. Word Suggestions must be on to change this setting.
+From 0.9.0, type `thanks` or `ချစ်တယ်` and tap the suggested emoji. To hide these suggestions, turn off **Emoji Suggestions** under **Keyboard Options** on iOS or **Keyboard Preferences** on Android. Word Suggestions must be on to change this setting.
 
 From 0.8.0, enable **Emoji တန်း (Emoji Row)** below Number Row in Keyboard Preferences. If there is too little room, the keyboard hides the row to keep the keys usable.
 
@@ -34,9 +34,11 @@ For optional online dictation, open **MBoard → Pro**. If Apple verification is
 
 Hold a marked mic until **Offline** appears, then release to dictate offline once. In **Language Tools**, tap **Pro Mode** to use Offline for that session. Turn Pro off for offline use by default.
 
-In 0.8.0, the bookmark stays beside Quick Paste. Open **MBoard logo → Saved Text** when suggestions hide it. With Full Access off, add or edit entries in **MBoard → သိမ်းထားသောစာများ** (in 0.7.0 and 0.7.1, **Keyboard Preferences → Saved Text**). Turn off **MBoard logo → Keyboard Options → Quick Paste** to hide the temporary Paste button. Undo appears only when MBoard can verify the insertion.
+Tap the bookmark to open Saved Text. Hold a card and choose **Preview** to check the full text before inserting it. Open **MBoard logo → Saved Text** when suggestions hide it. With Full Access off, add or edit entries in **MBoard → သိမ်းထားသောစာများ** (in 0.7.0 and 0.7.1, **Keyboard Preferences → Saved Text**). Turn off **MBoard logo → Keyboard Options → Quick Paste** to hide the temporary Paste button. Undo appears only when MBoard can verify the insertion.
 
 For MSpeech Lite voice notes, check MBoard’s microphone permission and end any active dictation shortcut. Recording notes in the app works without Full Access. If saving fails, copy the transcript before closing the app and try saving again.
+
+In 0.9.1, tap the magnifying glass on the **MSpeech** tab to search saved transcripts across all pages. Try a short phrase from the original note. Clear the date and **Continuous Notes Only** filters to widen the search. Turn off **With recording** to include notes whose audio has expired.
 
 To [translate a saved note](README.md#translate-a-saved-note), tap Translate beside Copy. If you see a download prompt, the model setup below also applies to notes. If a translation could not be saved, tap **Retry Save** or copy it before leaving the note. You can still read saved translations after removing the model.
 

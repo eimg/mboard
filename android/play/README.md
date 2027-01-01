@@ -1,18 +1,24 @@
 # MBoard for Android · Google Play
 
-### Android 0.9.0 · Production draft, build 31
+### Android 0.9.1 · Local candidate, build 32
 
-The live release is 0.8.7 (30). All 495 host tests passed, including 458 recorded typing sequences. Debug, release and editor probe lint passed, along with unsigned APK and bundle checks. An Android 15 emulator passed the typing, suggestion, BYOK and external editor checks.
+All 505 host tests passed, including 458 recorded typing sequences. Debug, release and editor probe lint passed, along with the APK and bundle checks. The signed bundle passed bundletool validation and uses the same upload certificate as build 31. An Android 15 emulator passed typing, suggestions and recording playback.
 
-The [production draft](https://play.google.com/console/u/0/developers/5114552774148533208/app/4973542312700130372/tracks/4698247139538484072/releases/11/prepare) contains signed bundle 31 and release notes in English and Burmese. The upload certificate matches the previous release. Both listing drafts clarify Pro availability and keep the existing screenshots. The reviewer instructions still cover the optional Invite Code and Suggest Replies. No changes were sent for review.
+The [English](listing/en-US/release-notes.txt) and [Burmese](listing/my-MM/release-notes.txt) release notes cover offline suggestions, note search and Clipboard. Check the [device checklist](../DEVICE_CHECKLIST.md) and [Data safety worksheet](DATA-SAFETY.md) before submission.
 
-The maintainer completed device testing. The [Pro service](../../server/README.md) is deployed and the reviewer invitation has capacity. The [published privacy policy](https://eimg.github.io/mboard/android/privacy.html) matches the December 30 source. Play showed no outstanding declarations.
+### Android 0.9.0 · Released, build 31
+
+Play Console showed 100% rollout on January 1, 2027. All 495 host tests passed, including 458 recorded typing sequences. Debug, release and editor probe lint passed, along with unsigned APK and bundle checks. An Android 15 emulator passed the typing, suggestion, BYOK and external editor checks.
+
+The [production release](https://play.google.com/console/u/0/developers/5114552774148533208/app/4973542312700130372/tracks/4698247139538484072/releases/11/details) contains signed bundle 31 and release notes in English and Burmese. The upload certificate matches the previous release. Both listings clarify Pro availability and keep the existing screenshots. The reviewer instructions still cover the optional Invite Code and Suggest Replies.
+
+The maintainer completed device testing. At release, the [Pro service](../../server/README.md) was deployed and the reviewer invitation had capacity. The [published privacy policy](https://eimg.github.io/mboard/android/privacy.html) matched the December 30 source. Play showed no outstanding declarations.
 
 ### Android 0.8.6 · Released, build 29
 
 All 467 Android host tests passed, including 458 recorded typing sequences. Debug, release and probe lint passed, along with APK checks and verification of the release bundle’s R8 mapping and JNI names. An Android 15 emulator passed typing, BYOK setup and Language Tools smoke checks. The unsigned release APK and bundle match across 45 assets, 14 native libraries and both baseline profiles.
 
-The [production draft](https://play.google.com/console/u/0/developers/5114552774148533208/app/4973542312700130372/tracks/4698247139538484072/releases/9/prepare) contains signed bundle 29 and release notes in English and Burmese. The maintainer completed device testing. The matching [Pro service](../../server/README.md) is deployed.
+The [production release](https://play.google.com/console/u/0/developers/5114552774148533208/app/4973542312700130372/tracks/4698247139538484072/releases/9/prepare) contains signed bundle 29 and release notes in English and Burmese. The maintainer completed device testing. The matching [Pro service](../../server/README.md) is deployed.
 
 The [listing draft](https://play.google.com/console/u/0/developers/5114552774148533208/app/4973542312700130372/store-listings/default/edit) preserves both descriptions. Only screenshot 02 changed for phones and both tablet sizes. Both locales show the same four images per device in order. The [sign-in instructions](REVIEW.md) are saved in Publishing overview. The release and listing are separate drafts. No changes have been sent for review.
 
@@ -95,7 +101,7 @@ Open [the visual preview](preview.html). The public support contact is **eimg@fa
 
 Use the [feature graphic](art/feature.png) in the separate Play artwork slot. The 0.8.0 graphic shows four keys for voice typing, translation, Read Aloud and handwriting. The four screenshots show Burmese typing, offline translation in Language Tools, a right-aligned English keyboard and the language menu. Keep the screenshots in that order for both locales. See [Google Play’s preview asset guidance](https://support.google.com/googleplay/android-developer/answer/9866151?hl=en).
 
-The 0.9.0 set keeps 01, 03 and 04 from build 28. The practice field shows Emoji Row and the keyboard toolbar. Screenshot 02 from build 30 shows EN beside the offline translation of နေကောင်းလား။ into English. The English keyboard uses Night tide, Number Row and 80% width aligned right. The picker shows Ta’ang and Pa’O alongside Burmese, English, Shan, Mon and S’gaw Karen. The 10-inch set uses landscape throughout.
+The 0.9.1 plan reuses the 0.9.0 gallery. It keeps 01, 03 and 04 from build 28. The practice field shows Emoji Row and the keyboard toolbar. Screenshot 02 from build 30 shows EN beside the offline translation of နေကောင်းလား။ into English. The English keyboard uses Night tide, Number Row and 80% width aligned right. The picker shows Ta’ang and Pa’O alongside Burmese, English, Shan, Mon and S’gaw Karen. The 10-inch set uses landscape throughout.
 
 ### Refresh Play screenshots
 

@@ -1,16 +1,19 @@
 # Changelog
 
-## Unreleased
+## 0.9.1 · iOS build 47 · Android build 32 · In preparation
 
+- Burmese recognizes 272 more words and expressions. After you type familiar words together a few times, the keyboard can suggest the combination or its next word without adding a space.
+- English and Burmese suggestions use the previous words to offer completions sooner. For example, type `book a t` to see `table`. This works offline.
 - Burmese suggestions respond faster with a large learned vocabulary.
 - Search all saved MSpeech Lite notes by text, date, continuous mode or original recording. Open a long result to read matching paragraphs.
 - On iPhone and iPad, history loads in pages and editing a note updates just that note. Existing notes migrate automatically.
+- Saved Text shows new and edited cards right away and refreshes across the app and keyboard. On Android, open Clipboard to see recent copies above saved cards. On iOS, hold a card for Preview or use Edit to manage cards with Full Access.
+- Language Tools keeps the preview available when a draft is too long or the keyboard runs low on memory. If the editor cannot confirm the draft, the shortcut stops without changing the field.
+- Pro checks the server time to handle phone clock differences during setup and recovery. It never resends audio or drafts to correct a clock mismatch.
 
-## 0.9.0 · iOS build 46 · Android build 31 · Store drafts
+## 0.9.0 · iOS build 46 · Android build 31 · Released
 
 - Tap a suggested emoji after a Burmese or English phrase. Emoji search recognizes more everyday expressions and returns to typing when you choose a result or skin tone.
-- Burmese recognizes 272 more words and expressions. After you type familiar words together a few times, the keyboard can suggest the combination or its next word without adding a space.
-- English and Burmese suggestions use the previous words to offer completions sooner. For example, type `book a t` to see `table`. This works offline.
 - English suggestions can finish mistyped words and restore missing spaces, including `good mir` → `good morning` and `hellowrold` → `hello world`. Space keeps your spelling.
 - Toolbar shortcuts stay visible after pasting or undoing in the host app. Word completions preserve the typed prefix. Android also handles editors that delay selection updates and reuses more keyboard controls while typing.
 - With your own API key, choose **Reasoning** for supported writing models. It starts off. Gemini model lists recognize more compatible models.

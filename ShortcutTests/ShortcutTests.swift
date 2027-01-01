@@ -1510,6 +1510,9 @@ extension LongNoteTests {
         try store.save((0..<TranscriptStore.pageSize).map {
             SavedTranscript(id: UUID(), created: Date(), text: "Recent \($0)")
         } + [old, expired])
+        // A recorded-only search must also work before startup cleanup.
+        XCTAssertEqual(try store.page(.init(recorded: true)).notes, [old])
+        XCTAssertEqual(try store.page(.init(page: 1)).notes, [old, expired])
         let session = RecordingSession(store: store)
         XCTAssertNil(session.notice)
         XCTAssertFalse(FileManager.default.fileExists(atPath: store.recordingURL(expired.id).path))

@@ -8,6 +8,7 @@ import android.text.style.BackgroundColorSpan
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
 import android.widget.*
 import androidx.core.widget.doAfterTextChanged
 import org.eimg.mboard.R
@@ -57,6 +58,7 @@ internal class LongNoteReader(
     private val audio = host.column()
     private val actions = host.row()
     private val search = host.reviewField("Search note", 200).apply {
+        imeOptions = imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
         minLines = 1
         maxLines = 1
         visibility = View.GONE

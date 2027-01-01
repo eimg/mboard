@@ -73,7 +73,7 @@ class VoiceNotes : MBoardActivity() {
     }
     private val audioFilter by lazy {
         CheckBox(this).apply {
-            text = "With recording"
+            setText(R.string.notes_with_recording)
             setTextColor(colors.ink)
             minHeight = dp(48)
         }
