@@ -1,10 +1,12 @@
 # MBoard for Android · Google Play
 
-### Android 0.9.1 · Local candidate, build 32
+### Android 0.9.1 · Production draft, build 32
 
 All 505 host tests passed, including 458 recorded typing sequences. Debug, release and editor probe lint passed, along with the APK and bundle checks. The signed bundle passed bundletool validation and uses the same upload certificate as build 31. An Android 15 emulator passed typing, suggestions and recording playback.
 
-The [English](listing/en-US/release-notes.txt) and [Burmese](listing/my-MM/release-notes.txt) release notes cover offline suggestions, note search and Clipboard. Check the [device checklist](../DEVICE_CHECKLIST.md) and [Data safety worksheet](DATA-SAFETY.md) before submission.
+The [production draft](https://play.google.com/console/u/0/developers/5114552774148533208/app/4973542312700130372/tracks/4698247139538484072/releases/12/prepare) contains signed bundle 32. The listing, screenshots and reviewer instructions are unchanged. No changes were sent for review.
+
+The optional release notes are blank in Play Console. The proposed [English](listing/en-US/release-notes.txt) and [Burmese](listing/my-MM/release-notes.txt) notes cover offline suggestions, note search and Clipboard. Check the [device checklist](../DEVICE_CHECKLIST.md) and [Data safety worksheet](DATA-SAFETY.md) before submission.
 
 ### Android 0.9.0 · Released, build 31
 

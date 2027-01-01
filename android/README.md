@@ -8,7 +8,7 @@ MBoard is a native system keyboard with a launcher, practice field, MSpeech Lite
 
 **Keep your existing installation.** Open the official APK and choose **Update** to keep your notes, saved audio and settings. If you prefer Play, open the listing and tap **Update** when offered. If Android reports a conflict or asks you to uninstall, stop and [contact support](https://eimg.github.io/mboard/android/). Uninstalling erases local data.
 
-The 0.9.1 candidate uses build 32. The 0.9.0 Play release used build 31 and 0.8.7 used build 30. The 0.8.6 draft used build 29 and 0.8.5 used build 28. Google Play released 0.8.0 as build 27. The published Android 0.7.2 release uses build 22. The 0.7.1 Play bundle uses build 19 and the standalone APK uses build 20. Google Play can update a standalone installation when a higher version code is available for your device and account.
+The 0.9.1 Play draft uses build 32. The 0.9.0 Play release used build 31 and 0.8.7 used build 30. The 0.8.6 draft used build 29 and 0.8.5 used build 28. Google Play released 0.8.0 as build 27. The published Android 0.7.2 release uses build 22. The 0.7.1 Play bundle uses build 19 and the standalone APK uses build 20. Google Play can update a standalone installation when a higher version code is available for your device and account.
 
 If you used the built-in Htet Myat voice, download it once after updating. Existing voice downloads and saved audio remain available.
 
