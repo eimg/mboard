@@ -37,6 +37,48 @@ internal class Lexicon(private val predictions: PrefixTable?, read: (String) -> 
 
     fun knownBurmese(word: String) = word in conversational || myanmar.binarySearch(word) >= 0
 
+    // Segment only a short, completed run on the dictionary worker. Use the
+    // same ranked buckets and costs as Swift, with no second dictionary index.
+    fun burmeseParts(run: String): List<String>? {
+        if (run.length !in 4..24 || !run.all(Char::isMyanmarWord)) return null
+        data class Path(val cost: Int, val parts: List<String>)
+        val paths = arrayOfNulls<Path>(run.length + 1)
+        paths[0] = Path(0, emptyList())
+        for (i in run.indices) {
+            val path = paths[i] ?: continue
+            if (path.parts.size == 3 || i > 0 && run[i - 1] == '္') continue
+            for ((rank, word) in burmeseRanked[run[i]].orEmpty().withIndex()) {
+                if (!run.startsWith(word, i)) continue
+                val end = i + word.length
+                if (end < run.length && run[end] !in burmeseRanked) continue
+                val cost = path.cost + 10000 + (if (word in conversational) 0 else 1000) + minOf(rank, 300)
+                if (cost < (paths[end]?.cost ?: Int.MAX_VALUE)) paths[end] = Path(cost, path.parts + word)
+            }
+        }
+        val parts = paths.last()?.parts ?: return null
+        return parts.takeIf { it.size >= 2 && it.distinct().size == it.size }
+    }
+
+    fun learnBurmese(history: History, word: String, previous: String?, day: Long, typed: Boolean,
+                     earlier: String? = null, joined: Boolean = false): Boolean {
+        if (!knownBurmese(word)) {
+            val parts = burmeseParts(word)
+            if (parts != null) {
+                var last = previous
+                var prior = earlier
+                for ((i, part) in parts.withIndex()) {
+                    history.learn(part, last, day, typed, earlier = prior, joined = i > 0 || joined, inferred = true)
+                    prior = last
+                    last = part
+                }
+                return true
+            }
+            if (typed) return false
+        }
+        history.learn(word, previous, day, typed, earlier = earlier, joined = joined)
+        return true
+    }
+
     fun lookup(
         at: Window, my: Boolean, shift: Shift, history: History, day: Long,
         shortcuts: List<Shortcut> = emptyList(), deferred: Boolean = false, owned: WordContext? = null
@@ -83,6 +125,7 @@ internal class Lexicon(private val predictions: PrefixTable?, read: (String) -> 
         val run = at.left.takeLast(48).takeLastWhile { it.isMyanmarWord() }
         if (run.isEmpty() || at.right.firstOrNull()?.isMyanmarWord() == true) return emptyList()
         val found = linkedMapOf<String, Candidate>()
+        var keepSingles = false
         for (i in run.indices) {
             if (run[i] !in 'က'..'ဪ' && run[i] !in '၌'..'၏' && run[i] != 'ႎ') continue
             if (i > 0 && run[i - 1] == '္') continue
@@ -107,6 +150,7 @@ internal class Lexicon(private val predictions: PrefixTable?, read: (String) -> 
                 found.clear()
                 words.forEach(::offer)
             }
+            if (prefix.length == 1 && learned.count { it.text in found } >= 2) keepSingles = true
             if (found.size >= 3) break
             val n = myanmar.binarySearch(prefix)
             var j = if (n < 0) -1 - n else n + 1
@@ -116,7 +160,14 @@ internal class Lexicon(private val predictions: PrefixTable?, read: (String) -> 
             // Keep the longest matching prefix. Don't restart inside a complete phrase.
             if (found.isNotEmpty() || prefix in conversational) break
         }
-        return found.values.take(3)
+        val result = found.values.toMutableList()
+        if (!keepSingles && at.atEnd && owned != null && run.endsWith(owned.word)) {
+            val pair = history.joinedBurmese(owned.word, day)
+            if (pair != null && result.none { it.input.drop(it.before) == pair.input.drop(pair.before) }) {
+                result.add(minOf(1, result.size), pair)
+            }
+        }
+        return result.take(3)
     }
 
     private fun latin(at: Window, history: History, day: Long, shift: Shift, owned: WordContext?): List<Candidate> {

@@ -135,13 +135,15 @@ internal object WordStore {
                     if (token.firstOrNull()?.isMyanmarWord() != true) return true
                     return lexicon(app).knownBurmese(token)
                 }
-                // Do not store arbitrary continuous Burmese passages or use them as keys.
-                if (typed && !eligible(word)) return@execute
                 val prior = previous?.takeIf(::eligible)
                 val words = history(app)
                 if (unreadable) return@execute
-                words.learn(word, prior, day(), typed, explicit, regional,
-                    earlier?.takeIf(::eligible), joined)
+                val beforePrior = earlier?.takeIf(::eligible)
+                if (regional == null && word.firstOrNull()?.isMyanmarWord() == true) {
+                    if (!lexicon(app).learnBurmese(words, word, prior, day(), typed, beforePrior, joined)) return@execute
+                } else {
+                    words.learn(word, prior, day(), typed, explicit, regional, beforePrior, joined)
+                }
                 persist(app)
             }
         }

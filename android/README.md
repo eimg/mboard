@@ -190,6 +190,8 @@ Work from this directory in the repository or the top level of the standalone ZI
 ./gradlew :app:testDebugUnitTest --tests '*SessionTest' --tests '*EditsTest'
 # Offline prefixes, personal ranking, corrections and tapping table after typing book a t
 ./gradlew :app:testDebugUnitTest --tests '*LexiconTest' --tests '*KeyboardTest.mappedPrefix*'
+# Repeated Burmese typing without spaces, tapping a pair and accepting its next word
+./gradlew :app:testDebugUnitTest --tests '*LexiconTest.repeatedBurmese*' --tests '*KeyboardTest.joinedBurmese*'
 # Pro setup, toolbar indicators, access loss, local paste, language detection, editor changes and speech
 ./gradlew :app:testDebugUnitTest --tests '*VisualTest.setupAndPalettes' --tests '*KeyboardTest.holdingTheMarkedMicUsesOfflineOnlyWhenReleasedInside' --tests '*KeyboardTest.proWorkspace*' --tests '*KeyboardTest.workspaceOpens*' --tests '*ReviewTest' --tests '*EditsTest' --tests '*SpeechTest'
 # Burmese composition, Pa’O, Pali & Sanskrit, regional keyboards, Shift, Number Row and dictionaries

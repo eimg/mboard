@@ -57,7 +57,7 @@ struct LearnedWords: Codable {
                 if !key.hasPrefix(needle) && fuzzy?.matches(key) != true { continue }
             }
             let weight = choice.score(at: time)
-            guard weight >= 0.25 else { continue }
+            guard weight >= 0.25 || (prediction && joined && weight > 0) else { continue }
             if choice.picked == false {
                 let requiredUses = choice.language == Language.burmese.rawValue || Completions.isEverydayEnglish(choice.word) ? 2 : 3
                 guard (choice.typedCount ?? 0) >= requiredUses else { continue }
@@ -65,7 +65,7 @@ struct LearnedWords: Codable {
             let factor = weight / choice.weight
             let single = (context.flatMap { choice.predecessors?[$0.last] } ?? 0) * factor
             let pair = (context?.pair.flatMap { choice.pairs?[$0] } ?? 0) * factor
-            if prediction && max(single, pair) < 0.25 { continue }
+            if prediction && max(single, pair) < (weight < 0.25 ? 0.5 : 0.25) { continue }
             scored.append((choice, pair >= 0.25 ? pair : 0, single >= 0.25 ? single : 0, weight))
         }
         scored.sort {
@@ -87,7 +87,26 @@ struct LearnedWords: Codable {
     mutating func record(_ word: String, language: Language, regional: RegionalLanguage? = nil, previous: String? = nil,
                          earlier: String? = nil, joined: Bool = false, typed: Bool = false, intentionalCase: Bool = false, at time: Date = Date()) {
         guard !word.isEmpty, word.unicodeScalars.count <= 48, !word.contains(where: { $0.isWhitespace }) else { return }
-        if typed && language == .burmese && !Completions.knownBurmese(word) { return }
+        if language == .burmese, regional == nil, !Completions.knownBurmese(word) {
+            if let parts = Completions.burmeseParts(word) {
+                var last = previous, prior = earlier
+                for (i, part) in parts.enumerated() {
+                    recordUnit(part, language: .burmese, regional: nil, previous: last, earlier: prior,
+                               joined: i > 0 || joined, typed: typed, intentionalCase: false, inferred: true, at: time)
+                    prior = last
+                    last = part
+                }
+                return
+            }
+            if typed { return }
+        }
+        recordUnit(word, language: language, regional: regional, previous: previous, earlier: earlier,
+                   joined: joined, typed: typed, intentionalCase: intentionalCase, inferred: false, at: time)
+    }
+
+    private mutating func recordUnit(_ word: String, language: Language, regional: RegionalLanguage?,
+                                     previous: String?, earlier: String?, joined: Bool, typed: Bool,
+                                     intentionalCase: Bool, inferred: Bool, at time: Date) {
         let key = Completions.key(word)
         // Repeated slips shouldn't train away their correction. An explicitly
         // capitalized name (such as Teh) or a suggestion tap can still qualify.
@@ -118,7 +137,10 @@ struct LearnedWords: Codable {
         // otherwise overflow before the saturation check can run.
         let previousCount = min(255, max(0, old?.typedCount ?? 0))
         let hasPick = !typed || (old.map { $0.picked ?? true } ?? false)
-        choices.append(Choice(word: word, language: (regional?.rawValue ?? language.rawValue), weight: priorScore + increment, lastPicked: time,
+        // Frequent particles in compounds are weak evidence for a standalone
+        // choice. Keep the full increment on the observed association above.
+        let wordScore = priorScore + (inferred && typed ? 0.05 : increment)
+        choices.append(Choice(word: word, language: (regional?.rawValue ?? language.rawValue), weight: wordScore, lastPicked: time,
                               typedCount: min(255, previousCount + (typed ? 1 : 0)), picked: hasPick,
                               personalCase: intentionalCase ? word : old?.personalCase,
                               predecessors: contexts.isEmpty ? nil : contexts, pairs: pairs.isEmpty ? nil : pairs))
@@ -126,6 +148,50 @@ struct LearnedWords: Codable {
             bound(\.predecessors, limit: 8192, time: time)
             bound(\.pairs, limit: 4096, time: time)
         }
+    }
+
+    /// Reconstruct one frequently joined pair on demand. Never save the
+    /// continuous run as a separate choice or infer joins from spaced pairs.
+    func joinedBurmese(prefix: String, at time: Date = Date()) -> Completion? {
+        let length = prefix.utf8.count
+        guard (1..<24).contains(prefix.unicodeScalars.count), prefix.unicodeScalars.allSatisfy(Language.isBurmeseWordScalar)
+        else { return nil }
+        var best: (score: Double, date: Date, title: String)?
+        var boundary: (first: String, second: String, score: Double)?
+        for choice in choices where choice.language == Language.burmese.rawValue {
+            guard let links = choice.predecessors else { continue }
+            for (key, value) in links where key.hasPrefix("+") && value >= 0.5 {
+                let first = key.utf8.dropFirst()
+                // At the exact boundary the normal next-word path already offers the second word.
+                guard first.count != length, first.first == prefix.utf8.first,
+                      first.count + choice.word.utf8.count <= 24 * 3,
+                      first.count + choice.word.utf8.count >= length,
+                      first.starts(with: prefix.utf8.prefix(first.count)),
+                      choice.word.utf8.starts(with: prefix.utf8.dropFirst(first.count)) else { continue }
+                let score = value * (choice.score(at: time) / choice.weight)
+                guard score.isFinite, score >= 0.5 else { continue }
+                if first.count + choice.word.utf8.count == length {
+                    if score > (boundary?.score ?? 0) {
+                        boundary = (String(key.dropFirst()), choice.word, score)
+                    }
+                    continue
+                }
+                let title = String(key.dropFirst()) + choice.word
+                if let best, (score, choice.lastPicked, title) <= (best.score, best.date, best.title) { continue }
+                best = (score, choice.lastPicked, title)
+            }
+        }
+        // A manually typed pair has no explicit break in the host. Recover
+        // the learned boundary so the same joined next-word ranking can resume.
+        if let boundary, let third = ranking(for: .burmese, previous: boundary.second, earlier: boundary.first,
+                                            joined: true, prediction: true, at: time).words.first(where: {
+            $0.unicodeScalars.first.map(Language.isBurmeseWordScalar) == true
+        }) {
+            return Completion(title: third, suffix: third, learned: true, action: .nextWord)
+        }
+        guard let title = best?.title else { return nil }
+        return Completion(title: title, suffix: String(title.unicodeScalars.dropFirst(prefix.unicodeScalars.count)),
+                          learned: true)
     }
 
     private static func eligible(_ word: String) -> Bool {
@@ -153,6 +219,12 @@ struct LearnedWords: Codable {
         choices.removeAll { $0.language == (regional?.rawValue ?? language.rawValue) && Completions.key($0.word) == key }
         guard regional == nil else { return }
         for index in choices.indices {
+            let end = choices[index].word
+            if language == .burmese, key.utf8.count > end.utf8.count, key.hasSuffix(end) {
+                let first = String(key.unicodeScalars.dropLast(end.unicodeScalars.count))
+                choices[index].predecessors?.removeValue(forKey: "+" + first)
+                choices[index].pairs = choices[index].pairs?.filter { !$0.key.hasSuffix(" +" + first) }
+            }
             choices[index].predecessors?.removeValue(forKey: key)
             choices[index].predecessors?.removeValue(forKey: "+" + key)
             choices[index].pairs = choices[index].pairs?.filter { link, _ in

@@ -106,6 +106,43 @@ class LexiconTest {
         assertTrue(truncated.words("book a").isEmpty())
     }
 
+    @Test fun repeatedBurmeseCompoundsKeepBoundariesAcrossReloadAndForget() {
+        val run = "မနက်ဖြန်သွားမယ်"
+        assertEquals(listOf("မနက်ဖြန်", "သွားမယ်"), dictionary.burmeseParts(run))
+        assertEquals(listOf("မနက်ဖြန်", "အိမ်", "လာမယ်"), dictionary.burmeseParts("မနက်ဖြန်အိမ်လာမယ်"))
+        for (bad in listOf("အိမ်္လာမယ်", "ကျောင်းကျောင်းကျောင်း", "အိမ်xလာမယ်", "အိမ်".repeat(9))) {
+            assertFalse(dictionary.learnBurmese(history, bad, null, 30, typed = true))
+        }
+        assertTrue(history.names.isEmpty())
+        dictionary.learnBurmese(history, run, null, 30, typed = true)
+        assertNull(history.joinedBurmese("မ", 30))
+        dictionary.learnBurmese(history, run, null, 30, typed = true)
+        val bytes = ByteArrayOutputStream()
+        history.save(DataOutputStream(bytes))
+        val restored = History().also { it.load(DataInputStream(bytes.toByteArray().inputStream())) }
+        assertEquals(setOf("မနက်ဖြန်", "သွားမယ်"), restored.names.toSet())
+        fun lookup(text: String) = dictionary.lookup(at(text), true, Shift.OFF, restored, 30, owned = WordContext(text))
+        for (prefix in listOf("မ", "မနက်ဖြန်သ")) {
+            assertEquals(run, restored.joinedBurmese(prefix, 30)?.title)
+            // The shorter word can already offer the same edit. Show it just once.
+            val results = lookup(prefix).map { prefix.dropLast(it.before) + it.input }
+            assertEquals(results.toString(), 1, results.count { it == run })
+        }
+        assertEquals("သွားမယ်", lookup("မနက်ဖြန်").first().input)
+        assertFalse(run in query("မ", true))
+        assertNull(restored.joinedBurmese("မ", 90))
+        restored.forget("သွားမယ်")
+        assertNull(restored.joinedBurmese("မ", 30))
+        repeat(2) { dictionary.learnBurmese(restored, "မနက်ဖြန်အိမ်လာမယ်", null, 30, typed = true) }
+        val third = lookup("မနက်ဖြန်အိမ်").single { it.kind == Offer.NEXT }
+        assertEquals("လာမယ်", third.input)
+        restored.forget("အိမ်")
+        assertNull(restored.joinedBurmese("မနက်ဖြန်အိမ်", 30))
+        for (word in listOf("သူတို့", "ဆိုတာ", "ဖြစ်ပါတယ်", "မကောင်းဘူး")) {
+            assertTrue(dictionary.knownBurmese(word))
+        }
+    }
+
     @Test fun predictionsAndSpacing() {
         assertEquals("you", query("how are ").first())
         assertTrue("morning" in query("good "))

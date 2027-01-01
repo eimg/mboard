@@ -285,6 +285,46 @@ final class CompletionTests: XCTestCase {
         XCTAssertNil(tracker.current)
     }
 
+    func testRepeatedJoinedBurmeseLearnsUnitsAndForgetsAssociations() throws {
+        let run = "မနက်ဖြန်သွားမယ်"
+        XCTAssertEqual(Completions.burmeseParts(run), ["မနက်ဖြန်", "သွားမယ်"])
+        XCTAssertEqual(Completions.burmeseParts("မနက်ဖြန်အိမ်လာမယ်"), ["မနက်ဖြန်", "အိမ်", "လာမယ်"])
+        var history = LearnedWords()
+        for bad in ["အိမ်္လာမယ်", "ကျောင်းကျောင်းကျောင်း", "အိမ်xလာမယ်", String(repeating: "အိမ်", count: 9)] {
+            XCTAssertNil(Completions.burmeseParts(bad))
+        }
+        history.record(run, language: .burmese, typed: true)
+        XCTAssertNil(history.joinedBurmese(prefix: "မ"))
+        history.record(run, language: .burmese, typed: true)
+        let data = try JSONEncoder().encode(history)
+        var restored = try JSONDecoder().decode(LearnedWords.self, from: data)
+        // A learned join carries more evidence than either standalone part.
+        XCTAssertTrue(restored.ranked(for: .burmese).isEmpty)
+        XCTAssertFalse(String(decoding: data, as: UTF8.self).contains(run))
+        for prefix in ["မ", "မနက်ဖြန်သ"] {
+            let pair = try XCTUnwrap(restored.joinedBurmese(prefix: prefix))
+            XCTAssertEqual(pair.title, run)
+            XCTAssertEqual(Array((prefix + pair.suffix).utf8), Array(run.utf8))
+        }
+        XCTAssertEqual(NextWordContext.personal(in: restored, after: "မနက်ဖြန်", earlier: nil,
+            spaced: false, shift: false, allCaps: false).first?.suffix, "သွားမယ်")
+        XCTAssertNil(restored.joinedBurmese(prefix: "မနက်ဖြန်"))
+        XCTAssertNil(restored.joinedBurmese(prefix: "မ", at: Date().addingTimeInterval(60 * 86400)))
+        restored.forget(run, language: .burmese)
+        XCTAssertNil(restored.joinedBurmese(prefix: "မ"))
+        history.forget("သွားမယ်", language: .burmese)
+        XCTAssertNil(history.joinedBurmese(prefix: "မ"))
+        var triple = LearnedWords()
+        for _ in 0..<2 { triple.record("မနက်ဖြန်အိမ်လာမယ်", language: .burmese, typed: true) }
+        XCTAssertEqual(triple.joinedBurmese(prefix: "မနက်ဖြန်အိမ်"),
+                       Completion(title: "လာမယ်", suffix: "လာမယ်", learned: true, action: .nextWord))
+        triple.forget("အိမ်", language: .burmese)
+        XCTAssertNil(triple.joinedBurmese(prefix: "မနက်ဖြန်အိမ်"))
+        for word in ["သူတို့", "ဆိုတာ", "ဖြစ်ပါတယ်", "မကောင်းဘူး"] {
+            XCTAssertTrue(Completions.knownBurmese(word))
+        }
+    }
+
     func testNextWordPicksLearnOnlyKeyboardOwnedPredecessors() {
         let document = UUID()
         func at(_ left: String) -> HostContext { HostContext(document: document, before: left, after: nil, selection: nil) }

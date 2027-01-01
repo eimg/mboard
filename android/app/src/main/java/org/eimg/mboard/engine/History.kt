@@ -22,7 +22,8 @@ internal class History {
     fun forget(name: String) {
         words.entries.removeAll { it.value.word.equals(name, ignoreCase = true) }
         for (word in words.values) word.context.keys.removeAll { link ->
-            link.split(' ').any { it.removePrefix("+").equals(name, ignoreCase = true) }
+            (link.substringAfterLast(' ').let { it.startsWith('+') && it.drop(1) + word.word == name }) ||
+                link.split(' ').any { it.removePrefix("+").equals(name, ignoreCase = true) }
         }
     }
     fun clear() = words.clear()
@@ -35,7 +36,7 @@ internal class History {
             text.all { it.isLatinLetter() || it in "'’" }))
 
     fun learn(text: String, previous: String?, day: Long, typed: Boolean = false, explicit: Boolean = false,
-        regional: RegionalLanguage? = null, earlier: String? = null, joined: Boolean = false) {
+        regional: RegionalLanguage? = null, earlier: String? = null, joined: Boolean = false, inferred: Boolean = false) {
         if (!valid(text) || text.length == 1 && !text.first().isMyanmarWord()) return
         if (!explicit && text.lowercase() in Lexicon.typos && text == text.lowercase()) return
         val key = key(text, regional)
@@ -44,8 +45,10 @@ internal class History {
         val increment = if (typed) 0.3 else if (explicit) 1.5 else 1.0
         val spelling = if (!explicit && old != null && old.word.any(Char::isUpperCase) &&
             (text == text.uppercase() || text == text.lowercase())) old.word else text
+        // Preserve the full association while giving inferred parts less standalone influence.
+        val wordScore = (old?.weight ?: 0.0) * factor + if (inferred && typed) 0.05 else increment
         val item = Word(spelling, ((old?.uses ?: 0).coerceAtMost(254) + 1).coerceAtLeast(if (typed) 1 else 3),
-            (old?.weight ?: 0.0) * factor + increment, day, regional)
+            wordScore, day, regional)
         old?.context?.forEach { (name, score) -> item.context[name] = score * factor }
         if (regional == null && previous != null && valid(previous)) {
             val prior = link(previous, joined)
@@ -78,6 +81,43 @@ internal class History {
 
     class Score(val text: String, val pair: Double, val single: Double, val weight: Double, val date: Long)
 
+    // A joined link is enough to reconstruct one repeated phrase. The
+    // exact boundary is already handled by next-word predictions.
+    fun joinedBurmese(prefix: String, day: Long): Candidate? {
+        if (prefix.length !in 1..23 || !prefix.all(Char::isMyanmarWord)) return null
+        var title: String? = null
+        var best = 0.5
+        var boundary: Pair<String, String>? = null
+        var boundaryScore = 0.0
+        var date = Long.MIN_VALUE
+        for (word in words.values) {
+            if (word.regional != null || !word.word.first().isMyanmarWord()) continue
+            for ((key, value) in word.context) {
+                if (!key.startsWith('+') || value < 0.5 || key.length - 1 == prefix.length ||
+                    key.length - 1 + word.word.length !in prefix.length..24 ||
+                    !key.regionMatches(1, prefix, 0, minOf(prefix.length, key.length - 1))) continue
+                val score = value * word.decay(day)
+                if (score < 0.5) continue
+                val combined = key.drop(1) + word.word
+                if (combined == prefix && score > boundaryScore) {
+                    boundary = key.drop(1) to word.word
+                    boundaryScore = score
+                }
+                if (combined == prefix || score < best || !combined.startsWith(prefix) || score == best &&
+                    (word.date < date || word.date == date && combined <= title.orEmpty())) continue
+                title = combined
+                best = score
+                date = word.date
+            }
+        }
+        // Resume joined next-word prediction across a manually typed pair.
+        boundary?.let { (first, second) ->
+            ranked("", second, day, emptySet(), prediction = true, earlier = first, joined = true)
+                .firstOrNull { it.text.first().isMyanmarWord() }?.let { return Candidate(it.text, kind = Offer.NEXT) }
+        }
+        return title?.let { Candidate(it, before = prefix.length) }
+    }
+
     fun rank(prefix: String, previous: String?, day: Long, common: Set<String>,
         prediction: Boolean = false, regional: RegionalLanguage? = null, earlier: String? = null,
         joined: Boolean = false): List<String> =
@@ -100,8 +140,10 @@ internal class History {
             fun score(key: String?) = ((word.context[key] ?: 0.0) * factor).takeIf { it >= 0.25 } ?: 0.0
             val single = score(prior)
             val double = score(pair)
-            if (word.weight * factor < 0.25 || prediction && single == 0.0 && double == 0.0) null
-            else Score(word.word, double, single, word.weight * factor, word.date)
+            val weight = word.weight * factor
+            if (weight < 0.25 && !(prediction && joined && maxOf(single, double) >= 0.5)) null
+            else if (prediction && single == 0.0 && double == 0.0) null
+            else Score(word.word, double, single, weight, word.date)
         }.sortedWith(compareByDescending<Score> { it.pair }.thenByDescending { it.single }
             .thenByDescending { it.weight }.thenByDescending { it.date })
     }

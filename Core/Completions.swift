@@ -632,6 +632,34 @@ enum Completions {
         $0.unicodeScalars.first!
     }
 
+    /// Only split a short, verified run after typing finishes. Reuse ranked
+    /// buckets instead of building a second index over the mapped dictionary.
+    static func burmeseParts(_ run: String) -> [String]? {
+        let scalars = Array(run.unicodeScalars)
+        guard (4...24).contains(scalars.count), scalars.allSatisfy(Language.isBurmeseWordScalar) else { return nil }
+        // Prefer fewer parts, then conversational and higher-ranked words.
+        // A boundary before a combining mark or inside a stack is never valid.
+        var paths = Array<(cost: Int, parts: [String])?>(repeating: nil, count: scalars.count + 1)
+        paths[0] = (0, [])
+        for i in scalars.indices {
+            guard let path = paths[i], path.parts.count < 3,
+                  i == 0 || scalars[i - 1] != "္", let words = burmeseRanked[scalars[i]] else { continue }
+            let tail = scalars[i...]
+            for (rank, word) in words.enumerated() {
+                guard tail.starts(with: word.unicodeScalars) else { continue }
+                let end = i + word.unicodeScalars.count
+                guard end == scalars.count || burmeseRanked[scalars[end]] != nil else { continue }
+                let cost = path.cost + 10000 + (conversationalWords.contains(word) ? 0 : 1000) + min(rank, 300)
+                if cost < (paths[end]?.cost ?? Int.max) {
+                    paths[end] = (cost, path.parts + [word])
+                }
+            }
+        }
+        guard let parts = paths[scalars.count]?.parts, parts.count >= 2,
+              Set(parts).count == parts.count else { return nil }
+        return parts
+    }
+
     static func bundledWords(_ name: String) -> [String] {
         #if SWIFT_PACKAGE
         let bundle = Bundle.module

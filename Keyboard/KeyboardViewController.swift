@@ -3551,9 +3551,16 @@ final class KeyboardViewController: UIInputViewController {
                         ordinary = Completions.matches(before: String(before.unicodeScalars.suffix(96)),
                             after: after, language: mode, learned: learned)
                     }
-                    let completions = rankPrefix ? PrefixPredictions.shared.ranked(ordinary, before: before,
+                    var completions = rankPrefix ? PrefixPredictions.shared.ranked(ordinary, before: before,
                         language: mode, associations: ranking.associations, allCaps: allCaps) : ordinary
                     guard whole, let owned else { return completions }
+                    if rankPrefix, mode == .burmese,
+                       owned.word.unicodeScalars.count > 1 || completions.filter({ $0.learned }).count < 2,
+                       let pair = history.joinedBurmese(prefix: owned.word),
+                       !completions.contains(where: { $0.suffix == pair.suffix }) {
+                        // Preserve the strongest ordinary match and its position.
+                        completions.insert(pair, at: min(1, completions.count))
+                    }
                     let next = NextWordContext.personal(in: history, after: owned.word, earlier: owned.previous,
                         spaced: false, shift: false, allCaps: allCaps)
                     return next + completions.filter { item in

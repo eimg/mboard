@@ -2317,6 +2317,22 @@ class KeyboardTest {
         assertEquals("book a table", field.text.toString())
     }
 
+    @Test fun joinedBurmeseLearnsOnlyConfirmedRunsAndAppendsOnce() = withLearning {
+        prefs.myanmar = true
+        val field = start()
+        repeat(2) { tap("အ", "ိ", "မ", "်", "လ", "ာ", "မ", "ယ", "်", "Space") }
+        assertEquals("အိမ်လာမယ် ".repeat(2), field.text.toString())
+        assertEquals(setOf("အိမ်", "လာမယ်"), learnedWords().toSet())
+        tap("အ")
+        awaitSuggestion("အိမ်လာမယ်")
+        tap("အိမ်လာမယ်")
+        assertEquals("အိမ်လာမယ် ".repeat(2) + "အိမ်လာမယ်", field.text.toString())
+        tap("Space", "အ", "ိ", "မ", "်")
+        awaitSuggestion("လာမယ်")
+        tap("လာမယ်")
+        assertEquals("အိမ်လာမယ် ".repeat(3) + "အိမ်လာမယ်", field.text.toString())
+    }
+
     @Test fun personalPredictionsChainAcrossTypedAndAcceptedWords() = withLearning {
         prefs.myanmar = false
         val field = start()

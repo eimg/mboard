@@ -105,5 +105,9 @@ BurmeseRanked.txt uses aggregate headword counts from the OpenSLR 80
 Burmese speech corpus, line_index_female.tsv. Copyright 2018, 2019 Google, Inc.
 https://www.openslr.org/80/
 Source text under CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/
-MBoard counts matching entries and reorders its vocabulary. Transcripts and
-audio are not included.
+MBoard counts matching entries and reorders its vocabulary. The 237 reviewed
+OpenSLR forms added to BurmeseWords.txt and their ranked entries are adapted
+under the same CC BY-SA 4.0 license. MBoard selected repeated forms, removed
+names and merged them with the existing list. No audio or complete transcripts
+are bundled. See the marked section in the additions file.
+https://github.com/eimg/mboard/blob/main/Dictionary/additions.txt
