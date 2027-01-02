@@ -12,6 +12,7 @@ import android.view.View
 import android.os.Build
 import android.view.WindowInsetsController
 import android.widget.*
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsCompat.Type
@@ -38,6 +39,13 @@ internal data class Palette(
     val onAccent: Int, val soft: Int, val line: Int
 ) {
     val onlineDotColor get() = androidx.core.graphics.ColorUtils.setAlphaComponent(accent, 204) // 80%
+
+    // Keep prompts distinct from entered text while retaining readable contrast.
+    fun placeholder(background: Int = card): Int {
+        val surface = ColorUtils.setAlphaComponent(background, 255)
+        val alpha = ColorUtils.calculateMinimumAlpha(ink, surface, 4.5f)
+        return if (alpha < 0) ink else ColorUtils.setAlphaComponent(ink, alpha)
+    }
 
     fun speechDraftOpacity(online: Boolean) = when {
         !online -> .65f

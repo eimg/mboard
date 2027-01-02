@@ -149,6 +149,29 @@ final class TypingTests: XCTestCase {
         }
     }
 
+    func testPreviewEditAndUndoLeaveHostUntouched() {
+        continueAfterFailure = false
+        let source = "မြန်မာစာ မင်္ဂလာပါ ကမ္ဘာကြီး\nသင်္ကြန်ပွဲတော် mixed English"
+        let app = XCUIApplication()
+        app.launchArguments = ["-lastMBoardTab", "keyboard"]
+        app.launchEnvironment["MBOARD_TRANSLATION_FIXTURE"] = source
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("Burmese", in: app)
+        app.buttons["toolbarTranslate"].tap()
+        waitForDraft(in: app, timeout: 25)
+        app.staticTexts["proPreview"].tap()
+        XCTAssertTrue(app.textViews["workspaceDraft"].waitForExistence(timeout: 3))
+        app.buttons["key.က"].tap()
+        app.buttons["Apply"].tap()
+        XCTAssertTrue(app.buttons["workspaceUndo"].waitForExistence(timeout: 3))
+        XCTAssertEqual(field.value as? String, source)
+        XCTAssertEqual(app.staticTexts["proPreview"].label, source + "က")
+        app.buttons["workspaceUndo"].tap()
+        XCTAssertEqual(app.staticTexts["proPreview"].label, source)
+    }
+
     func testLanguageToolsKeepsFirstLongDraftOpen() {
         continueAfterFailure = false
         let source = longDraft(2_000).source
@@ -1780,6 +1803,14 @@ final class TypingTests: XCTestCase {
         let card = app.buttons["ကခ"].firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 3))
         let before = app.textViews["practice"].value as? String
+        if pin {
+            app.buttons["Add text"].tap()
+            XCTAssertTrue(app.textViews["savedDraft"].waitForExistence(timeout: 2))
+            app.buttons["key.က"].tap()
+            XCTAssertEqual(app.textViews["savedDraft"].value as? String, "က")
+            app.buttons["Cancel"].tap()
+            XCTAssertTrue(card.waitForExistence(timeout: 2))
+        }
         card.press(forDuration: 0.8)
         visibleMenuItem("Preview", in: app).tap()
         XCTAssertTrue(app.buttons["Back"].waitForExistence(timeout: 2))
@@ -1789,8 +1820,12 @@ final class TypingTests: XCTestCase {
             let draft = app.textViews["savedDraft"]
             XCTAssertTrue(draft.waitForExistence(timeout: 2))
             app.buttons["key.က"].tap()
-            app.buttons["Hide typing keys"].tap()
+            let hide = app.buttons["Hide typing keys"]
+            XCTAssertGreaterThanOrEqual(hide.frame.height, 44)
+            hide.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
+                .withOffset(CGVector(dx: 0, dy: -4)).tap()
             XCTAssertFalse(app.buttons["key.က"].isHittable)
+            XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'completion.'")).firstMatch.exists)
             app.buttons["Show typing keys"].tap()
             XCTAssertTrue(app.buttons["key.က"].waitForExistence(timeout: 2))
             app.textViews["savedDraftTitle"].tap()
@@ -1798,7 +1833,7 @@ final class TypingTests: XCTestCase {
             XCTAssertEqual(app.textViews["savedDraftTitle"].value as? String, "ခ")
             XCTAssertEqual(draft.value as? String, "ကခက")
             XCTAssertEqual(app.textViews["practice"].value as? String, before)
-            app.buttons["Cancel"].tap()
+            app.buttons["Cancel"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
             XCTAssertTrue(card.waitForExistence(timeout: 2))
             card.press(forDuration: 0.8)
             visibleMenuItem("Preview", in: app).tap()

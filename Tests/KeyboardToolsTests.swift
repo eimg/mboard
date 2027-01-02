@@ -33,11 +33,14 @@ final class KeyboardToolsTests: XCTestCase {
             KeyboardSizing.draftHeight(available: available, keys: keys, pad: pad,
                                        saved: saved, compact: available < 480)
         }
-        XCTAssertEqual(height(852, keys: 285), 200)
+        XCTAssertEqual(height(852, keys: 285), 208)
         XCTAssertEqual(height(780, keys: 285), 183, accuracy: 0.1)
-        XCTAssertEqual(height(390, keys: 190), 96)
+        XCTAssertLessThan(height(390, keys: 190), height(667, keys: 285))
         XCTAssertEqual(height(852, keys: 285, saved: false), 160)
         XCTAssertEqual(height(1000, keys: 380, pad: true), 170, accuracy: 0.1)
+        let large = KeyboardSizing.draftHeight(available: 667, keys: 285, pad: false, saved: true,
+                                              compact: false, fieldHeight: 64)
+        XCTAssertGreaterThan(large, height(667, keys: 285))
     }
 
     func testCustomHeightReservesEmojiAndHostSpace() {

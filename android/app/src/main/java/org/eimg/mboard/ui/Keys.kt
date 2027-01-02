@@ -86,6 +86,7 @@ internal class Tool(val caption: String, val name: String = caption, val weight:
     val accent: Boolean = false, val icon: Int = 0, val content: View? = null,
     val enabled: Boolean = true, val hold: Hold? = null, val offer: Offer? = null,
     val copyTime: Long? = null, val online: Boolean = false, val holdOnly: Boolean = false,
+    val placeholder: String? = null,
     val tap: () -> Unit = {}) {
     val word get() = offer != null && offer != Offer.CALC
     val description get() = if (online) "$name, Pro online" else name
@@ -600,7 +601,7 @@ internal class Keys(context: Context, private val prefs: Prefs, private val targ
             val same = a.caption == b.caption && a.name == b.name && a.icon == b.icon &&
                 a.weight == b.weight && a.accent == b.accent && a.copyTime == b.copyTime && a.content === b.content &&
                 a.enabled == b.enabled && a.hold?.name == b.hold?.name && a.offer == b.offer &&
-                a.online == b.online && a.holdOnly == b.holdOnly
+                a.online == b.online && a.holdOnly == b.holdOnly && a.placeholder == b.placeholder
             if (same) return@all true
             if (!a.word || !b.word || a.weight != b.weight) return@all false
             wordsChanged = true
@@ -732,6 +733,10 @@ internal class Keys(context: Context, private val prefs: Prefs, private val targ
                 isAllCaps = false
                 contentDescription = tool.name
                 text = tool.caption
+                if (tool.placeholder != null) {
+                    hint = tool.placeholder
+                    setHintTextColor(palette.placeholder(palette.base))
+                }
                 if (tool.offer == Offer.CALC) {
                     addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
                         if (right - left == oldRight - oldLeft) return@addOnLayoutChangeListener

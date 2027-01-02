@@ -69,7 +69,7 @@ internal fun ProSetup.modelPicker(title: String, values: List<String>, selected:
         background = null
         textSize = 16f
         setTextColor(colors.ink)
-        setHintTextColor(colors.muted)
+        setHintTextColor(colors.placeholder())
         setPaddingRelative(dp(14), dp(10), dp(4), dp(10))
         setCompoundDrawablesRelativeWithIntrinsicBounds(
             getDrawable(R.drawable.ic_search)?.mutate()?.apply { setTint(colors.muted) }, null, null, null)

@@ -13,6 +13,7 @@ import android.view.View
 import android.util.AtomicFile
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
+import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -189,7 +190,7 @@ private fun Context.snippetRow(text: String, title: String = "", pinned: Boolean
     val body = text.trim().previewPrefix(160)
     minimumHeight = dp(48)
     gravity = android.view.Gravity.CENTER_VERTICAL
-    setPadding(dp(12), dp(7), dp(12), dp(7))
+    setPadding(dp(12), dp(4), dp(12), dp(4))
     background = ripple(colors.card, 12)
     fun line(value: String, lines: Int, secondary: Boolean = false) {
         item(label(value, if (secondary) 14f else 16f, if (secondary) colors.muted else colors.ink).apply {
@@ -202,7 +203,7 @@ private fun Context.snippetRow(text: String, title: String = "", pinned: Boolean
             maxLines = lines
             ellipsize = TextUtils.TruncateAt.END
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }, 0)
+        }, top = if (secondary) 4 else 0)
     }
     if (heading.isEmpty()) line(body, if (compact) 1 else 2)
     else {
@@ -249,6 +250,7 @@ internal fun Context.savedTextPanel(tray: SavedTextTray, history: RecentClips, l
         tray.scroll.importantForAccessibility = if (overlay) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
         tray.buttons.removeAllViews()
+        tray.buttons.visibility = if (review) View.VISIBLE else View.GONE
         if (overlay) return
         tray.body.removeAllViews()
         tray.scroll.isFillViewport = false
@@ -377,31 +379,46 @@ internal fun Context.savedTextPanel(tray: SavedTextTray, history: RecentClips, l
         }
         headerAction(R.drawable.ic_edit, "Manage saved text") { manage(null) }
         val recent = history.snapshot()
-        fun card(view: View) = tray.gridItem(view, 5, minCellHeight = if (tabletWindow) 72 else 48, pairedWidth = 320)
+        fun card(view: View) = tray.gridItem(view, 8, minCellHeight = if (tabletWindow) 72 else 48,
+            pairedWidth = 320, firstSpacing = 0)
+        fun section(name: String, afterCards: Boolean = false, toggle: Button? = null) {
+            tray.body.item(row().apply {
+                gravity = android.view.Gravity.BOTTOM
+                weighted(groupHeading(name, 13f, colors.muted).apply {
+                    includeFontPadding = false
+                    setPaddingRelative(dp(12), 0, dp(12), dp(6))
+                })
+                toggle?.let { addView(it) }
+            }, when {
+                afterCards -> 11
+                toggle != null -> 0
+                else -> 6
+            })
+        }
         if (recent.isNotEmpty()) {
             val collapsible = items.isNotEmpty() && recent.size > 2
-            tray.body.item(row().apply {
-                weighted(groupHeading("Recently copied", 13f, colors.muted))
-                if (collapsible) {
-                    val title = if (expanded) "Show less" else "Show all (${recent.size})"
-                    addView(action(title, tap = onPage {
-                        expanded = !expanded
-                        show()
-                    }).apply {
-                        textSize = 13f
-                        minimumHeight = dp(44)
-                        setPadding(dp(8), 0, dp(8), 0)
-                        background = ripple(0, 12)
-                    })
+            val toggle = if (!collapsible) null else {
+                val title = if (expanded) "Show less" else "Show all (${recent.size})"
+                action(title, tap = onPage {
+                    expanded = !expanded
+                    show()
+                }).apply {
+                    textSize = 13f
+                    minimumHeight = dp(44)
+                    gravity = android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL
+                    includeFontPadding = false
+                    setPadding(dp(12), 0, dp(12), dp(6))
+                    background = ripple(0, 12)
                 }
-            }, 0)
+            }
+            section("Recently copied", toggle = toggle)
             val copies = if (collapsible && !expanded) recent.take(2) else recent
             for (clip in copies) {
                 card(snippetRow(clip.text, compact = items.isNotEmpty() && !expanded, insert = onPage { insertCopy(clip) },
                     preview = onPage { preview(Snippet(clip.text), clip) }))
             }
         } else expanded = false
-        if (items.isNotEmpty()) tray.body.item(groupHeading("Saved Text", 13f, colors.muted), 6)
+        if (items.isNotEmpty()) section("Saved Text", afterCards = recent.isNotEmpty())
         for (item in items) {
             val row = snippetRow(item.text, item.title, item.pinned,
                 insert = onPage { insertSaved(item) }, preview = onPage { preview(item) })
@@ -412,25 +429,16 @@ internal fun Context.savedTextPanel(tray: SavedTextTray, history: RecentClips, l
             }
         }
         if (items.isEmpty() && recent.isEmpty()) {
-            val pasteHint = "ကူးထားသောစာကို သိမ်းရန် အပေါ်က ကလစ်ဘုတ်ပုံကို နှိပ်ပါ။"
+            val pasteHint = "စာကူးသိမ်းရန် ကလစ်ဘုတ်ပုံကို နှိပ်ပါ။"
             val manageHint = "စာအသစ်ရေးရန် + ကို နှိပ်ပါ။"
-            if (tabletWindow) {
-                tray.scroll.isFillViewport = true
-                tray.body.gravity = android.view.Gravity.CENTER
-                tray.body.item(label("$pasteHint\n$manageHint", 16f).apply {
-                    gravity = android.view.Gravity.CENTER
-                    maxWidth = dp(480)
-                    setLineSpacing(dp(6).toFloat(), 1f)
-                    accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-                }, 0, width = -2)
-            } else tray.message("$pasteHint $manageHint")
-        } else if (recent.size + items.size <= 3) {
-            val hint = if (recent.isEmpty()) "ထည့်ရန် တို့ပါ။ ပြင်ရန် သို့မဟုတ် အပေါ်တင်ရန် ဖိထားပါ။"
-                else "ထည့်ရန် တို့ပါ။ ကူးထားသောစာကို သိမ်းရန် ဖိထားပြီး Save ကို နှိပ်ပါ။"
-            tray.body.item(label(hint, 14f, colors.muted).apply {
-                setLineSpacing(dp(6).toFloat(), 1f)
+            tray.scroll.isFillViewport = true
+            tray.body.gravity = android.view.Gravity.CENTER
+            tray.body.item(label("$pasteHint\n$manageHint", 16f, colors.muted).apply {
                 gravity = android.view.Gravity.CENTER
-            }, 12)
+                maxWidth = dp(480)
+                setLineSpacing(dp(4).toFloat(), 1f)
+                accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            }, 0, width = -2)
         }
     }
     show(revealId = reveal)
@@ -459,8 +467,7 @@ class SavedTextActivity : MBoardActivity() {
         super.onCreate(state)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         val body = page("Saved Text") {
-            note("သိမ်းထားသောစာများ · On this device only. Avoid passwords or codes. Tap an item to edit. " +
-                "For Recently copied, tap the bookmark on the keyboard. Hold a copy and tap Save to keep it here.")
+            note("သိမ်းထားသောစာများ · On this device only. Avoid passwords or codes.")
             item(action("Add text", true) { edit(null) })
             entries = column()
             item(entries)
@@ -491,6 +498,7 @@ class SavedTextActivity : MBoardActivity() {
     private fun refresh(revealId: String? = null) {
         entries.removeAllViews()
         items = store.load() ?: return entries.note("Couldn’t open Saved Text.")
+        if (items.isEmpty()) entries.note("Tap the keyboard bookmark for recent copies. Hold a copy and tap Save to keep it here.")
         items.forEach { item ->
             val row = settingRow(item.caption, if (item.title.isBlank()) null else item.preview,
                 kind = RowKind.PAGE) { edit(item) }.apply {

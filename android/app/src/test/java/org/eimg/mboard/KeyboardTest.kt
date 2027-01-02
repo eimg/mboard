@@ -679,10 +679,14 @@ class KeyboardTest {
         clipboard.setPrimaryClip(android.content.ClipData.newPlainText("test", "hello"))
         tap("Keyboard tools", "Saved Text")
         fun press(text: String) = view.descendants().filterIsInstance<TextView>().single { it.text == text }.performClick()
-        val guidance = "ကူးထားသောစာကို သိမ်းရန် အပေါ်က ကလစ်ဘုတ်ပုံကို နှိပ်ပါ။ စာအသစ်ရေးရန် + ကို နှိပ်ပါ။"
-        assertTrue(view.descendants().any { it is TextView && it.text == guidance })
+        val tray = view.descendants().filterIsInstance<org.eimg.mboard.ui.SavedTextTray>().single()
+        val guidance = tray.body.descendants().filterIsInstance<TextView>().single {
+            it.accessibilityLiveRegion == View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }.text
+        assertTrue(guidance.isNotBlank())
+        fun hasGuidance() = tray.body.descendants().any { it is TextView && it.text == guidance }
         tap("Paste to save")
-        assertFalse(view.descendants().any { it is TextView && it.text == guidance })
+        assertFalse(hasGuidance())
         assertEquals(emptyList<Snippet>(), SavedText(activity).load())
         press("Edit")
         tap("က", "Cancel")
@@ -690,6 +694,7 @@ class KeyboardTest {
         tap("Paste to save")
         press("Save")
         assertEquals("hello", SavedText(activity).load()!!.single().text)
+        assertFalse(hasGuidance())
         assertEquals("sample", field.text.toString())
         assertEquals("hello", clipboard.primaryClip!!.getItemAt(0).text)
     }

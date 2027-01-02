@@ -15,16 +15,18 @@ import org.eimg.mboard.engine.Dimensions
 // controls, preserving focus, click handlers and the order seen by TalkBack.
 @SuppressLint("ViewConstructor") // Programmatic only, like the parent tray.
 private class PanelGrid(context: Context, private val spacing: Int, private val minCellHeight: Int,
-                        private val pairedWidth: Int) : ViewGroup(context) {
+                        private val pairedWidth: Int, private val firstSpacing: Int?) : ViewGroup(context) {
     private var columns = 1
     private val gutter = context.dp(10)
     private var gap = 0
+    private var firstGap = 0
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val threshold = context.dp(pairedWidth) - 2 * context.dp(12)
         columns = if (width >= threshold && resources.configuration.fontScale < 1.5f) 2 else 1
         gap = context.dp(if (columns == 2) 8 else spacing)
+        firstGap = firstSpacing?.let { context.dp(it) } ?: gap
         val cellWidth = (width - gutter * (columns - 1)) / columns
         val exactWidth = MeasureSpec.makeMeasureSpec(cellWidth, MeasureSpec.EXACTLY)
         var height = 0
@@ -41,13 +43,13 @@ private class PanelGrid(context: Context, private val spacing: Int, private val 
                 if (cell.measuredHeight != tallest)
                     cell.measure(exactWidth, MeasureSpec.makeMeasureSpec(tallest, MeasureSpec.EXACTLY))
             }
-            height += gap + tallest
+            height += (if (start == 0) firstGap else gap) + tallest
         }
         setMeasuredDimension(width, height)
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-        var y = gap
+        var y = firstGap
         for (i in 0 until childCount) {
             val cell = getChildAt(i)
             val x = (i % columns) * (cell.measuredWidth + gutter)
@@ -115,10 +117,10 @@ internal open class Tray(context: Context, title: String, private val close: () 
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
-    fun gridItem(view: View, spacing: Int, minCellHeight: Int = 0, pairedWidth: Int? = null) {
+    fun gridItem(view: View, spacing: Int, minCellHeight: Int = 0, pairedWidth: Int? = null, firstSpacing: Int? = null) {
         if (!context.tabletWindow && pairedWidth == null) return body.item(view, spacing)
         val last = body.getChildAt(body.childCount - 1) as? PanelGrid
-        val grid = last ?: PanelGrid(context, spacing, minCellHeight, pairedWidth ?: Dimensions.WIDE_PANEL_WIDTH)
+        val grid = last ?: PanelGrid(context, spacing, minCellHeight, pairedWidth ?: Dimensions.WIDE_PANEL_WIDTH, firstSpacing)
             .also { body.item(it, 0) }
         grid.addView(view)
     }

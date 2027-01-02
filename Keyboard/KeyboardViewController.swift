@@ -420,6 +420,8 @@ final class KeyboardViewController: UIInputViewController {
         parent.isHidden = true
         toolPanel = nil
         toolDocument = nil
+        // As in EmojiPicker, iOS needs painted pixels to forward taps through clear padding.
+        draft.backgroundColor = touchSurface.backgroundColor
         draft.translatesAutoresizingMaskIntoConstraints = false
         board.addSubview(draft)
         KeyboardPanelLayout.center(draft, in: board.safeAreaLayoutGuide, maximum: KeyboardPanelLayout.readingWidth)
@@ -501,6 +503,8 @@ final class KeyboardViewController: UIInputViewController {
         cancelGestures()
         finishComposition()
         if localVoice.phase != .idle { cancelDirectVoice() }
+        // Suggestions sit above the key area and can otherwise cover the draft header.
+        clearSuggestions()
         draft.typing = false
         reviewStartHeight = nil
         setTypingHidden(true)
@@ -1095,18 +1099,19 @@ final class KeyboardViewController: UIInputViewController {
         let inline = draftSession?.view
         let editing = inline != nil && toolPanel == nil && emojiPicker == nil && translationPanel == nil
         inline?.isHidden = !editing
-        let editorHeight = editing ? KeyboardSizing.draftHeight(available: availableHeight,
-            keys: contentTopInset + contentHeight, pad: traitCollection.userInterfaceIdiom == .pad,
-            saved: inline?.saved == true, compact: compact) : 0
-        let showKeys = editing && inline?.typing == true
-        if editing {
-            inline?.compactFields(compact && showKeys)
+        let expanded = translationExpanded || toolPanel is SavedTextPanel || toolPanel is WorkspacePanel
+        var extra = expanded ? reviewGrowth : 0
+        if editing, let inline {
+            inline.compactFields(compact)
+            let keys = contentTopInset + contentHeight
+            let editorHeight = KeyboardSizing.draftHeight(available: availableHeight, keys: keys,
+                pad: traitCollection.userInterfaceIdiom == .pad, saved: inline.saved,
+                compact: compact, fieldHeight: inline.fieldHeight)
             reviewGrowth = max(reviewGrowth, editorHeight)
-            let desired = showKeys ? editorHeight : contentTopInset + contentHeight + sizing.translationGrowth
+            extra = inline.typing ? editorHeight : max(sizing.translationGrowth, editorHeight - keys)
+            let desired = inline.typing ? editorHeight : keys + extra
             if draftSession?.height.constant != desired { draftSession?.height.constant = desired }
         }
-        let expanded = translationExpanded || toolPanel is SavedTextPanel || toolPanel is WorkspacePanel
-        let extra = editing ? (showKeys ? editorHeight : sizing.translationGrowth) : (expanded ? reviewGrowth : 0)
         let content = contentTopInset + contentHeight + panelHeight + extra
         let position = scale[landscape: landscape]
         let width = view.bounds.width - view.safeAreaInsets.left - view.safeAreaInsets.right
@@ -1128,7 +1133,7 @@ final class KeyboardViewController: UIInputViewController {
             constraint.isActive = true
         }
         let typingTop = hideEmojiRow ? contentTopInset + panelHeight : KeyboardSizing.emojiRowTopInset
-        let top = showKeys ? contentTopInset + editorHeight : typingTop
+        let top = editing && inline?.typing == true ? contentTopInset + extra : typingTop
         if let keyAreaTop, keyAreaTop.constant != top { keyAreaTop.constant = top }
     }
 
@@ -1717,6 +1722,7 @@ final class KeyboardViewController: UIInputViewController {
             panel.undoID = savedTextUndo.available(at: after, eligible: true)
             didType(explicitEdit: true)
         }, close: { [weak self] in self?.closeTool() })
+        panel.backgroundColor = touchSurface.backgroundColor
         owner = panel
         panel.startEdit = { [weak self] item, adding in
             guard current() else { return }
@@ -3663,7 +3669,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private func updateSuggestions(at observedContext: HostContext? = nil, force: Bool = false) {
         defer { updateToolbarLayout() }
-        guard translationCaretTask == nil else { return }
+        guard translationCaretTask == nil, draftSession?.view.typing != false else { return }
         let field = activeProxy.addressField
         lastSuggestionContext = field == nil ? nil : (observedContext ?? suggestionContext)
         if let dismissedSuggestionsAt {

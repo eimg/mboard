@@ -97,6 +97,11 @@ internal class FieldDraft(field: EditText) {
 
 internal fun Context.privateInput(limit: Int, allowPaste: ((String) -> Boolean)? = null,
     followCaretWhenUnfocused: Boolean = true): EditText = object : EditText(this) {
+    init {
+        setTextColor(colors.ink)
+        setHintTextColor(colors.placeholder())
+    }
+
     // Resizing for the keyboard otherwise scrolls the reader back to the old caret.
     override fun bringPointIntoView(offset: Int): Boolean {
         if (followCaretWhenUnfocused || isFocused) return super.bringPointIntoView(offset)
@@ -151,8 +156,6 @@ internal fun Context.reviewField(prompt: String, limit: Int, allowPaste: ((Strin
     privateInput(limit, allowPaste, followCaretWhenUnfocused).apply {
     hint = prompt
     contentDescription = prompt
-    setTextColor(colors.ink)
-    setHintTextColor(colors.muted)
     textSize = 18f
     minLines = 3
     maxLines = 8

@@ -93,16 +93,28 @@ final class QuickPasteTarget: UIButton {
     }
 }
 
+// Count the clear strip above each header control as part of its tap target.
+private final class PanelHeaderButton: UIButton {
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        super.point(inside: point, with: event) ||
+            (point.y < 0 && point.y >= -TranslationButton.headerTopInset && bounds.minX...bounds.maxX ~= point.x)
+    }
+}
+
 /// Keep the keyboard backdrop visible, including the space around the system globe.
 class KeyboardToolPanel: UIView {
     let heading = UILabel()
-    let leading = UIButton(type: .system)
+    let leading: UIButton = PanelHeaderButton(type: .system)
+    fileprivate let headerStep = TranslationButton.headerButtonSize + 8
+    fileprivate lazy var headingInset = heading.leadingAnchor.constraint(equalTo: leading.trailingAnchor, constant: 6)
 
-    init(title: String, closeLabel: String, standardHeader: Bool = true, close: @escaping () -> Void) {
+    init(title: String, closeLabel: String, standardHeader: Bool = true, close: (() -> Void)? = nil) {
         super.init(frame: .zero)
         accessibilityViewIsModal = true
         leading.accessibilityLabel = closeLabel
-        leading.addAction(UIAction(identifier: .init("dismissPanel")) { _ in close() }, for: .touchUpInside)
+        if let close {
+            leading.addAction(UIAction(identifier: .init("dismissPanel")) { _ in close() }, for: .touchUpInside)
+        }
         guard standardHeader else { return }
         TranslationButton.installHeaderButton(leading, image: "xmark", in: self, leading: true)
         heading.text = title
@@ -115,10 +127,25 @@ class KeyboardToolPanel: UIView {
         heading.translatesAutoresizingMaskIntoConstraints = false
         addSubview(heading)
         NSLayoutConstraint.activate([
-            heading.leadingAnchor.constraint(equalTo: leading.trailingAnchor, constant: 6),
+            headingInset,
             heading.centerXAnchor.constraint(equalTo: centerXAnchor),
             heading.centerYAnchor.constraint(equalTo: leading.centerYAnchor)
         ])
+    }
+
+    @discardableResult
+    fileprivate func installInnerButton(_ button: UIButton, image: String, beside outer: UIButton) -> NSLayoutConstraint {
+        TranslationButton.configureHeaderButton(button, image: image)
+        button.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(button)
+        let position = button.leadingAnchor.constraint(equalTo: outer.leadingAnchor,
+                                                        constant: outer === leading ? headerStep : -headerStep)
+        NSLayoutConstraint.activate([
+            position, button.topAnchor.constraint(equalTo: outer.topAnchor),
+            button.widthAnchor.constraint(equalTo: outer.widthAnchor),
+            button.heightAnchor.constraint(equalTo: outer.heightAnchor)
+        ])
+        return position
     }
 
     func scrollingColumn(below control: UIView) -> UIStackView {
@@ -174,7 +201,7 @@ final class SizePanel: KeyboardToolPanel, UIGestureRecognizerDelegate {
         self.preview = preview
         control = KeyboardSizeControl(setting, percent: scale[setting])
         super.init(title: setting == .height ? "Size & Position" : setting.title, closeLabel: "Cancel") { _ = finish(nil) }
-        let done = UIButton(type: .system)
+        let done = PanelHeaderButton(type: .system)
         TranslationButton.installHeaderButton(done, image: "checkmark", in: self, leading: false)
         done.accessibilityLabel = "Done"
         done.accessibilityIdentifier = "resizeDone"
@@ -404,18 +431,18 @@ final class InlineDocument: NSObject, UITextDocumentProxy {
     }
 }
 
-final class InlineDraftView: UIStackView {
+final class InlineDraftView: KeyboardToolPanel {
     let title: InlineDocument
     let body: InlineDocument
     var document: InlineDocument
     let saved: Bool
     private let fields = UIStackView()
-    private var titleHeight: NSLayoutConstraint!
+    private lazy var titleHeight = titleView.heightAnchor.constraint(equalToConstant: fieldHeight)
+    private(set) var fieldHeight: CGFloat = 46
     private let titleView = UITextView()
     private let bodyView = UITextView()
     private let caret = UIView()
-    private let toggle = UIButton(type: .system)
-    private let heading = UILabel()
+    private let toggle = PanelHeaderButton(type: .system)
     private let caption: String
     var focus: ((InlineDocument, Int?) -> Void)?
     var toggleKeys: (() -> Void)?
@@ -429,55 +456,52 @@ final class InlineDraftView: UIStackView {
         let draft = InlineDocument(text, limit: name == nil ? 262144 : 4096)
         body = draft
         document = draft
-        super.init(frame: .zero)
+        super.init(title: caption, closeLabel: "Cancel")
+        accessibilityViewIsModal = false // The typing rows are siblings of the draft.
         title.returnKeyType = .next
-        axis = .vertical
-        spacing = 4
-        isLayoutMarginsRelativeArrangement = true
-        directionalLayoutMargins = .init(top: 0, leading: 10, bottom: 4, trailing: 10)
-        let header = UIStackView()
-        func button(_ name: String, _ icon: String, _ action: @escaping (InlineDraftView) -> Void) {
-            let control = UIButton(type: .system)
-            control.accessibilityLabel = name
-            control.setImage(UIImage(systemName: icon), for: .normal)
-            control.addAction(UIAction { [weak self] _ in
-                if let self { action(self) }
-            }, for: .touchUpInside)
-            header.addArrangedSubview(control)
-            control.widthAnchor.constraint(equalToConstant: 44).isActive = true
-        }
-        button("Cancel", "xmark") { $0.finish?(false) }
-        heading.text = caption
-        heading.textAlignment = .center
-        heading.font = .preferredFont(forTextStyle: .headline)
-        heading.adjustsFontForContentSizeCategory = true
-        heading.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        header.addArrangedSubview(heading)
+        leading.addAction(UIAction { [weak self] _ in self?.finish?(false) }, for: .touchUpInside)
+        let confirm = PanelHeaderButton(type: .system)
+        TranslationButton.installHeaderButton(confirm, image: "checkmark", in: self, leading: false)
+        confirm.accessibilityLabel = saved ? "Save" : "Apply"
+        confirm.addAction(UIAction { [weak self] _ in self?.finish?(true) }, for: .touchUpInside)
+        installInnerButton(toggle, image: "keyboard", beside: confirm)
         toggle.addAction(UIAction { [weak self] _ in self?.toggleKeys?() }, for: .touchUpInside)
-        header.addArrangedSubview(toggle)
-        toggle.widthAnchor.constraint(equalToConstant: 44).isActive = true
-        button(saved ? "Save" : "Apply", "checkmark") { $0.finish?(true) }
-        header.alignment = .fill
-        header.heightAnchor.constraint(equalToConstant: 44).isActive = true
-        addArrangedSubview(header)
+        headingInset.constant += headerStep
+        heading.numberOfLines = 2
+        heading.heightAnchor.constraint(lessThanOrEqualTo: leading.heightAnchor).isActive = true
         fields.axis = .vertical
-        fields.spacing = 4
+        fields.spacing = 8
+        fields.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(fields)
+        NSLayoutConstraint.activate([
+            fields.leadingAnchor.constraint(equalTo: leading.leadingAnchor),
+            fields.trailingAnchor.constraint(equalTo: confirm.trailingAnchor),
+            fields.topAnchor.constraint(equalTo: leading.bottomAnchor, constant: 10),
+            fields.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4)
+        ])
         if saved {
             fields.addArrangedSubview(titleView)
-            titleHeight = titleView.heightAnchor.constraint(equalToConstant: 42)
             titleHeight.isActive = true
         }
         fields.addArrangedSubview(bodyView)
-        addArrangedSubview(fields)
         for field in [titleView, bodyView] {
             field.isEditable = false
             field.isSelectable = false
-            field.layer.cornerRadius = 10
-            field.backgroundColor = .secondarySystemBackground
+            field.layer.cornerRadius = 14
+            field.layer.cornerCurve = .continuous
+            field.textContainer.lineFragmentPadding = 0
+            field.textContainerInset = UIEdgeInsets(top: 8, left: 14, bottom: 8, right: 14)
+            field.contentInsetAdjustmentBehavior = .never
+            field.backgroundColor = .secondarySystemGroupedBackground
+            if #available(iOS 26, *) {
+                field.topEdgeEffect.isHidden = true
+                field.bottomEdgeEffect.isHidden = true
+            }
             field.accessibilityIdentifier = field === titleView ? "savedDraftTitle" : saved ? "savedDraft" : "workspaceDraft"
             field.accessibilityLabel = field === titleView ? "Title (optional)" : "Text"
             field.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(position(_:))))
         }
+        caret.isUserInteractionEnabled = false
         caret.backgroundColor = .systemBlue
         title.changed = { [weak self] in self?.refresh() }
         title.rejected = { [weak self] in self?.warn("Title limit reached") }
@@ -502,9 +526,10 @@ final class InlineDraftView: UIStackView {
 
     func compactFields(_ compact: Bool) {
         guard saved, compact != (fields.axis == .horizontal) else { return }
-        titleHeight.isActive = !compact
+        titleHeight.isActive = false
         fields.axis = compact ? .horizontal : .vertical
         fields.distribution = compact ? .fillEqually : .fill
+        titleHeight.isActive = !compact
     }
 
     func warn(_ message: String) {
@@ -515,36 +540,41 @@ final class InlineDraftView: UIStackView {
     func refresh() {
         heading.text = caption
         let font = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traitCollection)
+        let paragraph = MyanmarTypography.paragraph(font, alignment: .natural)
+        fieldHeight = max(46, paragraph.minimumLineHeight + 16)
+        if saved { titleHeight.constant = fieldHeight }
         for (view, value) in [(titleView, title), (bodyView, body)] {
             let active = document === value
-            let hint = !value.hasText && !active
+            let hint = !value.hasText
             let string = hint ? view.accessibilityLabel ?? "" : value.text
             if view.attributedText?.string.utf8.elementsEqual(string.utf8) != true ||
-                view.font != font || view.textColor != (hint ? UIColor.placeholderText : UIColor.label) {
+                view.font != font || view.textColor != (hint ? UIColor.secondaryLabel : UIColor.label) {
                 view.attributedText = NSAttributedString(string: string, attributes: [
-                    .font: font, .foregroundColor: hint ? UIColor.placeholderText : UIColor.label,
-                    .paragraphStyle: MyanmarTypography.paragraph(font, alignment: .natural)
+                    .font: font, .foregroundColor: hint ? UIColor.secondaryLabel : UIColor.label,
+                    .paragraphStyle: paragraph
                 ])
             }
             view.accessibilityValue = value.text
-            view.layer.borderWidth = active && typing ? 1 : 0
+            view.layer.borderWidth = active && typing ? 1.5 : 0
             view.layer.borderColor = tintColor.cgColor
             if active && caret.superview !== view { view.addSubview(caret) }
         }
         caret.isHidden = !typing
         toggle.accessibilityLabel = typing ? "Hide typing keys" : "Show typing keys"
-        toggle.setImage(UIImage(systemName: typing ? "keyboard.chevron.compact.down" : "keyboard"), for: .normal)
+        toggle.configuration?.image = UIImage(systemName: typing ? "keyboard.chevron.compact.down" : "keyboard")
         setNeedsLayout()
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        fields.layoutIfNeeded()
         let view = document === title ? titleView : bodyView
         guard typing, !view.isDragging, !view.isDecelerating, view.bounds.width > 0,
               let point = view.position(from: view.beginningOfDocument, offset: document.caret) else { return }
+        view.layoutIfNeeded()
         let rect = view.caretRect(for: point)
         caret.frame = CGRect(x: rect.minX, y: rect.minY, width: 2, height: rect.height)
-        view.scrollRectToVisible(caret.frame.insetBy(dx: -2, dy: -4), animated: false)
+        view.scrollRectToVisible(caret.frame.insetBy(dx: -2, dy: -7), animated: false)
     }
 }
 
@@ -563,17 +593,17 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
     private var measuredCategory: UIContentSizeCategory?
     private let table = UITableView(frame: .zero, style: .plain)
     private let notice = UILabel()
-    private let pasteButton = UIButton(type: .system)
-    private let editButton = UIButton(type: .system)
+    private let pasteButton = PanelHeaderButton(type: .system)
+    private var editPosition: NSLayoutConstraint?
+    private let editButton = PanelHeaderButton(type: .system)
     private var managing = false
     var startEdit: ((SavedText, Bool) -> Void)?
-    private let addButton = UIButton(type: .system)
-    private let libraryActions = UIStackView()
+    private let addButton = PanelHeaderButton(type: .system)
     // A menu or button can outlive the preview that created it.
     private var previewID: UUID?
     private var reviewing: Bool { previewID != nil }
     private let pasteRequest = PreviewPaste()
-    private let undoButton = UIButton(type: .system)
+    private let undoButton = PanelHeaderButton(type: .system)
     var undoInsertion: ((UUID) -> Void)?
     var undoID: UUID? { didSet { updateHeader() } }
 
@@ -582,9 +612,14 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
         heading.isHidden = showUndo
         undoButton.isHidden = !showUndo
         editButton.isHidden = !writable || reviewing || items.isEmpty
-        editButton.setTitle(managing ? "Done" : "Edit", for: .normal)
-        libraryActions.isHidden = !writable || reviewing || managing
+        editButton.accessibilityLabel = managing ? "Done" : "Edit"
+        editButton.configuration?.image = UIImage(systemName: managing ? "checkmark" : "pencil")
+        pasteButton.isHidden = !writable || reviewing || managing
+        addButton.isHidden = pasteButton.isHidden
         addButton.isEnabled = items.count < SavedTextStore.limit
+        let paired = !editButton.isHidden && !addButton.isHidden
+        headingInset.constant = 6 + (pasteButton.isHidden ? 0 : headerStep)
+        editPosition?.constant = paired ? -headerStep : 0
         if !reviewing { heading.text = managing ? "Choose an item" : "Saved Text" }
     }
 
@@ -610,7 +645,7 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
         NSLayoutConstraint.activate([
             undoButton.centerXAnchor.constraint(equalTo: heading.centerXAnchor),
             undoButton.centerYAnchor.constraint(equalTo: leading.centerYAnchor),
-            undoButton.widthAnchor.constraint(equalToConstant: 100),
+            undoButton.widthAnchor.constraint(equalTo: leading.widthAnchor),
             undoButton.heightAnchor.constraint(equalTo: leading.heightAnchor)
         ])
         content.axis = .vertical
@@ -624,28 +659,18 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
             content.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8)
         ])
         if writable {
-            TranslationButton.positionHeaderControl(editButton, in: self, leading: false)
-            editButton.titleLabel?.adjustsFontSizeToFitWidth = true
             editButton.accessibilityIdentifier = "savedTextEdit"
             editButton.addAction(UIAction { [weak self] _ in self?.editTapped() }, for: .touchUpInside)
-            libraryActions.spacing = 8
-            libraryActions.addArrangedSubview(pasteButton)
-            libraryActions.addArrangedSubview(addButton)
-            addButton.setImage(UIImage(systemName: "plus"), for: .normal)
+            TranslationButton.installHeaderButton(addButton, image: "plus", in: self, leading: false)
+            editPosition = installInnerButton(editButton, image: "pencil", beside: addButton)
             addButton.accessibilityLabel = "Add text"
-            addButton.widthAnchor.constraint(equalToConstant: 48).isActive = true
             addButton.addAction(UIAction { [weak self] _ in
                 guard let self, current(), !reviewing, !managing, items.count < SavedTextStore.limit else { return }
                 edit(SavedText(), adding: true)
             }, for: .touchUpInside)
-            var style = UIButton.Configuration.tinted()
-            style.title = "Paste to Save"
-            style.image = UIImage(systemName: "doc.on.clipboard")
-            style.imagePadding = 8
-            style.cornerStyle = .large
-            pasteButton.configuration = style
+            installInnerButton(pasteButton, image: "doc.on.clipboard", beside: leading)
             pasteButton.accessibilityIdentifier = "pasteToSave"
-            pasteButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+            pasteButton.accessibilityLabel = "Paste to Save"
             pasteButton.addAction(UIAction { [weak self] _ in
                 guard let self, current(), writable, !reviewing, !managing else { return }
                 guard items.count < SavedTextStore.limit else { return message("Remove an item first (128 limit).") }
@@ -728,13 +753,10 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
         }
         if items.isEmpty { managing = false }
         updateHeader()
-        if writable {
-            content.addArrangedSubview(libraryActions)
-        }
         if items.isEmpty {
             let message = writable ? """
                 စာတိုများကို မှတ်သားထားရန်အတွက်
-                + သို့မဟုတ် Paste to Save ကို နှိပ်ပါ။
+                + သို့မဟုတ် ကလစ်ဘုတ်ပုံကို နှိပ်ပါ။
                 MBoard → Saved\u{00A0}Text တွင်\u{00A0}စီမံပါ။
                 """ : """
                 စာတိုများကို မှတ်သားထားရန်အတွက်
@@ -796,18 +818,16 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
             let identifier = "heading"
             let cell = table.dequeueReusableCell(withIdentifier: identifier)
                 ?? UITableViewCell(style: .default, reuseIdentifier: identifier)
-            var label = cell.defaultContentConfiguration()
+            var label = UIListContentConfiguration.plainHeader()
             label.text = text
             label.textProperties.font = .preferredFont(forTextStyle: .subheadline, compatibleWith: traitCollection)
             label.textProperties.color = .secondaryLabel
-            label.directionalLayoutMargins = .init(top: 2, leading: 4, bottom: 6, trailing: 4)
+            label.axesPreservingSuperviewLayoutMargins = []
+            label.directionalLayoutMargins = .init(top: indexPath.row == 0 ? 0 : 6, leading: 4, bottom: 8, trailing: 4)
             cell.contentConfiguration = label
             cell.accessibilityTraits.insert(.header)
             cell.backgroundColor = .clear
             return cell
-        case .hint:
-            let identifier = "hint." + traitCollection.preferredContentSizeCategory.rawValue
-            return table.dequeueReusableCell(withIdentifier: identifier) ?? hintCell(identifier)
         case .cards(let items):
             let identifier = "saved.\(grid.columns).\(items.count)"
             let row = table.dequeueReusableCell(withIdentifier: identifier) as? Row
@@ -815,32 +835,6 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
             for (card, item) in zip(row.cards, items) { card.configure(item, panel: self) }
             return row
         }
-    }
-
-    private func hintCell(_ identifier: String) -> UITableViewCell {
-        let cell = UITableViewCell(style: .default, reuseIdentifier: identifier)
-        cell.backgroundColor = .clear
-        cell.selectionStyle = .none
-        let hint = UILabel()
-        hint.accessibilityIdentifier = "savedTextHint"
-        hint.numberOfLines = 0
-        hint.textColor = .secondaryLabel
-        let font = UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: traitCollection)
-        hint.attributedText = NSAttributedString(
-            string: writable
-                ? "ထည့်ရန် တို့ပါ။ ရွေးချယ်စရာများအတွက် ဖိထားပါ။\nကူးထားသောစာကို သိမ်းရန် Paste to Save ကို နှိပ်ပါ။"
-                : "ထည့်ရန် တို့ပါ။ ကြည့်ရန် ဖိထားပါ။\nပြင်ရန် MBoard App Settings ကို ကြည့်ပါ။",
-            attributes: [.font: font, .paragraphStyle: MyanmarTypography.paragraph(font, alignment: .center)]
-        )
-        hint.translatesAutoresizingMaskIntoConstraints = false
-        cell.contentView.addSubview(hint)
-        NSLayoutConstraint.activate([
-            hint.topAnchor.constraint(equalTo: cell.contentView.topAnchor),
-            hint.leadingAnchor.constraint(equalTo: cell.contentView.leadingAnchor),
-            hint.trailingAnchor.constraint(equalTo: cell.contentView.trailingAnchor),
-            hint.bottomAnchor.constraint(equalTo: cell.contentView.bottomAnchor)
-        ])
-        return cell
     }
 
     private func canUse(_ item: SavedText) -> Bool {
@@ -892,21 +886,17 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
 
         override init(frame: CGRect) {
             super.init(frame: frame)
-            var style: UIButton.Configuration
-            if #available(iOS 26, *) {
-                style = .glass()
-            } else {
-                style = .gray()
-            }
-            style.cornerStyle = .fixed
-            style.background.cornerRadius = 14
-            style.contentInsets = .zero
-            configuration = style
+            // An interactive glass button expands past the table edges on a hold.
+            // Keep the card inside its bounds while UIKit presents the native menu.
+            backgroundColor = .secondarySystemGroupedBackground
+            layer.cornerRadius = 14
+            layer.cornerCurve = .continuous
+            pin.tintColor = .secondaryLabel
             pin.preferredSymbolConfiguration = .init(textStyle: .caption1)
             pin.setContentHuggingPriority(.required, for: .horizontal)
             let labels = UIStackView(arrangedSubviews: [heading, body])
             labels.axis = .vertical
-            labels.spacing = 4
+            labels.spacing = 6
             let line = UIStackView(arrangedSubviews: [pin, labels])
             line.isUserInteractionEnabled = false
             line.alignment = .center
@@ -959,12 +949,15 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
             accessibilityLabel = item.pinned ? "Pinned, " + caption : caption
         }
 
+        override var isHighlighted: Bool {
+            didSet { backgroundColor = isHighlighted ? .tertiarySystemFill : .secondarySystemGroupedBackground }
+        }
+
         func highlightSave() {
             let animation = CABasicAnimation(keyPath: "backgroundColor")
             animation.fromValue = UIColor.systemBlue.withAlphaComponent(0.35).cgColor
-            animation.toValue = UIColor.clear.cgColor
+            animation.toValue = layer.backgroundColor
             animation.duration = 0.9
-            layer.cornerRadius = 14
             layer.add(animation, forKey: "savedText")
             UIAccessibility.post(notification: .layoutChanged, argument: self)
         }

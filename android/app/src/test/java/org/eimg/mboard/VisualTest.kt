@@ -993,6 +993,11 @@ class VisualTest {
             return (maxOf(x, y) + .05f) / (minOf(x, y) + .05f)
         }
         for (p in BoardStyle.palettes + dark + BoardStyle.palette(0, true)) {
+            for (surface in listOf(p.card, p.base)) {
+                val hint = p.placeholder(surface)
+                val contrast = androidx.core.graphics.ColorUtils.calculateContrast(hint, surface or Color.BLACK)
+                assertTrue(contrast >= 4.5 && contrast < ratio(p.ink, surface))
+            }
             assertTrue(ratio(p.ink, p.card) >= 4.5f)
             assertTrue(ratio(p.onAccent, p.accent) >= 4.5f)
             assertTrue(ratio(p.ink, p.soft) >= 4.5f)

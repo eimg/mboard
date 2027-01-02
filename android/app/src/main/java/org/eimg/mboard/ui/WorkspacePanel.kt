@@ -1424,7 +1424,7 @@ internal class WorkspacePanel(
             preview.text = content
         }
         preview.visibility = if (content.isEmpty()) GONE else VISIBLE
-        preview.setTextColor(if (hint) palette.muted else palette.ink)
+        preview.setTextColor(if (hint) palette.placeholder(palette.base) else palette.ink)
         if (hint) preview.textSize = 14f
         credit.visibility = if (state.credit && !inspecting && partial == null) VISIBLE else GONE
         caution.text = state.caution.orEmpty()

@@ -32,7 +32,6 @@ struct SavedTextGrid {
     enum Row {
         case heading(String)
         case cards([SavedText])
-        case hint
     }
 
     let columns: Int
@@ -48,7 +47,6 @@ struct SavedTextGrid {
                 rows.append(.cards(Array(group[start..<min(start + columns, group.count)])))
             }
         }
-        if (1...3).contains(items.count) { rows.append(.hint) }
     }
 
     func row(for id: UUID) -> Int? {

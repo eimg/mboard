@@ -14,10 +14,12 @@ struct KeyboardSizing {
 
     // Spend spare space on the editor first. Compact windows keep both targets
     // reachable by sharing a row between the title and body.
-    static func draftHeight(available: CGFloat, keys: CGFloat, pad: Bool, saved: Bool, compact: Bool) -> CGFloat {
+    static func draftHeight(available: CGFloat, keys: CGFloat, pad: Bool, saved: Bool, compact: Bool,
+                            fieldHeight: CGFloat = 46) -> CGFloat {
         let budget = available * (pad ? 0.55 : compact ? 0.70 : 0.60) - keys
-        let minimum: CGFloat = saved && !compact ? 140 : 96
-        return min(saved ? 200 : 160, max(minimum, budget))
+        // Reserve the native header and a full line of Myanmar text in each field.
+        let minimum = 70 + fieldHeight + (saved && !compact ? 8 + fieldHeight : 0)
+        return max(minimum, min(saved ? 208 : 160, budget))
     }
 
     struct LetterRows {
