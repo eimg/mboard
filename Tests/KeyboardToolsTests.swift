@@ -72,6 +72,15 @@ final class KeyboardToolsTests: XCTestCase {
         }
     }
 
+    func testSavedTextSearchMatchesTitleAndFullBodyWhileComposing() {
+        let item = SavedText(title: "Greeting", text: String(repeating: "Hello ", count: 30) + "မင်္ဂလာပါ")
+        XCTAssertTrue(item.matches("greet"))
+        XCTAssertTrue(item.matches("HELLO"))
+        XCTAssertTrue(item.matches("မင်္ဂ"))
+        XCTAssertTrue(item.matches(""))
+        XCTAssertFalse(item.matches("Goodbye"))
+    }
+
     func testSavedTextGridKeepsGroupsSeparateAndFindsCardsAfterReflow() {
         let items = (0..<9).map { SavedText(text: "Reply \($0)", pinned: $0 == 0) }
         for columns in 1...3 {

@@ -1896,6 +1896,33 @@ final class TypingTests: XCTestCase {
         try checkSavedText(pin: false)
     }
 
+    func testSearchSavedTextInApp() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-lastMBoardTab", "keyboard"]
+        app.launch()
+        visibleChoice("savedText", in: app.tables.firstMatch).tap()
+        app.buttons["Add text"].tap()
+        let body = app.textViews["savedTextBody"]
+        XCTAssertTrue(body.waitForExistence(timeout: 3))
+        body.tap()
+        body.typeText("Welcome home")
+        app.navigationBars["Add text"].buttons["Save"].tap()
+        let search = app.textFields["Search saved text"]
+        XCTAssertTrue(search.waitForExistence(timeout: 3))
+        search.tap()
+        search.typeText("HOME")
+        let entry = app.buttons["Welcome home"].firstMatch
+        XCTAssertTrue(entry.waitForExistence(timeout: 3))
+        search.typeText("x")
+        XCTAssertTrue(app.staticTexts["No matching saved text"].waitForExistence(timeout: 3))
+        app.buttons["Clear search"].tap()
+        XCTAssertTrue(entry.waitForExistence(timeout: 3))
+        entry.tap()
+        app.buttons["Delete"].firstMatch.tap()
+        app.buttons.matching(identifier: "Delete").allElementsBoundByIndex.last?.tap()
+    }
+
     func testPinSavedTextWithFullAccess() throws {
         try checkSavedText(pin: true)
     }

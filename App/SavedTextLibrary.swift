@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SavedTextLibrary: View {
     @State private var items = [SavedText]()
+    @State private var search = ""
     @State private var draft: SavedText?
     @State private var observer: SavedTextStore.Observation?
     @State private var revealID: UUID?
@@ -10,12 +11,16 @@ struct SavedTextLibrary: View {
     @ScaledMetric(relativeTo: .body) private var rowSpacing = MyanmarTypography.proseSpacing + 2
     private let store = SavedTextStore()
 
+    private var query: String { search.trimmingCharacters(in: .whitespacesAndNewlines) }
+
     private func load(revealNew: Bool = true) {
         // An open editor must compare against the version it started with.
         guard draft == nil else { return }
         do {
             let latest = try store.load()
-            if revealNew, let id = SavedTextStore.addedID(in: latest, since: items) {
+            if latest.isEmpty { search = "" }
+            if revealNew, let id = SavedTextStore.addedID(in: latest, since: items),
+               latest.contains(where: { $0.id == id && $0.matches(query) }) {
                 revealID = id
             }
             items = latest
@@ -40,17 +45,51 @@ struct SavedTextLibrary: View {
         }
     }
 
+    private func move(_ source: IndexSet, to destination: Int) {
+        guard query.isEmpty else { return }
+        var next = items
+        next.move(fromOffsets: source, toOffset: destination)
+        if !save(next) { failed = true }
+    }
+
     private var library: some View {
-        List {
+        let filter = query
+        let results = items.filter { $0.matches(filter) }
+        return List {
             Section {
-                Button { draft = SavedText() } label: { Label("Add text", systemImage: "plus") }
-                    .disabled(items.count >= SavedTextStore.limit)
+                if !items.isEmpty {
+                    HStack {
+                        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                        TextField("Search saved text", text: $search)
+                            .autocorrectionDisabled()
+                            .textInputAutocapitalization(.never)
+                            .submitLabel(.search)
+                        if !search.isEmpty {
+                            Button { search = "" } label: {
+                                Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                                    .frame(minWidth: 44, minHeight: 44)
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("Clear search")
+                        }
+                    }
+                    .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 4))
+                }
+                if filter.isEmpty {
+                    Button { draft = SavedText() } label: { Label("Add text", systemImage: "plus") }
+                        .disabled(items.count >= SavedTextStore.limit)
+                }
             } footer: {
-                Text("သိမ်းထားသောစာများ · Stored on this device. Avoid passwords or codes.")
-                    .burmeseLineSpacing(relativeTo: .footnote)
+                if filter.isEmpty {
+                    Text("သိမ်းထားသောစာများ · Stored on this device. Avoid passwords or codes.")
+                        .burmeseLineSpacing(relativeTo: .footnote)
+                }
             }
             Section {
-                ForEach(items) { item in
+                if !filter.isEmpty && results.isEmpty {
+                    Text("No matching saved text").foregroundStyle(.secondary)
+                }
+                ForEach(results) { item in
                     Button { draft = item } label: {
                         HStack(alignment: .firstTextBaseline) {
                             VStack(alignment: .leading, spacing: rowSpacing) {
@@ -76,13 +115,9 @@ struct SavedTextLibrary: View {
                     }
                     .buttonStyle(.plain)
                 }
-                .onMove { source, destination in
-                    var next = items
-                    next.move(fromOffsets: source, toOffset: destination)
-                    if !save(next) { failed = true }
-                }
+                .onMove(perform: filter.isEmpty ? move : nil)
             } footer: {
-                Text("\(items.count) / 128")
+                if filter.isEmpty { Text("\(items.count) / \(SavedTextStore.limit)") }
             }
         }
         .setupColumn()
@@ -108,7 +143,8 @@ struct SavedTextLibrary: View {
                     if let updated { next[index] = updated } else { next.remove(at: index) }
                 } else if let updated { next.append(updated) }
                 guard save(next) else { return false }
-                revealID = updated?.id
+                if items.isEmpty { search = "" }
+                if let updated, updated.matches(query) { revealID = updated.id }
                 return true
             }
         }

@@ -3,11 +3,9 @@ package org.eimg.mboard.ui
 import android.app.Dialog
 import android.content.Context
 import android.graphics.Color
-import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
-import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.*
 import androidx.core.view.WindowCompat
@@ -58,31 +56,8 @@ internal fun Context.byokFooter(text: String, color: Int = colors.muted) =
 
 internal fun ProSetup.modelPicker(title: String, values: List<String>, selected: String,
     name: (String) -> String, choose: (String) -> Unit): Dialog {
-    val search = EditText(this).apply {
-        hint = "Search ${title.lowercase()}s"
-        setSingleLine()
-        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-        imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING or
-            EditorInfo.IME_FLAG_NO_EXTRACT_UI
-        importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
-        isSaveEnabled = false
-        background = null
-        textSize = 16f
-        setTextColor(colors.ink)
-        setHintTextColor(colors.placeholder())
-        setPaddingRelative(dp(14), dp(10), dp(4), dp(10))
-        setCompoundDrawablesRelativeWithIntrinsicBounds(
-            getDrawable(R.drawable.ic_search)?.mutate()?.apply { setTint(colors.muted) }, null, null, null)
-        compoundDrawablePadding = dp(8)
-        setOnEditorActionListener { _, _, _ -> dismissByokKeyboard(); true }
-    }
-    val clear = iconButton(R.drawable.ic_close, "Clear search") { search.text.clear() }
-    val bar = row().apply {
-        minimumHeight = dp(48)
-        background = tile(colors.card, 24)
-        weighted(search)
-        addView(clear, dp(48), dp(48))
-    }
+    val bar = SearchBar(this, "Search ${title.lowercase()}s")
+    val search = bar.search
     val list = ListView(this).apply {
         background = tile(colors.card, 20)
         clipToOutline = true
@@ -102,7 +77,6 @@ internal fun ProSetup.modelPicker(title: String, values: List<String>, selected:
     val page = proPage(title, content, bar)
     val names = values.associateWith(name)
     fun filter(query: String) {
-        clear.visibility = if (search.text.isEmpty()) View.GONE else View.VISIBLE
         val matches = values.filter {
             it.contains(query, ignoreCase = true) || names.getValue(it).contains(query, ignoreCase = true)
         }

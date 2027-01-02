@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.content.pm.PackageManager
 import android.os.Looper
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.*
@@ -21,6 +22,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowAlertDialog
+import org.robolectric.shadows.ShadowPopupMenu
 
 @RunWith(RobolectricTestRunner::class)
 class BoundaryTest {
@@ -201,6 +203,54 @@ class BoundaryTest {
         extract.selectionStart = 32769
         extract.selectionEnd = 32769
         assertNull(port.draft())
+    }
+
+    @Test fun savedTextSearchAndDragRespectTheStoredGroups() {
+        Robolectric.buildActivity(SavedTextActivity::class.java).setup().use { controller ->
+            val screen = controller.get()
+            val store = SavedText(screen)
+            val pinned = Snippet("Pinned", pinned = true)
+            val first = Snippet("First")
+            val last = Snippet("Reply ".repeat(30) + "မင်္ဂလာပါ", "Greeting")
+            val before = listOf(pinned, first, last)
+            assertTrue(store.save(emptyList(), before))
+            val views = screen.window.decorView.descendants()
+            val search = views.filterIsInstance<EditText>().single()
+            assertFalse(search.isSaveEnabled)
+            assertTrue(search.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0)
+            val handle = views.single { it.contentDescription == "Reorder Greeting" }
+            val greeting = views.filterIsInstance<Button>().single { it.text.startsWith("Greeting") }
+            for (query in listOf(" gReEt ", "မင်္ဂ")) {
+                search.setText(query)
+                assertTrue(greeting.isShown)
+                assertFalse(views.filterIsInstance<Button>().single { it.text.toString() == "First" }.isShown)
+                assertFalse(handle.isShown)
+            }
+            search.setText("missing")
+            assertFalse(greeting.isShown)
+            views.single { it.contentDescription == "Clear search" }.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(handle.isShown)
+            fun drag(end: Int) {
+                fun send(action: Int, y: Float) {
+                    val event = MotionEvent.obtain(0, 0, action, 0f, y, 0)
+                    handle.dispatchTouchEvent(event)
+                    event.recycle()
+                }
+                send(MotionEvent.ACTION_DOWN, 0f)
+                send(MotionEvent.ACTION_MOVE, -screen.window.decorView.height.toFloat())
+                send(end, -screen.window.decorView.height.toFloat())
+            }
+            drag(MotionEvent.ACTION_CANCEL)
+            assertEquals(before, store.load())
+            drag(MotionEvent.ACTION_UP)
+            assertEquals(listOf(pinned, last, first), store.load())
+            views.single { it.contentDescription == "Reorder Greeting" }.performClick()
+            val menu = ShadowPopupMenu.getLatestPopupMenu().menu
+            assertEquals(1, menu.size())
+            assertTrue(menu.performIdentifierAction(menu.getItem(0).itemId, 0))
+            assertEquals(before, store.load())
+        }
     }
 
     @Test fun savedTextAppCreatesAndEditsAnEntryInPrivateFields() {

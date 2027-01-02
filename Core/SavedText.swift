@@ -21,6 +21,12 @@ struct SavedText: Identifiable, Codable, Equatable {
     var displayTitle: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
     var preview: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
+    func matches(_ query: String) -> Bool {
+        // Match partial Myanmar syllables while the user is still typing.
+        query.isEmpty || title.range(of: query, options: [.literal, .caseInsensitive]) != nil
+            || text.range(of: query, options: [.literal, .caseInsensitive]) != nil
+    }
+
     var valid: Bool {
         text.utf16.count <= 4096 && title.utf16.count <= 80 && !text.contains("\0") && !title.contains("\0")
             && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty

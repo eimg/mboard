@@ -19,6 +19,8 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Toast
 import androidx.core.view.doOnNextLayout
+import androidx.core.view.isVisible
+import androidx.core.widget.doAfterTextChanged
 import org.eimg.mboard.R
 import org.eimg.mboard.engine.VerifiedEdits
 import org.eimg.mboard.engine.isWellFormedUtf16
@@ -444,17 +446,22 @@ internal fun Context.savedTextPanel(tray: SavedTextTray, history: RecentClips, l
 
 class SavedTextActivity : MBoardActivity() {
     private val store by lazy { SavedText(this) }
+    private lateinit var bar: SearchBar
+    private lateinit var actions: LinearLayout
+    private lateinit var noMatches: View
+    private val handles = mutableListOf<View>()
     private lateinit var entries: LinearLayout
     private lateinit var scroll: ScrollView
     private var items = emptyList<Snippet>()
     private class Draft(val original: Snippet?, val before: List<Snippet>, val title: FieldDraft,
-                        val text: FieldDraft, val pinned: Boolean, val position: Int)
+                        val text: FieldDraft, val pinned: Boolean)
+    private class Retained(val query: String, val draft: Draft?)
     private var editor: AlertDialog? = null
     private var snapshot: (() -> Draft)? = null
 
     @Deprecated("Keep unsaved text in memory only")
-    override fun onRetainCustomNonConfigurationInstance(): Any? =
-        if (editor?.isShowing == true) snapshot?.invoke() else null
+    override fun onRetainCustomNonConfigurationInstance(): Any =
+        Retained(bar.search.text.toString(), if (editor?.isShowing == true) snapshot?.invoke() else null)
 
     override fun onDestroy() {
         editor?.dismiss()
@@ -464,15 +471,27 @@ class SavedTextActivity : MBoardActivity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        @Suppress("DEPRECATION")
+        val retained = lastCustomNonConfigurationInstance as? Retained
+        bar = SearchBar(this, "Search saved text")
+        bar.search.setText(retained?.query)
         val body = page("Saved Text") {
-            note("သိမ်းထားသောစာများ · On this device only. Avoid passwords or codes.")
-            item(action("Add text", true) { edit(null) })
-            entries = column()
+            item(bar)
+            actions = column().apply {
+                note("သိမ်းထားသောစာများ · On this device only. Avoid passwords or codes.")
+                item(action("Add text", true) { edit(null) })
+            }
+            item(actions, 0)
+            noMatches = label("No matching saved text", 16f, colors.muted).apply {
+                accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            }
+            item(noMatches, 16)
+            entries = column().apply { isMotionEventSplittingEnabled = false }
             item(entries)
         }
         scroll = body.parent as ScrollView
-        @Suppress("DEPRECATION")
-        (lastCustomNonConfigurationInstance as? Draft)?.let { edit(it.original, it) }
+        bar.search.doAfterTextChanged { filter() }
+        retained?.draft?.let { edit(it.original, it) }
     }
 
     override fun onStart() {
@@ -493,22 +512,65 @@ class SavedTextActivity : MBoardActivity() {
         items.find { it.id == id }?.let { edit(it) }
     }
 
+    // Keep one row per stored item. Typing only changes visibility, so a
+    // filtered index can never be mistaken for a position in the library.
+    private fun filter() {
+        val query = bar.search.text.toString().trim()
+        actions.isVisible = query.isEmpty()
+        handles.forEach { it.isVisible = query.isEmpty() }
+        var anyMatch = false
+        items.forEachIndexed { index, item ->
+            val match = query.isEmpty() || item.title.contains(query, ignoreCase = true)
+                || item.text.contains(query, ignoreCase = true)
+            entries.getChildAt(index).isVisible = match
+            if (match) anyMatch = true
+        }
+        noMatches.isVisible = query.isNotEmpty() && !anyMatch
+    }
+
     private fun refresh(revealId: String? = null) {
         entries.removeAllViews()
-        items = store.load() ?: return entries.note("Couldn’t open Saved Text.")
-        if (items.isEmpty()) entries.note("Tap the keyboard bookmark for recent copies. Hold a copy and tap Save to keep it here.")
-        items.forEach { item ->
-            val row = settingRow(item.caption, if (item.title.isBlank()) null else item.preview,
+        handles.clear()
+        val latest = store.load()
+        items = latest.orEmpty()
+        bar.isVisible = items.isNotEmpty()
+        if (items.isEmpty()) {
+            bar.search.text.clear()
+            entries.note(if (latest == null) "Couldn’t open Saved Text."
+                else "Tap the keyboard bookmark for recent copies. Hold a copy and tap Save to keep it here.")
+        }
+        val before = items
+        val pinnedCount = before.count { it.pinned }
+        before.forEachIndexed { index, item ->
+            val group = if (item.pinned) 0 until pinnedCount else pinnedCount until before.size
+            val movable = group.first != group.last
+            val button = settingRow(item.caption, if (item.title.isBlank()) null else item.preview,
                 kind = RowKind.PAGE) { edit(item) }.apply {
                 maxLines = 3
                 ellipsize = TextUtils.TruncateAt.END
                 background = ripple(colors.card, 14)
             }
-            entries.item(row)
+            val entry = if (!movable) button else row().apply {
+                background = tile(colors.card, 14)
+                button.setCompoundDrawables(null, null, null, null)
+                weighted(button)
+                val handle = reorderHandle(scroll, entries, index, group, item.caption) { target ->
+                    if (before !== items || bar.search.text.isNotBlank()) return@reorderHandle
+                    val next = before.toMutableList().apply { add(target, removeAt(index)) }
+                    if (!store.save(before, next)) {
+                        Toast.makeText(context, "Couldn’t reorder Saved Text. Try again.", Toast.LENGTH_SHORT).show()
+                    }
+                    refresh()
+                }
+                handles.add(handle)
+                addView(handle, dp(48), dp(48))
+            }
+            entries.item(entry)
             if (item.id == revealId) scroll.doOnNextLayout {
-                if (row.parent === entries) scroll.reveal(row)
+                if (entry.parent === entries && entry.isVisible) scroll.reveal(entry)
             }
         }
+        filter()
     }
 
     private fun edit(original: Snippet?, draft: Draft? = null) {
@@ -544,26 +606,14 @@ class SavedTextActivity : MBoardActivity() {
                 refresh(revealId)
             } else text.error = "Couldn’t save. Reopen Saved Text and try again."
         }
-        var position = draft?.position ?: before.indexOf(original)
         if (original != null) {
-            if (before.size > 1) {
-                fields.item(settingRow("Position", (position + 1).toString(), kind = RowKind.CHOICE) { row ->
-                    val positions = Array(before.size) { (it + 1).toString() }
-                    AlertDialog.Builder(this).setTitle("Position (pinned items first)")
-                        .setSingleChoiceItems(positions, position) { picker, index ->
-                            position = index
-                            (row as android.widget.Button).text = settingText("Position", positions[index])
-                            picker.dismiss()
-                        }.show()
-                })
-            }
             fields.item(action("Delete") {
                 AlertDialog.Builder(this).setTitle("Delete saved text?").setNegativeButton("Cancel", null)
                     .setPositiveButton("Delete") { _, _ -> save(before - original) }.show()
             })
         }
         editor = dialog
-        snapshot = { Draft(original, before, FieldDraft(title), FieldDraft(text), pinned, position) }
+        snapshot = { Draft(original, before, FieldDraft(title), FieldDraft(text), pinned) }
         dialog.setOnDismissListener {
             if (editor === dialog) {
                 editor = null
@@ -581,10 +631,7 @@ class SavedTextActivity : MBoardActivity() {
                 original == null && before.size >= SavedText.LIMIT -> text.error = "Remove an item first (128 limit)."
                 !updated.valid -> text.error = "Enter text"
                 original == null -> save(before + updated, updated.id)
-                else -> save(before.toMutableList().apply {
-                    remove(original)
-                    add(position, updated)
-                }, updated.id)
+                else -> save(before.map { if (it == original) updated else it }, updated.id)
             }
         }
     }
