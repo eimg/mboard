@@ -40,13 +40,24 @@ final class TextEditingPanel: KeyboardToolPanel {
     private var sideWidth: NSLayoutConstraint!
 
     init(theme: KeyboardTheme, close: @escaping () -> Void) {
-        super.init(title: "Text editing", closeLabel: "Close text editing", titleStack: titleStack, close: close)
+        super.init(title: "Text editing", closeLabel: "Close text editing", close: close)
         heading.minimumScaleFactor = 0.3
         leading.accessibilityHint = "Return to the typing keyboard."
         undo.accessibilityLabel = "Undo"
         undo.accessibilityIdentifier = "editing.undo"
         undo.addAction(UIAction { [weak self] _ in self?.onAction?(.undo) }, for: .touchUpInside)
         TranslationButton.installHeaderButton(undo, image: "arrow.uturn.backward", in: self, leading: false)
+
+        // Only this panel needs a second line between its header buttons.
+        titleStack.axis = .vertical
+        titleStack.translatesAutoresizingMaskIntoConstraints = false
+        titleStack.addArrangedSubview(heading)
+        addSubview(titleStack)
+        NSLayoutConstraint.activate([
+            titleStack.leadingAnchor.constraint(equalTo: leading.trailingAnchor, constant: 6),
+            titleStack.trailingAnchor.constraint(equalTo: undo.leadingAnchor, constant: -6),
+            titleStack.centerYAnchor.constraint(equalTo: leading.centerYAnchor)
+        ])
 
         let grid = scrollingColumn(below: leading)
         notice.numberOfLines = 0
