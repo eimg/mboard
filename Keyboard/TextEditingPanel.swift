@@ -6,6 +6,7 @@ final class TextEditingPanel: KeyboardToolPanel {
     }
 
     var onAction: ((Action) -> Void)?
+    var onWarningChanged: (() -> Void)?
     var task: Task<Void, Never>?
     var cancelRequested = false
     var writing = false
@@ -27,8 +28,10 @@ final class TextEditingPanel: KeyboardToolPanel {
     private var feedback: Task<Void, Never>?
     private let undo = UIButton(type: .system)
     private let titleStack = UIStackView()
-    private let notice = UILabel()
+    let notice = UILabel()
     private let accessHint = "Copy All နဲ့ Paste အတွက် Full Access ဖွင့်ပါ။"
+    private let deleteWarning = "စာအားလုံးကို တစ်ကြိမ်တည်း စစ်ဆေးနိုင်မှ ဖျက်နိုင်ပါတယ်။ စာအရှည် ကန့်သတ်ချက်မှာ ၄၀၉၆ UTF-16 units ဖြစ်ပါတယ်။"
+    var showsDeleteWarning: Bool { notice.text == deleteWarning }
     private static let keyHeight: CGFloat = 44
     private static let rowSpacing: CGFloat = 5
     private let pad = UIStackView()
@@ -176,7 +179,10 @@ final class TextEditingPanel: KeyboardToolPanel {
         if !inline && !notice.isHidden {
             let size = CGSize(width: max(1, bounds.width - 20), height: .greatestFiniteMagnitude)
             room -= ceil(notice.sizeThatFits(size).height)
-            let gap = min(6, max(2, room - 1))
+            // Leave room for marks below the last baseline, even when the pad must scroll.
+            let gap = showsDeleteWarning
+                ? UIFontMetrics(forTextStyle: .footnote).scaledValue(for: 12, compatibleWith: traitCollection)
+                : min(6, max(2, room - 1))
             if grid.spacing != gap { grid.spacing = gap }
             room -= gap
         }
@@ -195,9 +201,11 @@ final class TextEditingPanel: KeyboardToolPanel {
     }
 
     func message(_ text: String?) {
+        let wasShowingWarning = showsDeleteWarning
         notice.setMyanmarAwareText(text)
         notice.isHidden = text == nil
         setNeedsLayout()
+        if wasShowingWarning != showsDeleteWarning { onWarningChanged?() }
         if let text {
             (grid.superview as? UIScrollView)?.setContentOffset(.zero, animated: false)
             UIAccessibility.post(notification: .announcement, argument: text)
@@ -217,7 +225,7 @@ final class TextEditingPanel: KeyboardToolPanel {
         pasteButton.isEnabled = !selected && access && (!hasText || context.before != nil || context.after != nil)
         let hint: String?
         if selected { hint = "စာထဲမှာ တစ်ချက်တို့ပြီး cursor ချပါ။" }
-        else if unavailableAt != nil { hint = "စာအားလုံးကို တစ်ကြိမ်တည်း စစ်ဆေးနိုင်မှ ဖျက်နိုင်ပါတယ်။ စာအရှည် ကန့်သတ်ချက်မှာ ၄၀၉၆ UTF-16 units ဖြစ်ပါတယ်။" }
+        else if unavailableAt != nil { hint = deleteWarning }
         else if !access { hint = accessHint }
         else { hint = nil }
         if notice.text != hint { message(hint) }

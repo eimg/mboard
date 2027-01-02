@@ -24,6 +24,7 @@ private final class EditingHost: BurmeseEditHost {
     var stripsJoiner = false
     var deletesScalar = false
     var paragraphContext = false
+    var hiddenAtEnd: Int?
     var hidesRight = false
     var hidesLeft = false
     var nilAtEmptyEdges = false
@@ -47,6 +48,14 @@ private final class EditingHost: BurmeseEditHost {
     var context: HostContext {
         contextReads += 1
         let visibleLeft = left + (excludesMark ? "" : (marked ?? ""))
+        if let hiddenAtEnd {
+            // UIKit can show the complete prefix while walking, then expose
+            // only the last paragraphs until the next end probe.
+            let before = right.isEmpty ? String(visibleLeft.dropFirst(hiddenAtEnd)) : visibleLeft
+            let after = String(right.prefix { $0 != "\n" })
+            return HostContext(document: document, before: before.isEmpty ? nil : before,
+                               after: after.isEmpty ? nil : after, selection: selected)
+        }
         if paragraphContext {
             let before = visibleLeft.last == "\n" ? "\n" : String(visibleLeft.reversed().prefix { $0 != "\n" }.reversed())
             let after = String(right.prefix { $0 != "\n" })
@@ -370,10 +379,10 @@ final class HostEditingTests: XCTestCase {
             XCTAssertEqual(host.left.count, index)
             XCTAssertEqual(host.deletions, 0)
         }
-        for text in [" \n  ", String(repeating: "a", count: 33 << 10), "one\ntwo\nthird"] {
+        for text in [" \n  ", String(repeating: "a", count: 33 << 10), "one\ntwo\nthird", "\nfirst\n\nlast"] {
             let host = EditingHost(text)
             host.limit = text.count
-            host.paragraphContext = text.hasPrefix("one")
+            host.paragraphContext = text.hasPrefix("one") || text.hasPrefix("\n")
             let copied = await TextEditing.copyAll(from: host.context, in: host, fullAccess: { true }, stop: { false }) {
                 $0.utf8.elementsEqual(text.utf8)
             }
@@ -437,6 +446,40 @@ final class HostEditingTests: XCTestCase {
         XCTAssertTrue(undo.undo(id, in: host, eligible: true))
         XCTAssertTrue(host.text.utf8.elementsEqual(original.utf8))
         XCTAssertFalse(undo.undo(id, in: host, eligible: true))
+    }
+
+    @MainActor func testDeleteAllWithOverlappingParagraphWindows() async throws {
+        let original = "one\ntwo\nlast"
+        for scenario in ["verified", "stale", "rejected", "field", "changed"] {
+            let host = EditingHost(original)
+            host.hiddenAtEnd = 4
+            host.onEndProbe = { editor in
+                guard editor.deletions > 0, scenario != "stale" else { return }
+                editor.hiddenAtEnd = nil
+                if scenario == "field" { editor.document = UUID() }
+                if scenario == "changed" { editor.left = "outside" }
+            }
+            if scenario == "rejected" { host.rejectDeletesAfter = 6 }
+            let prepared = await TextEditing.Deletion.prepare(from: host.context, in: host, stop: { false })
+            let deletion = try XCTUnwrap(prepared, scenario)
+            XCTAssertEqual(host.deletions, 0)
+            let end = await deletion.commit(in: host, eligible: { true }, stop: { false }, beginWrite: {})
+            if scenario == "verified" {
+                XCTAssertFalse(host.hasText)
+                var undo = KeyboardEditUndo()
+                undo.recordDeletion(deletion, at: try XCTUnwrap(end), in: host)
+                let id = try XCTUnwrap(undo.available(at: host.context, eligible: true))
+                XCTAssertTrue(undo.undo(id, in: host, eligible: true))
+            } else {
+                XCTAssertNil(end, scenario)
+            }
+            if scenario == "field" || scenario == "changed" {
+                XCTAssertEqual(host.deletions, 4, scenario)
+                XCTAssertEqual(host.text, scenario == "field" ? "one\ntwo\n" : "outside")
+            } else {
+                XCTAssertEqual(host.text, original, scenario)
+            }
+        }
     }
 
     @MainActor func testDeleteAllRejectsStaleOrClippedReadsAndRecoversRejectedDelete() async throws {

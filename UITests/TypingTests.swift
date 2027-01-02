@@ -1709,6 +1709,39 @@ final class TypingTests: XCTestCase {
         app.buttons["Close text editing"].tap()
         XCTAssertTrue(app.buttons["Space"].waitForExistence(timeout: 3))
     }
+
+    func testTextEditingDeleteAcrossParagraphs() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-lastMBoardTab", "keyboard"]
+        let code = """
+        function wrap<T>(n: T) {
+            return [n];
+        }
+
+        wrap<number>(1);
+        wrap<string>("abc");
+        wrap<[number, number]>([1, 2]);
+        """
+        for draft in [code, "\n" + code, "\nhello"] {
+            app.launchEnvironment["MBOARD_TRANSLATION_FIXTURE"] = draft
+            app.launch()
+            let field = app.textViews["practice"]
+            field.tap()
+            selectKeyboard("Burmese", in: app)
+            XCTAssertEqual(field.value as? String, draft)
+            menuChoice("Text editing", in: app).tap()
+            app.buttons["editing.delete"].tap()
+            let undo = app.buttons["editing.undo"]
+            let available = NSPredicate(format: "exists == true AND isEnabled == true")
+            wait(for: [expectation(for: available, evaluatedWith: undo)], timeout: 12)
+            XCTAssertEqual(field.value as? String, "")
+            undo.tap()
+            XCTAssertTrue((field.value as? String ?? "").utf8.elementsEqual(draft.utf8))
+            XCTAssertFalse(undo.isEnabled)
+            app.buttons["Close text editing"].tap()
+        }
+    }
     #endif
 
     func testQuickPasteToolbarAndUndo() throws {

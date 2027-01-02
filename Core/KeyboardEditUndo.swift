@@ -293,6 +293,7 @@ struct TranslationField {
         let stepLimit = allowsLongDrafts || local != nil ? 128 : 24
         let expectedBytes = expected.map { Data($0.utf8) }
         var prefix = "", draft = ""
+        var lineStart: String?
         var steps = 0
         var utf16 = false
         // A partial window may end before an asat. Enforce the byte cap
@@ -350,9 +351,10 @@ struct TranslationField {
                 return .noSelection
             }
             // UIKit can expose the newline alone before the caret and hide
-            // it entirely on the right after stepping back. For a read-only
-            // preview, verify the break on the independent forward pass below.
-            if expected == nil, old.before == "\n", next.after == nil, !window.isEmpty {
+            // it entirely on the right after stepping back. This includes
+            // a blank first line. Local edits verify the break independently
+            // on the forward pass and compare both reads before writing.
+            if old.before == "\n", next.after == nil, local != nil || (expected == nil && !window.isEmpty) {
                 continue
             }
             guard let seen = next.after, !seen.isEmpty,
@@ -425,6 +427,10 @@ struct TranslationField {
                 await restore(prefix: prefix, traversed: draft, in: host)
                 return steps >= 2 * stepLimit ? .noSelection : .tooLong
             }
+            if case .delete = local, draft.last == "\n", HostContext.sameText(old.before, draft) {
+                // Both sides are visible here, including the beginning of the next line.
+                lineStart = draft
+            }
             steps += 1
             draft += chunk
             await traverse(chunk, forward: true, in: host, utf16: &utf16)
@@ -442,12 +448,16 @@ struct TranslationField {
         guard draft.utf8.starts(with: (prefix + right).utf8) else { return .noSelection }
         if local != nil {
             guard verifiedEnd(end), !draft.isEmpty else { return .noSelection }
-            // A second read for deletion must show the whole source at
-            // once, even when the reconstructed bytes still match.
-            if stopReading() || (expected != nil && (!HostContext.sameText(expected, draft) ||
-                !HostContext.sameText(end.before, draft))) {
+            if stopReading() || (expected != nil && !HostContext.sameText(expected, draft)) {
                 await restore(prefix: prefix, traversed: draft, in: host)
                 return .noSelection
+            }
+            if case .delete(let inspect) = local {
+                guard let window = TextEditing.Deletion.Window(source: draft, lineStart: lineStart, end: end) else {
+                    await restore(prefix: prefix, traversed: draft, in: host)
+                    return .noSelection
+                }
+                inspect(window)
             }
             if case .move(let movement) = local {
                 let suffix = String(draft.unicodeScalars.dropFirst(prefix.unicodeScalars.count))

@@ -90,7 +90,10 @@ enum TextMovement: String, CaseIterable {
 
 @MainActor
 enum TextEditing {
-    enum Scan { case read, move(TextMovement) }
+    enum Scan {
+        case read, move(TextMovement)
+        case delete((Deletion.Window) -> Void)
+    }
     static let byteLimit = 128 << 10
 
     static func copyAll(from anchor: HostContext, in host: BurmeseEditHost, fullAccess: () -> Bool,
@@ -107,34 +110,95 @@ enum TextEditing {
     @MainActor struct Deletion {
         let anchor: HostContext
         let source: String
+        private let window: Window
 
-        private init(anchor: HostContext, source: String) {
+        // UIKit can clip the end at a paragraph boundary even in a short draft.
+        // Only bridge two overlapping views, never a chain of partial windows.
+        enum Window: Equatable {
+            case whole
+            case overlap(visible: String, prefix: String, tail: String)
+
+            init?(source: String, lineStart: String?, end: HostContext) {
+                guard let visible = end.before, !visible.isEmpty else { return nil }
+                if HostContext.sameText(visible, source) {
+                    self = .whole
+                    return
+                }
+                guard let lineStart, source.dropLast(visible.count).last == "\n",
+                      source.utf8.suffix(visible.utf8.count).elementsEqual(visible.utf8) else { return nil }
+                // If the windows meet exactly at the break, retain the first
+                // character seen on its right. Never exhaust the end window.
+                var prefix = lineStart
+                var tail = source.dropFirst(lineStart.count)
+                if tail.utf8.count == visible.utf8.count, let first = tail.first {
+                    prefix.append(first)
+                    tail = tail.dropFirst()
+                }
+                guard !tail.isEmpty, tail.count < visible.count,
+                      (prefix + tail).utf8.elementsEqual(source.utf8) else { return nil }
+                self = .overlap(visible: visible, prefix: prefix, tail: String(tail))
+            }
+        }
+
+        private init(anchor: HostContext, source: String, window: Window) {
             self.anchor = anchor
             self.source = source
+            self.window = window
         }
 
         static func prepare(from anchor: HostContext, in host: BurmeseEditHost, stop: () -> Bool) async -> Self? {
-            let field = TranslationField(anchor: anchor, local: .read)
-            var visible = false
-            guard !stop(), case .selected(let text) = await field.capture(in: host, stopReading: stop,
-                    inspectedEnd: { visible = $0 }), visible, !stop(), !Task.isCancelled, host.context == anchor,
+            var window: Window?
+            let field = TranslationField(anchor: anchor, local: .delete { window = $0 })
+            guard !stop(), case .selected(let text) = await field.capture(in: host, stopReading: stop),
+                  let window, !stop(), !Task.isCancelled, host.context == anchor,
                   host.hasText, text.utf16.count <= 4096, !text.contains("\0") else { return nil }
-            return Self(anchor: anchor, source: text)
+            return Self(anchor: anchor, source: text, window: window)
         }
 
         func commit(in host: BurmeseEditHost, eligible: () -> Bool, stop: () -> Bool,
-                     beginWrite: () -> Void) async -> HostContext? {
-            let field = TranslationField(anchor: anchor, source: source, local: .read)
+                    beginWrite: () -> Void) async -> HostContext? {
+            var checked: Window?
+            let field = TranslationField(anchor: anchor, source: source, local: .delete { checked = $0 })
             guard eligible(), !stop(), host.context == anchor,
                   case .selected = await field.capture(in: host, replacing: source, stopReading: stop),
-                  !Task.isCancelled, !stop(), eligible(), host.hasText else { return nil }
+                  checked == window, !Task.isCancelled, !stop(), eligible(), host.hasText else { return nil }
             let end = host.context
-            guard end.document == anchor.document, end.selection?.isEmpty != false, end.after?.isEmpty != false,
-                  HostContext.sameText(end.before, source) else { return nil }
-            beginWrite()
-            // Synchronous commit. No cancellation or task suspension between
-            // individual verified deletes and any allowed recovery.
-            guard eligible(), VerifiedSuffixDeletion.remove(source, anchoredAt: end, in: host, wholeField: true) else { return nil }
+            guard end.document == anchor.document, end.selection?.isEmpty != false, end.after?.isEmpty != false else { return nil }
+            switch window {
+            case .whole:
+                guard HostContext.sameText(end.before, source) else { return nil }
+                beginWrite()
+                guard eligible(), VerifiedSuffixDeletion.remove(source, anchoredAt: end, in: host, wholeField: true) else { return nil }
+            case .overlap(let visible, let prefix, let tail):
+                guard HostContext.sameText(end.before, visible) else { return nil }
+                beginWrite()
+                guard eligible(), VerifiedSuffixDeletion.remove(tail, anchoredAt: end, in: host) else { return nil }
+                // Give the editor a chance to refresh its cached left context
+                // at the known end, with a verified part of the draft still visible.
+                let overlap = String(visible.dropLast(tail.count))
+                func remaining() -> HostContext? {
+                    let current = host.context
+                    guard eligible(), !stop(), !Task.isCancelled, current.document == end.document,
+                          current.selection?.isEmpty != false, current.after?.isEmpty != false, host.hasText,
+                          let seen = current.before, seen.utf8.count >= overlap.utf8.count,
+                          prefix.utf8.suffix(seen.utf8.count).elementsEqual(seen.utf8) else { return nil }
+                    return current
+                }
+                if let current = remaining(), !HostContext.sameText(current.before, prefix) {
+                    try? await Task.sleep(nanoseconds: 100_000_000)
+                    if let settled = remaining(), !HostContext.sameText(settled.before, prefix) {
+                        host.moveCaret(byUTF16: 1)
+                        try? await Task.sleep(nanoseconds: 120_000_000)
+                    }
+                }
+                guard let refreshed = remaining() else { return nil }
+                guard HostContext.sameText(refreshed.before, prefix),
+                      VerifiedSuffixDeletion.remove(prefix, anchoredAt: refreshed, in: host, wholeField: true) else {
+                    // Reattach the tail only at the verified cut, never in a changed field.
+                    if remaining() == refreshed { host.insert(tail) }
+                    return nil
+                }
+            }
             func empty() -> HostContext? {
                 let current = host.context
                 guard eligible(), current.document == anchor.document, current.selection?.isEmpty != false,

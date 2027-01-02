@@ -1115,6 +1115,7 @@ final class KeyboardViewController: UIInputViewController {
         let editing = inline != nil && toolPanel == nil && emojiPicker == nil && translationPanel == nil
         inline?.isHidden = !editing
         let expanded = translationExpanded || toolPanel is SavedTextPanel || toolPanel is WorkspacePanel
+            || (toolPanel as? TextEditingPanel)?.showsDeleteWarning == true
         var extra = expanded ? reviewGrowth : 0
         if editing, let inline {
             inline.compactFields(compact)
@@ -4089,6 +4090,7 @@ private extension KeyboardViewController {
             guard textEditingActive(panel) else { closeTool(); return }
             performTextEditing(action, on: panel)
         }
+        panel.onWarningChanged = { [weak self] in self?.view.setNeedsLayout() }
         presentTool(panel, document: document)
         refreshTextEditing(panel)
     }

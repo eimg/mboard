@@ -161,9 +161,23 @@ final class ClipboardReaderTests: XCTestCase {
             XCTAssertEqual(button?.isEnabled, true)
             XCTAssertNotNil(button?.accessibilityHint)
         }
+        // A rejected deletion must leave the message clear of the first row
+        // and the action row in reach at the expanded review height.
+        panel.unavailableAt = caret
+        panel.update(at: caret, hasText: true, access: true, undoHint: nil)
+        XCTAssertTrue(panel.showsDeleteWarning)
+        panel.frame = CGRect(x: 0, y: 0, width: 430, height: 345)
+        panel.layoutIfNeeded()
+        let first = try XCTUnwrap(all.first { $0.accessibilityIdentifier == "editing.lineStart" })
+        let last = try XCTUnwrap(all.first { $0.accessibilityIdentifier == "editing.delete" })
+        let message = panel.notice.convert(panel.notice.bounds, to: panel)
+        XCTAssertGreaterThan(first.convert(first.bounds, to: panel).minY - message.maxY, 6)
+        XCTAssertTrue(panel.bounds.contains(last.convert(last.bounds, to: panel)))
+        XCTAssertFalse(last.isEnabled)
         let empty = HostContext(document: document, before: "", after: "", selection: nil)
         let undo = try XCTUnwrap(all.first { $0.accessibilityIdentifier == "editing.undo" })
         panel.update(at: empty, hasText: false, access: false, undoHint: "Restore draft")
+        XCTAssertFalse(panel.showsDeleteWarning)
         XCTAssertTrue(undo.isEnabled)
         XCTAssertFalse(panel.heading.isHidden)
         panel.update(at: empty, hasText: false, access: false, undoHint: nil)
