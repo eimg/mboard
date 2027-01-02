@@ -1179,10 +1179,15 @@ final class TypingTests: XCTestCase {
                     visibleMenuItem("Forget This Suggestion", in: app).tap()
                     XCTAssertTrue(saved.waitForNonExistence(timeout: 3))
                 }
-                menuChoice("လက်ရေး", in: app).tap()
+                app.buttons["MBoard Menu"].tap()
+                let handwriting = visibleMenuItem("လက်ရေး", in: app)
+                XCTAssertFalse(app.buttons["Text editing"].exists)
+                handwriting.tap()
                 XCTAssertTrue(app.buttons["inkBack"].waitForExistence(timeout: 3))
             } else {
                 XCTAssertFalse(app.buttons["toolbarHandwriting"].exists)
+                _ = menuChoice("Customize Toolbar", in: app)
+                XCTAssertFalse(app.buttons["Text editing"].exists)
             }
             app.terminate()
         }
@@ -1563,6 +1568,15 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue(app.buttons["speechMic"].isHittable)
         menuChoice("Customize Toolbar", in: app).tap()
         app.buttons["toolbarSlot.0"].tap()
+        let editing = app.buttons["toolbarChoice.textEditing"]
+        if !editing.isHittable { app.scrollViews.containing(.button, identifier: "toolbarChoice.saved").firstMatch.swipeUp() }
+        editing.tap()
+        close.tap()
+        app.buttons["toolbarTextEditing"].tap()
+        XCTAssertTrue(app.buttons["editing.left"].waitForExistence(timeout: 3))
+        app.buttons["Close text editing"].tap()
+        app.buttons["toolbarTextEditing"].press(forDuration: 0.8)
+        XCTAssertTrue(close.waitForExistence(timeout: 3))
         let themes = app.buttons["toolbarChoice.themes"]
         if !themes.isHittable { app.scrollViews.containing(.button, identifier: "toolbarChoice.saved").firstMatch.swipeUp() }
         themes.tap()
@@ -1625,6 +1639,65 @@ final class TypingTests: XCTestCase {
         throw XCTSkip("Use synthetic clipboard data on the simulator.")
         #endif
     }
+
+    #if targetEnvironment(simulator)
+    func testTextEditingCopyDeleteCancelAndUndo() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        try enableDictationAccess(in: app)
+        let clipboard = UIPasteboard.general
+        defer { clipboard.items = [] }
+        clipboard.string = "prior"
+        let draft = "one က္က e\u{301}nd 👋🏽!"
+        app.launchEnvironment["MBOARD_TRANSLATION_FIXTURE"] = draft
+        app.launch()
+        let field = app.textViews["practice"]
+        field.tap()
+        selectKeyboard("Burmese", in: app)
+        wait(for: [expectation(for: NSPredicate(format: "value == %@", draft), evaluatedWith: field)], timeout: 5)
+        menuChoice("Text editing", in: app).tap()
+        let copy = app.buttons["editing.copy"]
+        let delete = app.buttons["editing.delete"]
+        let confirm = app.buttons["editing.confirm"]
+        let undo = app.buttons["editing.undo"]
+        func ready(_ button: XCUIElement) {
+            let available = NSPredicate(format: "exists == true AND isEnabled == true")
+            wait(for: [expectation(for: available, evaluatedWith: button)], timeout: 8)
+        }
+        ready(copy)
+        XCTAssertFalse(app.buttons["Cursor up"].exists)
+        XCTAssertFalse(app.buttons["Cursor down"].exists)
+        app.buttons["editing.left"].tap()
+        ready(copy)
+        // iOS may deny clipboard reads to the runner. Verify the revision
+        // here and the exact UTF-8 bytes through the keyboard's Paste below.
+        let prior = clipboard.changeCount
+        copy.tap()
+        ready(delete)
+        XCTAssertNotEqual(clipboard.changeCount, prior)
+        app.buttons["editing.paste"].tap()
+        ready(undo)
+        let inserted = String(draft.dropLast()) + draft + "!"
+        XCTAssertTrue((field.value as? String ?? "").utf8.elementsEqual(inserted.utf8))
+        undo.tap()
+        XCTAssertEqual(field.value as? String, draft)
+        delete.tap()
+        ready(confirm)
+        XCTAssertEqual(field.value as? String, draft)
+        app.buttons["editing.cancel"].tap()
+        XCTAssertEqual(field.value as? String, draft)
+        delete.tap()
+        ready(confirm)
+        confirm.tap()
+        ready(undo)
+        XCTAssertEqual(field.value as? String, "")
+        undo.tap()
+        XCTAssertTrue((field.value as? String ?? "").utf8.elementsEqual(draft.utf8))
+        XCTAssertFalse(undo.isEnabled)
+        app.buttons["Close text editing"].tap()
+        XCTAssertTrue(app.buttons["Space"].waitForExistence(timeout: 3))
+    }
+    #endif
 
     func testQuickPasteToolbarAndUndo() throws {
         #if targetEnvironment(simulator)

@@ -12,7 +12,7 @@ private extension HostContext {
     }
 }
 
-/// Own only the latest verified insertion while its field and caret stay unchanged.
+/// Own only the latest verified edit while its field and caret stay unchanged.
 /// Restore replaced text when the edit overwrote a selection.
 struct KeyboardEditUndo {
     private struct Insertion {
@@ -83,7 +83,17 @@ struct KeyboardEditUndo {
     }
 
     var isPaste: Bool { insertion?.pasted == true }
-    var isTranslation: Bool { !isPaste && insertion?.originalSelection?.isEmpty == false }
+    var isDeletion: Bool { insertion?.text.isEmpty == true }
+    var isTranslation: Bool { !isPaste && !isDeletion && insertion?.originalSelection?.isEmpty == false }
+
+    @MainActor
+    mutating func recordDeletion(_ deletion: TextEditing.Deletion, at empty: HostContext, in host: BurmeseEditHost) {
+        clear()
+        guard empty.document != nil, empty.document == deletion.anchor.document,
+              empty.selection?.isEmpty != false, empty.before?.isEmpty != false, empty.after?.isEmpty != false,
+              empty == host.context, !host.hasText else { return }
+        insertion = Insertion(id: UUID(), text: "", caret: empty, originalSelection: deletion.source, shortcutSession: nil)
+    }
 
     var accessibilityHint: String {
         if insertion?.originalSelection?.isEmpty == false { return "Restore the previous text." }
@@ -123,6 +133,13 @@ struct KeyboardEditUndo {
         clear()
         guard verified else { return false }
         if let source = insertion.originalSelection, !source.isEmpty {
+            if insertion.text.isEmpty {
+                guard !host.hasText, host.context == current else { return false }
+                host.insert(source)
+                let result = host.context
+                return result.document == current.document && result.selection?.isEmpty != false &&
+                    result.after?.isEmpty != false && HostContext.sameText(result.before, source) && host.hasText
+            }
             return TextReplacementMatch(input: insertion.text, replacement: source).replace(at: current, in: host)
         }
         return VerifiedSuffixDeletion.remove(insertion.text, anchoredAt: insertion.caret, in: host)
@@ -138,9 +155,11 @@ struct TranslationField {
     let canReplace: Bool
     let allowsLongDrafts: Bool
     let draftLimit: ReadingLimit
+    let local: TextEditing.Scan?
 
     init(anchor: HostContext, source: String? = nil, canReplace: Bool = true,
-         allowsLongDrafts: Bool = false, draftLimit: ReadingLimit = .draft) {
+         allowsLongDrafts: Bool = false, draftLimit: ReadingLimit = .draft, local: TextEditing.Scan? = nil) {
+        self.local = local
         self.draftLimit = draftLimit
         self.allowsLongDrafts = allowsLongDrafts
         self.anchor = anchor
@@ -166,8 +185,7 @@ struct TranslationField {
         host.moveCaret(byUTF16: distance)
         try? await Task.sleep(nanoseconds: 48_000_000)
         // A busy editor may still be publishing the old window. Wait once
-        // for the same move, without sending another cursor command. Edge
-        // probes expect no change and must not take this path.
+        // for the same move, without sending another cursor command.
         if let previous {
             let current = host.context
             let crossed = distance < 0 ? current.after : current.before
@@ -184,7 +202,7 @@ struct TranslationField {
     private func step(_ distance: Int, left: String, right: String, in host: BurmeseEditHost) async -> Bool {
         let previous = host.context
         guard !Task.isCancelled, previous.document == anchor.document, previous.selection?.isEmpty != false else { return false }
-        await move(distance, in: host)
+        await move(distance, in: host, crossing: local == nil ? nil : previous)
         guard !Task.isCancelled else { return false }
         let current = host.context
         if matches(current, left: left, right: right) { return true }
@@ -224,8 +242,9 @@ struct TranslationField {
 
     /// WebKit counts characters. UIKit may instead land partway through
     /// the window by counting UTF-16 units. Correct only that exact split.
-    private func traverse(_ chunk: String, forward: Bool, in host: BurmeseEditHost, utf16: inout Bool) async {
+    func traverse(_ chunk: String, forward: Bool, in host: BurmeseEditHost, utf16: inout Bool) async {
         let previous = host.context
+        guard active(previous), !chunk.isEmpty else { return }
         if utf16 {
             await move((forward ? 1 : -1) * chunk.utf16.count, in: host, crossing: previous)
             return
@@ -239,6 +258,18 @@ struct TranslationField {
             count += 1
         }
         await move(sign * count, in: host, crossing: previous)
+        // Some hosts count Swift graphemes instead. Correct a shorter
+        // composed-sequence move only at the exact intermediate split. It
+        // may also be a UTF-16 split, so check that independently below.
+        if local != nil, count < chunk.count, active(host.context), host.context != previous {
+            let split = forward ? count : chunk.count - count
+            let left = (forward ? previous.before ?? "" : "") + chunk.prefix(split)
+            let right = chunk.dropFirst(split) + (forward ? "" : previous.after ?? "")
+            if host.context.matchesCaret(in: previous, before: String(left), after: String(right)) {
+                await move(sign * (chunk.count - count), in: host, crossing: host.context)
+                count = chunk.count
+            }
+        }
         let units = chunk.utf16
         guard units.count > count, active(host.context), host.context != previous else { return }
         let (head, tail) = chunk.caretSplit(atUTF16Offset: forward ? count : units.count - count)
@@ -259,7 +290,7 @@ struct TranslationField {
                  inspectedEnd: (Bool) -> Void = { _ in }) async -> TranslationBridge.Reply {
         guard active(anchor), host.context == anchor, host.hasText else { return .noSelection }
         let left = anchor.before ?? "", right = anchor.after ?? ""
-        let stepLimit = allowsLongDrafts ? 128 : 24
+        let stepLimit = allowsLongDrafts || local != nil ? 128 : 24
         let expectedBytes = expected.map { Data($0.utf8) }
         var prefix = "", draft = ""
         var steps = 0
@@ -267,13 +298,14 @@ struct TranslationField {
         // A partial window may end before an asat. Enforce the byte cap
         // throughout the scan and check syllables on the complete draft.
         func oversized(_ text: String) -> Bool {
-            allowsLongDrafts ? text.utf8.count > draftLimit.bytes : TranslationBridge.reply(for: text) == .tooLong
+            if local != nil { return text.utf8.count > TextEditing.byteLimit }
+            return allowsLongDrafts ? text.utf8.count > draftLimit.bytes : TranslationBridge.reply(for: text) == .tooLong
         }
         // When reading backwards from the end we already know a suffix.
         // Ignore orphaned vowel signs at its left edge until the base arrives.
         // This can prove an over-limit draft before reaching the scan budget.
         func oversizedSuffix(_ suffix: String) -> Bool {
-            guard allowsLongDrafts, right.isEmpty else { return false }
+            guard local == nil, allowsLongDrafts, right.isEmpty else { return false }
             let complete = suffix.drop { character in
                 guard let first = character.unicodeScalars.first else { return false }
                 return (0x102B...0x103E).contains(first.value)
@@ -292,11 +324,11 @@ struct TranslationField {
             // WebKit can prepend extra whitespace to the first window of a
             // paragraph. Leave it for the next read at the actual boundary.
             let line = visible.drop(while: { $0.isWhitespace })
-            let chunk = line.isEmpty ? String(visible.suffix(1)) : String(line)
+            let chunk = line.isEmpty ? (local == nil ? String(visible.suffix(1)) : visible) : String(line)
             let suffix = chunk + prefix
             let tooLong = oversized(suffix + right) || oversizedSuffix(suffix)
             if tooLong || steps >= stepLimit {
-                _ = await cross(prefix, forward: true, left: left, right: right, in: host)
+                await restore(prefix: prefix, traversed: "", in: host)
                 return tooLong ? .tooLong : .noSelection
             }
             steps += 1
@@ -369,7 +401,9 @@ struct TranslationField {
             guard let chunk = old.after, !chunk.isEmpty else {
                 // UIKit can hide the line break at a paragraph boundary.
                 // Only cross it when the new left window proves the exact byte.
-                await move(1, in: host)
+                // Before exporting or deleting a field, give an apparently
+                // unchanged boundary probe the same settling time as a walk.
+                await move(1, in: host, crossing: local == nil ? nil : old)
                 let next = host.context
                 guard active(next) else { return .noSelection }
                 if next == old { break }
@@ -406,7 +440,35 @@ struct TranslationField {
         }
         let end = host.context
         guard draft.utf8.starts(with: (prefix + right).utf8) else { return .noSelection }
-        if allowsLongDrafts && draftLimit.count(draft) == nil {
+        if local != nil {
+            guard verifiedEnd(end), !draft.isEmpty else { return .noSelection }
+            // A second read for deletion must show the whole source at
+            // once, even when the reconstructed bytes still match.
+            if stopReading() || (expected != nil && (!HostContext.sameText(expected, draft) ||
+                !HostContext.sameText(end.before, draft))) {
+                await restore(prefix: prefix, traversed: draft, in: host)
+                return .noSelection
+            }
+            if case .move(let movement) = local {
+                let suffix = String(draft.unicodeScalars.dropFirst(prefix.unicodeScalars.count))
+                guard let offset = movement.offset(left: prefix, right: suffix, complete: true) else { return .noSelection }
+                guard draft.prefix(prefix.count).utf8.elementsEqual(prefix.utf8) else { return .noSelection }
+                let split = prefix.count + offset
+                let left = String(draft.prefix(split)), right = String(draft.dropFirst(split))
+                if !right.isEmpty { await traverse(right, forward: false, in: host, utf16: &utf16) }
+                let target = host.context
+                // UIKit paragraph windows omit a break on the right. The
+                // forward pass already verified that exact newline.
+                let hiddenBreak = right.first == "\n" && target.after == nil && !left.isEmpty
+                guard active(target), target.matchesCaret(in: anchor, before: left, after: hiddenBreak ? "" : right)
+                else { return .noSelection }
+                if stopReading() {
+                    await restore(prefix: prefix, traversed: left, in: host)
+                    return .noSelection
+                }
+                return .selected(draft)
+            }
+        } else if allowsLongDrafts && draftLimit.count(draft) == nil {
             await restore(prefix: prefix, traversed: draft, in: host)
             return .tooLong
         }
@@ -427,6 +489,7 @@ struct TranslationField {
                      && restored.matchesCaret(in: anchor, before: draft, after: "")) else { return .noSelection }
         }
         inspectedEnd(fullyVisible)
+        if local != nil { return .selected(draft) }
         if allowsLongDrafts {
             return draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .noSelection : .selected(draft)
         }
@@ -440,6 +503,11 @@ struct TranslationField {
         let shorter = forward ? traversed : prefix
         guard longer.utf8.starts(with: shorter.utf8) else { return }
         let distance = String(longer.unicodeScalars.dropFirst(shorter.unicodeScalars.count))
+        if local != nil, !distance.isEmpty {
+            var utf16 = false
+            await traverse(distance, forward: forward, in: host, utf16: &utf16)
+            return
+        }
         _ = await cross(distance, forward: forward, left: anchor.before ?? "", right: anchor.after ?? "", in: host)
     }
 

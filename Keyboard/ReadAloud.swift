@@ -17,7 +17,7 @@ import WebKit
 
     func cancel() { request = nil }
 
-    func load(_ providers: [NSItemProvider], deliver: @escaping (String?) -> Void) {
+    func load(_ providers: [NSItemProvider], reportChange: Bool = false, deliver: @escaping (String?) -> Void) {
         cancel()
         guard providers.count == 1, let provider = providers.first else { deliver(nil); return }
         let id = UUID()
@@ -28,7 +28,12 @@ import WebKit
             DispatchQueue.main.async {
                 guard let self, self.request == id else { return }
                 self.cancel()
-                guard revision == UIPasteboard.general.changeCount else { return }
+                guard revision == UIPasteboard.general.changeCount else {
+                    // A panel waiting with its controls disabled needs to
+                    // leave the loading state even for a stale request.
+                    if reportChange { deliver(nil) }
+                    return
+                }
                 deliver(text)
             }
         }
