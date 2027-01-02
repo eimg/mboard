@@ -121,7 +121,7 @@ final class WorkspacePanel: KeyboardToolPanel {
     private var pendingPaste: (items: [NSItemProvider], change: Int)?
     private var loadingIndicator: Task<Void, Never>?
     private(set) var online: Bool
-    private var previewLimit: ReadingLimit { online ? .pro : .keyboard }
+    var previewLimit: ReadingLimit { online ? .pro : .keyboard }
     private let dismiss: () -> Void
     private var local: LocalDictation?
     private var captured: TranslationField?
@@ -487,6 +487,11 @@ final class WorkspacePanel: KeyboardToolPanel {
         UIAccessibility.post(notification: .announcement, argument: Self.memoryNotice)
     }
 
+    var unreadableDraftHint: String {
+        fullAccess ? "စာအပြည့်အစုံကို မဖတ်နိုင်ပါ။\nစာကို ကူးထည့်ပါ။" :
+            "စာအပြည့်အစုံကို မဖတ်နိုင်ပါ။\nစာအဆုံးမှာ တို့ပြီး ပြန်စမ်းပါ။"
+    }
+
     func finishDraftRead(_ reply: TranslationBridge.Reply, at anchor: HostContext, fullyVisible: Bool,
                          limit: ReadingLimit, opening: Opening) {
         if draftInterrupted {
@@ -501,7 +506,7 @@ final class WorkspacePanel: KeyboardToolPanel {
         case .tooLong:
             begin(nil, notice: limit.message, opening: opening == .suggestReplies ? opening : .preview)
         case .noSelection:
-            begin(nil, notice: "Couldn’t read the full draft.",
+            begin(nil, notice: unreadableDraftHint,
                   opening: opening == .suggestReplies ? opening : .preview, retryRead: true)
         }
     }
@@ -1580,6 +1585,8 @@ extension WorkspacePanel {
 
     @objc private func editVisibleText() {
         guard let editPreview, valid, idle, !inspecting, !editingPreview, choicePage == nil else { return }
+        // A Pro draft can still be visible after switching to Offline.
+        guard acceptsEdit(draft) else { render(previewLimit.message); return }
         pasteRequest.cancel()
         dismissApply()
         editingPreview = true

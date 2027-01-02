@@ -415,7 +415,8 @@ final class KeyboardViewController: UIInputViewController {
         guard draftSession == nil, let parent = toolPanel, let host = toolDocument,
               host == HostContext.identifier(textDocumentProxy) else { return }
         let draft = InlineDraftView(text: text, name: item?.title,
-                                    caption: item == nil ? "Edit preview" : adding ? "Add text" : "Edit text")
+                                    caption: item == nil ? "Edit preview" : adding ? "Add text" : "Edit text",
+                                    previewLimit: (parent as? WorkspacePanel)?.previewLimit ?? .keyboard)
         resetDraftInput()
         parent.isHidden = true
         toolPanel = nil
@@ -520,12 +521,19 @@ final class KeyboardViewController: UIInputViewController {
                 item.title = view.title.text
                 item.text = view.body.text
                 guard item.valid else { view.warn("Enter text to save"); return }
-                guard hasFullAccess, library.commit(item, adding: session.adding) else {
-                    view.warn("Couldn’t save. Reopen Saved Text."); return
+                guard hasFullAccess else { view.warn("Save needs Full Access"); return }
+                do {
+                    try library.commit(item, adding: session.adding)
+                } catch SavedTextStore.Failure.stale {
+                    view.warn("Library changed\nCopy before closing")
+                    return
+                } catch {
+                    view.warn("Save failed\nRetry or copy text")
+                    return
                 }
             } else if let workspace = session.parent as? WorkspacePanel,
                       !workspace.acceptsEdit(view.body.text) {
-                view.warn("Text is too long"); return
+                view.warn("Shorten the preview\nand try again"); return
             }
         }
         session.paste.cancel()
@@ -560,12 +568,24 @@ final class KeyboardViewController: UIInputViewController {
             })
         }
         if hasFullAccess {
+            let label = draft.document === draft.title ? "Copy title" : "Copy text"
+            actions.append(UIAction(title: label, image: UIImage(systemName: "doc.on.doc")) { [weak self, weak draft] _ in
+                guard let self, let draft, current(), hasFullAccess else { return }
+                session.paste.cancel()
+                guard draft.document.hasText else { draft.warn("Nothing to copy"); return }
+                let clipboard = UIPasteboard.general
+                let before = clipboard.changeCount
+                clipboard.string = draft.document.text
+                draft.warn(clipboard.changeCount == before ? "Copy failed. Try again." : "Copied")
+            })
             actions.append(UIAction(title: "Paste", image: UIImage(systemName: "doc.on.clipboard")) { [weak self] _ in
                 guard let self, current(), hasFullAccess else { return }
                 let anchor = editHost.context
                 session.paste.load(UIPasteboard.general.itemProviders) { [weak self] value in
-                    guard let self, let value, current(),
-                          editHost.context == anchor, hasFullAccess else { return }
+                    guard let self, current(), editHost.context == anchor, hasFullAccess, !isSearchingEmoji,
+                          emojiPicker == nil else { return }
+                    guard let value, !value.isEmpty else { draftSession?.view.warn("Copy one text item"); return }
+                    guard draftSession?.view.document.canPaste(value) == true else { return }
                     insertLiteral(value)
                 }
             })
@@ -1629,7 +1649,7 @@ final class KeyboardViewController: UIInputViewController {
                     }
                     anchor = end
                     guard current() else { self.closeTool(); return }
-                    panel.beginDetachedPreview(notice: reply == .tooLong ? limit.message : caretHint)
+                    panel.beginDetachedPreview(notice: reply == .tooLong ? limit.message : panel.unreadableDraftHint)
                     return
                 }
                 guard current() else { self.closeTool(); return }
@@ -2784,24 +2804,29 @@ final class KeyboardViewController: UIInputViewController {
             insertLiteral(value)
             return
         }
-        if allowsAutomaticWordSpacing, language.needsWordSpace(before: value, at: suggestionContext) {
-            // Commit the separator outside the Burmese marked syllable.
-            guard finishComposition() else { return }
-            guard let edit = capitalizePronoun(before: " ", at: editHost.context) else { return }
-            insertAndObserve(" ", at: edit.context)
-            let spaced = editHost.context
-            guard spaced == edit.context || spaced.matchesCaret(in: edit.context,
-                before: (edit.context.before ?? "") + " ", after: edit.context.after ?? "") else { return }
-        }
-        confirmPick()
-        let prior = suggestionContext
-        editor.type(value, correctingAA: usesBurmeseComposition && correctsAA, mayReviseWa: mayReviseWa,
-                    regional: regional, in: editHost)
+        guard let prior = editInlineIfNeeded({ compose(value, mayReviseWa: mayReviseWa) }) else { return }
         if learnsWords {
             persist(typingHistory.settled(at: prior))
             typingHistory.composed(value, from: prior, to: suggestionContext)
         }
         didType(key: (value, prior))
+    }
+
+    private func compose(_ value: String, mayReviseWa: Bool) -> HostContext? {
+        if allowsAutomaticWordSpacing, language.needsWordSpace(before: value, at: suggestionContext) {
+            // Commit the separator outside the Burmese marked syllable.
+            guard finishComposition() else { return nil }
+            guard let edit = capitalizePronoun(before: " ", at: editHost.context) else { return nil }
+            insertAndObserve(" ", at: edit.context)
+            let spaced = editHost.context
+            guard spaced == edit.context || spaced.matchesCaret(in: edit.context,
+                before: (edit.context.before ?? "") + " ", after: edit.context.after ?? "") else { return nil }
+        }
+        confirmPick()
+        let prior = suggestionContext
+        editor.type(value, correctingAA: usesBurmeseComposition && correctsAA, mayReviseWa: mayReviseWa,
+                    regional: regional, in: editHost)
+        return prior
     }
 
     @objc private func holdGlobe(_ gesture: UILongPressGestureRecognizer) {
@@ -2930,39 +2955,42 @@ final class KeyboardViewController: UIInputViewController {
         if isSearchingEmoji {
             emojiPicker?.appendToQuery(" ")
         } else {
-            guard finishComposition() else { return }
-            let proxy = activeProxy
-            let context = HostContext(proxy)
-            if autoTextReplacement, allowsAutomaticWordSpacing,
-               !(wordSuggestions && ArithmeticSuggestion(at: context) != nil),
-               automaticReplacement.permitsExpansion(at: context),
-               caseChoice?.action(at: context) != .keepSpelling,
-               let expansion = automaticReplacement.expand(textReplacements.matches(at: context), at: context, in: editHost) {
-                settleWord?.cancel()
-                typingHistory = TypingHistory()
-                caseChoice = nil
-                doubleSpace = DoubleSpaceShortcut()
-                _ = doubleSpace.separator(for: language, at: expansion.beforeSpace)
-                returnToLettersAfterSeparator()
-                didType()
-                return
-            }
-            cancelAutomaticUndo()
-            // A failed shortcut expansion can still have edited the host.
-            guard HostContext(proxy) == context, let edit = capitalizePronoun(before: " ", at: context) else { return }
-            if (language == .burmese || fieldLayout.usesSentenceShortcuts),
-               let separator = doubleSpace.separator(for: language, at: edit.context) {
-                caseChoice = nil
-                typingHistory.observe(edit.context)
-                finishTypingHistory()
-                let match = TextReplacementMatch(input: " ", replacement: separator)
-                _ = match.replace(at: edit.context, in: editHost)
-            } else {
-                insertAndObserve(" ", at: edit.context, originalSpelling: edit.original)
-            }
+            guard editInlineIfNeeded({ insertSpace() }) != nil else { return }
         }
         returnToLettersAfterSeparator()
         didType()
+    }
+
+    private func insertSpace() -> HostContext? {
+        guard finishComposition() else { return nil }
+        let proxy = activeProxy
+        let context = HostContext(proxy)
+        if autoTextReplacement, allowsAutomaticWordSpacing,
+           !(wordSuggestions && ArithmeticSuggestion(at: context) != nil),
+           automaticReplacement.permitsExpansion(at: context),
+           caseChoice?.action(at: context) != .keepSpelling,
+           let expansion = automaticReplacement.expand(textReplacements.matches(at: context), at: context, in: editHost) {
+            settleWord?.cancel()
+            typingHistory = TypingHistory()
+            caseChoice = nil
+            doubleSpace = DoubleSpaceShortcut()
+            _ = doubleSpace.separator(for: language, at: expansion.beforeSpace)
+            return context
+        }
+        cancelAutomaticUndo()
+        // A failed shortcut expansion can still have edited the host.
+        guard HostContext(proxy) == context, let edit = capitalizePronoun(before: " ", at: context) else { return nil }
+        if (language == .burmese || fieldLayout.usesSentenceShortcuts),
+           let separator = doubleSpace.separator(for: language, at: edit.context) {
+            caseChoice = nil
+            typingHistory.observe(edit.context)
+            finishTypingHistory()
+            let match = TextReplacementMatch(input: " ", replacement: separator)
+            _ = match.replace(at: edit.context, in: editHost)
+        } else {
+            insertAndObserve(" ", at: edit.context, originalSpelling: edit.original)
+        }
+        return context
     }
 
     private func returnToLettersAfterSeparator() {
@@ -3032,6 +3060,18 @@ final class KeyboardViewController: UIInputViewController {
         return (current, changed ? pronoun.word : nil)
     }
 
+    // Restore composition ownership too if the local document rejects a compound edit.
+    private func editInlineIfNeeded(_ operation: () -> HostContext?) -> HostContext? {
+        guard let draft = draftSession?.view else { return operation() }
+        let original = (editor, automaticReplacement, doubleSpace, caseChoice)
+        var before: HostContext?
+        guard draft.document.edit({ before = operation() }) else {
+            (editor, automaticReplacement, doubleSpace, caseChoice) = original
+            return nil
+        }
+        return before
+    }
+
     private func insertHostText(_ value: String, applyingWordSpacing: Bool = false) {
         cancelAutomaticUndo()
         doubleSpace = DoubleSpaceShortcut()
@@ -3042,9 +3082,12 @@ final class KeyboardViewController: UIInputViewController {
              (language == .english && deferredSpace.consume(before: value, at: context)))
         deferredSpace = DeferredEnglishSpace()
         let insertion = addSpace ? " " + value : value
-        guard let edit = capitalizePronoun(before: insertion, at: context) else { return }
-        insertAndObserve(insertion, at: edit.context, originalSpelling: edit.original)
-        didType(explicitEdit: isInsertingEmoji, key: (insertion, edit.context))
+        guard let before = editInlineIfNeeded({
+            guard let edit = capitalizePronoun(before: insertion, at: context) else { return nil }
+            insertAndObserve(insertion, at: edit.context, originalSpelling: edit.original)
+            return edit.context
+        }) else { return }
+        didType(explicitEdit: isInsertingEmoji, key: (insertion, before))
     }
 
     private var learnsEnglish: Bool { learnsWords && language == .english }
@@ -3225,40 +3268,7 @@ final class KeyboardViewController: UIInputViewController {
         if candidate.isArithmetic {
             guard allowsEnglishWordEdits, editHost.context == context else { return }
         }
-        switch candidate.action {
-        case .keep, .keepShortcut:
-            guard HostContext(activeProxy) == context else { return }
-        case .textReplacement(let match), .arithmeticResult(let match):
-            // Committing a marked syllable may change the proxy's visible window.
-            // Revalidate the fully exposed shortcut before making any deletion.
-            let committed = HostContext(activeProxy)
-            guard committed.matchesCaret(in: context, before: context.before ?? "", after: context.after ?? "") else { return }
-            let replaced = match.replace(at: committed, in: editHost)
-            guard replaced else {
-                updateSuggestions(force: true)
-                return
-            }
-        case .nextWord:
-            guard allowsEnglishWordEdits, symbolPage == nil, editHost.context == context else { return }
-            activeProxy.insertText(candidate.suffix)
-        case .emoji:
-            guard emojiSuggestions, regional == nil, symbolPage == nil, !activeProxy.personalContact,
-                  allowsEnglishWordEdits, candidate.appendSuffix(at: context, in: editHost) else { return }
-        case .append, .equation:
-            guard candidate.appendSuffix(at: context, in: editHost) else {
-                updateSuggestions(force: true)
-                return
-            }
-        case .selection:
-            guard HostContext(activeProxy) == context else { return }
-            activeProxy.insertText(candidate.title)
-        case .replace(let token):
-            guard token.replace(with: candidate.title, at: context, in: editHost) else {
-                updateSuggestions()
-                return
-            }
-        }
-        let result = HostContext(activeProxy)
+        guard let result = editInlineIfNeeded({ applySuggestion(candidate, at: context) }) else { return }
         let accepted = candidate.confirmed(from: context, to: result)
         if accepted {
             playKeyFeedback()
@@ -3297,6 +3307,43 @@ final class KeyboardViewController: UIInputViewController {
         }
         didType(explicitEdit: candidate.action == .emoji)
         if accepted { highlightAcceptedSuggestion(button, in: slot) }
+    }
+
+    private func applySuggestion(_ candidate: Completion, at context: HostContext) -> HostContext? {
+        switch candidate.action {
+        case .keep, .keepShortcut:
+            guard HostContext(activeProxy) == context else { return nil }
+        case .textReplacement(let match), .arithmeticResult(let match):
+            // Committing a marked syllable may change the proxy's visible window.
+            // Revalidate the fully exposed shortcut before making any deletion.
+            let committed = HostContext(activeProxy)
+            guard committed.matchesCaret(in: context, before: context.before ?? "", after: context.after ?? "") else { return nil }
+            let replaced = match.replace(at: committed, in: editHost)
+            guard replaced else {
+                updateSuggestions(force: true)
+                return nil
+            }
+        case .nextWord:
+            guard allowsEnglishWordEdits, symbolPage == nil, editHost.context == context else { return nil }
+            activeProxy.insertText(candidate.suffix)
+        case .emoji:
+            guard emojiSuggestions, regional == nil, symbolPage == nil, !activeProxy.personalContact,
+                  allowsEnglishWordEdits, candidate.appendSuffix(at: context, in: editHost) else { return nil }
+        case .append, .equation:
+            guard candidate.appendSuffix(at: context, in: editHost) else {
+                updateSuggestions(force: true)
+                return nil
+            }
+        case .selection:
+            guard HostContext(activeProxy) == context else { return nil }
+            activeProxy.insertText(candidate.title)
+        case .replace(let token):
+            guard token.replace(with: candidate.title, at: context, in: editHost) else {
+                updateSuggestions()
+                return nil
+            }
+        }
+        return HostContext(activeProxy)
     }
 
     private func highlightAcceptedSuggestion(_ button: SuggestionButton, in slot: CGRect) {

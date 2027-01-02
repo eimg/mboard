@@ -344,49 +344,163 @@ final class InlineDocument: NSObject, UITextDocumentProxy {
     var hasText: Bool { !left.isEmpty || !mark.isEmpty || !right.isEmpty }
     var text: String { left + mark + right }
     var caret: Int { left.utf16.count + mark.utf16.count }
-    var changed: (() -> Void)?
-    var rejected: (() -> Void)?
+    var changed: ((NSRange?, String) -> Void)?
+    var rejected: ((String) -> Void)?
     var returnKeyType: UIReturnKeyType = .default
     private var left: String
     private var mark = ""
     private var right = ""
-    private let limit: Int
 
-    init(_ text: String, limit: Int) {
+    enum Limit {
+        case utf16(Int)
+        case preview(ReadingLimit)
+    }
+
+    // Only an LF is an unconditional boundary for both graphemes and Burmese
+    // spelling units. Keep complete lines on either side of the edit cached.
+    private struct Lines {
+        var text = ""
+        var count = 0
+
+        mutating func units(_ value: Substring, limit: ReadingLimit) -> Int? {
+            if text.utf8.elementsEqual(value.utf8) { return count }
+            let string = String(value)
+            guard let size = limit.count(string) else { return nil }
+            text = string
+            count = size
+            return size
+        }
+    }
+
+    private var prefix = Lines()
+    private var suffix = Lines()
+    private let limit: Limit
+    private(set) var counter: String?
+    private var staging = false
+    private var editStart = 0
+
+    init(_ text: String, limit: Limit) {
         left = text
         self.limit = limit
         super.init()
+        _ = validate()
     }
 
-    func replaceAll(_ text: String) {
-        guard text.utf16.count <= limit, !text.utf8.contains(0) else { return }
-        left = text
-        mark = ""
-        right = ""
-        changed?()
+    // Measure the resulting spelling, not the sum of separate insertions.
+    // A new mark can join the preceding base even when the counter is full.
+    private func writtenUnits(_ limit: ReadingLimit) -> Int? {
+        let start = left.utf8.lastIndex(of: 10).map { left.utf8.index(after: $0) } ?? left.startIndex
+        let end = right.utf8.firstIndex(of: 10).map { right.utf8.index(after: $0) } ?? right.endIndex
+        guard let before = prefix.units(left[..<start], limit: limit),
+              let after = suffix.units(right[end...], limit: limit),
+              let edited = limit.count(String(left[start...]) + mark + right[..<end]) else { return nil }
+        return before + edited + after
     }
 
-    func insertText(_ text: String) {
-        guard accepts(text) else { return }
-        mark = ""
-        left += text
-        changed?()
+    private func validate() -> String? {
+        func display(_ count: Int, _ cap: Int) -> String? {
+            count * 10 >= cap * 9 ? count.formatted() + " / " + cap.formatted() : nil
+        }
+        guard !left.utf8.contains(0), !right.utf8.contains(0), !mark.utf8.contains(0) else { return "Unsupported text" }
+        switch limit {
+        case .utf16(let maximum):
+            let count = caret + right.utf16.count
+            guard count <= maximum else { return "Shorten the text\n\(maximum.formatted()) unit limit" }
+            counter = display(count, maximum)
+        case .preview(let preview):
+            let bytes = left.utf8.count + mark.utf8.count + right.utf8.count
+            guard bytes <= preview.bytes else { return "Shorten the text\n\(preview.bytes / 1024) KiB limit" }
+            guard let count = writtenUnits(preview), count <= preview.units else {
+                return "Shorten the text\n\(preview.units.formatted()) unit limit"
+            }
+            if bytes * 10 >= preview.bytes * 9 && bytes * preview.units > count * preview.bytes {
+                counter = "\(bytes / 1024) / \(preview.bytes / 1024) KiB"
+            } else {
+                counter = display(count, preview.units)
+            }
+        }
+        return nil
     }
 
-    private func accepts(_ value: String) -> Bool {
-        guard !value.utf8.contains(0), left.utf16.count + value.utf16.count + right.utf16.count <= limit else {
-            rejected?()
+    // Reject excessive clipboard payloads before constructing any joined text.
+    // The transaction below also checks the final result with automatic spacing.
+    func canPaste(_ value: String) -> Bool {
+        switch limit {
+        case .utf16(let maximum):
+            guard value.utf8.count <= 3 * maximum else {
+                rejected?("Paste too long\n\(maximum.formatted()) unit limit")
+                return false
+            }
+            let excess = value.utf16.count - (maximum - caret - right.utf16.count)
+            guard excess <= 0 else {
+                rejected?("Paste too long\nRemove \(excess.formatted()) \(excess == 1 ? "unit" : "units")")
+                return false
+            }
+        case .preview(let preview):
+            guard value.utf8.count <= preview.bytes - left.utf8.count - mark.utf8.count - right.utf8.count else {
+                rejected?("Paste too long\n\(preview.bytes / 1024) KiB limit")
+                return false
+            }
+            guard preview.count(left + mark + value + right) != nil else {
+                rejected?("Paste too long\n\(preview.units.formatted()) unit limit")
+                return false
+            }
+        }
+        guard !value.utf8.contains(0) else { rejected?("Unsupported text"); return false }
+        return true
+    }
+
+    // A single key can insert a space, delete a syllable and then recompose
+    // it. Reject the entire key if its final spelling would exceed the limit.
+    @discardableResult
+    func edit(_ operation: () -> Void) -> Bool {
+        if staging { operation(); return true }
+        let previous = (left, mark, right)
+        let end = caret
+        editStart = end
+        staging = true
+        operation()
+        staging = false
+        if let warning = validate() {
+            (left, mark, right) = previous
+            rejected?(warning)
             return false
+        }
+        // Ordinary edits only touch the range immediately before the caret.
+        // Preserve TextKit's layout for the rest of a long document.
+        if editStart >= 0, end + right.utf16.count > 0, hasText {
+            let replacement = ((left + mark) as NSString).substring(from: editStart)
+            changed?(NSRange(location: editStart, length: end - editStart), replacement)
+        } else {
+            changed?(nil, "")
         }
         return true
     }
 
+    func replaceAll(_ text: String) {
+        edit {
+            editStart = -1
+            left = text
+            mark = ""
+            right = ""
+        }
+    }
+
+    func insertText(_ text: String) {
+        edit {
+            editStart = min(editStart, left.utf16.count)
+            mark = ""
+            left += text
+        }
+    }
+
     func setMarkedText(_ markedText: String, selectedRange: NSRange) {
         // BurmeseHostEditor always places the caret at the end of the mark.
-        guard selectedRange == NSRange(location: markedText.utf16.count, length: 0),
-              accepts(markedText) else { return }
-        mark = markedText
-        changed?()
+        guard selectedRange == NSRange(location: markedText.utf16.count, length: 0) else { return }
+        edit {
+            editStart = min(editStart, left.utf16.count)
+            mark = markedText
+        }
     }
 
     func unmarkText() {
@@ -395,9 +509,11 @@ final class InlineDocument: NSObject, UITextDocumentProxy {
     }
 
     func deleteBackward() {
-        if !mark.isEmpty { mark.removeLast() }
-        else if !left.isEmpty { left.removeLast() }
-        changed?()
+        edit {
+            if !mark.isEmpty { mark.removeLast() }
+            else if !left.isEmpty { left.removeLast() }
+            editStart = min(editStart, caret)
+        }
     }
 
     func adjustTextPosition(byCharacterOffset offset: Int) {
@@ -411,7 +527,66 @@ final class InlineDocument: NSObject, UITextDocumentProxy {
         left = String(value[..<index])
         right = String(value[index...])
         mark = ""
-        changed?()
+        editStart = -1
+        if !staging { changed?(nil, "") }
+    }
+}
+
+// Core Text can spend seconds breaking a single dense Myanmar paragraph.
+// Bound the runs in the display only. Every offset outside the view, including
+// VoiceOver, clipboard, Undo and persistence, still refers to the source.
+struct DraftDisplay {
+    private var breaks = [Int]()
+    private var insertedBytes = 0
+
+    mutating func render(_ source: String) -> String {
+        breaks.removeAll(keepingCapacity: true)
+        insertedBytes = 0
+        guard source.utf8.count > 3072 else { return source }
+        var string = ""
+        var start = source.startIndex
+        var bytes = 0
+        for unit in TranslationDraft.Units(source[...]) {
+            if unit.last?.isNewline == true {
+                bytes = 0
+                continue
+            }
+            bytes += unit.utf8.count
+            guard bytes >= 1536, unit.endIndex < source.endIndex, !source[unit.endIndex].isNewline else { continue }
+            string += source[start..<unit.endIndex]
+            breaks.append(string.utf16.count)
+            string += "\n"
+            start = unit.endIndex
+            bytes = 0
+        }
+        guard !breaks.isEmpty else { return source }
+        string += source[start...]
+        return string
+    }
+
+    // Reflow if an edit crosses a display break or joins paragraphs. Otherwise
+    // update the offsets in place and leave unaffected text laid out.
+    mutating func adjust(_ range: NSRange, replacement: String, storage: NSTextStorage) -> NSRange? {
+        insertedBytes += replacement.utf8.count
+        guard insertedBytes < 768 else { return nil }
+        let start = displayOffset(range.location)
+        let change = NSRange(location: start, length: range.length)
+        guard !breaks.contains(where: { $0 >= start - 1 && $0 <= NSMaxRange(change) + 1 }),
+              range.length == 0 || !(storage.string as NSString).substring(with: change).contains(where: \.isNewline)
+        else { return nil }
+        let delta = replacement.utf16.count - range.length
+        for index in breaks.indices where breaks[index] > start { breaks[index] += delta }
+        return change
+    }
+
+    func displayOffset(_ offset: Int) -> Int {
+        var result = offset
+        for position in breaks where position <= result { result += 1 }
+        return result
+    }
+
+    func sourceOffset(_ offset: Int) -> Int {
+        offset - breaks.prefix { $0 < offset }.count
     }
 }
 
@@ -424,18 +599,20 @@ final class InlineDraftView: KeyboardToolPanel {
     private lazy var titleHeight = titleView.heightAnchor.constraint(equalToConstant: fieldHeight)
     private(set) var fieldHeight: CGFloat = 46
     private let titleView = UITextView()
-    private let bodyView = UITextView()
+    // TextKit 1 retains the layout of unchanged lines during textStorage edits.
+    private let bodyView = UITextView(usingTextLayoutManager: false)
+    private var display = DraftDisplay()
     private let caret = UIView()
     private let caption: String
     var focus: ((InlineDocument, Int?) -> Void)?
     var finish: ((Bool) -> Void)?
     var typing = true { didSet { refresh() } }
 
-    init(text: String, name: String?, caption: String) {
+    init(text: String, name: String?, caption: String, previewLimit: ReadingLimit = .keyboard) {
         self.caption = caption
         saved = name != nil
-        title = InlineDocument(name ?? "", limit: 80)
-        let draft = InlineDocument(text, limit: name == nil ? 262144 : 4096)
+        title = InlineDocument(name ?? "", limit: .utf16(80))
+        let draft = InlineDocument(text, limit: name == nil ? .preview(previewLimit) : .utf16(4096))
         body = draft
         document = draft
         super.init(title: caption, closeLabel: "Cancel")
@@ -484,10 +661,20 @@ final class InlineDraftView: KeyboardToolPanel {
         }
         caret.isUserInteractionEnabled = false
         caret.backgroundColor = .systemBlue
-        title.changed = { [weak self] in self?.refresh() }
-        title.rejected = { [weak self] in self?.warn("Title limit reached") }
-        body.rejected = { [weak self] in self?.warn("Text limit reached") }
-        body.changed = title.changed
+        title.rejected = { [weak self] in self?.warn($0) }
+        body.rejected = title.rejected
+        for (view, value) in [(titleView, title), (bodyView, body)] {
+            value.changed = { [weak self, weak view, weak value] range, replacement in
+                guard let self, let view, let value else { return }
+                guard let range else { refresh(); return }
+                let target = value === body ? display.adjust(range, replacement: replacement, storage: view.textStorage) : range
+                guard let target else { refresh(); return }
+                view.textStorage.replaceCharacters(in: target, with: replacement)
+                view.accessibilityValue = value.text
+                heading.text = document.counter ?? caption
+                setNeedsLayout()
+            }
+        }
         refresh()
     }
 
@@ -497,7 +684,10 @@ final class InlineDraftView: KeyboardToolPanel {
         guard let view = gesture.view as? UITextView else { return }
         let target = view === titleView ? title : body
         let point = view.closestPosition(to: gesture.location(in: view))
-        focus?(target, point.map { view.offset(from: view.beginningOfDocument, to: $0) })
+        focus?(target, point.map {
+            let offset = view.offset(from: view.beginningOfDocument, to: $0)
+            return target === body ? display.sourceOffset(offset) : offset
+        })
     }
 
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
@@ -519,15 +709,16 @@ final class InlineDraftView: KeyboardToolPanel {
     }
 
     func refresh() {
-        heading.text = caption
+        heading.text = document.counter ?? caption
         let font = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traitCollection)
         let paragraph = MyanmarTypography.paragraph(font, alignment: .natural)
         fieldHeight = max(46, paragraph.minimumLineHeight + 16)
         if saved { titleHeight.constant = fieldHeight }
+        let displayedBody = display.render(body.text)
         for (view, value) in [(titleView, title), (bodyView, body)] {
             let active = document === value
             let hint = !value.hasText
-            let string = hint ? view.accessibilityLabel ?? "" : value.text
+            let string = hint ? view.accessibilityLabel ?? "" : value === body ? displayedBody : value.text
             if view.attributedText?.string.utf8.elementsEqual(string.utf8) != true ||
                 view.font != font || view.textColor != (hint ? UIColor.secondaryLabel : UIColor.label) {
                 view.attributedText = NSAttributedString(string: string, attributes: [
@@ -548,8 +739,9 @@ final class InlineDraftView: KeyboardToolPanel {
         super.layoutSubviews()
         fields.layoutIfNeeded()
         let view = document === title ? titleView : bodyView
+        let offset = document === body ? display.displayOffset(document.caret) : document.caret
         guard typing, !view.isDragging, !view.isDecelerating, view.bounds.width > 0,
-              let point = view.position(from: view.beginningOfDocument, offset: document.caret) else { return }
+              let point = view.position(from: view.beginningOfDocument, offset: offset) else { return }
         view.layoutIfNeeded()
         let rect = view.caretRect(for: point)
         caret.frame = CGRect(x: rect.minX, y: rect.minY, width: 2, height: rect.height)
@@ -993,10 +1185,9 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
     }
 
     // Keep the original snapshot until Save, even if another client edits the library.
-    func commit(_ item: SavedText, adding: Bool) -> Bool {
+    func commit(_ item: SavedText, adding: Bool) throws {
         let next = adding ? items + [item] : items.map { $0.id == item.id ? item : $0 }
-        do { try store.save(next, replacing: items); return true }
-        catch { return false }
+        try store.save(next, replacing: items)
     }
 
     func endEditingItem(_ id: UUID?) { showLibrary(reveal: id) }

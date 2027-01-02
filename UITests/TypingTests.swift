@@ -151,7 +151,8 @@ final class TypingTests: XCTestCase {
 
     func testPreviewEditAndUndoLeaveHostUntouched() {
         continueAfterFailure = false
-        let source = "မြန်မာစာ မင်္ဂလာပါ ကမ္ဘာကြီး\nသင်္ကြန်ပွဲတော် mixed English"
+        // Keep a long paragraph intact across the editor's display-only breaks.
+        let source = longDraft(2_000).source.replacingOccurrences(of: "\n", with: " ") + "\nသင်္ကြန်ပွဲတော် mixed English"
         let app = XCUIApplication()
         app.launchArguments = ["-lastMBoardTab", "keyboard"]
         app.launchEnvironment["MBOARD_TRANSLATION_FIXTURE"] = source
@@ -327,7 +328,8 @@ final class TypingTests: XCTestCase {
     }
 
     private func checkContinuousDraft(_ size: Int, numberedList: Bool = false) throws {
-        _ = try translationTestGroup()
+        // Oversized input must be refused before loading a translation model.
+        if size <= 2_000 { _ = try translationTestGroup() }
         continueAfterFailure = false
         let sample: String
         if size > 2_000 {

@@ -878,6 +878,73 @@ final class DirectTranslationTests: XCTestCase {
         XCTAssertEqual(results, ["sample"])
     }
 
+    @MainActor func testPreviewEditsRespectWrittenUnitsAndByteLimits() throws {
+        for limit in [ReadingLimit.keyboard, .pro] {
+            let line = "ကျောင်း\n"
+            let source = String(repeating: line, count: limit.units / 2 - 1) + "က"
+            let panel = InlineDraftView(text: source, name: nil, caption: "Edit preview", previewLimit: limit)
+            let field = try XCTUnwrap(descendants(panel).compactMap { $0 as? UITextView }.first)
+            let doc = panel.body
+            XCTAssertNotNil(doc.counter)
+            doc.move(to: line.utf16.count)
+            doc.insertText("က")
+            doc.setMarkedText("ိ", selectedRange: NSRange(location: 1, length: 0))
+            let full = line + "ကိ" + source.dropFirst(line.count)
+            XCTAssertEqual(limit.count(full), limit.units)
+            XCTAssertTrue(doc.text.utf8.elementsEqual(full.utf8))
+            let caret = doc.caret
+            // Replacing the marked sign with an extra base would exceed the limit.
+            doc.setMarkedText("ခ", selectedRange: NSRange(location: 1, length: 0))
+            XCTAssertEqual(doc.caret, caret)
+            doc.unmarkText()
+            XCTAssertFalse(doc.canPaste("ခ"))
+            doc.insertText(String(repeating: "ကျောင်း", count: 12))
+            XCTAssertTrue(doc.text.utf8.elementsEqual(full.utf8))
+            XCTAssertTrue(field.text.utf8.elementsEqual(full.utf8))
+            XCTAssertEqual(doc.caret, caret)
+            XCTAssertNotEqual(panel.heading.text, doc.counter)
+            doc.deleteBackward()
+            doc.insertText("ခ")
+            XCTAssertEqual(limit.count(doc.text), limit.units)
+            XCTAssertTrue(field.text.utf8.elementsEqual(doc.text.utf8))
+            XCTAssertEqual(panel.heading.text, doc.counter)
+        }
+
+        // A dense stack can reach the byte limit before the written-unit limit.
+        let cap = ReadingLimit.keyboard.bytes
+        let unit = "က" + String(repeating: "ု", count: 9)
+        let exact = String(repeating: unit, count: cap / unit.utf8.count) + String(repeating: "x", count: cap % unit.utf8.count)
+        XCTAssertNotNil(ReadingLimit.keyboard.count(exact))
+        let doc = InlineDocument(exact, limit: .preview(.keyboard))
+        XCTAssertNotNil(doc.counter)
+        XCTAssertFalse(doc.canPaste("က"))
+        XCTAssertFalse(doc.canPaste(String(repeating: "မြန်မာ", count: 100_000)))
+        doc.insertText("x")
+        XCTAssertTrue(doc.text.utf8.elementsEqual(exact.utf8))
+    }
+
+    @MainActor func testLongBurmeseDisplayBreaksMapBackToTheOriginalCaret() throws {
+        let unit = "ကျောင်း"
+        let source = String(repeating: unit, count: 1500)
+        var display = DraftDisplay()
+        let rendered = display.render(source)
+        let paragraphs = rendered.split(separator: "\n")
+        XCTAssertGreaterThan(paragraphs.count, 1)
+        XCTAssertTrue(paragraphs.joined().utf8.elementsEqual(source.utf8))
+        let storage = NSTextStorage(string: rendered)
+        let boundary = try XCTUnwrap(paragraphs.first).utf16.count
+        XCTAssertEqual(boundary % unit.utf16.count, 0)
+        for offset in [0, boundary - unit.utf16.count, boundary, boundary + unit.utf16.count, source.utf16.count] {
+            XCTAssertEqual(display.sourceOffset(display.displayOffset(offset)), offset)
+        }
+        XCTAssertEqual(display.sourceOffset(boundary), display.sourceOffset(boundary + 1))
+        XCTAssertNil(display.adjust(NSRange(location: boundary, length: 0), replacement: "ိ", storage: storage))
+        let edit = try XCTUnwrap(display.adjust(NSRange(location: 0, length: 0), replacement: "က", storage: storage))
+        storage.replaceCharacters(in: edit, with: "က")
+        XCTAssertEqual(display.sourceOffset(boundary + 2), boundary + 1)
+        XCTAssertEqual(display.displayOffset(source.utf16.count + 1), storage.length)
+    }
+
     @MainActor func testSavedDraftFitsScaledBurmeseInBothLayouts() throws {
         guard #available(iOS 17, *) else { return }
         let title = "သင်္ကြန်ပွဲတော်"
@@ -903,7 +970,7 @@ final class DirectTranslationTests: XCTestCase {
     }
 
     @MainActor func testSavedTextDraftPreservesWhitespaceAndComposesAtTheCaret() {
-        let draft = InlineDocument("  👋🏽\n  ", limit: 4096)
+        let draft = InlineDocument("  👋🏽\n  ", limit: .utf16(4096))
         let host = ProxyEditHost(proxy: draft)
         var composer = BurmeseHostEditor()
         draft.move(to: 3) // Inside a surrogate pair.
@@ -919,12 +986,35 @@ final class DirectTranslationTests: XCTestCase {
         draft.move(to: draft.caret + "👋🏽".utf16.count)
         draft.deleteBackward()
         XCTAssertEqual(draft.text, "  ကေ\n  ")
-        let title = InlineDocument("abc", limit: 4)
+        let title = InlineDocument("abc", limit: .utf16(4))
         XCTAssertNotEqual(title.documentIdentifier, draft.documentIdentifier)
         title.insertText("👋🏽")
         XCTAssertEqual(title.text, "abc")
         title.insertText("d")
         XCTAssertEqual(title.text, "abcd")
+
+        let text = String(repeating: "ကျောင်း", count: 585)
+        let panel = InlineDraftView(text: text, name: "", caption: "Edit text")
+        let body = panel.body
+        panel.title.insertText(String(repeating: "က", count: 71))
+        XCTAssertNil(panel.title.counter)
+        panel.title.insertText("ခ")
+        XCTAssertNotNil(panel.title.counter)
+        XCTAssertEqual(body.caret, 4095)
+        XCTAssertFalse(body.canPaste("👋"))
+        XCTAssertFalse(body.canPaste(String(repeating: "ကျောင်း", count: 100_000)))
+        XCTAssertFalse(body.edit {
+            body.insertText(" ")
+            body.insertText("က")
+        })
+        XCTAssertEqual(body.text, text)
+        body.insertText("က")
+        XCTAssertEqual(body.caret, 4096)
+        body.insertText("ခ")
+        XCTAssertEqual(body.text, text + "က")
+        body.deleteBackward()
+        body.insertText("ခ")
+        XCTAssertEqual(body.text, text + "ခ")
     }
 
     @MainActor func testWorkspaceManualEditReturnsToReviewWithUndo() throws {
@@ -977,6 +1067,15 @@ final class DirectTranslationTests: XCTestCase {
             XCTAssertEqual(panel.heading.text, "Saved Text")
             XCTAssertEqual(try store.load().map(\.text), save ? [text] : [])
         }
+
+        let original = try store.load()
+        var edit = try XCTUnwrap(original.first)
+        edit.text = String(repeating: "ကျောင်း", count: 585) + "က"
+        let newer = try store.save(original + [SavedText(text: "New card")], replacing: original)
+        XCTAssertThrowsError(try panel.commit(edit, adding: false)) { error in
+            XCTAssertEqual(error as? SavedTextStore.Failure, .stale)
+        }
+        XCTAssertEqual(try store.load(), newer)
     }
 
     @MainActor func testOpenSavedTextRevealsAdditionsAndRefreshesAfterDeletion() async throws {
