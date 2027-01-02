@@ -42,7 +42,7 @@ internal class InkPad(context: Context, private val changed: () -> Unit) : View(
         pathEffect = DashPathEffect(floatArrayOf(5f, 5f), 0f)
     }
     private val hint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = context.colors.muted
+        color = context.colors.placeholder()
         textAlign = Paint.Align.CENTER
         textSize = 16f
     }

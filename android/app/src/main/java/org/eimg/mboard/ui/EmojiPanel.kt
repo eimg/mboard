@@ -358,7 +358,8 @@ internal class EmojiPanel(
             heightLimit = searchHeight - resultsHeight)
         keys?.toolbar(listOf(
             Tool("", "Back to emoji", icon = R.drawable.ic_back) { back() },
-            Tool(current.ifEmpty { "Search emoji" }, if (current.isEmpty()) "Clear emoji search" else "Clear emoji search, $current", 4f) { query.clear(); update() },
+            Tool(current, if (current.isEmpty()) "Clear emoji search" else "Clear emoji search, $current",
+                4f, placeholder = "Search emoji") { query.clear(); update() },
             Tool("", "Close emoji", icon = R.drawable.ic_close) { close() }
         ))
         row.removeAllViews()

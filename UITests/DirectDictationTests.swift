@@ -996,9 +996,8 @@ final class DirectTranslationTests: XCTestCase {
         let mixed = "မြန်မာ Mixed\nသင်္ကြန်ပွဲတော်"
         try store.save([SavedText(text: mixed)], replacing: [])
         let panel = SavedTextPanel(store: store, writable: true, current: { true }, insert: { _ in }, close: {})
-        panel.frame = CGRect(x: 0, y: 0, width: 375, height: 345)
+        panel.frame = CGRect(x: 0, y: 0, width: 320, height: 345)
         var previousCard: CGFloat = 0
-        var previousHint: CGFloat = 0
         for category in [UIContentSizeCategory.extraSmall, .accessibilityMedium] {
             panel.traitOverrides.preferredContentSizeCategory = category
             panel.updateTraitsIfNeeded()
@@ -1007,24 +1006,22 @@ final class DirectTranslationTests: XCTestCase {
             panel.layoutIfNeeded()
             let table = try XCTUnwrap(descendants(panel).compactMap { $0 as? UITableView }.first)
             table.layoutIfNeeded()
+            let paste = try XCTUnwrap(descendants(panel).first { $0.accessibilityIdentifier == "pasteToSave" })
+            XCTAssertFalse(paste.isHidden)
+            XCTAssertFalse(paste.frame.intersects(panel.heading.frame))
             let visible = table.visibleCells.flatMap { descendants($0) }
             let card = try XCTUnwrap(visible.first { $0.accessibilityLabel == mixed } as? UIButton)
             let width = category.isAccessibilityCategory ? table.bounds.width : (table.bounds.width - 8) / 2
             XCTAssertEqual(card.bounds.width, width, accuracy: 1)
             let labels = visible.compactMap { $0 as? UILabel }
-            func check(_ label: UILabel?, previous: inout CGFloat) throws {
-                let text = try XCTUnwrap(label?.attributedText)
-                let font = try XCTUnwrap(text.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)
-                let style = try XCTUnwrap(text.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)
-                XCTAssertGreaterThan(font.pointSize, previous)
-                XCTAssertGreaterThanOrEqual(style.minimumLineHeight, ceil(font.pointSize * 1.7))
-                XCTAssertGreaterThanOrEqual(style.lineSpacing, ceil(font.pointSize * 0.25))
-                previous = font.pointSize
-            }
-            try check(labels.first { $0.text == mixed }, previous: &previousCard)
-            let hint = try XCTUnwrap(table.dataSource?.tableView(table, cellForRowAt: IndexPath(row: 2, section: 0)))
-            try check(descendants(hint).first { $0.accessibilityIdentifier == "savedTextHint" } as? UILabel,
-                      previous: &previousHint)
+            let label = labels.first { $0.text == mixed }
+            let text = try XCTUnwrap(label?.attributedText)
+            let font = try XCTUnwrap(text.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)
+            let style = try XCTUnwrap(text.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)
+            XCTAssertGreaterThan(font.pointSize, previousCard)
+            XCTAssertGreaterThanOrEqual(style.minimumLineHeight, ceil(font.pointSize * 1.7))
+            XCTAssertGreaterThanOrEqual(style.lineSpacing, ceil(font.pointSize * 0.25))
+            previousCard = font.pointSize
         }
     }
 

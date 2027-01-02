@@ -233,7 +233,7 @@ class ProSetup : MBoardActivity() {
             requireWholeEdits(512)
             setOnEditorActionListener { _, _, _ -> dismissByokKeyboard(); true }
             setTextColor(colors.ink)
-            setHintTextColor(colors.muted)
+            setHintTextColor(colors.placeholder())
             textSize = 16f
             minimumHeight = dp(56)
             background = null

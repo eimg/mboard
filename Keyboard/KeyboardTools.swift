@@ -97,6 +97,7 @@ final class QuickPasteTarget: UIButton {
 class KeyboardToolPanel: UIView {
     let heading = UILabel()
     let leading = UIButton(type: .system)
+    fileprivate lazy var headingCenter = heading.centerXAnchor.constraint(equalTo: centerXAnchor)
 
     init(title: String, closeLabel: String, standardHeader: Bool = true, close: @escaping () -> Void) {
         super.init(frame: .zero)
@@ -116,7 +117,7 @@ class KeyboardToolPanel: UIView {
         addSubview(heading)
         NSLayoutConstraint.activate([
             heading.leadingAnchor.constraint(equalTo: leading.trailingAnchor, constant: 6),
-            heading.centerXAnchor.constraint(equalTo: centerXAnchor),
+            headingCenter,
             heading.centerYAnchor.constraint(equalTo: leading.centerYAnchor)
         ])
     }
@@ -520,6 +521,7 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
     private let table = UITableView(frame: .zero, style: .plain)
     private let notice = UILabel()
     private let pasteButton = UIButton(type: .system)
+    private lazy var pasteTrailing = pasteButton.trailingAnchor.constraint(equalTo: editButton.trailingAnchor)
     private let editButton = UIButton(type: .system)
     private var managing = false
     private var editor: SavedTextKeyboardEditor?
@@ -536,8 +538,14 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
         heading.isHidden = showUndo || editor != nil
         undoButton.isHidden = !showUndo
         editButton.isHidden = !writable || (reviewing && editor == nil) || items.isEmpty
-        editButton.setTitle(editor != nil ? "Save" : managing ? "Done" : "Edit", for: .normal)
+        editButton.accessibilityLabel = editor != nil ? "Save" : managing ? "Done" : "Edit"
+        editButton.configuration?.image = UIImage(systemName: editor != nil || managing ? "checkmark" : "pencil")
         pasteButton.isHidden = !writable || reviewing || managing
+        if writable {
+            let extra = pasteButton.isHidden || editButton.isHidden ? 0 : TranslationButton.headerButtonSize + 8
+            pasteTrailing.constant = -extra
+            headingCenter.constant = -extra / 2
+        }
         if !reviewing { heading.text = managing ? "Choose an item" : "Saved Text" }
     }
 
@@ -563,7 +571,7 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
         NSLayoutConstraint.activate([
             undoButton.centerXAnchor.constraint(equalTo: heading.centerXAnchor),
             undoButton.centerYAnchor.constraint(equalTo: leading.centerYAnchor),
-            undoButton.widthAnchor.constraint(equalToConstant: 100),
+            undoButton.widthAnchor.constraint(equalTo: leading.widthAnchor),
             undoButton.heightAnchor.constraint(equalTo: leading.heightAnchor)
         ])
         content.axis = .vertical
@@ -577,18 +585,20 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
             content.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8)
         ])
         if writable {
-            TranslationButton.positionHeaderControl(editButton, in: self, leading: false)
-            editButton.titleLabel?.adjustsFontSizeToFitWidth = true
+            TranslationButton.installHeaderButton(editButton, image: "pencil", in: self, leading: false)
             editButton.accessibilityIdentifier = "savedTextEdit"
             editButton.addAction(UIAction { [weak self] _ in self?.editTapped() }, for: .touchUpInside)
-            var style = UIButton.Configuration.tinted()
-            style.title = "Paste to Save"
-            style.image = UIImage(systemName: "doc.on.clipboard")
-            style.imagePadding = 8
-            style.cornerStyle = .large
-            pasteButton.configuration = style
+            TranslationButton.configureHeaderButton(pasteButton, image: "doc.on.clipboard")
             pasteButton.accessibilityIdentifier = "pasteToSave"
-            pasteButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+            pasteButton.accessibilityLabel = "Paste to Save"
+            pasteButton.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(pasteButton)
+            NSLayoutConstraint.activate([
+                pasteTrailing,
+                pasteButton.topAnchor.constraint(equalTo: editButton.topAnchor),
+                pasteButton.widthAnchor.constraint(equalTo: editButton.widthAnchor),
+                pasteButton.heightAnchor.constraint(equalTo: editButton.heightAnchor)
+            ])
             pasteButton.addAction(UIAction { [weak self] _ in
                 guard let self, current(), writable, !reviewing, !managing else { return }
                 guard items.count < SavedTextStore.limit else { return message("Remove an item first (128 limit).") }
@@ -673,11 +683,10 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
         }
         if items.isEmpty { managing = false }
         updateHeader()
-        if writable { content.addArrangedSubview(pasteButton) }
         if items.isEmpty {
             let message = writable ? """
                 စာတိုများကို မှတ်သားထားရန်အတွက်
-                Paste to Save ကို နှိပ်ပါ၊ သို့မဟုတ်
+                အပေါ်က ကလစ်ဘုတ်ပုံကို နှိပ်ပါ၊ သို့မဟုတ်
                 MBoard → Saved\u{00A0}Text တွင်\u{00A0}စီမံပါ။
                 """ : """
                 စာတိုများကို မှတ်သားထားရန်အတွက်
@@ -739,18 +748,16 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
             let identifier = "heading"
             let cell = table.dequeueReusableCell(withIdentifier: identifier)
                 ?? UITableViewCell(style: .default, reuseIdentifier: identifier)
-            var label = cell.defaultContentConfiguration()
+            var label = UIListContentConfiguration.plainHeader()
             label.text = text
             label.textProperties.font = .preferredFont(forTextStyle: .subheadline, compatibleWith: traitCollection)
             label.textProperties.color = .secondaryLabel
-            label.directionalLayoutMargins = .init(top: 2, leading: 4, bottom: 6, trailing: 4)
+            label.axesPreservingSuperviewLayoutMargins = []
+            label.directionalLayoutMargins = .init(top: indexPath.row == 0 ? 0 : 6, leading: 4, bottom: 8, trailing: 4)
             cell.contentConfiguration = label
             cell.accessibilityTraits.insert(.header)
             cell.backgroundColor = .clear
             return cell
-        case .hint:
-            let identifier = "hint." + traitCollection.preferredContentSizeCategory.rawValue
-            return table.dequeueReusableCell(withIdentifier: identifier) ?? hintCell(identifier)
         case .cards(let items):
             let identifier = "saved.\(grid.columns).\(items.count)"
             let row = table.dequeueReusableCell(withIdentifier: identifier) as? Row
@@ -758,32 +765,6 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
             for (card, item) in zip(row.cards, items) { card.configure(item, panel: self) }
             return row
         }
-    }
-
-    private func hintCell(_ identifier: String) -> UITableViewCell {
-        let cell = UITableViewCell(style: .default, reuseIdentifier: identifier)
-        cell.backgroundColor = .clear
-        cell.selectionStyle = .none
-        let hint = UILabel()
-        hint.accessibilityIdentifier = "savedTextHint"
-        hint.numberOfLines = 0
-        hint.textColor = .secondaryLabel
-        let font = UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: traitCollection)
-        hint.attributedText = NSAttributedString(
-            string: writable
-                ? "ထည့်ရန် တို့ပါ။ ရွေးချယ်စရာများအတွက် ဖိထားပါ။\nကူးထားသောစာကို သိမ်းရန် Paste to Save ကို နှိပ်ပါ။"
-                : "ထည့်ရန် တို့ပါ။ ကြည့်ရန် ဖိထားပါ။\nပြင်ရန် MBoard App Settings ကို ကြည့်ပါ။",
-            attributes: [.font: font, .paragraphStyle: MyanmarTypography.paragraph(font, alignment: .center)]
-        )
-        hint.translatesAutoresizingMaskIntoConstraints = false
-        cell.contentView.addSubview(hint)
-        NSLayoutConstraint.activate([
-            hint.topAnchor.constraint(equalTo: cell.contentView.topAnchor),
-            hint.leadingAnchor.constraint(equalTo: cell.contentView.leadingAnchor),
-            hint.trailingAnchor.constraint(equalTo: cell.contentView.trailingAnchor),
-            hint.bottomAnchor.constraint(equalTo: cell.contentView.bottomAnchor)
-        ])
-        return cell
     }
 
     private func canUse(_ item: SavedText) -> Bool {
@@ -835,21 +816,17 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
 
         override init(frame: CGRect) {
             super.init(frame: frame)
-            var style: UIButton.Configuration
-            if #available(iOS 26, *) {
-                style = .glass()
-            } else {
-                style = .gray()
-            }
-            style.cornerStyle = .fixed
-            style.background.cornerRadius = 14
-            style.contentInsets = .zero
-            configuration = style
+            // An interactive glass button expands past the table edges on a hold.
+            // Keep the card inside its bounds while UIKit presents the native menu.
+            backgroundColor = .secondarySystemGroupedBackground
+            layer.cornerRadius = 14
+            layer.cornerCurve = .continuous
+            pin.tintColor = .secondaryLabel
             pin.preferredSymbolConfiguration = .init(textStyle: .caption1)
             pin.setContentHuggingPriority(.required, for: .horizontal)
             let labels = UIStackView(arrangedSubviews: [heading, body])
             labels.axis = .vertical
-            labels.spacing = 4
+            labels.spacing = 6
             let line = UIStackView(arrangedSubviews: [pin, labels])
             line.isUserInteractionEnabled = false
             line.alignment = .center
@@ -902,12 +879,15 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
             accessibilityLabel = item.pinned ? "Pinned, " + caption : caption
         }
 
+        override var isHighlighted: Bool {
+            didSet { backgroundColor = isHighlighted ? .tertiarySystemFill : .secondarySystemGroupedBackground }
+        }
+
         func highlightSave() {
             let animation = CABasicAnimation(keyPath: "backgroundColor")
             animation.fromValue = UIColor.systemBlue.withAlphaComponent(0.35).cgColor
-            animation.toValue = UIColor.clear.cgColor
+            animation.toValue = layer.backgroundColor
             animation.duration = 0.9
-            layer.cornerRadius = 14
             layer.add(animation, forKey: "savedText")
             UIAccessibility.post(notification: .layoutChanged, argument: self)
         }

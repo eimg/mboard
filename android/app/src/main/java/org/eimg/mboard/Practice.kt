@@ -72,7 +72,7 @@ class Practice : MBoardActivity() {
                 gravity = Gravity.TOP or Gravity.START
                 minLines = if (resources.configuration.screenHeightDp >= 740) 4 else 3
                 setTextColor(colors.ink)
-                setHintTextColor(colors.muted)
+                setHintTextColor(colors.placeholder())
                 textSize = 16f
                 setLineSpacing(dp(4).toFloat(), 1f)
                 setPadding(dp(16), dp(12), dp(16), dp(12))

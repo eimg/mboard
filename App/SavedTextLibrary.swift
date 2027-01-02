@@ -7,6 +7,7 @@ struct SavedTextLibrary: View {
     @State private var revealID: UUID?
     @State private var failed = false
     @Environment(\.scenePhase) private var phase
+    @ScaledMetric(relativeTo: .body) private var rowSpacing = MyanmarTypography.proseSpacing + 2
     private let store = SavedTextStore()
 
     private func load(revealNew: Bool = true) {
@@ -45,22 +46,35 @@ struct SavedTextLibrary: View {
                 Button { draft = SavedText() } label: { Label("Add text", systemImage: "plus") }
                     .disabled(items.count >= SavedTextStore.limit)
             } footer: {
-                Text("သိမ်းထားသောစာများ · Stored on this device. Avoid passwords or codes. Use MBoard Menu → Saved Text to insert.")
+                Text("သိမ်းထားသောစာများ · Stored on this device. Avoid passwords or codes.")
+                    .burmeseLineSpacing(relativeTo: .footnote)
             }
             Section {
                 ForEach(items) { item in
                     Button { draft = item } label: {
-                        HStack {
-                            if item.pinned { Image(systemName: "pin.fill") }
-                            VStack(alignment: .leading, spacing: 4) {
-                                if !item.displayTitle.isEmpty { Text(verbatim: item.displayTitle).bold() }
-                                Text(verbatim: item.preview).lineLimit(3)
+                        HStack(alignment: .firstTextBaseline) {
+                            VStack(alignment: .leading, spacing: rowSpacing) {
+                                if !item.displayTitle.isEmpty {
+                                    Text(verbatim: item.displayTitle).font(.headline)
+                                }
+                                Text(verbatim: item.preview)
+                                    .foregroundStyle(item.displayTitle.isEmpty ? Color.primary : Color.secondary)
+                                    .lineLimit(3)
                             }
-                            .burmeseLineSpacing()
-                            .padding(.vertical, 4)
-                            .foregroundStyle(.primary)
+                            .lineSpacing(rowSpacing)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            if item.pinned {
+                                Image(systemName: "pin.fill")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityLabel("Pinned")
+                            }
                         }
+                        .padding(.vertical, rowSpacing / 2)
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                 }
                 .onMove { source, destination in
                     var next = items
@@ -68,10 +82,9 @@ struct SavedTextLibrary: View {
                     if !save(next) { failed = true }
                 }
             } footer: {
-                Text("\(items.count) / 128 · Drag to reorder within pinned or regular items.")
+                Text("\(items.count) / 128")
             }
         }
-        .burmeseLineSpacing(relativeTo: .footnote)
         .setupColumn()
         .onAppear {
             observer = SavedTextStore.Observation { load() }
