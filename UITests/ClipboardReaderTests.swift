@@ -162,12 +162,13 @@ final class ClipboardReaderTests: XCTestCase {
             XCTAssertNotNil(button?.accessibilityHint)
         }
         let empty = HostContext(document: document, before: "", after: "", selection: nil)
-        let restore = try XCTUnwrap(all.first { $0.accessibilityIdentifier == "editing.undoDelete" })
-        panel.update(at: empty, hasText: false, access: false, undoHint: "Restore draft", undoDeletion: true)
-        XCTAssertFalse(restore.isHidden)
-        XCTAssertTrue(restore.isEnabled)
+        let undo = try XCTUnwrap(all.first { $0.accessibilityIdentifier == "editing.undo" })
+        panel.update(at: empty, hasText: false, access: false, undoHint: "Restore draft")
+        XCTAssertTrue(undo.isEnabled)
+        XCTAssertFalse(panel.heading.isHidden)
         panel.update(at: empty, hasText: false, access: false, undoHint: nil)
-        XCTAssertTrue(restore.isHidden)
+        XCTAssertFalse(undo.isHidden)
+        XCTAssertFalse(undo.isEnabled)
         let selection = HostContext(document: document, before: "က", after: "a", selection: "b")
         panel.update(at: selection, hasText: true, access: true, undoHint: nil)
         for id in ["copy", "paste", "delete"] + TextMovement.allCases.map(\.rawValue) {

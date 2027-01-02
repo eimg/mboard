@@ -34,7 +34,6 @@ final class TextEditingPanel: KeyboardToolPanel {
     private let pad = UIStackView()
     private let actions = UIStackView()
     private lazy var grid = scrollingColumn(below: leading)
-    private var undoDeleteButton = UIButton()
     private var navigation = [UIButton]()
     private var copyButton = UIButton()
     private var deleteButton = UIButton()
@@ -48,7 +47,7 @@ final class TextEditingPanel: KeyboardToolPanel {
         undo.accessibilityLabel = "Undo"
         undo.accessibilityIdentifier = "editing.undo"
         undo.addAction(UIAction { [weak self] _ in self?.onAction?(.undo) }, for: .touchUpInside)
-        TranslationButton.installHeaderButton(undo, image: "arrow.uturn.backward", in: self, leading: false)
+        installUndoButton(undo)
 
         // Only this panel needs a second line between its header buttons.
         titleStack.axis = .vertical
@@ -144,17 +143,7 @@ final class TextEditingPanel: KeyboardToolPanel {
         copyButton = key("Copy All", "Copy the entire field and return to this cursor.", "copy", .copy)
         pasteButton = key("Paste", "Insert plain text from the clipboard here.", "paste", .paste)
         deleteButton = key("Delete All", "Delete the entire field immediately after checking it.", "delete", .delete, destructive: true)
-        undoDeleteButton = key("Undo Delete All", "Restore the deleted text.", "undoDelete", .undo)
-        undoDeleteButton.configurationUpdateHandler = nil
-        undoDeleteButton.configuration?.baseBackgroundColor = .systemBlue
-        undoDeleteButton.configuration?.baseForegroundColor = .white
-        undoDeleteButton.configuration?.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { original in
-            var result = original
-            result.font = UIFont.preferredFont(forTextStyle: .headline)
-            return result
-        }
-        undoDeleteButton.isHidden = true
-        fill(actions, [copyButton, pasteButton, deleteButton, undoDeleteButton])
+        fill(actions, [copyButton, pasteButton, deleteButton])
     }
 
     required init?(coder: NSCoder) { fatalError("Programmatic view") }
@@ -215,14 +204,11 @@ final class TextEditingPanel: KeyboardToolPanel {
         }
     }
 
-    func update(at context: HostContext, hasText: Bool, access: Bool, undoHint: String?, undoDeletion: Bool = false) {
+    func update(at context: HostContext, hasText: Bool, access: Bool, undoHint: String?) {
         guard !busy else { return }
         let selected = context.selection?.isEmpty == false
         if unavailableAt != context { unavailableAt = nil }
-        let restore = undoDeletion && undoHint != nil && !selected && !hasText
-        let reveal = restore && undoDeleteButton.isHidden
-        for button in [copyButton, pasteButton, deleteButton] { button.isHidden = restore }
-        undoDeleteButton.isHidden = !restore
+        let revealUndo = !undo.isEnabled && undoHint != nil
         undo.isEnabled = undoHint != nil
         undo.accessibilityHint = undoHint ?? "Only the latest verified MBoard edit can be undone."
         for button in navigation { button.isEnabled = !selected && hasText }
@@ -231,17 +217,12 @@ final class TextEditingPanel: KeyboardToolPanel {
         pasteButton.isEnabled = !selected && access && (!hasText || context.before != nil || context.after != nil)
         let hint: String?
         if selected { hint = "စာထဲမှာ တစ်ချက်တို့ပြီး cursor ချပါ။" }
-        else if restore { hint = nil }
         else if unavailableAt != nil { hint = "စာအားလုံးကို တစ်ကြိမ်တည်း စစ်ဆေးနိုင်မှ ဖျက်နိုင်ပါတယ်။ စာအရှည် ကန့်သတ်ချက်မှာ ၄၀၉၆ UTF-16 units ဖြစ်ပါတယ်။" }
         else if !access { hint = accessHint }
         else { hint = nil }
         if notice.text != hint { message(hint) }
-        if reveal {
-            layoutIfNeeded()
-            if let scroll = grid.superview as? UIScrollView {
-                scroll.scrollRectToVisible(undoDeleteButton.convert(undoDeleteButton.bounds, to: scroll), animated: false)
-            }
-            UIAccessibility.post(notification: .layoutChanged, argument: undoDeleteButton)
+        if revealUndo {
+            UIAccessibility.post(notification: .layoutChanged, argument: undo)
         }
     }
 

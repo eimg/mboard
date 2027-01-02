@@ -1162,6 +1162,11 @@ final class DirectTranslationTests: XCTestCase {
             let paste = try XCTUnwrap(descendants(panel).first { $0.accessibilityIdentifier == "pasteToSave" })
             XCTAssertFalse(paste.isHidden)
             XCTAssertFalse(paste.frame.intersects(panel.heading.frame))
+            let add = try XCTUnwrap(descendants(panel).first { $0.accessibilityLabel == "Add text" })
+            let undo = try XCTUnwrap(descendants(panel).first { $0.accessibilityIdentifier == "savedTextUndo" })
+            XCTAssertFalse(add.frame.intersects(panel.heading.frame))
+            XCTAssertFalse(add.frame.intersects(undo.frame))
+            XCTAssertTrue(panel.bounds.contains(undo.frame))
             let visible = table.visibleCells.flatMap { descendants($0) }
             let card = try XCTUnwrap(visible.first { $0.accessibilityLabel == mixed } as? UIButton)
             XCTAssertTrue(card.accessibilityCustomActions?.contains { $0.name == "Edit" } == true)

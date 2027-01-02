@@ -132,6 +132,17 @@ class KeyboardToolPanel: UIView {
         ])
     }
 
+    func installUndoButton(_ button: UIButton) {
+        TranslationButton.installHeaderButton(button, image: "arrow.uturn.backward", in: self, leading: false)
+        // Glass recolors template images. Keep the system dimming for disabled Undo.
+        let arrow = button.configuration?.image
+        let active = arrow?.withTintColor(.systemBlue, renderingMode: .alwaysOriginal)
+        button.configurationUpdateHandler = { button in
+            button.configuration?.image = button.isEnabled ? active : arrow
+        }
+        button.isEnabled = false
+    }
+
     func scrollingColumn(below control: UIView) -> UIStackView {
         let scroll = UIScrollView()
         scroll.translatesAutoresizingMaskIntoConstraints = false
@@ -776,9 +787,8 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
     var undoID: UUID? { didSet { updateHeader() } }
 
     private func updateHeader() {
-        let showUndo = !reviewing && undoID != nil
-        heading.isHidden = showUndo
-        undoButton.isHidden = !showUndo
+        undoButton.isHidden = reviewing
+        undoButton.isEnabled = !reviewing && undoID != nil
         pasteButton.isHidden = !writable || reviewing
         addButton.isHidden = pasteButton.isHidden
         addButton.isEnabled = items.count < SavedTextStore.limit
@@ -796,21 +806,13 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
         super.init(title: "Saved Text", closeLabel: "Close panel", close: close)
         undoButton.accessibilityIdentifier = "savedTextUndo"
         undoButton.accessibilityLabel = "Undo saved text"
-        undoButton.setImage(UIImage(systemName: "arrow.uturn.backward"), for: .normal)
-        undoButton.setPreferredSymbolConfiguration(.init(pointSize: 15), forImageIn: .normal)
+        heading.minimumScaleFactor = 0.3
+        installUndoButton(undoButton)
         undoButton.addAction(UIAction { [weak self] _ in
             guard let self, let undoID, current(), !reviewing else { return }
             pasteRequest.cancel()
             undoInsertion?(undoID)
         }, for: .touchUpInside)
-        undoButton.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(undoButton)
-        NSLayoutConstraint.activate([
-            undoButton.centerXAnchor.constraint(equalTo: heading.centerXAnchor),
-            undoButton.centerYAnchor.constraint(equalTo: leading.centerYAnchor),
-            undoButton.widthAnchor.constraint(equalTo: leading.widthAnchor),
-            undoButton.heightAnchor.constraint(equalTo: leading.heightAnchor)
-        ])
         content.axis = .vertical
         content.spacing = 6
         content.translatesAutoresizingMaskIntoConstraints = false
@@ -822,7 +824,9 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
             content.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8)
         ])
         if writable {
-            TranslationButton.installHeaderButton(addButton, image: "plus", in: self, leading: false)
+            TranslationButton.configureHeaderButton(addButton, image: "plus")
+            addButton.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(addButton)
             addButton.accessibilityLabel = "Add text"
             addButton.addAction(UIAction { [weak self] _ in
                 guard let self, current(), !reviewing, items.count < SavedTextStore.limit else { return }
@@ -832,10 +836,14 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
             pasteButton.translatesAutoresizingMaskIntoConstraints = false
             addSubview(pasteButton)
             NSLayoutConstraint.activate([
-                pasteButton.trailingAnchor.constraint(equalTo: addButton.leadingAnchor, constant: -8),
-                pasteButton.topAnchor.constraint(equalTo: addButton.topAnchor),
-                pasteButton.widthAnchor.constraint(equalTo: addButton.widthAnchor),
-                pasteButton.heightAnchor.constraint(equalTo: addButton.heightAnchor)
+                pasteButton.leadingAnchor.constraint(equalTo: leading.trailingAnchor, constant: 8),
+                addButton.trailingAnchor.constraint(equalTo: undoButton.leadingAnchor, constant: -8),
+                pasteButton.topAnchor.constraint(equalTo: leading.topAnchor),
+                pasteButton.widthAnchor.constraint(equalTo: leading.widthAnchor),
+                pasteButton.heightAnchor.constraint(equalTo: leading.heightAnchor),
+                addButton.topAnchor.constraint(equalTo: undoButton.topAnchor),
+                addButton.widthAnchor.constraint(equalTo: undoButton.widthAnchor),
+                addButton.heightAnchor.constraint(equalTo: undoButton.heightAnchor)
             ])
             pasteButton.accessibilityIdentifier = "pasteToSave"
             pasteButton.accessibilityLabel = "Paste to Save"

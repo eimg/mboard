@@ -4103,7 +4103,7 @@ private extension KeyboardViewController {
         editUndo.observe(context, eligible: canUndoEdit)
         let undo = editUndo.available(at: context, eligible: canUndoEdit)
         panel.update(at: context, hasText: editHost.hasText, access: hasFullAccess,
-                     undoHint: undo == nil ? nil : editUndo.accessibilityHint, undoDeletion: editUndo.isDeletion)
+                     undoHint: undo == nil ? nil : editUndo.accessibilityHint)
     }
 
     func performTextEditing(_ action: TextEditingPanel.Action, on panel: TextEditingPanel) {

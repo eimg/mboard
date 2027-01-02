@@ -1659,7 +1659,6 @@ final class TypingTests: XCTestCase {
         let copy = app.buttons["editing.copy"]
         let delete = app.buttons["editing.delete"]
         let paste = app.buttons["editing.paste"]
-        let restore = app.buttons["editing.undoDelete"]
         let undo = app.buttons["editing.undo"]
         func ready(_ button: XCUIElement) {
             let available = NSPredicate(format: "exists == true AND isEnabled == true")
@@ -1687,13 +1686,25 @@ final class TypingTests: XCTestCase {
         undo.tap()
         XCTAssertEqual(field.value as? String, draft)
         delete.tap()
-        ready(restore)
+        ready(undo)
         XCTAssertEqual(field.value as? String, "")
-        XCTAssertTrue(restore.isHittable)
-        XCTAssertFalse(delete.exists)
-        restore.tap()
+        XCTAssertTrue(app.staticTexts["Text editing"].exists)
+        XCTAssertTrue(undo.isHittable)
+        XCTAssertFalse(copy.isEnabled)
+        XCTAssertFalse(delete.isEnabled)
+        XCTAssertTrue(paste.isHittable)
+        undo.tap()
         XCTAssertTrue((field.value as? String ?? "").utf8.elementsEqual(draft.utf8))
-        XCTAssertFalse(restore.exists)
+        XCTAssertFalse(undo.isEnabled)
+
+        // Pasting immediately after deletion replaces the single Undo entry.
+        delete.tap()
+        ready(undo)
+        paste.tap()
+        ready(undo)
+        XCTAssertEqual(field.value as? String, draft)
+        undo.tap()
+        XCTAssertEqual(field.value as? String, "")
         XCTAssertFalse(undo.isEnabled)
         app.buttons["Close text editing"].tap()
         XCTAssertTrue(app.buttons["Space"].waitForExistence(timeout: 3))
@@ -1926,11 +1937,17 @@ final class TypingTests: XCTestCase {
         let undo = app.buttons["savedTextUndo"]
         XCTAssertTrue(undo.waitForExistence(timeout: 2))
         XCTAssertEqual(undo.label, "Undo saved text")
+        XCTAssertTrue(undo.isEnabled)
+        XCTAssertTrue(app.staticTexts["Saved Text"].exists)
+        if pin {
+            XCTAssertTrue(app.buttons["pasteToSave"].isHittable)
+            XCTAssertTrue(app.buttons["Add text"].isHittable)
+        }
         XCTAssertEqual(app.textViews["practice"].value as? String, "ကခကခ")
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'completion.'")).firstMatch.exists)
         undo.tap()
         XCTAssertEqual(app.textViews["practice"].value as? String, "ကခ")
-        XCTAssertFalse(undo.exists)
+        XCTAssertFalse(undo.isEnabled)
         XCTAssertTrue(app.staticTexts["Saved Text"].exists)
         card.tap()
         app.buttons["Close panel"].tap()
