@@ -167,7 +167,7 @@ final class TypingTests: XCTestCase {
         app.buttons["Apply"].tap()
         XCTAssertTrue(app.buttons["workspaceUndo"].waitForExistence(timeout: 3))
         XCTAssertEqual(field.value as? String, source)
-        XCTAssertEqual(app.staticTexts["proPreview"].label, source + "က")
+        XCTAssertEqual(app.staticTexts["proPreview"].label, source + " က")
         app.buttons["workspaceUndo"].tap()
         XCTAssertEqual(app.staticTexts["proPreview"].label, source)
     }
@@ -1816,7 +1816,7 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue(app.buttons["Back"].waitForExistence(timeout: 2))
         XCTAssertEqual(app.textViews["practice"].value as? String, before)
         if pin {
-            app.buttons["Edit"].tap()
+            app.buttons.matching(NSPredicate(format: "identifier == 'Edit'")).element.tap()
             let draft = app.textViews["savedDraft"]
             XCTAssertTrue(draft.waitForExistence(timeout: 2))
             app.buttons["key.က"].tap()
@@ -1837,7 +1837,8 @@ final class TypingTests: XCTestCase {
             XCTAssertTrue(card.waitForExistence(timeout: 2))
             card.press(forDuration: 0.8)
             visibleMenuItem("Preview", in: app).tap()
-            app.buttons["Pin"].tap()
+            // The dismissing context menu briefly exposes a second button labeled Pin.
+            app.buttons.matching(NSPredicate(format: "identifier == 'Pin'")).element.tap()
             let pinned = app.buttons.matching(NSPredicate(format: "label CONTAINS 'ကခ'")).firstMatch
             XCTAssertTrue(pinned.waitForExistence(timeout: 2))
             app.buttons["savedTextEdit"].tap()
