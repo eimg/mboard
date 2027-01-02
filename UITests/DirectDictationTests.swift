@@ -1006,6 +1006,7 @@ final class DirectTranslationTests: XCTestCase {
         table.layoutIfNeeded()
         let visible = table.visibleCells.flatMap { descendants($0) }
         let card = try XCTUnwrap(visible.first { $0.accessibilityLabel == new.preview } as? UIButton)
+        XCTAssertFalse(card.accessibilityCustomActions?.contains { $0.name == "Edit" } == true)
         card.sendActions(for: .touchUpInside)
         XCTAssertEqual(inserted, [new.text])
         try store.save([], replacing: updated)
@@ -1064,6 +1065,7 @@ final class DirectTranslationTests: XCTestCase {
             XCTAssertFalse(paste.frame.intersects(panel.heading.frame))
             let visible = table.visibleCells.flatMap { descendants($0) }
             let card = try XCTUnwrap(visible.first { $0.accessibilityLabel == mixed } as? UIButton)
+            XCTAssertTrue(card.accessibilityCustomActions?.contains { $0.name == "Edit" } == true)
             let width = category.isAccessibilityCategory ? table.bounds.width : (table.bounds.width - 8) / 2
             XCTAssertEqual(card.bounds.width, width, accuracy: 1)
             let labels = visible.compactMap { $0 as? UILabel }

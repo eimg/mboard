@@ -1804,7 +1804,10 @@ final class TypingTests: XCTestCase {
         XCTAssertTrue(card.waitForExistence(timeout: 3))
         let before = app.textViews["practice"].value as? String
         if pin {
-            app.buttons["Add text"].tap()
+            let add = app.buttons["Add text"]
+            XCTAssertGreaterThanOrEqual(add.frame.height, 44)
+            add.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
+                .withOffset(CGVector(dx: 0, dy: -4)).tap()
             XCTAssertTrue(app.textViews["savedDraft"].waitForExistence(timeout: 2))
             app.buttons["key.က"].tap()
             XCTAssertEqual(app.textViews["savedDraft"].value as? String, "က")
@@ -1820,15 +1823,13 @@ final class TypingTests: XCTestCase {
             let draft = app.textViews["savedDraft"]
             XCTAssertTrue(draft.waitForExistence(timeout: 2))
             app.buttons["key.က"].tap()
-            let hide = app.buttons["Hide typing keys"]
-            XCTAssertGreaterThanOrEqual(hide.frame.height, 44)
-            hide.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
-                .withOffset(CGVector(dx: 0, dy: -4)).tap()
+            let shortcuts = app.buttons["expandToolbar"]
+            if shortcuts.exists { shortcuts.tap() }
+            app.buttons["hideKeyboard"].tap()
             XCTAssertFalse(app.buttons["key.က"].isHittable)
             XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'completion.'")).firstMatch.exists)
-            app.buttons["Show typing keys"].tap()
-            XCTAssertTrue(app.buttons["key.က"].waitForExistence(timeout: 2))
             app.textViews["savedDraftTitle"].tap()
+            XCTAssertTrue(app.buttons["key.က"].waitForExistence(timeout: 2))
             app.buttons["key.ခ"].tap()
             XCTAssertEqual(app.textViews["savedDraftTitle"].value as? String, "ခ")
             XCTAssertEqual(draft.value as? String, "ကခက")
@@ -1841,8 +1842,7 @@ final class TypingTests: XCTestCase {
             app.buttons.matching(NSPredicate(format: "identifier == 'Pin'")).element.tap()
             let pinned = app.buttons.matching(NSPredicate(format: "label CONTAINS 'ကခ'")).firstMatch
             XCTAssertTrue(pinned.waitForExistence(timeout: 2))
-            app.buttons["savedTextEdit"].tap()
-            pinned.tap()
+            pinned.press(forDuration: 0.8)
             visibleMenuItem("Unpin", in: app).tap()
         } else { app.buttons["Back"].firstMatch.tap() }
         card.tap()

@@ -6,7 +6,7 @@ Tap the **microphone** to type a phrase directly. Open **Language Tools** to rev
 
 ## Editing above the keys
 
-Open **Saved Text** from the bookmark. On Android the bookmark opens **Clipboard**. Tap **+** to add a card, or hold a saved card and choose **Edit**. On iOS, saving and editing require Full Access. Tap the title or body and type with the regular MBoard keys. The keyboard button hides the keys for reading. Tap the text to bring them back. Save updates the library. Cancel leaves the card unchanged. Tap a card separately to insert it.
+Open **Saved Text** from the bookmark. On Android the bookmark opens **Clipboard**. Tap **+** to add a card, or hold a saved card and choose **Edit**. On iOS, saving and editing require Full Access. Tap the title or body and type with the regular MBoard keys. On iOS, use the toolbar’s **Hide Keyboard** shortcut or **Hide typing keys** in the MBoard menu for more reading space. On Android, use the editor’s keyboard button. Tap the text to bring them back. Save updates the library. Cancel leaves the card unchanged. Tap a card separately to insert it.
 
 In **Language Tools**, tap the preview or choose **More → Edit preview**. You can correct a name after dictation or change a translated phrase. **Apply** returns to the preview. **Undo** restores the previous version. Check the text before applying it to your app. When you open Language Tools from a saved body, apply the result to that body and tap **Save** to keep it.
 

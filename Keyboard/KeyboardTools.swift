@@ -105,7 +105,6 @@ private final class PanelHeaderButton: UIButton {
 class KeyboardToolPanel: UIView {
     let heading = UILabel()
     let leading: UIButton = PanelHeaderButton(type: .system)
-    fileprivate let headerStep = TranslationButton.headerButtonSize + 8
     fileprivate lazy var headingInset = heading.leadingAnchor.constraint(equalTo: leading.trailingAnchor, constant: 6)
 
     init(title: String, closeLabel: String, standardHeader: Bool = true, close: (() -> Void)? = nil) {
@@ -131,21 +130,6 @@ class KeyboardToolPanel: UIView {
             heading.centerXAnchor.constraint(equalTo: centerXAnchor),
             heading.centerYAnchor.constraint(equalTo: leading.centerYAnchor)
         ])
-    }
-
-    @discardableResult
-    fileprivate func installInnerButton(_ button: UIButton, image: String, beside outer: UIButton) -> NSLayoutConstraint {
-        TranslationButton.configureHeaderButton(button, image: image)
-        button.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(button)
-        let position = button.leadingAnchor.constraint(equalTo: outer.leadingAnchor,
-                                                        constant: outer === leading ? headerStep : -headerStep)
-        NSLayoutConstraint.activate([
-            position, button.topAnchor.constraint(equalTo: outer.topAnchor),
-            button.widthAnchor.constraint(equalTo: outer.widthAnchor),
-            button.heightAnchor.constraint(equalTo: outer.heightAnchor)
-        ])
-        return position
     }
 
     func scrollingColumn(below control: UIView) -> UIStackView {
@@ -442,10 +426,8 @@ final class InlineDraftView: KeyboardToolPanel {
     private let titleView = UITextView()
     private let bodyView = UITextView()
     private let caret = UIView()
-    private let toggle = PanelHeaderButton(type: .system)
     private let caption: String
     var focus: ((InlineDocument, Int?) -> Void)?
-    var toggleKeys: (() -> Void)?
     var finish: ((Bool) -> Void)?
     var typing = true { didSet { refresh() } }
 
@@ -464,9 +446,6 @@ final class InlineDraftView: KeyboardToolPanel {
         TranslationButton.installHeaderButton(confirm, image: "checkmark", in: self, leading: false)
         confirm.accessibilityLabel = saved ? "Save" : "Apply"
         confirm.addAction(UIAction { [weak self] _ in self?.finish?(true) }, for: .touchUpInside)
-        installInnerButton(toggle, image: "keyboard", beside: confirm)
-        toggle.addAction(UIAction { [weak self] _ in self?.toggleKeys?() }, for: .touchUpInside)
-        headingInset.constant += headerStep
         heading.numberOfLines = 2
         heading.heightAnchor.constraint(lessThanOrEqualTo: leading.heightAnchor).isActive = true
         fields.axis = .vertical
@@ -492,7 +471,9 @@ final class InlineDraftView: KeyboardToolPanel {
             field.textContainer.lineFragmentPadding = 0
             field.textContainerInset = UIEdgeInsets(top: 8, left: 14, bottom: 8, right: 14)
             field.contentInsetAdjustmentBehavior = .never
-            field.backgroundColor = .secondarySystemGroupedBackground
+            field.backgroundColor = UIColor { traits in
+                traits.userInterfaceStyle == .dark ? .systemGray4 : .secondarySystemGroupedBackground
+            }
             if #available(iOS 26, *) {
                 field.topEdgeEffect.isHidden = true
                 field.bottomEdgeEffect.isHidden = true
@@ -560,8 +541,6 @@ final class InlineDraftView: KeyboardToolPanel {
             if active && caret.superview !== view { view.addSubview(caret) }
         }
         caret.isHidden = !typing
-        toggle.accessibilityLabel = typing ? "Hide typing keys" : "Show typing keys"
-        toggle.configuration?.image = UIImage(systemName: typing ? "keyboard.chevron.compact.down" : "keyboard")
         setNeedsLayout()
     }
 
@@ -594,9 +573,6 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
     private let table = UITableView(frame: .zero, style: .plain)
     private let notice = UILabel()
     private let pasteButton = PanelHeaderButton(type: .system)
-    private var editPosition: NSLayoutConstraint?
-    private let editButton = PanelHeaderButton(type: .system)
-    private var managing = false
     var startEdit: ((SavedText, Bool) -> Void)?
     private let addButton = PanelHeaderButton(type: .system)
     // A menu or button can outlive the preview that created it.
@@ -608,19 +584,14 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
     var undoID: UUID? { didSet { updateHeader() } }
 
     private func updateHeader() {
-        let showUndo = !reviewing && !managing && undoID != nil
+        let showUndo = !reviewing && undoID != nil
         heading.isHidden = showUndo
         undoButton.isHidden = !showUndo
-        editButton.isHidden = !writable || reviewing || items.isEmpty
-        editButton.accessibilityLabel = managing ? "Done" : "Edit"
-        editButton.configuration?.image = UIImage(systemName: managing ? "checkmark" : "pencil")
-        pasteButton.isHidden = !writable || reviewing || managing
+        pasteButton.isHidden = !writable || reviewing
         addButton.isHidden = pasteButton.isHidden
         addButton.isEnabled = items.count < SavedTextStore.limit
-        let paired = !editButton.isHidden && !addButton.isHidden
-        headingInset.constant = 6 + (pasteButton.isHidden ? 0 : headerStep)
-        editPosition?.constant = paired ? -headerStep : 0
-        if !reviewing { heading.text = managing ? "Choose an item" : "Saved Text" }
+        headingInset.constant = 6 + (pasteButton.isHidden ? 0 : TranslationButton.headerButtonSize + 8)
+        if !reviewing { heading.text = "Saved Text" }
     }
 
     init(store: SavedTextStore = SavedTextStore(), writable: Bool, current: @escaping () -> Bool, insert: @escaping (String) -> Void,
@@ -659,20 +630,25 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
             content.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8)
         ])
         if writable {
-            editButton.accessibilityIdentifier = "savedTextEdit"
-            editButton.addAction(UIAction { [weak self] _ in self?.editTapped() }, for: .touchUpInside)
             TranslationButton.installHeaderButton(addButton, image: "plus", in: self, leading: false)
-            editPosition = installInnerButton(editButton, image: "pencil", beside: addButton)
             addButton.accessibilityLabel = "Add text"
             addButton.addAction(UIAction { [weak self] _ in
-                guard let self, current(), !reviewing, !managing, items.count < SavedTextStore.limit else { return }
+                guard let self, current(), !reviewing, items.count < SavedTextStore.limit else { return }
                 edit(SavedText(), adding: true)
             }, for: .touchUpInside)
-            installInnerButton(pasteButton, image: "doc.on.clipboard", beside: leading)
+            TranslationButton.configureHeaderButton(pasteButton, image: "doc.on.clipboard")
+            pasteButton.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(pasteButton)
+            NSLayoutConstraint.activate([
+                pasteButton.trailingAnchor.constraint(equalTo: addButton.leadingAnchor, constant: -8),
+                pasteButton.topAnchor.constraint(equalTo: addButton.topAnchor),
+                pasteButton.widthAnchor.constraint(equalTo: addButton.widthAnchor),
+                pasteButton.heightAnchor.constraint(equalTo: addButton.heightAnchor)
+            ])
             pasteButton.accessibilityIdentifier = "pasteToSave"
             pasteButton.accessibilityLabel = "Paste to Save"
             pasteButton.addAction(UIAction { [weak self] _ in
-                guard let self, current(), writable, !reviewing, !managing else { return }
+                guard let self, current(), writable, !reviewing else { return }
                 guard items.count < SavedTextStore.limit else { return message("Remove an item first (128 limit).") }
                 paste(itemProviders: UIPasteboard.general.itemProviders)
             }, for: .touchUpInside)
@@ -704,7 +680,6 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
     private func setPage(review: Bool) {
         pasteRequest.cancel()
         previewID = review ? UUID() : nil
-        if review && managing { managing = false; table.reloadData() }
         updateHeader()
         if review { heading.text = "Preview" }
         leading.configuration?.image = UIImage(systemName: review ? "chevron.backward" : "xmark")
@@ -746,12 +721,10 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
             revealID = nil
             snapshot = nil
             grid = SavedTextGrid([], columns: grid.columns)
-            managing = false
             updateHeader()
             table.reloadData()
             return message("Couldn’t open Saved Text.")
         }
-        if items.isEmpty { managing = false }
         updateHeader()
         if items.isEmpty {
             let message = writable ? """
@@ -881,6 +854,9 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
         private let pin = UIImageView(image: UIImage(systemName: "pin.fill"))
         private let heading = UILabel()
         private let body = UILabel()
+        private static let fill = UIColor { traits in
+            traits.userInterfaceStyle == .dark ? .systemGray3 : .secondarySystemGroupedBackground
+        }
         private weak var panel: SavedTextPanel?
         private(set) var item: SavedText?
 
@@ -888,7 +864,7 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
             super.init(frame: frame)
             // An interactive glass button expands past the table edges on a hold.
             // Keep the card inside its bounds while UIKit presents the native menu.
-            backgroundColor = .secondarySystemGroupedBackground
+            backgroundColor = Self.fill
             layer.cornerRadius = 14
             layer.cornerCurve = .continuous
             pin.tintColor = .secondaryLabel
@@ -912,9 +888,7 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
             ])
             addTarget(self, action: #selector(tap), for: .touchUpInside)
             addAction(UIAction { [weak self] _ in self?.panel?.pasteRequest.cancel() }, for: .menuActionTriggered)
-            accessibilityCustomActions = [UIAccessibilityCustomAction(name: "Preview") { [weak self] _ in
-                self?.preview() ?? false
-            }]
+            accessibilityHint = "Insert saved text. Hold for actions."
         }
 
         required init?(coder: NSCoder) { fatalError("Programmatic view") }
@@ -936,8 +910,17 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
             self.item = item
             layer.removeAnimation(forKey: "savedText")
             menu = panel.menu(for: item)
-            showsMenuAsPrimaryAction = panel.managing
-            accessibilityHint = panel.managing ? "Show actions" : "Insert saved text. Hold for actions."
+            var actions = [UIAccessibilityCustomAction(name: "Preview") { [weak self] _ in
+                self?.preview() ?? false
+            }]
+            if panel.writable {
+                actions.append(UIAccessibilityCustomAction(name: "Edit") { [weak panel] _ in
+                    guard let panel, panel.canUse(item) else { return false }
+                    panel.edit(item)
+                    return true
+                })
+            }
+            accessibilityCustomActions = actions
             let title = item.displayTitle
             let preview = String(item.preview.prefix(96))
             pin.isHidden = !item.pinned
@@ -950,7 +933,7 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
         }
 
         override var isHighlighted: Bool {
-            didSet { backgroundColor = isHighlighted ? .tertiarySystemFill : .secondarySystemGroupedBackground }
+            didSet { backgroundColor = isHighlighted ? .tertiarySystemFill : Self.fill }
         }
 
         func highlightSave() {
@@ -963,7 +946,7 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
         }
 
         @objc private func tap() {
-            guard let item, let panel, !panel.managing else { return }
+            guard let item, let panel else { return }
             panel.insertSavedItem(item)
         }
 
@@ -984,10 +967,7 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
             }
         }
         var choices = [
-            action("Insert", "text.insert") { panel in
-                if panel.managing { panel.editTapped() }
-                panel.insert(item.text)
-            },
+            action("Insert", "text.insert") { $0.insert(item.text) },
             action("Preview", "eye") { $0.review(item, adding: false) }
         ]
         if writable {
@@ -1006,16 +986,6 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
         save(items.map { $0.id == item.id ? changed : $0 }, from: previewID, reveal: item.id)
     }
 
-    private func editTapped() {
-        guard current(), writable else { return }
-        if !reviewing {
-            pasteRequest.cancel()
-            managing.toggle()
-            updateHeader()
-            table.reloadData()
-        }
-    }
-
     private func edit(_ item: SavedText, adding: Bool = false) {
         guard current(), writable, let startEdit else { return }
         setPage(review: true)
@@ -1032,7 +1002,7 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
     func endEditingItem(_ id: UUID?) { showLibrary(reveal: id) }
 
     override func paste(itemProviders: [NSItemProvider]) {
-        guard writable, current(), !reviewing, !managing else { return }
+        guard writable, current(), !reviewing else { return }
         // Even a rejected second paste supersedes an earlier provider still loading.
         pasteRequest.cancel()
         guard items.count < SavedTextStore.limit else { return message("Remove an item first (128 limit).") }
@@ -1109,7 +1079,6 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
         guard self.previewID == previewID, writable, current() else { return }
         do {
             try store.save(next, replacing: items)
-            managing = false
             showLibrary(reveal: id)
         } catch { message("Couldn’t save. Reopen Saved Text and try again.") }
     }

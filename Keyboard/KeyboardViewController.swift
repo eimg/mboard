@@ -431,10 +431,6 @@ final class KeyboardViewController: UIInputViewController {
         NSLayoutConstraint.activate([top, height])
         draftSession = DraftSession(view: draft, parent: parent, host: host, item: item,
                                     adding: adding, top: top, height: height)
-        draft.toggleKeys = { [weak self, weak draft] in
-            guard let self, let draft, draftSession?.view === draft else { return }
-            toggleDraftKeys()
-        }
         draft.focus = { [weak self] document, offset in self?.focusDraft(document, at: offset) }
         draft.finish = { [weak self, weak draft] save in
             guard let self, let draft, draftSession?.view === draft else { return }
@@ -497,9 +493,8 @@ final class KeyboardViewController: UIInputViewController {
         updateSuggestions(force: true)
     }
 
-    private func toggleDraftKeys() {
-        guard let draft = draftSession?.view, toolPanel == nil, !isMovingCursor else { return }
-        if !draft.typing { showDraftKeys(); return }
+    private func hideDraftKeys() {
+        guard let draft = draftSession?.view, draft.typing, toolPanel == nil, !isMovingCursor else { return }
         cancelGestures()
         finishComposition()
         if localVoice.phase != .idle { cancelDirectVoice() }
@@ -582,7 +577,7 @@ final class KeyboardViewController: UIInputViewController {
             if current() { self?.openEmoji() }
         })
         actions.append(UIAction(title: "Hide typing keys", image: UIImage(systemName: "keyboard.chevron.compact.down")) { [weak self] _ in
-            if current() { self?.toggleDraftKeys() }
+            if current() { self?.hideDraftKeys() }
         })
         return UIMenu(children: actions)
     }
@@ -1739,7 +1734,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func hideKeyboard() {
-        if draftSession != nil { toggleDraftKeys(); return }
+        if draftSession != nil { hideDraftKeys(); return }
         if !deferDuringCaretAdjustment({ [weak self] in self?.dismissKeyboard() }) { dismissKeyboard() }
     }
 
