@@ -131,18 +131,20 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             if (!current() || !session.finish()) return
             val value = view.result
             workspace?.editError(value.text)?.let {
-                Toast.makeText(this, it, Toast.LENGTH_SHORT).show()
+                view.warn(it)
                 return
             }
             if (before != null) {
                 val next = if (adding) before + value else before.map { if (it.id == value.id) value else it }
+                val store = SavedText(this)
                 val error = when {
-                    !value.valid -> "Enter text and check the title and text limits."
-                    !SavedText(this).save(before, next) -> "Couldn’t save. Reopen Saved Text and try again."
+                    !value.valid -> "Enter text to save"
+                    !store.save(before, next) -> if (store.load()?.let { it != before } == true)
+                        "Library changed\nCopy before closing" else "Save failed\nRetry or copy text"
                     else -> null
                 }
                 if (error != null) {
-                    Toast.makeText(this, error, Toast.LENGTH_SHORT).show()
+                    view.warn(error)
                     return
                 }
                 if (sourceClip != null) recentClips.remove(sourceClip)
@@ -150,8 +152,8 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             leaveDraft(value)
         }
         val caption = if (workspace != null) "Edit preview" else if (adding) "Add text" else "Edit text"
-        view = InlineDraft(this, item, before != null, caption, if (workspace == null) 4096 else 262144,
-            { if (current()) bindDraft(it) }, { if (current()) toggleKeys() },
+        view = InlineDraft(this, item, caption, workspace?.previewLimit,
+            { if (current()) bindDraft(it) },
             { if (current()) leaveDraft(null) }, ::submit)
         draft = DraftSession(view, rules, returnLabel, selectionStart, selectionEnd, workspace, owner, resume)
         bindDraft(view.body)
@@ -841,10 +843,10 @@ internal class Keyboard : InputMethodService(), TouchTarget {
 
     private fun shortcut(action: ToolbarAction, online: Boolean) = Tool("", action.title, icon = action.icon,
         // Recording keeps the microphone. Only Hide can interrupt it.
-        enabled = listening == null || action == ToolbarAction.HIDE,
+        enabled = allowed(action) && (listening == null || action == ToolbarAction.HIDE),
         online = online && (action.requiresPro || action == ToolbarAction.TRANSLATE || action == ToolbarAction.TRANSLATE_NOW),
         holdOnly = action.requiresPro && !online,
-        hold = Tool.Hold("Customize Toolbar") { customize(action) }) {
+        hold = if (draft == null) Tool.Hold("Customize Toolbar") { customize(action) } else null) {
         if (active && allowed(action)) when (action) {
             ToolbarAction.SAVED -> savedText()
             ToolbarAction.HIDE -> if (draft != null) toggleKeys() else requestHideSelf(0)
@@ -864,13 +866,24 @@ internal class Keyboard : InputMethodService(), TouchTarget {
     }
 
     private fun tools() {
-        if (draft != null) {
+        val local = draft
+        if (local != null) {
             with(panel("Draft tools") ?: return) {
                 if (allowed(ToolbarAction.TRANSLATE)) option(R.drawable.ic_language, "Language Tools") { openWorkspace() }
                 option(R.drawable.ic_keyboard, "Hide typing keys") { dismiss(); toggleKeys() }
+                val field = local.view.target
+                option(R.drawable.ic_copy, if (field === local.view.title) "Copy title" else "Copy text") {
+                    if (draft === local && field === local.view.target) {
+                        dismiss()
+                        if (field.length() == 0) local.view.warn("Nothing to copy")
+                        else if (!copyPrivate(field.text.toString())) local.view.warn("Copy failed. Try again.")
+                    }
+                }
                 option(R.drawable.ic_clipboard, "Paste") {
-                    dismiss()
-                    draft?.view?.target?.onTextContextMenuItem(android.R.id.paste)
+                    if (draft === local && field === local.view.target) {
+                        dismiss()
+                        field.onTextContextMenuItem(android.R.id.paste)
+                    }
                 }
                 option(R.drawable.ic_handwriting, getString(R.string.handwriting_title), action = ::handwriting)
                 option(R.drawable.ic_smile, "Emoji", action = ::openEmoji)
@@ -935,12 +948,8 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         fun current() = active && tray === panel && editor.epoch == epoch && rules.canInsertText
         panel = showPanel(SavedTextTray(this, VerifiedEdits(editor),
             { current() && editor.usable }, { writing?.afterExplicitEdit() }, ::dismiss)) ?: return
-        savedTextPanel(panel, recentClips, ::current, reveal, edit = { before, item, adding ->
+        savedTextPanel(panel, recentClips, ::current, reveal) { before, item, adding ->
             if (current()) startDraft(item, before, adding)
-        }) { id ->
-            closePanel()
-            startActivity(Intent(this, SavedTextActivity::class.java).putExtra("edit", id)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
 
@@ -1388,7 +1397,11 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         val wideSuggestions = compact && suggesting && wide
         val showUndo = compact && undoAvailable
         val customizable = pasteHint == null && (!compact || wideSuggestions)
-        val shortcuts = if (customizable) toolbarLayout(wide).filter(::allowed) else emptyList()
+        val shortcuts = when {
+            !customizable -> emptyList()
+            draft != null -> toolbarLayout(wide) // Disabled actions keep their usual positions.
+            else -> toolbarLayout(wide).filter(::allowed)
+        }
         val minimal = customizable && !wideSuggestions && shortcuts.isEmpty()
         val tools = mutableListOf<Tool>()
         tools += Tool("", "Keyboard tools", 0f, icon = R.drawable.mboard_mask) { tools() }
@@ -1439,7 +1452,8 @@ internal class Keyboard : InputMethodService(), TouchTarget {
                 tools += Tool(option.title, weight = share, offer = option.kind, hold = forget) {
                     val owner = writing ?: return@Tool
                     if (!active) return@Tool
-                    val accepted = owner.accept(option, my)
+                    var accepted = false
+                    if (!editKey { accepted = owner.accept(option, my) }) return@Tool render()
                     if (!active || writing !== owner) return@Tool
                     if (accepted) {
                         owner.typing()
@@ -1586,7 +1600,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             Command.SPACE, Command.TYPE -> {
                 val space = key.command == Command.SPACE
                 val value = if (space) " " else alternate ?: key.label
-                input(value, key, last, now, alternate == null)
+                if (!editKey { input(value, key, last, now, alternate == null) }) return render()
                 if (editor.epoch != epoch) return
                 if (space && layer != Layer.NUMPAD) layer = Layer.LETTERS
                 if (shift != Shift.LOCKED) shift = Shift.OFF
@@ -1597,10 +1611,29 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         render()
     }
 
+    private inline fun editKey(action: () -> Unit): Boolean {
+        val local = draft
+        if (local == null) {
+            action()
+            return true
+        }
+        if (local.view.editKey(action)) return true
+        // A rejected local replacement can still leave the IME expecting a
+        // composing span or a caret advance. Rebind at the restored selection.
+        session.release()
+        localSelection()
+        session.begin(minOf(selectionStart, selectionEnd), false)
+        previousTap = null
+        edits.forget()
+        spaces.clear()
+        writing?.clear()
+        return false
+    }
+
     private fun sendReturn() {
         draft?.let {
             if (it.view.target === it.view.title) bindDraft(it.view.body)
-            else it.connection?.commitText("\n", 1)
+            else editKey { it.connection?.commitText("\n", 1) }
             return
         }
         val id = customAction ?: action

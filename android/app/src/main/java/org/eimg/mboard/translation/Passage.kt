@@ -39,6 +39,13 @@ internal object Passage {
     /** Returns UTF-16 boundaries. Keep combining marks, selectors, flags and ZWJ chains. */
     fun boundaries(text: String, limit: Int = MAX_UNITS): List<Int> {
         val indices = mutableListOf(0)
+        scan(text, limit) { indices += it }
+        return indices
+    }
+
+    // A live editor needs the count, without allocating a boxed list of every offset.
+    private inline fun scan(text: String, limit: Int, boundary: (Int) -> Unit): Int {
+        var count = 0
         var i = 0
         while (i < text.length) {
             val first = text.codePointAt(i)
@@ -59,10 +66,10 @@ internal object Passage {
                     i += Character.charCount(next)
                 } else break
             }
-            indices += i
-            if (indices.size > limit + 1) fail()
+            if (++count > limit) fail()
+            boundary(i)
         }
-        return indices
+        return count
     }
 
     /** Long notes and readings. Keep paragraph breaks and Myanmar stacks at section edges. */
@@ -103,25 +110,34 @@ internal object Passage {
         return sections
     }
 
+    data class Size(val units: Int, val bytes: Int)
+
     fun validate(text: String, units: Int = MAX_UNITS, bytes: Int = MAX_BYTES): Int {
-        validateBytes(text, bytes)
-        val offsets = boundaries(text, units)
-        if (text.length > MAX_BYTES / 3 && bytes > MAX_BYTES) {
-            for (i in 1 until offsets.size) {
-                if (offsets[i] - offsets[i - 1] > MAX_BYTES / 3 &&
-                    text.substring(offsets[i - 1], offsets[i]).toByteArray().size > MAX_BYTES) fail()
-            }
-        }
-        return offsets.size - 1
+        return measure(text, units, validateBytes(text, bytes)).units
     }
 
-    fun validateBytes(text: String, limit: Int = MAX_BYTES) {
+    // Whitespace and an empty field are valid intermediate edits.
+    fun measureEdit(text: String, units: Int, bytes: Int): Size =
+        measure(text, units, validateBytes(text, bytes, allowBlank = true))
+
+    private fun measure(text: String, units: Int, length: Int): Size {
+        var start = 0
+        val count = scan(text, units) { end ->
+            if (end - start > MAX_BYTES / 3 && length > MAX_BYTES &&
+                text.substring(start, end).toByteArray().size > MAX_BYTES) fail()
+            start = end
+        }
+        return Size(count, length)
+    }
+
+    fun validateBytes(text: String, limit: Int = MAX_BYTES, allowBlank: Boolean = false): Int {
         if (text.length > limit) fail()
         val encoded = text.toByteArray()
         if (encoded.size > limit) fail()
-        if (text.isBlank() || '\u0000' in text || encoded.decodeToString() != text) {
+        if ((!allowBlank && text.isBlank()) || '\u0000' in text || encoded.decodeToString() != text) {
             throw Problem("Provide text without invalid or null characters.")
         }
+        return encoded.size
     }
 
     private data class Piece(val text: String, val translate: Boolean)

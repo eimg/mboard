@@ -389,8 +389,8 @@ internal class Keys(context: Context, private val prefs: Prefs, private val targ
         bar.visibility = if (keys) VISIBLE else GONE
         rows.visibility = if (keys && inputPanel == null) VISIBLE else GONE
         val compact = floating != null || resources.configuration.screenHeightDp < 500
-        val minimum = context.dp(if (view?.saved == true && !compact) 140 else 98)
-        val preferred = context.dp(if (view?.saved == true) 188 else 154)
+        val minimum = view?.minimumHeight(compact) ?: 0
+        val preferred = maxOf(minimum, context.dp(if (view?.saved == true) 216 else 164))
         val height = when {
             floating != null -> boardHeight
             view == null -> normalHeight

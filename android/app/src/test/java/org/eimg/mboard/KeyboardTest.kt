@@ -35,6 +35,8 @@ import org.eimg.mboard.engine.Offer
 import org.eimg.mboard.engine.RegionalLanguage
 import org.eimg.mboard.engine.Shortcut
 import org.eimg.mboard.engine.VerifiedEdits
+import org.eimg.mboard.ui.InlineDraft
+import org.eimg.mboard.speech.ReadingLimit
 import org.eimg.mboard.ui.Prefs
 import org.eimg.mboard.ui.Keys
 import org.eimg.mboard.ui.OpeningBarSpace
@@ -458,14 +460,14 @@ class KeyboardTest {
         val typingHeight = view.height
         tap("Saved Text", "Add text", "ေ", "က")
         layoutKeyboard()
-        val draft = view.descendants().filterIsInstance<org.eimg.mboard.ui.InlineDraft>().single()
+        val draft = view.descendants().filterIsInstance<InlineDraft>().single()
         assertTrue(view.height > typingHeight)
         val bodyHeight = draft.body.height
         assertTrue(bodyHeight >= service.dp(40))
-        tap("Hide typing keys")
+        tap("Hide keyboard")
         layoutKeyboard()
         assertTrue(draft.body.height > bodyHeight)
-        tap("Show typing keys")
+        draft.body.performClick()
         assertEquals("ကေ", draft.body.text.toString())
         draft.title.performClick()
         tap("က", "Save")
@@ -478,6 +480,53 @@ class KeyboardTest {
         assertEquals("host", field.text.toString())
         tap("က, ကေ")
         assertEquals("hostကေ", field.text.toString())
+    }
+
+    @Test fun savedTextDraftRejectsTheEntireKeyAndOversizedPaste() {
+        val host = start(text = "host")
+        tap("Saved Text", "Add text")
+        val draft = view.descendants().filterIsInstance<InlineDraft>().single()
+        val original = "ကျောင်း".repeat(584) + "English"
+        draft.body.setText(original)
+        draft.body.setSelection(original.length)
+        tap("က") // Automatic space would fit, but the whole key would not.
+        assertEquals(original, draft.result.text)
+        assertEquals(4095, draft.body.selectionStart)
+        val clipboard = activity.getSystemService(ClipboardManager::class.java)
+        clipboard.setPrimaryClip(ClipData.newPlainText("text", "ကျောင်း".repeat(600)))
+        draft.body.setSelection(7, 14)
+        draft.body.onTextContextMenuItem(android.R.id.paste)
+        assertEquals(7, draft.body.selectionStart)
+        assertEquals(14, draft.body.selectionEnd)
+        assertEquals(original, draft.result.text)
+        clipboard.setPrimaryClip(ClipData.newPlainText("text", "သင်္ကြန်"))
+        draft.body.onTextContextMenuItem(android.R.id.paste)
+        assertEquals(original.replaceRange(7, 14, "သင်္ကြန်"), draft.result.text)
+        assertEquals("host", host.text.toString())
+    }
+
+    @Test fun previewDraftCountsBurmeseAcrossTheCaretAndRejectsExcessBytes() {
+        for (limit in listOf(ReadingLimit.KEYBOARD, ReadingLimit.PRO)) {
+            val full = "မြန်မာ".repeat(limit.units / 2 - 1) + "ကခ"
+            assertEquals(limit.units, limit.validate(full))
+            val draft = InlineDraft(activity, Snippet(full), "Preview", limit, {}, {}, {})
+            val body = draft.body
+            assertTrue(draft.descendants().filterIsInstance<TextView>().any { " / " in it.text })
+            body.text.insert(body.length() - 1, "ိ")
+            val expected = full.dropLast(1) + "ိခ"
+            assertEquals(expected, draft.result.text)
+            body.text.insert(0, "က")
+            assertEquals(expected, draft.result.text)
+            body.text.replace(0, 6, "မြန်မာစာ")
+            assertEquals(expected, draft.result.text)
+            val stack = "က" + "ု".repeat(9)
+            val exact = stack.repeat(limit.bytes / 30) + "x".repeat(limit.bytes % 30)
+            body.text.replace(0, body.length(), exact)
+            body.text.append("x")
+            assertEquals(exact, draft.result.text)
+            body.text.clear()
+            assertEquals("", draft.result.text)
+        }
     }
 
     @Test fun savedTextDraftRejectsStaleSavesAndLateActionsAfterRestart() {
@@ -493,6 +542,11 @@ class KeyboardTest {
         val save = view.descendants().single { it.contentDescription == "Save" }
         save.performClick()
         assertEquals(changed, store.load())
+        val local = view.descendants().filterIsInstance<InlineDraft>().single().result.text
+        tap("Keyboard tools", "Copy text")
+        val clip = activity.getSystemService(ClipboardManager::class.java).primaryClip!!
+        assertEquals(local, clip.getItemAt(0).text.toString())
+        assertTrue(clip.description.extras.getBoolean("android.content.extra.IS_SENSITIVE"))
         val next = start(text = "other")
         save.performClick()
         assertEquals("unchanged", host.text.toString())
@@ -505,7 +559,7 @@ class KeyboardTest {
         val host = start(text = "untouched")
         tap("Saved Text", "Add text", "Burmese dictation", "Finish dictation")
         callbacks.single()(VoiceUpdate.Result("ရန်ကုန်"))
-        val draft = view.descendants().filterIsInstance<org.eimg.mboard.ui.InlineDraft>().single()
+        val draft = view.descendants().filterIsInstance<InlineDraft>().single()
         assertEquals("ရန်ကုန်", draft.body.text.toString())
         tap("Burmese dictation")
         draft.title.performClick()
@@ -530,7 +584,7 @@ class KeyboardTest {
         tap("Saved Text")
         view.descendants().single { it.contentDescription?.startsWith("Greeting, ") == true }.performLongClick()
         tap("Edit")
-        val draft = view.descendants().filterIsInstance<org.eimg.mboard.ui.InlineDraft>().single()
+        val draft = view.descendants().filterIsInstance<InlineDraft>().single()
         draft.body.setSelection(2)
         tap("Language Tools")
         translate()

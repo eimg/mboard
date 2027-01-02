@@ -191,7 +191,7 @@ private fun Context.snippetRow(text: String, title: String = "", pinned: Boolean
     minimumHeight = dp(48)
     gravity = android.view.Gravity.CENTER_VERTICAL
     setPadding(dp(12), dp(4), dp(12), dp(4))
-    background = ripple(colors.card, 12)
+    background = ripple(colors.draftSurface(), 12)
     fun line(value: String, lines: Int, secondary: Boolean = false) {
         item(label(value, if (secondary) 14f else 16f, if (secondary) colors.muted else colors.ink).apply {
             if (!secondary && heading.isNotEmpty()) typeface = android.graphics.Typeface.DEFAULT_BOLD
@@ -225,8 +225,7 @@ private fun ScrollView.reveal(row: View) {
 }
 
 internal fun Context.savedTextPanel(tray: SavedTextTray, history: RecentClips, live: () -> Boolean,
-    reveal: String? = null, edit: ((List<Snippet>, Snippet, Boolean) -> Unit)? = null,
-    manage: (String?) -> Unit) {
+    reveal: String? = null, edit: (List<Snippet>, Snippet, Boolean) -> Unit) {
     val store = tray.store
     fun error(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
     var expanded = false
@@ -317,7 +316,7 @@ internal fun Context.savedTextPanel(tray: SavedTextTray, history: RecentClips, l
             }
             if (recent != null) {
                 tray.historyChanged = { if (recent !in history.snapshot()) show() }
-                if (edit != null && item.valid && items.size < SavedText.LIMIT) {
+                if (item.valid && items.size < SavedText.LIMIT) {
                     option("Edit and save", R.drawable.ic_edit) {
                         if (recent in history.snapshot()) edit(items, item, true) else show()
                     }
@@ -332,7 +331,7 @@ internal fun Context.savedTextPanel(tray: SavedTextTray, history: RecentClips, l
                 option(if (item.pinned) "Unpin" else "Pin", R.drawable.ic_pin) {
                     save(items.map { if (it == item) item.copy(pinned = !item.pinned) else it }, reveal = item.id)
                 }
-                option("Edit", R.drawable.ic_edit) { if (edit != null) edit(items, item, false) else manage(item.id) }
+                option("Edit", R.drawable.ic_edit) { edit(items, item, false) }
                 option("Delete", R.drawable.ic_trash, "Delete saved text") {
                     page(true)
                     tray.message("Delete saved text?")
@@ -366,7 +365,7 @@ internal fun Context.savedTextPanel(tray: SavedTextTray, history: RecentClips, l
                     page(true)
                     tray.message(text)
                     button("Cancel") { show(previous) }
-                    if (edit != null) button("Edit") { edit(items, Snippet(text), true) }
+                    button("Edit") { edit(items, Snippet(text), true) }
                     button("Save", true) {
                         val added = Snippet(text)
                         save(items + added, added)
@@ -374,10 +373,9 @@ internal fun Context.savedTextPanel(tray: SavedTextTray, history: RecentClips, l
                 }
             }
         }
-        if (edit != null && items.size < SavedText.LIMIT) {
+        if (items.size < SavedText.LIMIT) {
             headerAction(R.drawable.ic_add, "Add text") { edit(items, Snippet(""), true) }
         }
-        headerAction(R.drawable.ic_edit, "Manage saved text") { manage(null) }
         val recent = history.snapshot()
         fun card(view: View) = tray.gridItem(view, 8, minCellHeight = if (tabletWindow) 72 else 48,
             pairedWidth = 320, firstSpacing = 0)

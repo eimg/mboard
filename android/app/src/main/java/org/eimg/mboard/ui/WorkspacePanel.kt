@@ -463,7 +463,7 @@ internal class WorkspacePanel(
         row = Row.EDIT
     }
 
-    private val previewLimit get() = if (online) ReadingLimit.PRO else ReadingLimit.KEYBOARD
+    val previewLimit get() = if (online) ReadingLimit.PRO else ReadingLimit.KEYBOARD
 
     private fun fits(text: String) = try {
         previewLimit.validate(text)
@@ -625,11 +625,16 @@ internal class WorkspacePanel(
     var editText: ((String, (String?) -> Unit) -> Unit)? = null
 
     fun editError(value: String): String? =
-        if (value.isEmpty() || fits(value)) null else previewLimit.message
+        when {
+            value.isEmpty() || fits(value) -> null
+            value.isBlank() -> "Enter text or clear the preview."
+            else -> previewLimit.message
+        }
 
     private fun editPreview() {
         val edit = editText ?: return
         if (!editable || translating || choicePage != null) return
+        editError(state.text)?.let { return render(it) }
         endPlayback()
         main.removeCallbacks(expire)
         edit(state.text) { value ->

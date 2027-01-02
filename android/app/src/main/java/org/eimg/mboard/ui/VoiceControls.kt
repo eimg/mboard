@@ -96,7 +96,7 @@ internal class FieldDraft(field: EditText) {
 }
 
 internal fun Context.privateInput(limit: Int, allowPaste: ((String) -> Boolean)? = null,
-    followCaretWhenUnfocused: Boolean = true): EditText = object : EditText(this) {
+    followCaretWhenUnfocused: Boolean = true, pasteError: (() -> Unit)? = null): EditText = object : EditText(this) {
     init {
         setTextColor(colors.ink)
         setHintTextColor(colors.placeholder())
@@ -129,7 +129,7 @@ internal fun Context.privateInput(limit: Int, allowPaste: ((String) -> Boolean)?
                 if (splitsPair(start) || splitsPair(end)) return true
                 val plain = context.explicitPaste(limit)
                 if (plain == null || text.length - (end - start) + plain.length > limit) {
-                    Toast.makeText(context, "စာသားတစ်ခုတည်းကို အတိုချုံ့၍ ကူးပြီး ပြန်စမ်းပါ။", Toast.LENGTH_SHORT).show()
+                    pasteError?.invoke() ?: Toast.makeText(context, "စာသားတစ်ခုတည်းကို အတိုချုံ့၍ ကူးပြီး ပြန်စမ်းပါ။", Toast.LENGTH_SHORT).show()
                 } else if (allowPaste == null || allowPaste(text.toString().replaceRange(start, end, plain))) {
                     text.replace(start, end, plain)
                 }
@@ -152,8 +152,8 @@ internal fun EditText.requireWholeEdits(limit: Int) {
 }
 
 internal fun Context.reviewField(prompt: String, limit: Int, allowPaste: ((String) -> Boolean)? = null,
-    followCaretWhenUnfocused: Boolean = true) =
-    privateInput(limit, allowPaste, followCaretWhenUnfocused).apply {
+    followCaretWhenUnfocused: Boolean = true, pasteError: (() -> Unit)? = null) =
+    privateInput(limit, allowPaste, followCaretWhenUnfocused, pasteError).apply {
     hint = prompt
     contentDescription = prompt
     textSize = 18f
