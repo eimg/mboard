@@ -332,6 +332,7 @@ final class WorkspacePanel: KeyboardToolPanel {
         preview.adjustsFontForContentSizeCategory = true
         preview.accessibilityIdentifier = "proPreview"
         scroll.addSubview(preview)
+        scroll.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(editVisibleText)))
         scroll.contentInsetAdjustmentBehavior = .never
         scroll.showsVerticalScrollIndicator = true
         status.font = .preferredFont(forTextStyle: .footnote)
@@ -529,6 +530,7 @@ final class WorkspacePanel: KeyboardToolPanel {
         timeout = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] timer in
             MainActor.assumeIsolated {
                 guard let self, !self.retired else { timer.invalidate(); return }
+                if self.editingPreview { return }
                 if self.online && !self.proEnabled() { self.endPro() }
                 if !self.valid { self.dismiss() }
                 else if self.voice?.active == true || self.translating || self.mode != nil || self.job != nil {
@@ -798,7 +800,7 @@ final class WorkspacePanel: KeyboardToolPanel {
         translate.configuration?.baseForegroundColor = translating ? .systemRed : .systemBlue
         updateLanguages()
         copyButton.isEnabled = speaker.isEnabled
-        more.isEnabled = idle && (inspecting || !empty || canRestore || (online && !transcript.isEmpty))
+        more.isEnabled = idle && (editPreview != nil || inspecting || !empty || canRestore || (online && !transcript.isEmpty))
         more.accessibilityLabel = inspecting ? "Back to draft" : "More"
         more.configuration?.image = UIImage(systemName: inspecting ? "arrow.uturn.backward" : "ellipsis")
         more.menu = more.isEnabled && !inspecting ? draftTools() : nil
@@ -1574,6 +1576,33 @@ extension WorkspacePanel {
     // The deployed service still uses this style name.
     private static let quickReply = "Quick Reply"
 
+    var editPreview: ((String) -> Void)?
+    private var editingPreview = false
+
+    @objc private func editVisibleText() {
+        guard let editPreview, valid, idle, !inspecting, !editingPreview, choicePage == nil else { return }
+        pasteRequest.cancel()
+        dismissApply()
+        editingPreview = true
+        editPreview(draft)
+    }
+
+    func showDraftLimit() { render("Saved Text allows up to 4,096 characters.") }
+
+    func acceptsEdit(_ value: String) -> Bool {
+        value.isEmpty || previewLimit.count(value) != nil
+    }
+
+    func resumeEditing(_ value: String?) {
+        editingPreview = false
+        guard valid else { dismiss(); return }
+        if let value, !value.utf8.elementsEqual(draft.utf8) {
+            updateDraft(value, preserveLanguage: true)
+            pasted = source == nil && !value.isEmpty
+        }
+        render()
+    }
+
     private func draftTools() -> UIMenu {
         func item(_ title: String, _ id: String, _ icon: String, _ attributes: UIMenuElement.Attributes = [],
                   action: @escaping (WorkspacePanel) -> Void) -> UIAction {
@@ -1585,6 +1614,11 @@ extension WorkspacePanel {
             }
         }
         var groups: [UIMenu] = []
+        if editPreview != nil {
+            groups.append(UIMenu(options: .displayInline, children: [
+                item("Edit preview", "workspaceEdit", "keyboard") { $0.editVisibleText() }
+            ]))
+        }
         if online && draft.contains(where: { !$0.isWhitespace }) {
             groups.append(UIMenu(options: .displayInline, children: [
                 item(ToolbarAction.suggestReplies.details.title, "quickReply", "arrowshape.turn.up.left") { $0.run("style", style: Self.quickReply) }

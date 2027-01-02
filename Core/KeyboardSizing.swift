@@ -12,6 +12,14 @@ struct KeyboardSizing {
     static let compactEmojiSearchResultsHeight: CGFloat = 92
     static let emojiSearchResultsHeight: CGFloat = 140
 
+    // Spend spare space on the editor first. Compact windows keep both targets
+    // reachable by sharing a row between the title and body.
+    static func draftHeight(available: CGFloat, keys: CGFloat, pad: Bool, saved: Bool, compact: Bool) -> CGFloat {
+        let budget = available * (pad ? 0.55 : compact ? 0.70 : 0.60) - keys
+        let minimum: CGFloat = saved && !compact ? 140 : 96
+        return min(saved ? 200 : 160, max(minimum, budget))
+    }
+
     struct LetterRows {
         let count: CGFloat // Rows above Space, including digits when enabled.
         let gap: CGFloat

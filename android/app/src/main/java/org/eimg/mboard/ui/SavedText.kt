@@ -224,6 +224,7 @@ private fun ScrollView.reveal(row: View) {
 }
 
 internal fun Context.savedTextPanel(tray: SavedTextTray, history: RecentClips, live: () -> Boolean,
+    reveal: String? = null, edit: ((List<Snippet>, Snippet, Boolean) -> Unit)? = null,
     manage: (String?) -> Unit) {
     val store = tray.store
     fun error(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
@@ -314,6 +315,11 @@ internal fun Context.savedTextPanel(tray: SavedTextTray, history: RecentClips, l
             }
             if (recent != null) {
                 tray.historyChanged = { if (recent !in history.snapshot()) show() }
+                if (edit != null && item.valid && items.size < SavedText.LIMIT) {
+                    option("Edit and save", R.drawable.ic_edit) {
+                        if (recent in history.snapshot()) edit(items, item, true) else show()
+                    }
+                }
                 option("Save", R.drawable.ic_saved_text) {
                     if (recent in history.snapshot()) save(items + item, item) else show()
                 }
@@ -324,7 +330,7 @@ internal fun Context.savedTextPanel(tray: SavedTextTray, history: RecentClips, l
                 option(if (item.pinned) "Unpin" else "Pin", R.drawable.ic_pin) {
                     save(items.map { if (it == item) item.copy(pinned = !item.pinned) else it }, reveal = item.id)
                 }
-                option("Edit", R.drawable.ic_edit) { manage(item.id) }
+                option("Edit", R.drawable.ic_edit) { if (edit != null) edit(items, item, false) else manage(item.id) }
                 option("Delete", R.drawable.ic_trash, "Delete saved text") {
                     page(true)
                     tray.message("Delete saved text?")
@@ -358,12 +364,16 @@ internal fun Context.savedTextPanel(tray: SavedTextTray, history: RecentClips, l
                     page(true)
                     tray.message(text)
                     button("Cancel") { show(previous) }
+                    if (edit != null) button("Edit") { edit(items, Snippet(text), true) }
                     button("Save", true) {
                         val added = Snippet(text)
                         save(items + added, added)
                     }
                 }
             }
+        }
+        if (edit != null && items.size < SavedText.LIMIT) {
+            headerAction(R.drawable.ic_add, "Add text") { edit(items, Snippet(""), true) }
         }
         headerAction(R.drawable.ic_edit, "Manage saved text") { manage(null) }
         val recent = history.snapshot()
@@ -403,7 +413,7 @@ internal fun Context.savedTextPanel(tray: SavedTextTray, history: RecentClips, l
         }
         if (items.isEmpty() && recent.isEmpty()) {
             val pasteHint = "ကူးထားသောစာကို သိမ်းရန် အပေါ်က ကလစ်ဘုတ်ပုံကို နှိပ်ပါ။"
-            val manageHint = "စာအသစ်ရေးရန် ခဲတံပုံကို နှိပ်ပါ။"
+            val manageHint = "စာအသစ်ရေးရန် + ကို နှိပ်ပါ။"
             if (tabletWindow) {
                 tray.scroll.isFillViewport = true
                 tray.body.gravity = android.view.Gravity.CENTER
@@ -423,7 +433,7 @@ internal fun Context.savedTextPanel(tray: SavedTextTray, history: RecentClips, l
             }, 12)
         }
     }
-    show()
+    show(revealId = reveal)
 }
 
 class SavedTextActivity : MBoardActivity() {

@@ -878,20 +878,49 @@ final class DirectTranslationTests: XCTestCase {
         XCTAssertEqual(results, ["sample"])
     }
 
-    func testSavedTextDraftPreservesWhitespaceAndComposesAtTheCaret() {
-        var draft = SavedTextDraft("  👋🏽\n  ")
+    @MainActor func testSavedTextDraftPreservesWhitespaceAndComposesAtTheCaret() {
+        let draft = InlineDocument("  👋🏽\n  ", limit: 4096)
+        let host = ProxyEditHost(proxy: draft)
+        var composer = BurmeseHostEditor()
         draft.move(to: 3) // Inside a surrogate pair.
         XCTAssertEqual(draft.caret, draft.text.utf16.count)
         draft.move(to: 2)
-        draft.type("ေ", burmese: true)
-        draft.type("က", burmese: true)
+        composer.type("ေ", in: host)
+        composer.type("က", in: host)
+        XCTAssertTrue(composer.finish(in: host))
         XCTAssertEqual(draft.text, "  ကေ👋🏽\n  ")
-        draft.type("!", burmese: false)
+        draft.insertText("!")
         draft.deleteBackward()
         XCTAssertEqual(draft.text, "  ကေ👋🏽\n  ")
         draft.move(to: draft.caret + "👋🏽".utf16.count)
         draft.deleteBackward()
         XCTAssertEqual(draft.text, "  ကေ\n  ")
+        let title = InlineDocument("abc", limit: 4)
+        XCTAssertNotEqual(title.documentIdentifier, draft.documentIdentifier)
+        title.insertText("👋🏽")
+        XCTAssertEqual(title.text, "abc")
+        title.insertText("d")
+        XCTAssertEqual(title.text, "abcd")
+    }
+
+    @MainActor func testWorkspaceManualEditReturnsToReviewWithUndo() throws {
+        let panel = WorkspacePanel(online: false, fullAccess: false, microphone: false, canInsert: true,
+                                   proEnabled: { false }, current: { true }, close: {})
+        defer { panel.retire() }
+        var opened: String?
+        panel.editPreview = { opened = $0 }
+        panel.insertText = { _ in XCTFail("Editing the preview must not insert text") }
+        panel.begin(nil)
+        let more = try XCTUnwrap(descendants(panel).first { $0.accessibilityIdentifier == "workspaceMore" } as? UIButton)
+        let edit = try XCTUnwrap(more.menu?.children.compactMap { $0 as? UIMenu }
+            .flatMap { $0.children }.compactMap { $0 as? UIAction }.first { $0.identifier.rawValue == "workspaceEdit" })
+        more.sendAction(edit)
+        XCTAssertEqual(opened, "")
+        panel.resumeEditing("မင်္ဂလာပါ")
+        let undo = try XCTUnwrap(descendants(panel).first { $0.accessibilityIdentifier == "workspaceUndo" } as? UIButton)
+        XCTAssertTrue(undo.isEnabled)
+        undo.sendActions(for: .touchUpInside)
+        XCTAssertFalse(undo.isEnabled)
     }
 
     @MainActor func testSavedTextPasteRequiresReviewAndExplicitSave() async throws {

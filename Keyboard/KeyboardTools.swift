@@ -292,215 +292,259 @@ final class SizePanel: KeyboardToolPanel, UIGestureRecognizerDelegate {
     required init?(coder: NSCoder) { fatalError("Programmatic view") }
 }
 
-/// Local keyboard edits must never be routed through the host document.
-struct SavedTextDraft {
-    private var left: String
-    private var composition = BurmeseComposition()
-    private var right = ""
-    var text: String { left + composition.text + right }
-    var caret: Int { left.utf16.count + composition.text.utf16.count }
-
-    init(_ text: String) { left = text }
-
-    mutating func move(to offset: Int) {
-        let value = text
-        guard (0...value.utf16.count).contains(offset),
-              let position = String.Index(utf16Offset: offset, in: value).samePosition(in: value) else { return }
-        left = String(value[..<position])
-        right = String(value[position...])
-        composition = BurmeseComposition()
+extension HostContext {
+    // UIKit can return nil while connecting or tearing down the extension,
+    // although the SDK imports the getter as a nonoptional Swift UUID.
+    static func identifier(_ proxy: UITextDocumentProxy) -> UUID? {
+        (proxy as? NSObject)?.value(forKey: #keyPath(UITextDocumentProxy.documentIdentifier)) as? UUID
     }
 
-    mutating func type(_ key: String, burmese: Bool) {
-        let compose = burmese && BurmeseComposition.canCompose(key)
-        if !compose || composition.startsNewSegment(key) {
-            left += composition.text
-            composition = BurmeseComposition()
-        }
-        if compose {
-            if composition.isEmpty { composition = BurmeseComposition(precedingText: left) }
-            composition.append(key)
-        } else {
-            left += key
-        }
-    }
-
-    mutating func deleteBackward() {
-        if !composition.isEmpty { composition.backspace() }
-        else if !left.isEmpty { left.removeLast() }
+    init(_ proxy: UITextDocumentProxy) {
+        document = Self.identifier(proxy)
+        before = proxy.documentContextBeforeInput
+        after = proxy.documentContextAfterInput
+        selection = proxy.selectedText
     }
 }
 
-/// A keyboard extension can't ask iOS for another keyboard. Keep the draft and
-/// its caret local, without ever making the host field part of the edit.
-private final class SavedTextKeyboardEditor: UIView {
-    let fields = UISegmentedControl(items: ["Text", "Title"])
-    private let original: SavedText
-    private var drafts: [SavedTextDraft]
-    private var field: Int { fields.selectedSegmentIndex }
-    private let preview = UITextView()
-    private let caret = UIView()
-    private let keys = UIStackView()
-    private var language = Language.burmese
-    private var shifted = false
-    private var symbols = false
+@MainActor
+struct ProxyEditHost: BurmeseEditHost {
+    let proxy: UITextDocumentProxy
+    var context: HostContext { HostContext(proxy) }
+    var hasText: Bool { proxy.hasText }
+    func insert(_ text: String) { proxy.insertText(text) }
+    func mark(_ text: String) {
+        proxy.setMarkedText(text, selectedRange: NSRange(location: text.utf16.count, length: 0))
+    }
+    func moveCaret(byUTF16 offset: Int) { proxy.adjustTextPosition(byCharacterOffset: offset) }
+    func unmark() { proxy.unmarkText() }
+    func deleteBackward() { proxy.deleteBackward() }
+}
 
-    var item: SavedText {
-        var result = original
-        result.text = drafts[0].text
-        result.title = drafts[1].text
-        return result
+/// A local document with its own identity for composition, Undo and speech anchors.
+/// Never make a text view first responder inside an input extension.
+@MainActor
+final class InlineDocument: NSObject, UITextDocumentProxy {
+    let documentIdentifier = UUID()
+    var documentInputMode: UITextInputMode? { nil }
+    var selectedText: String? { nil }
+    var documentContextBeforeInput: String? { left + mark }
+    var documentContextAfterInput: String? { right }
+    var hasText: Bool { !left.isEmpty || !mark.isEmpty || !right.isEmpty }
+    var text: String { left + mark + right }
+    var caret: Int { left.utf16.count + mark.utf16.count }
+    var changed: (() -> Void)?
+    var rejected: (() -> Void)?
+    var returnKeyType: UIReturnKeyType = .default
+    private var left: String
+    private var mark = ""
+    private var right = ""
+    private let limit: Int
+
+    init(_ text: String, limit: Int) {
+        left = text
+        self.limit = limit
+        super.init()
     }
 
-    init(_ item: SavedText) {
-        original = item
-        drafts = [SavedTextDraft(item.text), SavedTextDraft(item.title)]
-        super.init(frame: .zero)
-        fields.selectedSegmentIndex = 0
-        fields.addAction(UIAction { [weak self] _ in self?.refresh() }, for: .valueChanged)
-        preview.isEditable = false
-        preview.isSelectable = false
-        preview.backgroundColor = .secondarySystemBackground
-        preview.layer.cornerRadius = 10
-        preview.accessibilityIdentifier = "savedDraft"
-        preview.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(position(_:))))
-        caret.backgroundColor = .systemBlue
-        preview.addSubview(caret)
-        keys.axis = .vertical
-        keys.distribution = .fillEqually
-        keys.spacing = 3
-        for part in [preview, keys] as [UIView] {
-            addSubview(part)
-            part.translatesAutoresizingMaskIntoConstraints = false
-            part.leadingAnchor.constraint(equalTo: leadingAnchor).isActive = true
-            part.trailingAnchor.constraint(equalTo: trailingAnchor).isActive = true
+    func replaceAll(_ text: String) {
+        guard text.utf16.count <= limit, !text.utf8.contains(0) else { return }
+        left = text
+        mark = ""
+        right = ""
+        changed?()
+    }
+
+    func insertText(_ text: String) {
+        guard accepts(text) else { return }
+        mark = ""
+        left += text
+        changed?()
+    }
+
+    private func accepts(_ value: String) -> Bool {
+        guard !value.utf8.contains(0), left.utf16.count + value.utf16.count + right.utf16.count <= limit else {
+            rejected?()
+            return false
         }
-        NSLayoutConstraint.activate([
-            preview.topAnchor.constraint(equalTo: topAnchor),
-            preview.heightAnchor.constraint(equalTo: heightAnchor, multiplier: 0.27),
-            keys.topAnchor.constraint(equalTo: preview.bottomAnchor, constant: 5),
-            keys.bottomAnchor.constraint(equalTo: bottomAnchor)
-        ])
-        buildKeys()
+        return true
+    }
+
+    func setMarkedText(_ markedText: String, selectedRange: NSRange) {
+        // BurmeseHostEditor always places the caret at the end of the mark.
+        guard selectedRange == NSRange(location: markedText.utf16.count, length: 0),
+              accepts(markedText) else { return }
+        mark = markedText
+        changed?()
+    }
+
+    func unmarkText() {
+        left += mark
+        mark = ""
+    }
+
+    func deleteBackward() {
+        if !mark.isEmpty { mark.removeLast() }
+        else if !left.isEmpty { left.removeLast() }
+        changed?()
+    }
+
+    func adjustTextPosition(byCharacterOffset offset: Int) {
+        move(to: caret + offset)
+    }
+
+    func move(to offset: Int) {
+        let value = text
+        guard (0...value.utf16.count).contains(offset),
+              let index = String.Index(utf16Offset: offset, in: value).samePosition(in: value) else { return }
+        left = String(value[..<index])
+        right = String(value[index...])
+        mark = ""
+        changed?()
+    }
+}
+
+final class InlineDraftView: UIStackView {
+    let title: InlineDocument
+    let body: InlineDocument
+    var document: InlineDocument
+    let saved: Bool
+    private let fields = UIStackView()
+    private var titleHeight: NSLayoutConstraint!
+    private let titleView = UITextView()
+    private let bodyView = UITextView()
+    private let caret = UIView()
+    private let toggle = UIButton(type: .system)
+    private let heading = UILabel()
+    private let caption: String
+    var focus: ((InlineDocument, Int?) -> Void)?
+    var toggleKeys: (() -> Void)?
+    var finish: ((Bool) -> Void)?
+    var typing = true { didSet { refresh() } }
+
+    init(text: String, name: String?, caption: String) {
+        self.caption = caption
+        saved = name != nil
+        title = InlineDocument(name ?? "", limit: 80)
+        let draft = InlineDocument(text, limit: name == nil ? 262144 : 4096)
+        body = draft
+        document = draft
+        super.init(frame: .zero)
+        title.returnKeyType = .next
+        axis = .vertical
+        spacing = 4
+        isLayoutMarginsRelativeArrangement = true
+        directionalLayoutMargins = .init(top: 0, leading: 10, bottom: 4, trailing: 10)
+        let header = UIStackView()
+        func button(_ name: String, _ icon: String, _ action: @escaping (InlineDraftView) -> Void) {
+            let control = UIButton(type: .system)
+            control.accessibilityLabel = name
+            control.setImage(UIImage(systemName: icon), for: .normal)
+            control.addAction(UIAction { [weak self] _ in
+                if let self { action(self) }
+            }, for: .touchUpInside)
+            header.addArrangedSubview(control)
+            control.widthAnchor.constraint(equalToConstant: 44).isActive = true
+        }
+        button("Cancel", "xmark") { $0.finish?(false) }
+        heading.text = caption
+        heading.textAlignment = .center
+        heading.font = .preferredFont(forTextStyle: .headline)
+        heading.adjustsFontForContentSizeCategory = true
+        heading.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        header.addArrangedSubview(heading)
+        toggle.addAction(UIAction { [weak self] _ in self?.toggleKeys?() }, for: .touchUpInside)
+        header.addArrangedSubview(toggle)
+        toggle.widthAnchor.constraint(equalToConstant: 44).isActive = true
+        button(saved ? "Save" : "Apply", "checkmark") { $0.finish?(true) }
+        header.alignment = .fill
+        header.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        addArrangedSubview(header)
+        fields.axis = .vertical
+        fields.spacing = 4
+        if saved {
+            fields.addArrangedSubview(titleView)
+            titleHeight = titleView.heightAnchor.constraint(equalToConstant: 42)
+            titleHeight.isActive = true
+        }
+        fields.addArrangedSubview(bodyView)
+        addArrangedSubview(fields)
+        for field in [titleView, bodyView] {
+            field.isEditable = false
+            field.isSelectable = false
+            field.layer.cornerRadius = 10
+            field.backgroundColor = .secondarySystemBackground
+            field.accessibilityIdentifier = field === titleView ? "savedDraftTitle" : saved ? "savedDraft" : "workspaceDraft"
+            field.accessibilityLabel = field === titleView ? "Title (optional)" : "Text"
+            field.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(position(_:))))
+        }
+        caret.backgroundColor = .systemBlue
+        title.changed = { [weak self] in self?.refresh() }
+        title.rejected = { [weak self] in self?.warn("Title limit reached") }
+        body.rejected = { [weak self] in self?.warn("Text limit reached") }
+        body.changed = title.changed
         refresh()
     }
 
-    required init?(coder: NSCoder) { fatalError("Programmatic view") }
+    required init(coder: NSCoder) { fatalError("Programmatic view") }
 
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        showCaret()
+    @objc private func position(_ gesture: UITapGestureRecognizer) {
+        guard let view = gesture.view as? UITextView else { return }
+        let target = view === titleView ? title : body
+        let point = view.closestPosition(to: gesture.location(in: view))
+        focus?(target, point.map { view.offset(from: view.beginningOfDocument, to: $0) })
     }
 
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
-        if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
-            refresh()
-        }
+        if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory { refresh() }
     }
 
-    private func showCaret() {
-        guard preview.bounds.width > 0, preview.bounds.height > 0,
-              let point = preview.position(from: preview.beginningOfDocument, offset: drafts[field].caret) else { return }
-        let rect = preview.caretRect(for: point)
-        caret.frame = CGRect(x: rect.minX, y: rect.minY, width: 2, height: rect.height)
-        preview.scrollRectToVisible(caret.frame.insetBy(dx: -2, dy: -4), animated: false)
+    func compactFields(_ compact: Bool) {
+        guard saved, compact != (fields.axis == .horizontal) else { return }
+        titleHeight.isActive = !compact
+        fields.axis = compact ? .horizontal : .vertical
+        fields.distribution = compact ? .fillEqually : .fill
     }
 
-    @objc private func position(_ gesture: UITapGestureRecognizer) {
-        guard let point = preview.closestPosition(to: gesture.location(in: preview)) else { return }
-        drafts[field].move(to: preview.offset(from: preview.beginningOfDocument, to: point))
-        showCaret()
+    func warn(_ message: String) {
+        heading.text = message
+        UIAccessibility.post(notification: .announcement, argument: message)
     }
 
-    private func refresh() {
+    func refresh() {
+        heading.text = caption
         let font = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traitCollection)
-        preview.attributedText = NSAttributedString(string: drafts[field].text, attributes: [
-            .font: font, .foregroundColor: UIColor.label,
-            .paragraphStyle: MyanmarTypography.paragraph(font, alignment: .natural)
-        ])
-        preview.accessibilityLabel = field == 0 ? "Text" : "Title"
-        preview.accessibilityValue = drafts[field].text
-        showCaret()
+        for (view, value) in [(titleView, title), (bodyView, body)] {
+            let active = document === value
+            let hint = !value.hasText && !active
+            let string = hint ? view.accessibilityLabel ?? "" : value.text
+            if view.attributedText?.string.utf8.elementsEqual(string.utf8) != true ||
+                view.font != font || view.textColor != (hint ? UIColor.placeholderText : UIColor.label) {
+                view.attributedText = NSAttributedString(string: string, attributes: [
+                    .font: font, .foregroundColor: hint ? UIColor.placeholderText : UIColor.label,
+                    .paragraphStyle: MyanmarTypography.paragraph(font, alignment: .natural)
+                ])
+            }
+            view.accessibilityValue = value.text
+            view.layer.borderWidth = active && typing ? 1 : 0
+            view.layer.borderColor = tintColor.cgColor
+            if active && caret.superview !== view { view.addSubview(caret) }
+        }
+        caret.isHidden = !typing
+        toggle.accessibilityLabel = typing ? "Hide typing keys" : "Show typing keys"
+        toggle.setImage(UIImage(systemName: typing ? "keyboard.chevron.compact.down" : "keyboard"), for: .normal)
+        setNeedsLayout()
     }
 
-    private func type(_ value: String) {
-        var next = drafts[field]
-        next.type(value, burmese: language == .burmese && !symbols)
-        guard next.text.utf16.count <= (field == 0 ? 4096 : 80) else {
-            UIAccessibility.post(notification: .announcement, argument: "Character limit reached")
-            return
-        }
-        drafts[field] = next
-        if shifted && !symbols { shifted = false; buildKeys() }
-        refresh()
-    }
-
-    private func buildKeys() {
-        keys.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        func row() -> UIStackView {
-            let row = UIStackView()
-            row.spacing = 2
-            row.distribution = .fillEqually
-            keys.addArrangedSubview(row)
-            return row
-        }
-        func key(_ row: UIStackView, _ name: String, icon: String? = nil,
-                 perform: @escaping (SavedTextKeyboardEditor) -> Void) {
-            let button = UIButton(type: .system)
-            button.backgroundColor = .secondarySystemBackground
-            button.layer.cornerRadius = 5
-            button.tintColor = .label
-            button.accessibilityLabel = name
-            if let icon { button.setImage(UIImage(systemName: icon), for: .normal) }
-            else {
-                button.setTitle(LetterKey.label(for: name), for: .normal)
-                button.setTitleColor(.label, for: .normal)
-                button.titleLabel?.font = .systemFont(ofSize: 17)
-                button.titleLabel?.adjustsFontSizeToFitWidth = true
-                button.titleLabel?.minimumScaleFactor = 0.55
-            }
-            button.addAction(UIAction { [weak self] _ in
-                if let self { perform(self) }
-            }, for: .touchUpInside)
-            row.addArrangedSubview(button)
-        }
-        let letters = symbols ? KeyboardLayout.symbols(language, second: shifted)
-            : KeyboardLayout.letters(language, shift: shifted)
-        for (index, group) in letters.enumerated() {
-            let line = row()
-            let last = index == letters.count - 1
-            if last {
-                key(line, "Shift", icon: shifted ? "shift.fill" : "shift") {
-                    $0.shifted.toggle()
-                    $0.buildKeys()
-                }
-            }
-            for letter in group { key(line, letter.text) { $0.type(letter.text) } }
-            if last {
-                key(line, "Delete", icon: "delete.left") { editor in
-                    editor.drafts[editor.field].deleteBackward()
-                    editor.refresh()
-                }
-            }
-        }
-        let bottom = row()
-        key(bottom, language == .burmese ? "ABC" : "ကခဂ") {
-            $0.language = $0.language == .burmese ? .english : .burmese
-            $0.symbols = false
-            $0.shifted = false
-            $0.buildKeys()
-        }
-        key(bottom, symbols ? "abc" : "123") {
-            $0.symbols.toggle()
-            $0.shifted = false
-            $0.buildKeys()
-        }
-        for value in language == .burmese ? ["၊", "။"] : [",", "."] {
-            key(bottom, value) { $0.type(value) }
-        }
-        key(bottom, "Space", icon: "space") { $0.type(" ") }
-        key(bottom, "Return", icon: "return") { $0.type("\n") }
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let view = document === title ? titleView : bodyView
+        guard typing, !view.isDragging, !view.isDecelerating, view.bounds.width > 0,
+              let point = view.position(from: view.beginningOfDocument, offset: document.caret) else { return }
+        let rect = view.caretRect(for: point)
+        caret.frame = CGRect(x: rect.minX, y: rect.minY, width: 2, height: rect.height)
+        view.scrollRectToVisible(caret.frame.insetBy(dx: -2, dy: -4), animated: false)
     }
 }
 
@@ -522,7 +566,9 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
     private let pasteButton = UIButton(type: .system)
     private let editButton = UIButton(type: .system)
     private var managing = false
-    private var editor: SavedTextKeyboardEditor?
+    var startEdit: ((SavedText, Bool) -> Void)?
+    private let addButton = UIButton(type: .system)
+    private let libraryActions = UIStackView()
     // A menu or button can outlive the preview that created it.
     private var previewID: UUID?
     private var reviewing: Bool { previewID != nil }
@@ -533,11 +579,12 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
 
     private func updateHeader() {
         let showUndo = !reviewing && !managing && undoID != nil
-        heading.isHidden = showUndo || editor != nil
+        heading.isHidden = showUndo
         undoButton.isHidden = !showUndo
-        editButton.isHidden = !writable || (reviewing && editor == nil) || items.isEmpty
-        editButton.setTitle(editor != nil ? "Save" : managing ? "Done" : "Edit", for: .normal)
-        pasteButton.isHidden = !writable || reviewing || managing
+        editButton.isHidden = !writable || reviewing || items.isEmpty
+        editButton.setTitle(managing ? "Done" : "Edit", for: .normal)
+        libraryActions.isHidden = !writable || reviewing || managing
+        addButton.isEnabled = items.count < SavedTextStore.limit
         if !reviewing { heading.text = managing ? "Choose an item" : "Saved Text" }
     }
 
@@ -581,6 +628,16 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
             editButton.titleLabel?.adjustsFontSizeToFitWidth = true
             editButton.accessibilityIdentifier = "savedTextEdit"
             editButton.addAction(UIAction { [weak self] _ in self?.editTapped() }, for: .touchUpInside)
+            libraryActions.spacing = 8
+            libraryActions.addArrangedSubview(pasteButton)
+            libraryActions.addArrangedSubview(addButton)
+            addButton.setImage(UIImage(systemName: "plus"), for: .normal)
+            addButton.accessibilityLabel = "Add text"
+            addButton.widthAnchor.constraint(equalToConstant: 48).isActive = true
+            addButton.addAction(UIAction { [weak self] _ in
+                guard let self, current(), !reviewing, !managing, items.count < SavedTextStore.limit else { return }
+                edit(SavedText(), adding: true)
+            }, for: .touchUpInside)
             var style = UIButton.Configuration.tinted()
             style.title = "Paste to Save"
             style.image = UIImage(systemName: "doc.on.clipboard")
@@ -622,8 +679,6 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
     private func setPage(review: Bool) {
         pasteRequest.cancel()
         previewID = review ? UUID() : nil
-        editor?.fields.removeFromSuperview()
-        editor = nil
         if review && managing { managing = false; table.reloadData() }
         updateHeader()
         if review { heading.text = "Preview" }
@@ -673,11 +728,13 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
         }
         if items.isEmpty { managing = false }
         updateHeader()
-        if writable { content.addArrangedSubview(pasteButton) }
+        if writable {
+            content.addArrangedSubview(libraryActions)
+        }
         if items.isEmpty {
             let message = writable ? """
                 စာတိုများကို မှတ်သားထားရန်အတွက်
-                Paste to Save ကို နှိပ်ပါ၊ သို့မဟုတ်
+                + သို့မဟုတ် Paste to Save ကို နှိပ်ပါ။
                 MBoard → Saved\u{00A0}Text တွင်\u{00A0}စီမံပါ။
                 """ : """
                 စာတိုများကို မှတ်သားထားရန်အတွက်
@@ -958,11 +1015,7 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
 
     private func editTapped() {
         guard current(), writable else { return }
-        if let editor {
-            let updated = editor.item
-            guard updated.valid else { return message("Enter text (up to 4,096) and a title of up to 80 characters.") }
-            save(items.map { $0.id == updated.id ? updated : $0 }, from: previewID, reveal: updated.id)
-        } else if !reviewing {
+        if !reviewing {
             pasteRequest.cancel()
             managing.toggle()
             updateHeader()
@@ -970,22 +1023,20 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
         }
     }
 
-    private func edit(_ item: SavedText) {
+    private func edit(_ item: SavedText, adding: Bool = false) {
+        guard current(), writable, let startEdit else { return }
         setPage(review: true)
-        let editor = SavedTextKeyboardEditor(item)
-        self.editor = editor
-        content.addArrangedSubview(editor)
-        let fields = editor.fields
-        fields.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(fields)
-        NSLayoutConstraint.activate([
-            fields.leadingAnchor.constraint(equalTo: heading.leadingAnchor),
-            fields.trailingAnchor.constraint(equalTo: heading.trailingAnchor),
-            fields.centerYAnchor.constraint(equalTo: heading.centerYAnchor)
-        ])
-        leading.accessibilityLabel = "Cancel"
-        updateHeader()
+        startEdit(item, adding)
     }
+
+    // Keep the original snapshot until Save, even if another client edits the library.
+    func commit(_ item: SavedText, adding: Bool) -> Bool {
+        let next = adding ? items + [item] : items.map { $0.id == item.id ? item : $0 }
+        do { try store.save(next, replacing: items); return true }
+        catch { return false }
+    }
+
+    func endEditingItem(_ id: UUID?) { showLibrary(reveal: id) }
 
     override func paste(itemProviders: [NSItemProvider]) {
         guard writable, current(), !reviewing, !managing else { return }
@@ -1012,7 +1063,7 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
         let actions = UIStackView()
         actions.spacing = 12
         actions.distribution = .fillEqually
-        content.addArrangedSubview(KeyboardPanelLayout.actionRow(actions, maximum: adding ? 240 : 480))
+        content.addArrangedSubview(KeyboardPanelLayout.actionRow(actions, maximum: 480))
         func action(_ title: String, destructive: Bool = false, perform: @escaping () -> Void) -> UIButton {
             let button = TranslationButton.make(title, identifier: title, style: .action(destructive: destructive))
             button.addAction(UIAction { _ in perform() }, for: .touchUpInside)
@@ -1032,6 +1083,12 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
                 save(items.filter { $0.id != item.id }, from: previewID)
             }
         } else if adding {
+            if startEdit != nil {
+                _ = action("Edit") { [weak self] in
+                    guard let self, self.previewID == previewID else { return }
+                    edit(item, adding: true)
+                }
+            }
             _ = action("Save") { [weak self] in
                 guard let self else { return }
                 save(items + [item], from: previewID, reveal: item.id)

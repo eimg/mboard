@@ -28,6 +28,18 @@ final class KeyboardToolsTests: XCTestCase {
         XCTAssertEqual(scale[.englishLabels], 150)
     }
 
+    func testInlineDraftUsesSpareHeightAndCompactsTheFields() {
+        func height(_ available: CGFloat, keys: CGFloat, saved: Bool = true, pad: Bool = false) -> CGFloat {
+            KeyboardSizing.draftHeight(available: available, keys: keys, pad: pad,
+                                       saved: saved, compact: available < 480)
+        }
+        XCTAssertEqual(height(852, keys: 285), 200)
+        XCTAssertEqual(height(780, keys: 285), 183, accuracy: 0.1)
+        XCTAssertEqual(height(390, keys: 190), 96)
+        XCTAssertEqual(height(852, keys: 285, saved: false), 160)
+        XCTAssertEqual(height(1000, keys: 380, pad: true), 170, accuracy: 0.1)
+    }
+
     func testCustomHeightReservesEmojiAndHostSpace() {
         for language in [Language.burmese, .english] {
             for numbers in [false, true] {

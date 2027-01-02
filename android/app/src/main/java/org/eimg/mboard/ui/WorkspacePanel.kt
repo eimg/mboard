@@ -150,6 +150,7 @@ internal class WorkspacePanel(
     private var previewHint = true
     private var fittedViewport: Pair<Int, Int>? = null
     private val preview = context.label("", 18f).apply {
+        setOnClickListener { editPreview() }
         gravity = Gravity.CENTER
         setLineSpacing(context.dp(2).toFloat(), 1f)
     }
@@ -621,10 +622,32 @@ internal class WorkspacePanel(
         if (!source) translate()
     }
 
+    var editText: ((String, (String?) -> Unit) -> Unit)? = null
+
+    fun editError(value: String): String? =
+        if (value.isEmpty() || fits(value)) null else previewLimit.message
+
+    private fun editPreview() {
+        val edit = editText ?: return
+        if (!editable || translating || choicePage != null) return
+        endPlayback()
+        main.removeCallbacks(expire)
+        edit(state.text) { value ->
+            if (editable) {
+                if (value != null && value != state.text) {
+                    replace(state.copy(text = value, credit = false, caution = null).edited())
+                    render()
+                }
+                restartIdle()
+            }
+        }
+    }
+
     private fun openMore() {
         if (inspecting) return clearDraft()
         if (!editable) return
         menu(more, buildList {
+            if (editText != null) add(ToolMenu.Item("Edit preview", icon = R.drawable.ic_edit, run = ::editPreview))
             if (online && state.text.isNotBlank()) add(ToolMenu.Item(ToolbarAction.SUGGEST_REPLIES.title, icon = R.drawable.ic_chat) {
                 refine(QUICK_REPLY)
             })
@@ -1375,7 +1398,7 @@ internal class WorkspacePanel(
             modeArrows.alpha = if (canEdit) 1f else .38f
         }
         wand.available(canEdit && online && !empty)
-        more.available(idle && (inspecting || (canEdit && (!empty || canRestore || (online && state.transcript.isNotEmpty())))))
+        more.available(idle && (inspecting || (canEdit && (editText != null || !empty || canRestore || (online && state.transcript.isNotEmpty())))))
         more.setImageResource(if (inspecting) R.drawable.ic_back else R.drawable.ic_overflow)
         more.contentDescription = if (inspecting) "Back to draft" else "More"
 

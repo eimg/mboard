@@ -55,36 +55,6 @@ extension UITextInputTraits {
     }
 }
 
-private extension HostContext {
-    // UIKit can return nil while connecting or tearing down the extension,
-    // although the SDK imports the getter as a nonoptional Swift UUID.
-    static func identifier(_ proxy: UITextDocumentProxy) -> UUID? {
-        (proxy as? NSObject)?.value(forKey: #keyPath(UITextDocumentProxy.documentIdentifier)) as? UUID
-    }
-
-
-    init(_ proxy: UITextDocumentProxy) {
-        document = Self.identifier(proxy)
-        before = proxy.documentContextBeforeInput
-        after = proxy.documentContextAfterInput
-        selection = proxy.selectedText
-    }
-}
-
-@MainActor
-private struct ProxyEditHost: BurmeseEditHost {
-    let proxy: UITextDocumentProxy
-    var context: HostContext { HostContext(proxy) }
-    var hasText: Bool { proxy.hasText }
-    func insert(_ text: String) { proxy.insertText(text) }
-    func mark(_ text: String) {
-        proxy.setMarkedText(text, selectedRange: NSRange(location: text.utf16.count, length: 0))
-    }
-    func moveCaret(byUTF16 offset: Int) { proxy.adjustTextPosition(byCharacterOffset: offset) }
-    func unmark() { proxy.unmarkText() }
-    func deleteBackward() { proxy.deleteBackward() }
-}
-
 @MainActor
 private final class EnglishWordCompletions {
     private let checker = UITextChecker()
@@ -367,7 +337,7 @@ final class KeyboardViewController: UIInputViewController {
     private var rememberAddresses: Bool { UserDefaults.standard.object(forKey: "rememberAddresses") as? Bool ?? true }
     private var emojiSuggestions: Bool { UserDefaults.standard.object(forKey: "emojiSuggestions") as? Bool ?? true }
     private var wordLearning: Bool { UserDefaults.standard.object(forKey: "wordLearning") as? Bool ?? true }
-    private var personalize: Bool { wordLearning && !textDocumentProxy.personalContact && textDocumentProxy.permitsPersonalSuggestions }
+    private var personalize: Bool { draftSession == nil && wordLearning && !activeProxy.personalContact && activeProxy.permitsPersonalSuggestions }
     private var wordSuggestions = UserDefaults.standard.object(forKey: "wordSuggestions") as? Bool ?? true
     private var autoTextReplacement = UserDefaults.standard.bool(forKey: TextReplacements.automaticPreferenceKey)
     private var automaticReplacement = AutomaticTextReplacement()
@@ -395,7 +365,7 @@ final class KeyboardViewController: UIInputViewController {
     private static let numpadDigitsKey = "numpadMyanmarDigits"
     private var myanmarDigits = false
     private var editor = BurmeseHostEditor()
-    private var editHost: ProxyEditHost { ProxyEditHost(proxy: textDocumentProxy) }
+    private var editHost: ProxyEditHost { ProxyEditHost(proxy: activeProxy) }
     private var hapticMode = HapticMode.everyKeypress
     private var tapSound = TapSound.off
     private var tapSoundVolume = TapSoundVolume.normal
@@ -423,6 +393,196 @@ final class KeyboardViewController: UIInputViewController {
     private var paliSanskrit = false
     private var keyboardScale = KeyboardScale()
     private var sizeDraft: KeyboardScale?
+    // Keep the original panel alive but remove it from routing while the keys
+    // belong to a local document. The host proxy is only used to verify ownership.
+    @MainActor private struct DraftSession {
+        let view: InlineDraftView
+        let parent: KeyboardToolPanel
+        let host: UUID
+        let item: SavedText?
+        let adding: Bool
+        let top: NSLayoutConstraint
+        let height: NSLayoutConstraint
+        let paste = PreviewPaste()
+    }
+    private var draftSession: DraftSession?
+    private var activeProxy: UITextDocumentProxy {
+        if let draftSession { return draftSession.view.document }
+        return textDocumentProxy
+    }
+
+    private func editDraft(_ text: String, item: SavedText? = nil, adding: Bool = false) {
+        guard draftSession == nil, let parent = toolPanel, let host = toolDocument,
+              host == HostContext.identifier(textDocumentProxy) else { return }
+        let draft = InlineDraftView(text: text, name: item?.title,
+                                    caption: item == nil ? "Edit preview" : adding ? "Add text" : "Edit text")
+        resetDraftInput()
+        parent.isHidden = true
+        toolPanel = nil
+        toolDocument = nil
+        draft.translatesAutoresizingMaskIntoConstraints = false
+        board.addSubview(draft)
+        KeyboardPanelLayout.center(draft, in: board.safeAreaLayoutGuide, maximum: KeyboardPanelLayout.readingWidth)
+        let top = draft.topAnchor.constraint(equalTo: board.topAnchor)
+        let height = draft.heightAnchor.constraint(equalToConstant: 180)
+        height.priority = .defaultHigh
+        NSLayoutConstraint.activate([top, height])
+        draftSession = DraftSession(view: draft, parent: parent, host: host, item: item,
+                                    adding: adding, top: top, height: height)
+        draft.toggleKeys = { [weak self, weak draft] in
+            guard let self, let draft, draftSession?.view === draft else { return }
+            toggleDraftKeys()
+        }
+        draft.focus = { [weak self] document, offset in self?.focusDraft(document, at: offset) }
+        draft.finish = { [weak self, weak draft] save in
+            guard let self, let draft, draftSession?.view === draft else { return }
+            leaveDraft(save: save)
+        }
+        showDraftKeys()
+    }
+
+    private func resetDraftInput() {
+        cancelGestures()
+        interruptAutomaticUndo()
+        cancelOfflineHold()
+        cancelDirectVoice()
+        directResult.reset()
+        speechRequest = nil
+        speechAnchor = nil
+        visibleSpeechContext = nil
+        pendingPick = nil
+        finishComposition()
+        editor = BurmeseHostEditor()
+        finishTypingHistory()
+        clearRecentTap()
+        clearSuggestions()
+        clearQuickPaste()
+        clearSavedTextUndo()
+        editUndo.clear()
+        deferredSpace = DeferredEnglishSpace()
+        doubleSpace = DoubleSpaceShortcut()
+        caseChoice = nil
+        manualShiftContext = nil
+    }
+
+    private func focusDraft(_ document: InlineDocument, at offset: Int? = nil) {
+        guard let draft = draftSession?.view, toolPanel == nil,
+              draft.title === document || draft.body === document else { return }
+        resetDraftInput()
+        draftSession?.paste.cancel()
+        draft.document = document
+        if let offset { document.move(to: offset) }
+        showDraftKeys()
+    }
+
+    private func showDraftKeys() {
+        guard let session = draftSession else { return }
+        if keyArea.isHidden {
+            reviewStartHeight = board.bounds.height
+            reviewTop = session.top
+        }
+        session.view.typing = true
+        setTypingHidden(false)
+        refreshInputTarget()
+    }
+
+    private func refreshInputTarget() {
+        updateHostLayout(document: HostContext.identifier(activeProxy), rebuildKeys: true)
+        configureSettingsMenu()
+        updateKeyboardHeight()
+        trackSpeechContext(editHost.context)
+        refreshDictation()
+        updateSuggestions(force: true)
+    }
+
+    private func toggleDraftKeys() {
+        guard let draft = draftSession?.view, toolPanel == nil, !isMovingCursor else { return }
+        if !draft.typing { showDraftKeys(); return }
+        cancelGestures()
+        finishComposition()
+        if localVoice.phase != .idle { cancelDirectVoice() }
+        draft.typing = false
+        reviewStartHeight = nil
+        setTypingHidden(true)
+        updateKeyboardHeight()
+    }
+
+    private func leaveDraft(save: Bool, discard: Bool = false) {
+        guard let session = draftSession else { return }
+        let view = session.view
+        if !discard {
+            guard hostIsActive, session.host == HostContext.identifier(textDocumentProxy),
+                  textDocumentProxy.permitsDictationInput else { leaveDraft(save: false, discard: true); return }
+            guard toolPanel == nil, !isMovingCursor, automaticUndoTask == nil else { return }
+        }
+        finishComposition()
+        if save {
+            if var item = session.item, let library = session.parent as? SavedTextPanel {
+                item.title = view.title.text
+                item.text = view.body.text
+                guard item.valid else { view.warn("Enter text to save"); return }
+                guard hasFullAccess, library.commit(item, adding: session.adding) else {
+                    view.warn("Couldn’t save. Reopen Saved Text."); return
+                }
+            } else if let workspace = session.parent as? WorkspacePanel,
+                      !workspace.acceptsEdit(view.body.text) {
+                view.warn("Text is too long"); return
+            }
+        }
+        session.paste.cancel()
+        closeEmoji()
+        closeTool()
+        resetDraftInput()
+        view.removeFromSuperview()
+        draftSession = nil
+        reviewTop = nil
+        reviewStartHeight = nil
+        toolPanel = session.parent
+        toolDocument = session.host
+        session.parent.isHidden = false
+        setTypingHidden(true)
+        refreshInputTarget()
+        if discard { closeTool(); return }
+        (session.parent as? SavedTextPanel)?.endEditingItem(save ? session.item?.id : nil)
+        (session.parent as? WorkspacePanel)?.resumeEditing(save ? view.body.text : nil)
+        UIAccessibility.post(notification: .screenChanged, argument: nil)
+    }
+
+    private func draftMenu(_ session: DraftSession) -> UIMenu {
+        let draft = session.view
+        let current = { [weak self, weak draft] in
+            guard let self, let draft else { return false }
+            return draftSession?.view === draft && toolPanel == nil && hostIsActive
+        }
+        var actions = [UIAction]()
+        if session.item != nil && draft.document === draft.body && textDocumentProxy.permitsPersonalSuggestions {
+            actions.append(UIAction(title: "Language Tools", image: UIImage(systemName: "text.bubble")) { [weak self] _ in
+                if current() { self?.openWorkspace() }
+            })
+        }
+        if hasFullAccess {
+            actions.append(UIAction(title: "Paste", image: UIImage(systemName: "doc.on.clipboard")) { [weak self] _ in
+                guard let self, current(), hasFullAccess else { return }
+                let anchor = editHost.context
+                session.paste.load(UIPasteboard.general.itemProviders) { [weak self] value in
+                    guard let self, let value, current(),
+                          editHost.context == anchor, hasFullAccess else { return }
+                    insertLiteral(value)
+                }
+            })
+        }
+        actions.append(UIAction(title: InkModel.title, image: UIImage(systemName: "pencil.tip")) { [weak self] _ in
+            if current() { self?.openHandwriting() }
+        })
+        actions.append(UIAction(title: "Emoji", image: UIImage(systemName: "face.smiling")) { [weak self] _ in
+            if current() { self?.openEmoji() }
+        })
+        actions.append(UIAction(title: "Hide typing keys", image: UIImage(systemName: "keyboard.chevron.compact.down")) { [weak self] _ in
+            if current() { self?.toggleDraftKeys() }
+        })
+        return UIMenu(children: actions)
+    }
+
     private var toolPanel: KeyboardToolPanel?
     private var toolDocument: UUID?
     private var showKeyAlternatives = false
@@ -470,7 +630,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private func updateHostLayout(document: UUID?, rebuildKeys: Bool = false) {
         updateReturnAvailability()
-        let layout = EnglishFieldLayout(textDocumentProxy.keyboardType)
+        let layout = EnglishFieldLayout(activeProxy.keyboardType)
         let fieldChanged = document != nil && document != fieldDocument
         let layoutChanged = layout != fieldLayout
         if fieldChanged {
@@ -484,9 +644,9 @@ final class KeyboardViewController: UIInputViewController {
             typedOnSymbols = false
             doubleSpace = DoubleSpaceShortcut()
             manualShiftContext = nil
-            shift = language == .english && symbolPage == nil && englishShift(for: HostContext(textDocumentProxy))
+            shift = language == .english && symbolPage == nil && englishShift(for: HostContext(activeProxy))
             rebuild()
-        } else if rebuildKeys || currentReturnKey != textDocumentProxy.returnKeyType {
+        } else if rebuildKeys || currentReturnKey != activeProxy.returnKeyType {
             rebuild()
         } else if emojiRowEnabled && (fieldChanged || layoutChanged) {
             updateKeyboardHeight()
@@ -529,7 +689,7 @@ final class KeyboardViewController: UIInputViewController {
         directSession.onResult = { [weak self] phrase in
             guard let self else { return }
             if !self.editor.isMarked,
-               let accepted = self.directResult.take(phrase, at: HostContext(self.textDocumentProxy),
+               let accepted = self.directResult.take(phrase, at: HostContext(self.activeProxy),
                     eligible: self.canInsertDictation && self.observesCurrentCaret, automatically: true) {
                 self.insertRecognizedText(accepted)
             }
@@ -738,7 +898,7 @@ final class KeyboardViewController: UIInputViewController {
         keyboardScale = .current(choices)
         themeBehindToolbar = choices.themeBehindToolbar
         primaryLanguage = typingCode
-        updateHostLayout(document: HostContext.identifier(textDocumentProxy), rebuildKeys: true)
+        updateHostLayout(document: HostContext.identifier(activeProxy), rebuildKeys: true)
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -806,7 +966,7 @@ final class KeyboardViewController: UIInputViewController {
         applyLanguageChoice(savedLayout)
         configureSettingsMenu()
         manualShiftContext = nil
-        updateHostLayout(document: HostContext.identifier(textDocumentProxy), rebuildKeys: rebuildKeys)
+        updateHostLayout(document: HostContext.identifier(activeProxy), rebuildKeys: rebuildKeys)
         if alternativesChanged { updateAlternativeHints() }
         updateEnglishShift()
         // Apply reloaded height/Number Row preferences even if UIKit reuses the
@@ -904,7 +1064,7 @@ final class KeyboardViewController: UIInputViewController {
                                     width: view.bounds.width, availableHeight: availableHeight,
                                     compact: compact, language: rowGeometry,
                                     numberRow: numberRow,
-                                    emojiRow: emojiRowEnabled && textDocumentProxy.permitsPersonalSuggestions,
+                                    emojiRow: draftSession == nil && emojiRowEnabled && activeProxy.permitsPersonalSuggestions,
                                     heightPercent: scale.height, theme: theme)
         // The picker replaces the typing surface at its full height, including
         // optional rows. Hide their controls without dropping their space.
@@ -932,7 +1092,21 @@ final class KeyboardViewController: UIInputViewController {
         reviewGrowth = sizing.translationGrowth
         // Saved Text uses the same space budget immediately. Translation waits
         // for overflow. Neither changes the typing preference or resize draft.
-        let extra = translationExpanded || toolPanel is SavedTextPanel || toolPanel is WorkspacePanel ? reviewGrowth : 0
+        let inline = draftSession?.view
+        let editing = inline != nil && toolPanel == nil && emojiPicker == nil && translationPanel == nil
+        inline?.isHidden = !editing
+        let editorHeight = editing ? KeyboardSizing.draftHeight(available: availableHeight,
+            keys: contentTopInset + contentHeight, pad: traitCollection.userInterfaceIdiom == .pad,
+            saved: inline?.saved == true, compact: compact) : 0
+        let showKeys = editing && inline?.typing == true
+        if editing {
+            inline?.compactFields(compact && showKeys)
+            reviewGrowth = max(reviewGrowth, editorHeight)
+            let desired = showKeys ? editorHeight : contentTopInset + contentHeight + sizing.translationGrowth
+            if draftSession?.height.constant != desired { draftSession?.height.constant = desired }
+        }
+        let expanded = translationExpanded || toolPanel is SavedTextPanel || toolPanel is WorkspacePanel
+        let extra = editing ? (showKeys ? editorHeight : sizing.translationGrowth) : (expanded ? reviewGrowth : 0)
         let content = contentTopInset + contentHeight + panelHeight + extra
         let position = scale[landscape: landscape]
         let width = view.bounds.width - view.safeAreaInsets.left - view.safeAreaInsets.right
@@ -953,7 +1127,8 @@ final class KeyboardViewController: UIInputViewController {
             height = constraint
             constraint.isActive = true
         }
-        let top = hideEmojiRow ? contentTopInset + panelHeight : KeyboardSizing.emojiRowTopInset
+        let typingTop = hideEmojiRow ? contentTopInset + panelHeight : KeyboardSizing.emojiRowTopInset
+        let top = showKeys ? contentTopInset + editorHeight : typingTop
         if let keyAreaTop, keyAreaTop.constant != top { keyAreaTop.constant = top }
     }
 
@@ -967,6 +1142,7 @@ final class KeyboardViewController: UIInputViewController {
     @objc private func hostBecameInactive(_ notification: Notification) {
         guard isCurrentHost(notification) else { return }
         hostIsActive = false
+        if notification.name == .NSExtensionHostDidEnterBackground { leaveDraft(save: false, discard: true) }
         cancelGestures()
         interruptAutomaticUndo()
         cancelOfflineHold()
@@ -1006,7 +1182,7 @@ final class KeyboardViewController: UIInputViewController {
         guard observingSpeech else { return }
         reloadKeyboardAccessPreferences()
         refreshDictation()
-        trackSpeechContext(HostContext(textDocumentProxy))
+        trackSpeechContext(HostContext(activeProxy))
     }
 
     override func didReceiveMemoryWarning() {
@@ -1053,6 +1229,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillDisappear(_ animated: Bool) {
         finishAddress()
+        leaveDraft(save: false, discard: true)
         super.viewWillDisappear(animated)
         clippedDraftCaret = nil
         cancelOfflineHold()
@@ -1091,7 +1268,11 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func configureSettingsMenu() {
-        menuAllowsProse = textDocumentProxy.permitsPersonalSuggestions
+        menuAllowsProse = activeProxy.permitsPersonalSuggestions
+        if let draftSession {
+            menuButton.menu = draftMenu(draftSession)
+            return
+        }
         let paste = UIAction(title: "Quick Paste", state: Self.copyWindow.enabled ? .on : .off) { [weak self] _ in
             guard let self else { return }
             Self.copyWindow.enabled.toggle()
@@ -1165,7 +1346,7 @@ final class KeyboardViewController: UIInputViewController {
         let savedText = UIAction(title: "Saved Text", image: ToolbarAction.saved.image) { [weak self] _ in
             self?.openSavedText()
         }
-        let allowsSavedText = textDocumentProxy.permitsDictationInput
+        let allowsSavedText = activeProxy.permitsDictationInput
         var sections: [UIMenuElement] = []
         if menuAllowsProse {
             let translate = UIAction(title: ToolbarAction.translate.details.title, image: ToolbarAction.translate.image) { [weak self] _ in
@@ -1298,7 +1479,7 @@ final class KeyboardViewController: UIInputViewController {
         guard toolPanel == nil, hasActiveTextDocument, hostIsActive, localVoice.phase == .idle,
               !isMovingCursor, automaticUndoTask == nil, translationCaretTask == nil,
               translationRequest == nil, translationPanel == nil else { return nil }
-        return HostContext.identifier(textDocumentProxy)
+        return HostContext.identifier(activeProxy)
     }
 
     private func resizeKeyboard(_ setting: KeyboardAdjustment) {
@@ -1327,6 +1508,9 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func openWorkspace(_ opening: WorkspacePanel.Opening = .preview) {
+        if let draft = draftSession?.view {
+            guard draft.saved, draft.document === draft.body, textDocumentProxy.permitsPersonalSuggestions else { return }
+        }
         guard availableToolDocument != nil, translationEligible else { return }
         playKeyFeedback()
         // Keep one mode through the asynchronous whole-field scan.
@@ -1359,7 +1543,7 @@ final class KeyboardViewController: UIInputViewController {
         let current = { [weak self] in
             guard let self, self.toolDocument == document, self.translationContextEligible,
                   anchor.matchesWorkspace(self.editHost.context), !access || self.hasFullAccess else { return false }
-            return (!online || !self.textDocumentProxy.personalContact) && (!microphone || (self.permitsDictation && self.directVoiceEnabled))
+            return (!online || !self.activeProxy.personalContact) && (!microphone || (self.permitsDictation && self.directVoiceEnabled))
         }
         let panel = WorkspacePanel(online: online, fullAccess: access, microphone: microphone,
                                    canInsert: !unreadable && anchor.selection?.isEmpty != false && observesCurrentCaret,
@@ -1374,6 +1558,12 @@ final class KeyboardViewController: UIInputViewController {
             self?.releaseTypingCaches()
             await self?.localVoice.releaseIfIdle()
         }
+        if draftSession == nil {
+            panel.editPreview = { [weak self, weak panel] text in
+                guard let self, let panel, self.toolPanel === panel, current() else { return }
+                self.editDraft(text)
+            }
+        }
         panel.onContext = { anchor.matchesWorkspace($0) }
         panel.stillEmpty = { [weak self] in empty && self?.fieldIsEmpty == true }
         panel.applyField = { [weak self, weak panel] text, source, action in
@@ -1383,6 +1573,10 @@ final class KeyboardViewController: UIInputViewController {
         }
         panel.insertText = { [weak self] text in
             guard let self, current(), anchor.selection?.isEmpty != false, self.observesCurrentCaret else { return }
+            if let draft = draftSession?.view, draft.body.text.utf16.count + text.utf16.count > 4096 {
+                (toolPanel as? WorkspacePanel)?.showDraftLimit()
+                return
+            }
             let wasEmpty = !editHost.hasText
             closeTool()
             guard let result = anchor.insertPreview(text, in: editHost) else {
@@ -1393,6 +1587,24 @@ final class KeyboardViewController: UIInputViewController {
             playKeyFeedback()
             didType(explicitEdit: true)
             refreshDictation()
+        }
+        if let draft = draftSession?.view {
+            // We own the entire body, even when the caret is in the middle.
+            // Apply locally and leave persistence to the explicit Save button.
+            let original = draft.body.text
+            panel.applyField = { [weak self, weak panel, weak draft] value, _, action in
+                guard let self, let panel, let draft, current(), self.toolPanel === panel else { return }
+                let result = action == .append ? original + "\n\n" + value : value
+                guard result.utf16.count <= 4096 else { panel.showDraftLimit(); return }
+                closeTool()
+                draft.body.replaceAll(result)
+                didType(explicitEdit: true)
+            }
+            presentTool(panel, document: document)
+            if original.isEmpty { panel.begin(nil, opening: opening) }
+            else { panel.finishDraftRead(.selected(original), at: anchor, fullyVisible: true,
+                                         limit: online ? .pro : .draft, opening: opening) }
+            return
         }
         guard scan else {
             presentTool(panel, document: document)
@@ -1436,15 +1648,15 @@ final class KeyboardViewController: UIInputViewController {
 
     private func openHandwriting() {
         guard let document = availableToolDocument, toolContextAvailable,
-              textDocumentProxy.permitsDictationInput else { return }
+              activeProxy.permitsDictationInput else { return }
         playKeyFeedback()
         dismissQuickPaste()
         releaseTypingCaches()
         localVoice.tearDown()
         let current = { [weak self] in
             guard let self else { return false }
-            return self.hostIsActive && self.hasActiveTextDocument && self.textDocumentProxy.permitsDictationInput && self.toolDocument == document
-                && HostContext.identifier(self.textDocumentProxy) == document
+            return self.hostIsActive && self.hasActiveTextDocument && self.activeProxy.permitsDictationInput && self.toolDocument == document
+                && HostContext.identifier(self.activeProxy) == document
         }
         let globe: UIButton? = needsInputModeSwitchKey ? UIButton(type: .system) : nil
         globe?.accessibilityIdentifier = "inkGlobe"
@@ -1454,34 +1666,40 @@ final class KeyboardViewController: UIInputViewController {
         globe?.addTarget(self, action: #selector(handleInputModeList(from:with:)), for: .allTouchEvents)
         let panel = HandwritingPanel(globe: globe, theme: theme,
             requestSetup: hasFullAccess ? { OfflineSetupRequest.request(.handwriting) } : nil,
-            current: current, hasSelection: { [weak self] in self?.textDocumentProxy.selectedText?.isEmpty == false },
+            current: current, hasSelection: { [weak self] in self?.activeProxy.selectedText?.isEmpty == false },
             edit: { [weak self] text in
             guard let self, current() else { return }
             if text == "\n", !canReturn { return }
+            if text == "\n", let draft = draftSession?.view, draft.document === draft.title {
+                closeTool()
+                focusDraft(draft.body)
+                return
+            }
             let dismissAfterSearch = text == "\n" &&
-                [.search, .google, .yahoo].contains(textDocumentProxy.returnKeyType ?? .default)
+                [.search, .google, .yahoo].contains(activeProxy.returnKeyType ?? .default)
             playKeyFeedback()
             caseChoice = nil
             deferredSpace = DeferredEnglishSpace()
             doubleSpace = DoubleSpaceShortcut()
-            if let text { textDocumentProxy.insertText(text) }
-            else { textDocumentProxy.deleteBackward() }
+            if let text { activeProxy.insertText(text) }
+            else { activeProxy.deleteBackward() }
             didType(explicitEdit: true)
             if dismissAfterSearch { dismissKeyboard() }
         }, close: { [weak self] in self?.closeTool() })
         presentTool(panel, document: document)
         guard current() else { closeTool(); return }
-        panel.updateReturn(type: textDocumentProxy.returnKeyType, enabled: canReturn)
+        panel.updateReturn(type: activeProxy.returnKeyType, enabled: canReturn)
         panel.begin()
     }
 
     private func openSavedText() {
-        guard let document = availableToolDocument, textDocumentProxy.permitsDictationInput else { return }
+        guard draftSession == nil else { return }
+        guard let document = availableToolDocument, activeProxy.permitsDictationInput else { return }
         weak var owner: SavedTextPanel?
         let current = { [weak self] in
             guard let self, let owner, self.toolPanel === owner else { return false }
             return self.toolDocument == document && self.hostIsActive && self.hasActiveTextDocument
-                && self.textDocumentProxy.permitsDictationInput && HostContext.identifier(self.textDocumentProxy) == document
+                && self.activeProxy.permitsDictationInput && HostContext.identifier(self.activeProxy) == document
         }
         let panel = SavedTextPanel(writable: hasFullAccess, current: current, insert: { [weak self] text in
             guard let self, current() else { return }
@@ -1492,7 +1710,7 @@ final class KeyboardViewController: UIInputViewController {
             doubleSpace = DoubleSpaceShortcut()
             let before = editHost.context
             let wasEmpty = !editHost.hasText
-            textDocumentProxy.insertText(text)
+            activeProxy.insertText(text)
             let after = editHost.context
             guard current(), let panel = toolPanel as? SavedTextPanel else { return }
             savedTextUndo.recordSavedText(text, from: before, to: after, wasEmpty: wasEmpty)
@@ -1500,6 +1718,10 @@ final class KeyboardViewController: UIInputViewController {
             didType(explicitEdit: true)
         }, close: { [weak self] in self?.closeTool() })
         owner = panel
+        panel.startEdit = { [weak self] item, adding in
+            guard current() else { return }
+            self?.editDraft(item.text, item: item, adding: adding)
+        }
         panel.undoInsertion = { [weak self] id in
             guard let self, current() else { return }
             let removed = savedTextUndo.undo(id, in: editHost, eligible: true)
@@ -1511,6 +1733,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func hideKeyboard() {
+        if draftSession != nil { toggleDraftKeys(); return }
         if !deferDuringCaretAdjustment({ [weak self] in self?.dismissKeyboard() }) { dismissKeyboard() }
     }
 
@@ -1577,7 +1800,7 @@ final class KeyboardViewController: UIInputViewController {
         manualShiftContext = nil
         if caseChoice?.action(at: context) == .retryLowercase { return false }
         guard !isSearchingEmoji else { return false }
-        let proxy = textDocumentProxy
+        let proxy = activeProxy
         guard fieldLayout.usesSentenceShortcuts, proxy.keyboardType != .phonePad else { return false }
         let mode: EnglishCapitalization
         switch proxy.autocapitalizationType {
@@ -1592,7 +1815,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private func updateEnglishShift(at context: HostContext? = nil) {
         guard isViewLoaded, language == .english, symbolPage == nil, repeatingDelete == nil, !isMovingCursor else { return }
-        let wanted = englishShift(for: context ?? HostContext(textDocumentProxy))
+        let wanted = englishShift(for: context ?? HostContext(activeProxy))
         if shift != wanted {
             shift = wanted
             refreshEnglishCase()
@@ -1641,7 +1864,7 @@ final class KeyboardViewController: UIInputViewController {
         typedOnSymbols = false
         manualShiftContext = nil
         symbolPage = initialSymbolPage
-        shift = language == .english && symbolPage == nil && englishShift(for: HostContext(textDocumentProxy))
+        shift = language == .english && symbolPage == nil && englishShift(for: HostContext(activeProxy))
         rebuild()
     }
 
@@ -1856,7 +2079,7 @@ final class KeyboardViewController: UIInputViewController {
     private func setEnglishShift(lock: Bool) {
         clearRecentTap()
         playKeyFeedback()
-        let context = HostContext(textDocumentProxy)
+        let context = HostContext(activeProxy)
         doubleSpace = DoubleSpaceShortcut()
         capsLockDocument = lock ? context.document : nil
         shift = capsLockDocument != nil || !shift
@@ -1909,7 +2132,7 @@ final class KeyboardViewController: UIInputViewController {
         case .began:
             cancelGestures()
             guard hostIsActive, viewIfLoaded?.window != nil,
-                  let document = HostContext.identifier(textDocumentProxy) else { return }
+                  let document = HostContext.identifier(activeProxy) else { return }
             playKeyFeedback()
             let searching = isSearchingEmoji
             repeatingDelete = Timer.scheduledTimer(withTimeInterval: 0.085, repeats: true) { [weak self] timer in
@@ -1918,9 +2141,9 @@ final class KeyboardViewController: UIInputViewController {
                     // The host can transfer focus without dismissing a Burmese layout.
                     // Only the initial press may delete an existing host selection.
                     guard self.hostIsActive, self.viewIfLoaded?.window != nil,
-                          HostContext.identifier(self.textDocumentProxy) == document,
+                          HostContext.identifier(self.activeProxy) == document,
                           self.isSearchingEmoji == searching,
-                          searching || self.textDocumentProxy.selectedText?.isEmpty != false else {
+                          searching || self.activeProxy.selectedText?.isEmpty != false else {
                         self.cancelGestures()
                         return
                     }
@@ -1943,7 +2166,7 @@ final class KeyboardViewController: UIInputViewController {
         symbolPage = page
         deferredSpace = DeferredEnglishSpace()
         manualShiftContext = nil
-        shift = language == .english && page == nil && englishShift(for: HostContext(textDocumentProxy))
+        shift = language == .english && page == nil && englishShift(for: HostContext(activeProxy))
         rebuild()
         updateSuggestions()
     }
@@ -1971,7 +2194,7 @@ final class KeyboardViewController: UIInputViewController {
         englishShiftButton = nil
         let showsSystemGlobe = needsInputModeSwitchKey
         previousSwitchRequirement = showsSystemGlobe
-        currentReturnKey = textDocumentProxy.returnKeyType
+        currentReturnKey = activeProxy.returnKeyType
         rows.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let digitsLabel = language == .burmese ? "?၁၂၃" : "?123"
         let letterRows: [[LetterKey]]
@@ -2244,11 +2467,11 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private var canReturn: Bool {
-        isSearchingEmoji || textDocumentProxy.enablesReturnKeyAutomatically != true || textDocumentProxy.hasText
+        isSearchingEmoji || activeProxy.enablesReturnKeyAutomatically != true || activeProxy.hasText
     }
 
     private func updateReturnAvailability() {
-        (toolPanel as? HandwritingPanel)?.updateReturn(type: textDocumentProxy.returnKeyType, enabled: canReturn)
+        (toolPanel as? HandwritingPanel)?.updateReturn(type: activeProxy.returnKeyType, enabled: canReturn)
         guard let returnButton else { return }
         let enabled = canReturn
         guard returnButton.isEnabled != enabled else { return }
@@ -2308,7 +2531,7 @@ final class KeyboardViewController: UIInputViewController {
         // The typing surface is hidden in browse and stops below the search header.
         // Keep iOS forwarding touches even on the clear area around the arrow.
         picker.backgroundColor = touchSurface.backgroundColor
-        emojiTarget = EmojiInputTarget(document: HostContext.identifier(textDocumentProxy))
+        emojiTarget = EmojiInputTarget(document: HostContext.identifier(activeProxy))
         picker.onInsert = { [weak self, weak picker] value in
             guard let self, let picker, self.emojiPicker === picker else { return false }
             return self.insertEmoji(value)
@@ -2350,7 +2573,7 @@ final class KeyboardViewController: UIInputViewController {
                 emojiSearchLanguage = activeLayout.extra == nil && TypingLayout.primary.allSatisfy(enabledLayouts.contains)
                     ? activeLayout.language : Language(rawValue: previous ?? "") ?? activeLayout.language
             }
-            emojiTarget?.search = isSearchingEmoji ? HostContext(textDocumentProxy) : nil
+            emojiTarget?.search = isSearchingEmoji ? HostContext(activeProxy) : nil
             if !isSearchingEmoji, primaryLanguage != typingCode { primaryLanguage = typingCode }
             pickerBottom?.isActive = false
             let bottom = isSearchingEmoji ? keyArea.topAnchor : board.safeAreaLayoutGuide.bottomAnchor
@@ -2361,7 +2584,7 @@ final class KeyboardViewController: UIInputViewController {
             setTypingHidden(!isSearchingEmoji)
             manualShiftContext = nil
             symbolPage = nil
-            shift = language == .english && englishShift(for: HostContext(textDocumentProxy))
+            shift = language == .english && englishShift(for: HostContext(activeProxy))
             rebuild()
         } else {
             updateKeyboardHeight()
@@ -2380,7 +2603,7 @@ final class KeyboardViewController: UIInputViewController {
         if primaryLanguage != typingCode { primaryLanguage = typingCode }
         setTypingHidden(false)
         if observingSpeech {
-            trackSpeechContext(HostContext(textDocumentProxy))
+            trackSpeechContext(HostContext(activeProxy))
             refreshDictation()
             refreshQuickPaste()
         }
@@ -2389,7 +2612,7 @@ final class KeyboardViewController: UIInputViewController {
             manualShiftContext = nil
             // Emoji is opened from letters, including after an explicit abc in a numeric field.
             symbolPage = nil
-            shift = language == .english && englishShift(for: HostContext(textDocumentProxy))
+            shift = language == .english && englishShift(for: HostContext(activeProxy))
             rebuild()
         } else {
             updateKeyboardHeight()
@@ -2422,7 +2645,7 @@ final class KeyboardViewController: UIInputViewController {
     private func canRouteEmojiInput() -> Bool {
         guard let emojiTarget else { return true }
         guard !isInsertingEmoji else { return false }
-        guard hostIsActive, viewIfLoaded?.window != nil, emojiTarget.accepts(HostContext(textDocumentProxy)) else {
+        guard hostIsActive, viewIfLoaded?.window != nil, emojiTarget.accepts(HostContext(activeProxy)) else {
             closeEmoji()
             return false
         }
@@ -2622,7 +2845,7 @@ final class KeyboardViewController: UIInputViewController {
         let point = gesture.location(in: board)
         switch gesture.state {
         case .began:
-            guard !isSearchingEmoji, automaticUndoTask == nil, translationCaretTask == nil, let document = HostContext.identifier(textDocumentProxy) else { return }
+            guard !isSearchingEmoji, automaticUndoTask == nil, translationCaretTask == nil, let document = HostContext.identifier(activeProxy) else { return }
             cancelGestures()
             prepareCursorMovement()
             cursorDrag = SpacebarCursorDrag(document: document, point: point)
@@ -2631,7 +2854,7 @@ final class KeyboardViewController: UIInputViewController {
             updateSuggestions()
         case .changed, .ended:
             guard cursorDrag != nil else { return }
-            let context = HostContext(textDocumentProxy)
+            let context = HostContext(activeProxy)
             if let document = context.document, cursorDrag?.document == document {
                 if let steps = cursorDrag?.steps(to: point), steps != 0 {
                     queuedCursorSteps.append(steps)
@@ -2707,7 +2930,7 @@ final class KeyboardViewController: UIInputViewController {
             emojiPicker?.appendToQuery(" ")
         } else {
             guard finishComposition() else { return }
-            let proxy = textDocumentProxy
+            let proxy = activeProxy
             let context = HostContext(proxy)
             if autoTextReplacement, allowsAutomaticWordSpacing,
                !(wordSuggestions && ArithmeticSuggestion(at: context) != nil),
@@ -2746,7 +2969,7 @@ final class KeyboardViewController: UIInputViewController {
         symbolPage = nil
         typedOnSymbols = false
         manualShiftContext = nil
-        shift = language == .english && englishShift(for: HostContext(textDocumentProxy))
+        shift = language == .english && englishShift(for: HostContext(activeProxy))
         rebuild()
     }
 
@@ -2755,21 +2978,25 @@ final class KeyboardViewController: UIInputViewController {
         if deferDuringCaretAdjustment({ [weak self] in self?.tapReturn() }) { return }
         guard canRouteEmojiInput() else { return }
         guard canReturn else { return }
+        if let draft = draftSession?.view, draft.document === draft.title, !isSearchingEmoji {
+            focusDraft(draft.body)
+            return
+        }
         if !isSearchingEmoji { finishAddress() }
-        let dismissAfterSearch = !isSearchingEmoji && textDocumentProxy.returnKeyType == .search
+        let dismissAfterSearch = !isSearchingEmoji && activeProxy.returnKeyType == .search
         let sendReturn = { [weak self] in
             guard let self else { return }
             self.insertLiteral("\n")
             self.playKeyFeedback()
             if dismissAfterSearch { self.dismissKeyboard() }
         }
-        if !isSearchingEmoji, editor.isMarked, let document = HostContext.identifier(textDocumentProxy) {
+        if !isSearchingEmoji, editor.isMarked, let document = HostContext.identifier(activeProxy) {
             // WebKit treats Return in an active IME transaction as confirmation
             // of the syllable. Send the host action after that edit is committed.
             guard finishComposition() else { return }
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.viewIfLoaded?.window != nil,
-                      HostContext.identifier(self.textDocumentProxy) == document else { return }
+                      HostContext.identifier(self.activeProxy) == document else { return }
                 sendReturn()
             }
         } else {
@@ -2790,13 +3017,13 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private var allowsAutomaticWordSpacing: Bool {
-        allowsEnglishWordEdits && textDocumentProxy.permitsPersonalSuggestions
+        allowsEnglishWordEdits && activeProxy.permitsPersonalSuggestions
     }
 
     private func capitalizePronoun(before input: String, at context: HostContext) -> (context: HostContext, original: String?)? {
         guard capitalizationStyle != .off, context.before?.last == "i", allowsAutomaticWordSpacing,
               caseChoice?.action(at: context) != .keepSpelling,
-              textDocumentProxy.autocapitalizationType != .some(.none),
+              activeProxy.autocapitalizationType != .some(.none),
               let pronoun = EnglishToken.standalonePronoun(at: context, before: input) else { return (context, nil) }
         let changed = pronoun.replace(with: "I", at: context, in: editHost)
         let current = editHost.context
@@ -2808,7 +3035,7 @@ final class KeyboardViewController: UIInputViewController {
         cancelAutomaticUndo()
         doubleSpace = DoubleSpaceShortcut()
         guard finishComposition() else { return }
-        let context = HostContext(textDocumentProxy)
+        let context = HostContext(activeProxy)
         let addSpace = applyingWordSpacing && allowsAutomaticWordSpacing &&
             (language.needsWordSpace(before: value, at: context) ||
              (language == .english && deferredSpace.consume(before: value, at: context)))
@@ -2826,7 +3053,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func persist(_ entry: TypingHistory.Entry?) {
-        guard let entry else { return }
+        guard draftSession == nil, let entry else { return }
         LearnedWordStore.shared.record(entry.word, language: entry.language, previous: entry.previous,
                                        earlier: entry.earlier, joined: entry.joined, typed: true, intentionalCase: entry.intentionalCase)
     }
@@ -2851,18 +3078,18 @@ final class KeyboardViewController: UIInputViewController {
             if manualLower && letter.isLowercase && EnglishToken.isLetter(letter) { next = .keepSpelling }
         }
         caseChoice = nil
-        let address = textDocumentProxy.addressField
-        let track = address != nil && address != .prose && !textDocumentProxy.personalContact && addressSuggestions && rememberAddresses
+        let address = activeProxy.addressField
+        let track = address != nil && address != .prose && !activeProxy.personalContact && addressSuggestions && rememberAddresses
             && (before.before?.isEmpty == false || !editHost.hasText)
-        textDocumentProxy.insertText(value)
-        if track, let address, address == textDocumentProxy.addressField, !textDocumentProxy.personalContact {
+        activeProxy.insertText(value)
+        if track, let address, address == activeProxy.addressField, !activeProxy.personalContact {
             if let value = addressRun.append(value, field: address, from: before, to: editHost.context) {
                 LearnedWordStore.shared.recordAddress(value)
             }
         } else { addressRun = AddressRun() }
         let learn = learnsWords
         guard learn || next != nil else { typingHistory = TypingHistory(); return }
-        let after = HostContext(textDocumentProxy)
+        let after = HostContext(activeProxy)
         if let next, after != before, before.selection?.isEmpty != false,
            after.matchesCaret(in: before, before: (before.before ?? "") + value, after: before.after ?? "") {
             caseChoice = EnglishCaseChoice(action: next, caret: after)
@@ -2874,7 +3101,7 @@ final class KeyboardViewController: UIInputViewController {
             settleWord = Task { [weak self] in
                 try? await Task.sleep(nanoseconds: 900_000_000)
                 guard !Task.isCancelled, let self, self.learnsWords else { return }
-                self.persist(self.typingHistory.settled(at: HostContext(self.textDocumentProxy)))
+                self.persist(self.typingHistory.settled(at: HostContext(self.activeProxy)))
             }
         }
     }
@@ -2895,7 +3122,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private func didType(explicitEdit: Bool = false, key: (String, HostContext)? = nil) {
         dismissQuickPaste()
-        let raw = HostContext(textDocumentProxy)
+        let raw = HostContext(activeProxy)
         let context = editor.contextForSuggestions(raw)
         // Keep the toolbar through Undo, panel dismissal and late host callbacks.
         if explicitEdit {
@@ -2970,11 +3197,11 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private var suggestionContext: HostContext {
-        editor.contextForSuggestions(HostContext(textDocumentProxy))
+        editor.contextForSuggestions(HostContext(activeProxy))
     }
 
     private var allowsEnglishWordEdits: Bool {
-        switch textDocumentProxy.keyboardType {
+        switch activeProxy.keyboardType {
         case nil, .default, .asciiCapable, .webSearch: return true
         default: return false
         }
@@ -2985,7 +3212,7 @@ final class KeyboardViewController: UIInputViewController {
             guard let self, let button else { return }
             accept(candidate, context: context, from: button)
         }) { return }
-        guard translationPanel == nil, speechPreview.isHidden, wordSuggestions, emojiPicker == nil, textDocumentProxy.permitsPersonalSuggestions,
+        guard translationPanel == nil, speechPreview.isHidden, wordSuggestions, emojiPicker == nil, activeProxy.permitsPersonalSuggestions,
               suggestionContext == context else { return }
         cancelAutomaticUndo()
         // Updating the editor can immediately remove the tapped button.
@@ -2999,11 +3226,11 @@ final class KeyboardViewController: UIInputViewController {
         }
         switch candidate.action {
         case .keep, .keepShortcut:
-            guard HostContext(textDocumentProxy) == context else { return }
+            guard HostContext(activeProxy) == context else { return }
         case .textReplacement(let match), .arithmeticResult(let match):
             // Committing a marked syllable may change the proxy's visible window.
             // Revalidate the fully exposed shortcut before making any deletion.
-            let committed = HostContext(textDocumentProxy)
+            let committed = HostContext(activeProxy)
             guard committed.matchesCaret(in: context, before: context.before ?? "", after: context.after ?? "") else { return }
             let replaced = match.replace(at: committed, in: editHost)
             guard replaced else {
@@ -3012,9 +3239,9 @@ final class KeyboardViewController: UIInputViewController {
             }
         case .nextWord:
             guard allowsEnglishWordEdits, symbolPage == nil, editHost.context == context else { return }
-            textDocumentProxy.insertText(candidate.suffix)
+            activeProxy.insertText(candidate.suffix)
         case .emoji:
-            guard emojiSuggestions, regional == nil, symbolPage == nil, !textDocumentProxy.personalContact,
+            guard emojiSuggestions, regional == nil, symbolPage == nil, !activeProxy.personalContact,
                   allowsEnglishWordEdits, candidate.appendSuffix(at: context, in: editHost) else { return }
         case .append, .equation:
             guard candidate.appendSuffix(at: context, in: editHost) else {
@@ -3022,15 +3249,15 @@ final class KeyboardViewController: UIInputViewController {
                 return
             }
         case .selection:
-            guard HostContext(textDocumentProxy) == context else { return }
-            textDocumentProxy.insertText(candidate.title)
+            guard HostContext(activeProxy) == context else { return }
+            activeProxy.insertText(candidate.title)
         case .replace(let token):
             guard token.replace(with: candidate.title, at: context, in: editHost) else {
                 updateSuggestions()
                 return
             }
         }
-        let result = HostContext(textDocumentProxy)
+        let result = HostContext(activeProxy)
         let accepted = candidate.confirmed(from: context, to: result)
         if accepted {
             playKeyFeedback()
@@ -3140,7 +3367,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private func refreshQuickPaste() {
         defer { updateToolbarLayout() }
-        guard Self.copyWindow.enabled, hostIsActive, permitsDictation else {
+        guard draftSession == nil, Self.copyWindow.enabled, hostIsActive, permitsDictation else {
             stopPasteMonitor()
             clearQuickPaste()
             return
@@ -3232,7 +3459,7 @@ final class KeyboardViewController: UIInputViewController {
                 return
             }
             let wasEmpty = !editHost.hasText
-            textDocumentProxy.insertText(text)
+            activeProxy.insertText(text)
             editUndo.recordPaste(text, from: before, to: editHost.context, wasEmpty: wasEmpty)
             playKeyFeedback()
             didType(explicitEdit: true)
@@ -3332,6 +3559,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func customizeToolbar(_ initial: ToolbarAction?) {
+        guard draftSession == nil else { return }
         guard let document = availableToolDocument, !showsSpeechStrip, !companionUsingMicrophone,
               initial.map(toolbarActions.contains) ?? true else { return }
         playKeyFeedback()
@@ -3394,10 +3622,17 @@ final class KeyboardViewController: UIInputViewController {
         if !preview { stripDismissed = false }
         let compact = showingPaste || (suggesting && !wideSuggestions) || (preview && !stripDismissed)
         expandToolbarButton.isHidden = !compact
-        actionButtons[.saved]?.isEnabled = textDocumentProxy.permitsDictationInput && (!stripDismissed || localVoice.phase == .idle)
-        let prose = textDocumentProxy.permitsPersonalSuggestions
+        actionButtons[.saved]?.isEnabled = activeProxy.permitsDictationInput && (!stripDismissed || localVoice.phase == .idle)
+        let prose = activeProxy.permitsPersonalSuggestions
         var actions = toolbarActions.filter {
-            $0 == .handwriting ? textDocumentProxy.permitsDictationInput : prose || !$0.needsProse
+            $0 == .handwriting ? activeProxy.permitsDictationInput : prose || !$0.needsProse
+        }
+        if let draft = draftSession?.view {
+            let tools = draft.saved && draft.document === draft.body && textDocumentProxy.permitsPersonalSuggestions
+            actions = actions.filter {
+                $0 == .hide || $0 == .emoji || $0 == .handwriting ||
+                (tools && [.translate, .translateNow, .refine, .readAloud, .instruction].contains($0))
+            }
         }
         if compact {
             actions = showingPaste ? [.saved] : []
@@ -3429,13 +3664,13 @@ final class KeyboardViewController: UIInputViewController {
     private func updateSuggestions(at observedContext: HostContext? = nil, force: Bool = false) {
         defer { updateToolbarLayout() }
         guard translationCaretTask == nil else { return }
-        let field = textDocumentProxy.addressField
+        let field = activeProxy.addressField
         lastSuggestionContext = field == nil ? nil : (observedContext ?? suggestionContext)
         if let dismissedSuggestionsAt {
             if let context = lastSuggestionContext, dismissedSuggestionsAt.matchesWorkspace(context) { return }
             self.dismissedSuggestionsAt = nil
         }
-        if let field, let context = lastSuggestionContext, !textDocumentProxy.personalContact, toolPanel == nil,
+        if let field, let context = lastSuggestionContext, !activeProxy.personalContact, toolPanel == nil,
            translationPanel == nil, speechPreview.isHidden, quickPaste == nil, emojiPicker == nil, !isMovingCursor {
             if let query = AddressQuery(before: context.before ?? "", field: field) {
                 typingHistory = TypingHistory()
@@ -3462,7 +3697,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         let mode = language
         let allCaps = (capsLockDocument != nil && capsLockDocument == context.document)
-            || (capitalizationStyle != .off && textDocumentProxy.autocapitalizationType == .allCharacters)
+            || (capitalizationStyle != .off && activeProxy.autocapitalizationType == .allCharacters)
         guard context.document != nil, mode != .english || allowsEnglishWordEdits else { clearSuggestions(); return }
         let pendingSpace = deferredSpace.applies(at: context)
         let prediction = regional == nil && allowsEnglishWordEdits && symbolPage == nil
@@ -3508,7 +3743,7 @@ final class KeyboardViewController: UIInputViewController {
         let rankPrefix = regional == nil && symbolPage == nil && allowsEnglishWordEdits && after.isEmpty
             && selected.isEmpty && replacements.isEmpty && immediate == nil
         let offerEmoji = emojiSuggestions && regional == nil && symbolPage == nil && allowsEnglishWordEdits
-            && !textDocumentProxy.personalContact && selected.isEmpty && after.isEmpty && replacements.isEmpty && immediate == nil
+            && !activeProxy.personalContact && selected.isEmpty && after.isEmpty && replacements.isEmpty && immediate == nil
         lookup = Task { [weak self] in
             defer {
                 if !Task.isCancelled, let self {
@@ -3572,7 +3807,7 @@ final class KeyboardViewController: UIInputViewController {
                 return EmojiSuggestions.adding(glyph, to: words)
             }.value
             guard !Task.isCancelled, let self, self.suggestionRequest == request, self.suggestionContext == context,
-                  self.textDocumentProxy.permitsPersonalSuggestions else { return }
+                  self.activeProxy.permitsPersonalSuggestions else { return }
             let additional = results.filter {
                 $0 != immediate && ((immediate == nil && replacements.isEmpty) || !$0.keepsSpelling)
             }
@@ -3604,9 +3839,9 @@ final class KeyboardViewController: UIInputViewController {
         addressRequest = (query, context)
         let remember = rememberAddresses && query.field != .prose
         func current(_ owner: KeyboardViewController) -> Bool {
-            owner.hostIsActive && !owner.textDocumentProxy.personalContact &&
+            owner.hostIsActive && !owner.activeProxy.personalContact &&
                 owner.addressRequest?.0 == query && owner.addressRequest?.1 == context &&
-                owner.textDocumentProxy.addressField == query.field && owner.addressSuggestions &&
+                owner.activeProxy.addressField == query.field && owner.addressSuggestions &&
                 (!remember || owner.rememberAddresses) && owner.suggestionContext == context
         }
         lookup = Task { [weak self] in
@@ -3623,9 +3858,9 @@ final class KeyboardViewController: UIInputViewController {
                           self.finishComposition(), current(self) else { return }
                     self.clearRecentTap()
                     self.cancelAutomaticUndo()
-                    self.textDocumentProxy.insertText(pick.suffix)
+                    self.activeProxy.insertText(pick.suffix)
                     let result = self.editHost.context
-                    if remember && !self.textDocumentProxy.personalContact && self.textDocumentProxy.addressField == query.field &&
+                    if remember && !self.activeProxy.personalContact && self.activeProxy.addressField == query.field &&
                         result.matchesCaret(in: context, before: (context.before ?? "") + pick.suffix, after: context.after ?? "") {
                         if query.field == .url || pick.title.contains("@") {
                             self.addressRun = AddressRun()
@@ -3661,7 +3896,7 @@ final class KeyboardViewController: UIInputViewController {
         button.addAction(UIAction { [weak self, weak button] _ in
             self?.clearRecentTap()
             guard let self, let button, self.wordSuggestions, self.emojiPicker == nil, self.language == mode, self.regional == extra,
-                  self.textDocumentProxy.permitsPersonalSuggestions,
+                  self.activeProxy.permitsPersonalSuggestions,
                   self.suggestionContext == context else { return }
             self.accept(candidate, context: context, from: button)
         }, for: .touchUpInside)
@@ -3695,10 +3930,15 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func hostDidChange(selectionChanged: Bool) {
+        if let draftSession {
+            if HostContext.identifier(textDocumentProxy) == draftSession.host,
+               textDocumentProxy.permitsDictationInput { return }
+            leaveDraft(save: false, discard: true)
+        }
         // UIKit also sends text-change callbacks when a tap reaffirms the host's
         // existing caret (including an empty field), without changing its context.
         if isSearchingEmoji, !isInsertingEmoji { closeEmoji() }
-        let context = HostContext(textDocumentProxy)
+        let context = HostContext(activeProxy)
         if let clippedDraftCaret, !clippedDraftCaret.matchesWorkspace(context),
            clippedDraftCaret.document != context.document || context.selection?.isEmpty == false ||
            context.after?.isEmpty == false || clippedDraftCaret.before == nil {
@@ -3707,7 +3947,7 @@ final class KeyboardViewController: UIInputViewController {
         // Host Paste, Cut, Undo and Redo bypass didType. Compare the visible
         // text across the caret so selecting or moving alone still predicts.
         if translationCaretTask == nil, automaticUndoTask == nil, !isMovingCursor,
-           let prior = lastSuggestionContext, textDocumentProxy.addressField != nil {
+           let prior = lastSuggestionContext, activeProxy.addressField != nil {
             let current = editor.contextForSuggestions(context)
             if current.isHostEdit(after: prior) {
                 clearSuggestions()
@@ -3796,16 +4036,17 @@ private extension KeyboardViewController {
     }
 
     var fieldIsEmpty: Bool {
-        !editor.isMarked && !textDocumentProxy.hasText && textDocumentProxy.selectedText?.isEmpty != false
+        !editor.isMarked && !activeProxy.hasText && activeProxy.selectedText?.isEmpty != false
     }
 
     func translationChanged() {
+        guard draftSession == nil else { return }
         guard translationCaretTask == nil, directTranslation == nil else { return }
         guard permitsDictation, translationEligible, let bridge = TranslationBridge.shared else {
             if translationRequest != nil { clearTranslation() }
             return
         }
-        let context = HostContext(textDocumentProxy)
+        let context = HostContext(activeProxy)
         if let notice = bridge.notice(), lastSetupNotice != notice.invoked,
            visibleSpeechContext == context, speechContextSince <= notice.invoked {
             lastSetupNotice = notice.invoked
@@ -3971,7 +4212,7 @@ private extension KeyboardViewController {
         translationTimeout = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                if !self.translationEligible || (requiresAccess && !self.hasFullAccess) || self.translationAnchor != HostContext(self.textDocumentProxy) {
+                if !self.translationEligible || (requiresAccess && !self.hasFullAccess) || self.translationAnchor != HostContext(self.activeProxy) {
                     self.clearTranslation()
                 } else if self.readAloud?.active == true {
                     self.reviewDeadline = Date().addingTimeInterval(180)
@@ -4033,7 +4274,7 @@ private extension KeyboardViewController {
     }
 
     func applyTranslation(_ translated: String, action: TranslationAction, request: TranslationBridge.Request) {
-        let current = HostContext(textDocumentProxy)
+        let current = HostContext(activeProxy)
         guard translationRequest == request else { return }
         let local = directTranslation != nil
         guard translationEligible, local || hasFullAccess, translationAnchor == current,
@@ -4155,8 +4396,8 @@ private extension KeyboardViewController {
 private extension KeyboardViewController {
     func observeSpeechField(_ context: HostContext) {
         guard observingSpeech else { return }
-        let proseChanged = menuAllowsProse != textDocumentProxy.permitsPersonalSuggestions
-        if fieldDocument != context.document || speechFieldAllowed != textDocumentProxy.permitsDictationInput {
+        let proseChanged = menuAllowsProse != activeProxy.permitsPersonalSuggestions
+        if fieldDocument != context.document || speechFieldAllowed != activeProxy.permitsDictationInput {
             closeTool()
             refreshQuickPaste()
             configureSettingsMenu()
@@ -4242,9 +4483,9 @@ private extension KeyboardViewController {
         observingSpeech = true
         bindDirectVoice()
         reloadKeyboardAccessPreferences()
-        speechFieldAllowed = textDocumentProxy.permitsDictationInput
+        speechFieldAllowed = activeProxy.permitsDictationInput
         visibleSpeechContext = nil
-        trackSpeechContext(HostContext(textDocumentProxy))
+        trackSpeechContext(HostContext(activeProxy))
         if let token = speechObserver { notify_cancel(token) }
         var token: Int32 = 0
         if notify_register_dispatch(DictationBridge.updates, &token, .main, { [weak self] _ in
@@ -4252,9 +4493,9 @@ private extension KeyboardViewController {
         }) == NOTIFY_STATUS_OK { speechObserver = token }
         if let shortcutObserver { notify_cancel(shortcutObserver) }
         if notify_register_dispatch(DictationBridge.shortcutChecks, &token, .main, { [weak self] _ in
-            guard let self, hostIsActive, translationRequest == nil, canInsertDictation, observesCurrentCaret,
+            guard let self, draftSession == nil, hostIsActive, translationRequest == nil, canInsertDictation, observesCurrentCaret,
                   localVoice.phase == .idle else { return }
-            let undo = editUndo.available(at: HostContext(textDocumentProxy), eligible: canUndoEdit)
+            let undo = editUndo.available(at: HostContext(activeProxy), eligible: canUndoEdit)
             let verified = lastShortcutInsertion.flatMap { $0.undo == undo ? $0.phrase : nil }
             speechBridge?.confirmShortcut(readySince: speechContextSince, reservingMicrophone: true,
                                           verifiedInsertion: verified)
@@ -4297,20 +4538,20 @@ private extension KeyboardViewController {
 
     var hasActiveTextDocument: Bool {
         observingSpeech && viewIfLoaded?.window != nil && emojiPicker == nil
-            && HostContext.identifier(textDocumentProxy) != nil
+            && HostContext.identifier(activeProxy) != nil
     }
 
-    var workspaceOnline: Bool { hasFullAccess && directVoiceEnabled && ProConnection.enabled && !textDocumentProxy.personalContact }
-    var permitsLocalTextActions: Bool { hasActiveTextDocument && textDocumentProxy.permitsPersonalSuggestions }
-    var permitsDictation: Bool { hasFullAccess && hasActiveTextDocument && textDocumentProxy.permitsDictationInput }
+    var workspaceOnline: Bool { hasFullAccess && directVoiceEnabled && ProConnection.enabled && !activeProxy.personalContact && !textDocumentProxy.personalContact }
+    var permitsLocalTextActions: Bool { hasActiveTextDocument && activeProxy.permitsPersonalSuggestions }
+    var permitsDictation: Bool { hasFullAccess && hasActiveTextDocument && activeProxy.permitsDictationInput }
 
     func refreshDictation() {
         speechTimeout?.invalidate()
         speechTimeout = nil
         guard observingSpeech else { return }
         speechAccess = hasFullAccess
-        speechFieldAllowed = textDocumentProxy.permitsDictationInput
-        editUndo.observe(HostContext(textDocumentProxy), eligible: canUndoEdit)
+        speechFieldAllowed = activeProxy.permitsDictationInput
+        editUndo.observe(HostContext(activeProxy), eligible: canUndoEdit)
         var pendingPhrase: UUID?
         let wasPreviewing = !speechPreview.isHidden
         speechPreview.accessibilityHint = nil
@@ -4329,7 +4570,7 @@ private extension KeyboardViewController {
             }
             var undoID: UUID?
             if toolPanel == nil, speechPreview.isHidden, inlineNotice == nil,
-               let id = editUndo.available(at: HostContext(textDocumentProxy), eligible: canUndoEdit) {
+               let id = editUndo.available(at: HostContext(activeProxy), eligible: canUndoEdit) {
                 undoID = id
                 clearSuggestions()
                 speechPreview.showUndo(hint: editUndo.accessibilityHint)
@@ -4371,9 +4612,9 @@ private extension KeyboardViewController {
                 && (state == nil || state?.microphoneReleased == true)
             for action in ToolbarAction.allCases where action.needsProse {
                 actionButtons[action]?.isEnabled = enabled && (action == .handwriting
-                    ? textDocumentProxy.permitsDictationInput : permitsLocalTextActions)
+                    ? activeProxy.permitsDictationInput : permitsLocalTextActions)
             }
-            actionButtons[.emoji]?.isEnabled = textDocumentProxy.permitsDictationInput
+            actionButtons[.emoji]?.isEnabled = activeProxy.permitsDictationInput
             let proMic = displayedSpeechAction == .localStart && displayedProMic
             if micHold.isEnabled != proMic {
                 micHold.isEnabled = proMic
@@ -4424,6 +4665,12 @@ private extension KeyboardViewController {
             }
             return
         }
+        if draftSession != nil && !usesDirectVoice(state) {
+            speechButton.isEnabled = false
+            displayedSpeechAction = nil
+            speechPreview.isHidden = true
+            return
+        }
         directResult.discardExpired()
         if usesDirectVoice(state) {
             if localVoice.phase == .idle { pendingPhrase = directResult.pending()?.id }
@@ -4460,7 +4707,7 @@ private extension KeyboardViewController {
             observedExternalPhrase = id
             speechRequest = nil
             speechAnchor = nil
-            let current = HostContext(textDocumentProxy)
+            let current = HostContext(activeProxy)
             if speechContextSince <= start, canInsertDictation, observesCurrentCaret {
                 speechRequest = (state.session, id)
                 speechAnchor = current
@@ -4524,7 +4771,7 @@ private extension KeyboardViewController {
 
     /// Release the microphone when leaving typing, but finish recognition for explicit recovery.
     func finishDirectVoice() {
-        directResult.observe(HostContext(textDocumentProxy), eligible: false)
+        directResult.observe(HostContext(activeProxy), eligible: false)
         if localVoice.isOnline { cancelDirectVoice(); return }
         switch localVoice.phase {
         case .starting: cancelDirectVoice()
@@ -4625,16 +4872,16 @@ private extension KeyboardViewController {
     }
 
     private var observesCurrentCaret: Bool {
-        let current = HostContext(textDocumentProxy)
+        let current = HostContext(activeProxy)
         return visibleSpeechContext == current
-            && (current.before != nil || current.after != nil || !textDocumentProxy.hasText)
+            && (current.before != nil || current.after != nil || !activeProxy.hasText)
     }
 
     var canUndoEdit: Bool {
         // Customization leaves the draft alone. Continue checking the original caret.
         guard toolPanel == nil || toolPanel is ToolbarEditor || toolPanel is WorkspacePanel else { return false }
         if editUndo.isTranslation {
-            return translationContextEligible && translationCaretTask == nil && textDocumentProxy.selectedText?.isEmpty != false
+            return translationContextEligible && translationCaretTask == nil && activeProxy.selectedText?.isEmpty != false
         }
         return dictationContextEligible
     }
@@ -4645,7 +4892,7 @@ private extension KeyboardViewController {
 
     var dictationContextEligible: Bool {
         permitsDictation && hostIsActive && automaticUndoTask == nil && translationCaretTask == nil && !isMovingCursor
-            && textDocumentProxy.selectedText?.isEmpty != false
+            && activeProxy.selectedText?.isEmpty != false
     }
 
     // Committing a marked range can change the host or reveal a selection.
@@ -4657,19 +4904,19 @@ private extension KeyboardViewController {
 
     @discardableResult
     func insertDictation(_ id: UUID, from bridge: DictationBridge, automatically: Bool = false) -> Bool {
-        guard canInsertDictation, let state = bridge.state(), state.phase == .finished, state.phrase == id else { return false }
+        guard draftSession == nil, canInsertDictation, let state = bridge.state(), state.phase == .finished, state.phrase == id else { return false }
         if automatically {
             guard !editor.isMarked,
                   state.microphoneReleased != true || (state.shortcutCompleted == true && state.externalStart != nil),
                   speechRequest?.session == state.session, speechRequest?.phrase == id,
-                  let anchor = speechAnchor, anchor == HostContext(textDocumentProxy) else { return false }
+                  let anchor = speechAnchor, anchor == HostContext(activeProxy) else { return false }
         } else if !prepareDictationTarget() { return false }
         guard let text = bridge.take(id), !text.isEmpty else { return false }
         speechAnchor = nil
         speechRequest = nil
         insertRecognizedText(text, shortcutSession: state.externalStart == nil ? nil : state.session)
         if automatically, state.externalStart != nil,
-           let undo = editUndo.available(at: HostContext(textDocumentProxy), eligible: canUndoEdit) {
+           let undo = editUndo.available(at: HostContext(activeProxy), eligible: canUndoEdit) {
             lastShortcutInsertion = (id, undo)
         }
         return true
@@ -4683,10 +4930,10 @@ private extension KeyboardViewController {
         caseChoice = nil
         deferredSpace = DeferredEnglishSpace()
         doubleSpace = DoubleSpaceShortcut()
-        let before = HostContext(textDocumentProxy)
-        let wasEmpty = !textDocumentProxy.hasText
-        textDocumentProxy.insertText(text)
-        editUndo.record(text, from: before, to: HostContext(textDocumentProxy), wasEmpty: wasEmpty,
+        let before = HostContext(activeProxy)
+        let wasEmpty = !activeProxy.hasText
+        activeProxy.insertText(text)
+        editUndo.record(text, from: before, to: HostContext(activeProxy), wasEmpty: wasEmpty,
                              shortcutSession: shortcutSession)
         didType(explicitEdit: true)
     }
@@ -4718,7 +4965,7 @@ private extension KeyboardViewController {
                 onlineAnchor = nil
                 insertRecognizedText(text)
                 playKeyFeedback()
-            } else if let text = directResult.take(id, at: HostContext(textDocumentProxy), eligible: canInsertDictation) {
+            } else if let text = directResult.take(id, at: HostContext(activeProxy), eligible: canInsertDictation) {
                 insertRecognizedText(text)
                 playKeyFeedback()
             }
@@ -4738,7 +4985,7 @@ private extension KeyboardViewController {
     func tapDictation(offline: Bool = false) {
         guard translationCaretTask == nil else { return }
         clearTranslation()
-        guard observingSpeech, emojiPicker == nil, textDocumentProxy.permitsDictationInput else { return }
+        guard observingSpeech, emojiPicker == nil, activeProxy.permitsDictationInput else { return }
         let bridge = permitsDictation ? speechBridge : nil
         let state = bridge?.state()
         // Re-read before acting even if the companion's notification has not reached the UI yet.
@@ -4750,7 +4997,7 @@ private extension KeyboardViewController {
                 inlineNotice = nil
                 guard bridge?.shortcutReservation() == nil else { refreshDictation(); return }
                 guard prepareDictationTarget() else { return }
-                let context = HostContext(textDocumentProxy)
+                let context = HostContext(activeProxy)
                 trackSpeechContext(context)
                 guard observesCurrentCaret else { return }
                 let online = !offline && displayedProMic
@@ -4800,10 +5047,10 @@ private extension KeyboardViewController {
         case let .start(session, previous):
             guard prepareDictationTarget() else { return }
             editUndo.clear()
-            let anchor = HostContext(textDocumentProxy)
+            let anchor = HostContext(activeProxy)
             let id = UUID()
             speechRequest = (session, id)
-            speechAnchor = anchor.before != nil || anchor.after != nil || !textDocumentProxy.hasText ? anchor : nil
+            speechAnchor = anchor.before != nil || anchor.after != nil || !activeProxy.hasText ? anchor : nil
             command = .init(session: session, id: id, previousPhrase: previous, action: .start, issued: Date())
         }
         guard let bridge else { return }

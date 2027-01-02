@@ -452,6 +452,127 @@ class KeyboardTest {
         assertEquals("က၃4", second.text.toString())
     }
 
+    @Test fun savedTextDraftKeepsCompositionAndCommandsOutOfHost() {
+        val field = start(text = "host")
+        layoutKeyboard()
+        val typingHeight = view.height
+        tap("Saved Text", "Add text", "ေ", "က")
+        layoutKeyboard()
+        val draft = view.descendants().filterIsInstance<org.eimg.mboard.ui.InlineDraft>().single()
+        assertTrue(view.height > typingHeight)
+        val bodyHeight = draft.body.height
+        assertTrue(bodyHeight >= service.dp(40))
+        tap("Hide typing keys")
+        layoutKeyboard()
+        assertTrue(draft.body.height > bodyHeight)
+        tap("Show typing keys")
+        assertEquals("ကေ", draft.body.text.toString())
+        draft.title.performClick()
+        tap("က", "Save")
+        val item = SavedText(activity).load()!!.single()
+        assertEquals("က", item.title)
+        assertEquals("ကေ", item.text)
+        view.descendants().single { it.contentDescription?.startsWith("က, ") == true }.performLongClick()
+        tap("Edit", "Delete", "Cancel")
+        assertEquals(item, SavedText(activity).load()!!.single())
+        assertEquals("host", field.text.toString())
+        tap("က, ကေ")
+        assertEquals("hostကေ", field.text.toString())
+    }
+
+    @Test fun savedTextDraftRejectsStaleSavesAndLateActionsAfterRestart() {
+        val original = Snippet("original")
+        val store = SavedText(activity)
+        assertTrue(store.save(emptyList(), listOf(original)))
+        val host = start(text = "unchanged")
+        tap("Saved Text")
+        view.descendants().single { it.contentDescription == "original" }.performLongClick()
+        tap("Edit", "က")
+        val changed = listOf(original.copy(text = "another writer"))
+        assertTrue(store.save(listOf(original), changed))
+        val save = view.descendants().single { it.contentDescription == "Save" }
+        save.performClick()
+        assertEquals(changed, store.load())
+        val next = start(text = "other")
+        save.performClick()
+        assertEquals("unchanged", host.text.toString())
+        assertEquals("other", next.text.toString())
+        assertEquals(changed, store.load())
+    }
+
+    @Test fun savedTextDraftOwnsDictationUntilTheFieldChanges() {
+        val callbacks = voice()
+        val host = start(text = "untouched")
+        tap("Saved Text", "Add text", "Burmese dictation", "Finish dictation")
+        callbacks.single()(VoiceUpdate.Result("ရန်ကုန်"))
+        val draft = view.descendants().filterIsInstance<org.eimg.mboard.ui.InlineDraft>().single()
+        assertEquals("ရန်ကုန်", draft.body.text.toString())
+        tap("Burmese dictation")
+        draft.title.performClick()
+        callbacks.last()(VoiceUpdate.Result("late"))
+        assertEquals("", draft.title.text.toString())
+        tap("Cancel")
+        assertEquals("untouched", host.text.toString())
+        assertTrue(SavedText(activity).load()!!.isEmpty())
+    }
+
+    @Test fun savedTextTranslationReturnsToBodyAndBackNeverInserts() {
+        service.createTranslator = {
+            Translator { _, _, _, report ->
+                report(Status.Result(Translation("Thank you.", false, false)))
+                TranslationJob()
+            }
+        }
+        val item = Snippet("ကျေးဇူးတင်ပါတယ်။", "Greeting")
+        val store = SavedText(activity)
+        assertTrue(store.save(emptyList(), listOf(item)))
+        val field = start(text = "unrelated")
+        tap("Saved Text")
+        view.descendants().single { it.contentDescription?.startsWith("Greeting, ") == true }.performLongClick()
+        tap("Edit")
+        val draft = view.descendants().filterIsInstance<org.eimg.mboard.ui.InlineDraft>().single()
+        draft.body.setSelection(2)
+        tap("Language Tools")
+        translate()
+        tap("Apply changes")
+        assertEquals("Thank you.", draft.body.text.toString())
+        assertEquals(item.title, draft.title.text.toString())
+        fun back() = service.onKeyDown(KeyEvent.KEYCODE_BACK, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK))
+        assertTrue(back())
+        assertFalse(draft.typing)
+        assertTrue(back())
+        assertEquals(listOf(item), store.load())
+        assertEquals("unrelated", field.text.toString())
+    }
+
+    @Test fun workspaceManualDraftPreservesSourceUntilApply() {
+        val host = start(text = "start")
+        tap("Language Tools")
+        fun edit() {
+            assertTrue(view.descendants().filterIsInstance<TextView>().first { it.text.toString() == "start" }.performClick())
+            tap("က", "Apply")
+            assertEquals("start", host.text.toString())
+        }
+        edit()
+        tap("Undo")
+        edit()
+        tap("Apply changes")
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(100, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals("start က", host.text.toString())
+    }
+
+    @Test fun workspaceManualDraftCannotReplaceChangedHost() {
+        val host = start(text = "start")
+        tap("Language Tools")
+        view.descendants().filterIsInstance<TextView>().first { it.text.toString() == "start" }.performClick()
+        tap("က")
+        host.setText("other")
+        host.setSelection(5)
+        tap("Apply")
+        assertFalse(view.descendants().any { it.contentDescription == "Apply changes" && it.isEnabled })
+        assertEquals("other", host.text.toString())
+    }
+
     @Test fun savedTextPreservesWhitespaceAndCannotFollowTheUserIntoAnotherField() {
         val store = SavedText(activity)
         val item = Snippet("  မင်္ဂလာပါ\nHello 👋  ", "Reply")
@@ -558,11 +679,15 @@ class KeyboardTest {
         clipboard.setPrimaryClip(android.content.ClipData.newPlainText("test", "hello"))
         tap("Keyboard tools", "Saved Text")
         fun press(text: String) = view.descendants().filterIsInstance<TextView>().single { it.text == text }.performClick()
-        val guidance = "ကူးထားသောစာကို သိမ်းရန် အပေါ်က ကလစ်ဘုတ်ပုံကို နှိပ်ပါ။ စာအသစ်ရေးရန် ခဲတံပုံကို နှိပ်ပါ။"
+        val guidance = "ကူးထားသောစာကို သိမ်းရန် အပေါ်က ကလစ်ဘုတ်ပုံကို နှိပ်ပါ။ စာအသစ်ရေးရန် + ကို နှိပ်ပါ။"
         assertTrue(view.descendants().any { it is TextView && it.text == guidance })
         tap("Paste to save")
         assertFalse(view.descendants().any { it is TextView && it.text == guidance })
         assertEquals(emptyList<Snippet>(), SavedText(activity).load())
+        press("Edit")
+        tap("က", "Cancel")
+        assertTrue(SavedText(activity).load()!!.isEmpty())
+        tap("Paste to save")
         press("Save")
         assertEquals("hello", SavedText(activity).load()!!.single().text)
         assertEquals("sample", field.text.toString())

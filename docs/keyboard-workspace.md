@@ -4,6 +4,14 @@ This describes the iOS and Android keyboards. [Android differences](#android-dif
 
 Tap the **microphone** to type a phrase directly. Open **Language Tools** to review text before applying it. Both work in the same place with Pro on or off. The only processing setting is in **MBoard → Pro**.
 
+## Editing above the keys
+
+Open **Saved Text** from the bookmark. On Android the bookmark opens **Clipboard**. Tap **+** to add a card, or hold a saved card and choose **Edit**. On iOS, saving and editing require Full Access. Tap the title or body and type with the regular MBoard keys. The keyboard button hides the keys for reading. Tap the text to bring them back. Save updates the library. Cancel leaves the card unchanged. Tap a card separately to insert it.
+
+In **Language Tools**, tap the preview or choose **More → Edit preview**. You can correct a name after dictation or change a translated phrase. **Apply** returns to the preview. **Undo** restores the previous version. Check the text before applying it to your app. When you open Language Tools from a saved body, apply the result to that body and tap **Save** to keep it.
+
+Temporary edits can be lost when you switch apps or dismiss MBoard. Finish editing before leaving the keyboard.
+
 ## Voice typing
 
 A tap on the toolbar mic starts capture. Both modes show a local preview while you speak when memory permits. A small dot in the theme accent color marks the idle toolbar mic when dictation is online. In Pro the preview stays visible while the recorded phrase is processed online. The final wording may change. Both insert once at a verified, unchanged caret and offer Undo after a verified insertion. Moving the caret cancels online work. Offline retains its existing recovery action. Hold the marked mic until **Offline** appears, then release and speak. To work offline in **Language Tools**, tap **Pro Mode** under the panel’s toolbar. Holding its icon customizes the toolbar, as with any other shortcut. Slide off before release to cancel. Both shortcuts leave Pro enabled for the next tap. The left chevron dismisses the current strip. Recording continues and new results appear automatically.
@@ -77,7 +85,7 @@ The checkmark inserts an independent preview directly. It replaces a verified sh
 | Source | Available edits |
 | --- | --- |
 | Verified field | Copy directly or tap the checkmark to apply a short edit or review the available options. Replacement requires the complete original at the end of the field on both reads. |
-| Empty field | Dictate or paste. Insert the preview or translated result at the verified caret. |
+| Empty field | Type in Edit preview, dictate or paste. Insert the preview or translated result at the verified caret. |
 | Pasted over a reply | Copy or Insert. Tap Undo immediately after Paste to restore the reply, or choose **More → Restore Original Draft**. Pasted text never authorizes replacing the reply. |
 | Selection or incomplete field | Leave the selection alone. Allow local preview, listening and translation from an explicit source. Hide unsafe edits. |
 

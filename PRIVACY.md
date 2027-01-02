@@ -113,7 +113,7 @@ Quick Paste is on by default. With Allow Full Access, the keyboard can check whe
 
 ## Saved Text
 
-Saved Text keeps the entries you choose to save in a protected file on this device, shared by MBoard and its keyboard and excluded from backups. The keyboard can display and insert these entries with Full Access off. It uses nearby text to verify an insertion and temporarily remembers replaced text so you can undo it while the panel is open. With Full Access you can also choose Paste, review the text and save it from the keyboard. Saved Text never adds clipboard items automatically. Only save text you are comfortable displaying on the keyboard. Delete entries in MBoard → သိမ်းထားသောစာများ (Saved Text). Deleting an entry leaves copies already inserted in other apps.
+Saved Text keeps the entries you choose to save in a protected file on this device, shared by MBoard and its keyboard and excluded from backups. The keyboard can display and insert these entries with Full Access off. It uses nearby text to verify an insertion and temporarily remembers replaced text so you can undo it while the panel is open. With Full Access you can also choose Paste, review the text and save it from the keyboard. Typing in a saved card edits a temporary copy. Only Save updates the library. Opening a card does not send it online. If you choose a Pro writing or translation action on its body, the same [Pro data rules](#optional-mboard-pro) apply as for a draft in another app. Saved Text never adds clipboard items automatically. Only save text you are comfortable displaying on the keyboard. Delete entries in MBoard → သိမ်းထားသောစာများ (Saved Text). Deleting an entry leaves copies already inserted in other apps.
 
 ## What the keyboard remembers
 

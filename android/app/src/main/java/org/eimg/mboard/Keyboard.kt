@@ -9,7 +9,10 @@ import android.view.Choreographer
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowInsets
+import android.widget.EditText
+import android.widget.Toast
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 import android.view.inputmethod.EditorInfo.*
 import org.eimg.mboard.pro.ProPhrase
 import org.eimg.mboard.pro.ProService
@@ -39,7 +42,160 @@ import kotlin.math.abs
 internal class Keyboard : InputMethodService(), TouchTarget {
     private val prefs by lazy { Prefs(this) }
     private val tapSounds by lazy { TapSounds(this) }
-    private val editor = AndroidEditor({ currentInputConnection }) { sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL) }
+    // The connection, generation and selection change together. A failed local
+    // connection must never fall back to the application that opened the IME.
+    private class DraftSession(val view: InlineDraft, val rules: FieldRules, val label: String,
+        var start: Int, var end: Int, val workspace: WorkspacePanel?, val owner: InputConnection,
+        val resume: (String?) -> Unit) {
+        var connection: InputConnection? = null
+    }
+    private var draft: DraftSession? = null
+    private fun inputConnection() = if (draft == null) currentInputConnection else draft?.connection
+    private fun keyEvent(code: Int) {
+        val local = draft ?: return sendDownUpKeyEvents(code)
+        val field = local.view.target
+        field.onKeyDown(code, KeyEvent(KeyEvent.ACTION_DOWN, code))
+        field.onKeyUp(code, KeyEvent(KeyEvent.ACTION_UP, code))
+    }
+
+    private fun localSelection() {
+        val field = draft?.view?.target ?: return
+        selectionStart = field.selectionStart
+        selectionEnd = field.selectionEnd
+    }
+
+    private fun bindDraft(field: EditText) {
+        val local = draft ?: return
+        if (local.connection != null && local.view.target === field) {
+            if (!local.view.typing) toggleKeys()
+            if (selectionStart != field.selectionStart || selectionEnd != field.selectionEnd) {
+                session.release()
+                clearInteractions()
+                localSelection()
+                session.begin(minOf(selectionStart, selectionEnd), false)
+                render()
+            }
+            return
+        }
+        session.release()
+        clearInteractions()
+        local.connection?.closeConnection()
+        local.view.target = field
+        local.view.showKeys(true)
+        local.connection = field.onCreateInputConnection(EditorInfo())
+        val title = field === local.view.title
+        returnLabel = if (title) "Next" else "↵"
+        rules = FieldRules(hostControlled = true, nameOrAddress = title || !local.rules.canUseTools)
+        localSelection()
+        restartTyping()
+        surface?.draft(local.view)
+        field.requestFocus()
+    }
+
+    private fun restartTyping() {
+        editor.restart(rules.prose, allowExplicitEdits = rules.canDictate)
+        session.begin(minOf(selectionStart, selectionEnd), false)
+        layer = Layer.LETTERS
+        shift = Shift.OFF
+        writing = Writing(this, prefs, editor, edits, session, rules, ::toolbar, quickPaste::dismiss)
+        autoShift()
+        render(true)
+    }
+
+    private fun toggleKeys() {
+        val local = draft ?: return
+        if (tray != null) return
+        if (ink != null || emoji != null || listening != null || pendingPhrase != null) dismiss()
+        if (!session.finish()) return
+        surface?.cancelTouch()
+        local.view.showKeys(!local.view.typing)
+        surface?.draft(local.view)
+    }
+
+    private fun startDraft(item: Snippet, before: List<Snippet>? = null, adding: Boolean = false,
+                           workspace: WorkspacePanel? = null, resume: (String?) -> Unit = {}) {
+        val board = surface ?: return
+        if (!active || draft != null || !rules.canInsertText || !session.finish()) return
+        val owner = currentInputConnection ?: return
+        if (workspace != null) tray = null // Keep the review, its source permissions and Undo stack.
+        clearInteractions()
+        quickPaste.watch(false)
+        board.setEmojiRow(null)
+        lateinit var view: InlineDraft
+        fun current() = draft?.view === view && active
+        fun submit() {
+            if (!current() || !session.finish()) return
+            val value = view.result
+            workspace?.editError(value.text)?.let {
+                Toast.makeText(this, it, Toast.LENGTH_SHORT).show()
+                return
+            }
+            if (before != null) {
+                val next = if (adding) before + value else before.map { if (it.id == value.id) value else it }
+                val error = when {
+                    !value.valid -> "Enter text and check the title and text limits."
+                    !SavedText(this).save(before, next) -> "Couldn’t save. Reopen Saved Text and try again."
+                    else -> null
+                }
+                if (error != null) {
+                    Toast.makeText(this, error, Toast.LENGTH_SHORT).show()
+                    return
+                }
+            }
+            leaveDraft(value)
+        }
+        val caption = if (workspace != null) "Edit preview" else if (adding) "Add text" else "Edit text"
+        view = InlineDraft(this, item, before != null, caption, if (workspace == null) 4096 else 262144,
+            { if (current()) bindDraft(it) }, { if (current()) toggleKeys() },
+            { if (current()) leaveDraft(null) }, ::submit)
+        draft = DraftSession(view, rules, returnLabel, selectionStart, selectionEnd, workspace, owner, resume)
+        bindDraft(view.body)
+    }
+
+    private fun leaveDraft(result: Snippet?, discard: Boolean = false) {
+        val local = draft ?: return
+        clearInteractions()
+        session.release()
+        local.connection?.closeConnection()
+        editor.disconnect()
+        draft = null
+        surface?.draft(null)
+        rules = local.rules
+        returnLabel = local.label
+        selectionStart = local.start
+        selectionEnd = local.end
+        if (discard || currentInputConnection !== local.owner) {
+            local.workspace?.dispose()
+            writing = null
+            return
+        }
+        quickPaste.watch(rules.canInsertText && prefs.quickPaste)
+        surface?.let(::configureEmojiRow)
+        restartTyping()
+        if (local.workspace == null) savedText(result?.id)
+        else {
+            tray = local.workspace
+            surface?.panel(local.workspace)
+            local.resume(result?.text)
+        }
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val local = draft
+        if (keyCode == KeyEvent.KEYCODE_BACK && local != null) {
+            if (event.repeatCount == 0) {
+                when {
+                    tray != null || ink != null || emoji != null -> dismiss()
+                    local.view.typing -> toggleKeys()
+                    else -> leaveDraft(null)
+                }
+            }
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    private val editor = AndroidEditor(::inputConnection) { keyEvent(KeyEvent.KEYCODE_DEL) }
     private val session = Session(editor)
     private val edits = VerifiedEdits(editor)
     private val spaces = SpacePair()
@@ -122,6 +278,10 @@ internal class Keyboard : InputMethodService(), TouchTarget {
 
     override fun onEvaluateFullscreenMode() = false
     override fun onCreateInputView(): View = Keys(this, prefs, this).also {
+        if (draft != null) {
+            leaveDraft(null, discard = true)
+            if (active) restartTyping()
+        }
         closePanel()
         surface?.retire()
         surface = it
@@ -168,6 +328,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
 
     override fun onStartInput(info: EditorInfo, restarting: Boolean) {
         super.onStartInput(info, restarting)
+        leaveDraft(null, discard = true)
         writing?.finishAddress()
         quickPaste.watch(false)
         clearHidden()
@@ -217,6 +378,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        leaveDraft(null, discard = true)
         // Returning from Preferences may reopen the same input view without a new field.
         languages = if (rules.numeric) TypingLanguage.primary else prefs.enabledLayouts(restricted = !rules.prose)
         val selected = if (rules.prose) prefs.savedLayout(languages)
@@ -338,6 +500,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
     }
 
     private fun closeField(hiding: Boolean = false): Boolean {
+        leaveDraft(null, discard = true)
         writing?.finishAddress()
         savedAudio.busy(this, false)
         quickPaste.watch(false)
@@ -411,6 +574,11 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd,
             candidatesStart, candidatesEnd)
         if (!active) return
+        draft?.let {
+            it.start = newSelStart
+            it.end = newSelEnd
+            return
+        }
         val letterAck = confirmedLetterEnd >= 1 && newSelStart == confirmedLetterEnd &&
             newSelEnd == newSelStart && oldSelStart == newSelStart - 1 && oldSelEnd == oldSelStart &&
             candidatesStart < 0 && candidatesEnd < 0
@@ -523,6 +691,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
     }
 
     private fun render(force: Boolean = false) {
+        localSelection()
         if (force) {
             panelPalette = when (val id = prefs.theme) {
                 BoardStyle.NATURAL_LIGHT, BoardStyle.NATURAL_DARK -> BoardStyle.palettes[id]
@@ -630,6 +799,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
     private fun toolbarLayout(wide: Boolean) = toolbarLayouts.getOrPut(wide) { ToolbarAction.load(prefs, wide) }
 
     private fun customize(initial: ToolbarAction? = null) {
+        if (draft != null) return
         if (!active || listening != null || pendingPhrase != null || voiceNotice != null) return
         val wide = surface?.wideToolbar ?: return
         val actions = toolbarLayout(wide)
@@ -648,7 +818,15 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         }
     }
 
-    private fun allowed(action: ToolbarAction) = when (action) {
+    private fun allowed(action: ToolbarAction) = when {
+        draft != null && action !in listOf(ToolbarAction.HIDE, ToolbarAction.EMOJI, ToolbarAction.INK,
+            ToolbarAction.TRANSLATE, ToolbarAction.REFINE, ToolbarAction.INSTRUCTION,
+            ToolbarAction.TRANSLATE_NOW, ToolbarAction.READ_ALOUD) -> false
+        draft?.workspace != null && action !in listOf(ToolbarAction.HIDE, ToolbarAction.EMOJI, ToolbarAction.INK) -> false
+        else -> permitted(action)
+    }
+
+    private fun permitted(action: ToolbarAction) = when (action) {
         ToolbarAction.SAVED -> rules.canInsertText
         ToolbarAction.INK -> rules.canDictate
         ToolbarAction.TRANSLATE, ToolbarAction.TRANSLATE_NOW, ToolbarAction.READ_ALOUD,
@@ -665,7 +843,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         hold = Tool.Hold("Customize Toolbar") { customize(action) }) {
         if (active && allowed(action)) when (action) {
             ToolbarAction.SAVED -> savedText()
-            ToolbarAction.HIDE -> requestHideSelf(0)
+            ToolbarAction.HIDE -> if (draft != null) toggleKeys() else requestHideSelf(0)
             ToolbarAction.TRANSLATE -> openWorkspace()
             ToolbarAction.TRANSLATE_NOW -> openWorkspace(WorkspacePanel.Opening.TRANSLATE)
             ToolbarAction.READ_ALOUD -> openWorkspace(WorkspacePanel.Opening.READ_ALOUD)
@@ -682,6 +860,19 @@ internal class Keyboard : InputMethodService(), TouchTarget {
     }
 
     private fun tools() {
+        if (draft != null) {
+            with(panel("Draft tools") ?: return) {
+                if (allowed(ToolbarAction.TRANSLATE)) option(R.drawable.ic_language, "Language Tools") { openWorkspace() }
+                option(R.drawable.ic_keyboard, "Hide typing keys") { dismiss(); toggleKeys() }
+                option(R.drawable.ic_clipboard, "Paste") {
+                    dismiss()
+                    draft?.view?.target?.onTextContextMenuItem(android.R.id.paste)
+                }
+                option(R.drawable.ic_handwriting, getString(R.string.handwriting_title), action = ::handwriting)
+                option(R.drawable.ic_smile, "Emoji", action = ::openEmoji)
+            }
+            return
+        }
         if (!active) return
         with(showPanel(Tray(this, "MBoard", ::dismiss), keepUndo = true) ?: return) {
             if (rules.canUseTools) option(R.drawable.ic_language, getString(R.string.translate_title),
@@ -732,14 +923,17 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         }
     }
 
-    private fun savedText() {
+    private fun savedText(reveal: String? = null) {
+        if (draft != null) return
         if (!active || !rules.canInsertText) return
         val epoch = editor.epoch
         lateinit var panel: SavedTextTray
         fun current() = active && tray === panel && editor.epoch == epoch && rules.canInsertText
         panel = showPanel(SavedTextTray(this, VerifiedEdits(editor),
             { current() && editor.usable }, { writing?.afterExplicitEdit() }, ::dismiss)) ?: return
-        savedTextPanel(panel, recentClips, ::current) { id ->
+        savedTextPanel(panel, recentClips, ::current, reveal, edit = { before, item, adding ->
+            if (current()) startDraft(item, before, adding)
+        }) { id ->
             closePanel()
             startActivity(Intent(this, SavedTextActivity::class.java).putExtra("edit", id)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -834,11 +1028,14 @@ internal class Keyboard : InputMethodService(), TouchTarget {
 
     /** Copied text and the current draft share one panel. Only a verified draft can be replaced. */
     private fun openWorkspace(opening: WorkspacePanel.Opening = WorkspacePanel.Opening.PREVIEW) {
-        if (!active || !rules.canUseTools || !session.finish()) return
+        if (!active || draft?.workspace != null || !rules.canUseTools || !session.finish()) return
         if (!active || !rules.canUseTools || !editor.usable) return
-        val epoch = editor.epoch
+        localSelection()
+        var epoch = editor.epoch
         val start = selectionStart
         val end = selectionEnd
+        val local = draft?.view?.body
+        val original = local?.text?.toString()
         // Bind one-tap actions to the text at the tap. A host can replace the
         // same number of characters before the first frame without moving the caret.
         val initial = if (opening == WorkspacePanel.Opening.PREVIEW) null else editor.read(64)
@@ -859,6 +1056,15 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         fun edit(before: Int, value: String, draftEdit: Boolean) {
             val caret = at
             if (caret == null || !caret.collapsed || !current()) return panel.rejected(FIELD_CHANGED)
+            if (draftEdit && local != null && original != null) {
+                if (local.text.toString() != original) return panel.rejected(FIELD_CHANGED)
+                val result = if (before > 0) value else original + value
+                if (result.length > 4096) return panel.rejected("Saved Text allows up to 4,096 characters.")
+                local.text.replace(0, local.length(), result)
+                local.setSelection(result.length)
+                session.begin(result.length, false)
+                return dismiss()
+            }
             applyReviewed(caret, before, value, draftEdit = draftEdit)
         }
         val host = WorkspaceHost(
@@ -871,12 +1077,31 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             },
             insert = { value -> at?.let { edit(0, Transcript.insertion(it, value, prefs.spacing), false) } },
             apply = { value, replace ->
-                if (replace) edit(at?.left?.length ?: 0, value, true) else edit(0, "\n\n" + value, true)
+                if (replace) edit(original?.length ?: at?.left?.length ?: 0, value, true) else edit(0, "\n\n" + value, true)
             },
             freeMemory = ::freeSpeechMemory, setup = { openScreen(Models::class.java) },
             translator = createTranslator(), record = createRecording, pro = pro
         )
         panel = WorkspacePanel(this, online, ::dismiss, host, onlineDotColor = (surface?.palette ?: panelPalette).onlineDotColor)
+        if (draft == null) panel.editText = { text, done ->
+            if (current()) startDraft(Snippet(text), workspace = panel) { value ->
+                // A local field round trip created a new input generation. Keep
+                // the original bytes and bounds, and verify them in that generation.
+                epoch = editor.epoch
+                val original = at
+                val restored = original?.let {
+                    Window(epoch, it.position, it.left, it.right, it.selected, it.whole)
+                }
+                at = restored
+                anchored = restored
+                val valid = restored == null ||
+                    restored.matches(editor.read(maxOf(256, restored.left.length, restored.right.length)))
+                if (current()) {
+                    done(value)
+                    if (!valid) panel.rejected(FIELD_CHANGED)
+                }
+            }
+        }
         showPanel(panel) ?: return
         anchored = initial
         panel.prepareForDraft(action)
@@ -907,10 +1132,10 @@ internal class Keyboard : InputMethodService(), TouchTarget {
                     text.isBlank() || limit.validate(text) > 0
                 } catch (_: Passage.Problem) { false }
                 val draft = if (text.isBlank() || !fits) null else
-                    WorkspaceDraft(text, canReplace = review?.whole == true, canAppend = review != null)
+                    WorkspaceDraft(text, canReplace = review?.whole == true || local != null, canAppend = review != null || local != null)
                 val notice = when {
                     !fits -> limit.message
-                    draft != null -> if (review == null) "စာထည့်ရန် စာအဆုံးတွင် တစ်ချက်တို့ပါ။" else null
+                    draft != null -> if (review == null && local == null) "စာထည့်ရန် စာအဆုံးတွင် တစ်ချက်တို့ပါ။" else null
                     // A blank surrounding window can be a clipped draft. Only a complete
                     // field can authorize starting Voice Instruction with no source.
                     whole != null && (action != WorkspacePanel.Opening.INSTRUCTION || text.isEmpty()) -> null
@@ -964,6 +1189,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
     private fun proAllowed() = rules.canUseTools && prefs.proEnabled && voiceAllowed()
 
     private fun dictate(offline: Boolean = false) {
+        localSelection()
         if (!active || !rules.canDictate || !session.finish() || !editor.usable) return
         clearInteractions()
         freeSpeechMemory()
@@ -1265,6 +1491,8 @@ internal class Keyboard : InputMethodService(), TouchTarget {
 
     override fun accept(key: Key, alternate: String?, repeating: Boolean) {
         if (!active || ink != null || emoji != null || tray != null || resizing != null) return
+        if (draft?.view?.typing == false) return
+        localSelection()
         confirmedLetterEnd = -1
         if (repeating && hasSelection) {
             surface?.cancelTouch()
@@ -1366,6 +1594,11 @@ internal class Keyboard : InputMethodService(), TouchTarget {
     }
 
     private fun sendReturn() {
+        draft?.let {
+            if (it.view.target === it.view.title) bindDraft(it.view.body)
+            else it.connection?.commitText("\n", 1)
+            return
+        }
         val id = customAction ?: action
         if (customAction != null || id in IME_ACTION_GO..IME_ACTION_PREVIOUS) {
             runCatching { currentInputConnection?.performEditorAction(id) }
@@ -1508,7 +1741,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         repeat(abs(steps)) {
             if (!active || editor.epoch != epoch || !editor.usable) return
             try {
-                sendDownUpKeyEvents(if (steps < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT)
+                keyEvent(if (steps < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT)
             } catch (_: RuntimeException) {
                 toolbar()
                 return

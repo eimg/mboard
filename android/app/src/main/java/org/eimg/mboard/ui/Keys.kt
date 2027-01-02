@@ -363,6 +363,47 @@ internal class Keys(context: Context, private val prefs: Prefs, private val targ
         keepOpaque(false)
     }
 
+    private var draft: InlineDraft? = null
+
+    fun draft(view: InlineDraft?) {
+        cancelTouch()
+        val opening = view != null && draft == null
+        if (view !== draft) {
+            draft?.let(stack::removeView)
+            draft = view
+            if (view != null) stack.addView(view, 0)
+        }
+        sizeDraft()
+        if (opening && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            view.translationY = context.dp(12).toFloat()
+            view.alpha = 0f
+            view.animate().translationY(0f).alpha(1f).setDuration(220)
+                .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+        }
+    }
+
+    private fun sizeDraft() {
+        val view = draft
+        val keys = view?.typing != false
+        bar.visibility = if (keys) VISIBLE else GONE
+        rows.visibility = if (keys && inputPanel == null) VISIBLE else GONE
+        val compact = floating != null || resources.configuration.screenHeightDp < 500
+        val minimum = context.dp(if (view?.saved == true && !compact) 140 else 98)
+        val preferred = context.dp(if (view?.saved == true) 188 else 154)
+        val height = when {
+            floating != null -> boardHeight
+            view == null -> normalHeight
+            else -> minOf(normalHeight + preferred, maxOf(dockedLimit,
+                normalHeight, minimum + context.dp(if (compact) 144 else 208)))
+        }
+        if (view != null) {
+            view.compactFields(compact && keys)
+            val extra = (height - normalHeight).coerceIn(minimum, preferred)
+            view.layoutParams = LinearLayout.LayoutParams(-1, if (keys) extra else -1)
+        }
+        body.layoutParams = LayoutParams(-1, if (floating == null) height else -1, Gravity.CENTER_HORIZONTAL)
+    }
+
     fun panel(view: View?, height: Int = boardHeight) {
         if (showingPanel || view != null) cancelTouch()
         if (showingPanel) container.removeViewAt(1)
@@ -498,7 +539,7 @@ internal class Keys(context: Context, private val prefs: Prefs, private val targ
         emojiRowHeight = if (emojiRow != null && heightLimit == 0 && floating == null && fits) stripHeight else 0
         emojiRow?.visibility = if (emojiRowHeight > 0 && inputPanel == null) VISIBLE else GONE
         normalHeight = fixed + content + emojiRowHeight
-        body.layoutParams = LayoutParams(-1, if (floating == null) normalHeight else -1, Gravity.CENTER_HORIZONTAL)
+        sizeDraft()
     }
 
     private var hint: View? = null
