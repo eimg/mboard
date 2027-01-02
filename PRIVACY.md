@@ -109,7 +109,7 @@ MBoard detects the language on the device. In Offline, translation also runs loc
 
 ## Text editing
 
-On iPhone and iPad, Text editing checks the current field on your device. Copy All writes the verified field to the system clipboard. Paste requests clipboard text only when you tap it. Both require Allow Full Access. Delete All asks for confirmation and keeps the original in memory for one verified Undo while the field stays unchanged. MBoard does not log, save or send these drafts or keep clipboard history.
+On iPhone and iPad, Text editing checks the current field on your device. Copy All writes the verified field to the system clipboard. Paste requests clipboard text only when you tap it. Both require Allow Full Access. One tap on Delete All checks the draft twice and clears it if both checks pass. MBoard keeps the original in memory for one Undo while the field stays unchanged. MBoard does not log, save or send these drafts or keep clipboard history.
 
 ## Quick Paste
 

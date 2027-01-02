@@ -4103,7 +4103,7 @@ private extension KeyboardViewController {
         editUndo.observe(context, eligible: canUndoEdit)
         let undo = editUndo.available(at: context, eligible: canUndoEdit)
         panel.update(at: context, hasText: editHost.hasText, access: hasFullAccess,
-                     undoHint: undo == nil ? nil : editUndo.accessibilityHint)
+                     undoHint: undo == nil ? nil : editUndo.accessibilityHint, undoDeletion: editUndo.isDeletion)
     }
 
     func performTextEditing(_ action: TextEditingPanel.Action, on panel: TextEditingPanel) {
@@ -4113,11 +4113,6 @@ private extension KeyboardViewController {
             return
         }
         switch action {
-        case .cancel:
-            playKeyFeedback()
-            panel.deletion = nil
-            refreshTextEditing(panel)
-            return
         case .undo:
             guard let id = editUndo.available(at: anchor, eligible: canUndoEdit) else {
                 refreshTextEditing(panel)
@@ -4130,8 +4125,6 @@ private extension KeyboardViewController {
         case .paste:
             pasteInTextEditing(panel, at: anchor)
             return
-        case .confirm:
-            guard panel.deletion?.anchor == anchor else { refreshTextEditing(panel); return }
         case .copy:
             guard hasFullAccess else { refreshTextEditing(panel); return }
         case .move, .delete: break
@@ -4159,12 +4152,8 @@ private extension KeyboardViewController {
                 if copied { panel.copied() }
                 else { failure = "စာအားလုံးကို ကူး၍ မရပါ။ Full Access နှင့် cursor နေရာကို စစ်ဆေးပါ။" }
             case .delete:
-                panel.deletion = await TextEditing.Deletion.prepare(from: anchor, in: editHost, stop: stop)
-                if panel.deletion == nil { panel.unavailableAt = editHost.context }
-            case .confirm:
-                if let deletion = panel.deletion {
-                    panel.deletion = nil
-                    let empty = await deletion.confirm(in: editHost, eligible: eligible, stop: stop, beginWrite: {
+                if let deletion = await TextEditing.Deletion.prepare(from: anchor, in: editHost, stop: stop) {
+                    let empty = await deletion.commit(in: editHost, eligible: eligible, stop: stop, beginWrite: {
                         panel.beginWrite()
                         self.editUndo.clear()
                     })
@@ -4172,9 +4161,10 @@ private extension KeyboardViewController {
                         editUndo.recordDeletion(deletion, at: empty, in: editHost)
                         edited = true
                     } else {
-                        if !panel.writing { panel.unavailableAt = editHost.context }
                         failure = "Delete All ကို အတည်ပြု၍ မရပါ။ စာပြန်စစ်ပါ။"
                     }
+                } else {
+                    panel.unavailableAt = anchor
                 }
             default: break
             }

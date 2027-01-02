@@ -408,7 +408,7 @@ final class HostEditingTests: XCTestCase {
         }
     }
 
-    @MainActor func testDeleteAllRequiresConfirmationAndOneShotVerifiedUndo() async throws {
+    @MainActor func testDeleteAllChecksBothReadsAndAllowsOneVerifiedUndo() async throws {
         let host = EditingHost("  က္က", right: " e\u{301}nd 👩🏽‍💻\n")
         host.nilAtEmptyEdges = true
         host.deletesScalar = true
@@ -418,7 +418,7 @@ final class HostEditingTests: XCTestCase {
         XCTAssertEqual(host.deletions, 0)
         XCTAssertEqual(host.context, deletion.anchor)
         var writing = false
-        let end = await deletion.confirm(in: host, eligible: { true }, stop: { false }, beginWrite: { writing = true })
+        let end = await deletion.commit(in: host, eligible: { true }, stop: { false }, beginWrite: { writing = true })
         XCTAssertTrue(writing)
         XCTAssertFalse(host.hasText)
         var undo = KeyboardEditUndo()
@@ -439,7 +439,7 @@ final class HostEditingTests: XCTestCase {
         XCTAssertFalse(undo.undo(id, in: host, eligible: true))
     }
 
-    @MainActor func testDeleteAllRejectsStaleOrClippedConfirmationAndRecoversRejectedDelete() async throws {
+    @MainActor func testDeleteAllRejectsStaleOrClippedReadsAndRecoversRejectedDelete() async throws {
         let clipped = EditingHost("abcdef")
         clipped.limit = 3
         let refused = await TextEditing.Deletion.prepare(from: clipped.context, in: clipped, stop: { false })
@@ -468,7 +468,7 @@ final class HostEditingTests: XCTestCase {
             }
             let original = host.text
             let moves = host.caretMoves
-            let result = await deletion.confirm(in: host, eligible: { scenario != "restricted" || host.caretMoves == moves },
+            let result = await deletion.commit(in: host, eligible: { scenario != "restricted" || host.caretMoves == moves },
                 stop: { scenario == "cancel" && host.caretMoves > moves }, beginWrite: {})
             XCTAssertNil(result, scenario)
             XCTAssertEqual(host.text, scenario == "delayed" ? "outside" : original, scenario)

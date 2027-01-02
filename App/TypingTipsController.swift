@@ -53,7 +53,7 @@ final class TypingTipsController: UIViewController, UITableViewDataSource {
             examples: ["← Space →"],
             identifier: "typingTips.cursor"),
         Tip(title: "Text editing",
-            detail: "MBoard လိုဂိုမှ Text editing ကို ရွေးပါ။ မြားခလုတ်များဖြင့် ဘယ်ညာ ရွှေ့နိုင်ပါတယ်။ Line start နဲ့ Line end က စာကြောင်းအစနဲ့ အဆုံးကို ရွှေ့ပေးပါတယ်။ Copy All နဲ့ စာအားလုံးကို ကူးနိုင်ပါတယ်။ Copy All နဲ့ Paste အတွက် Allow Full Access ဖွင့်ပါ။ စာအားလုံးကို စစ်ဆေးနိုင်မှ Delete All နဲ့ ဖျက်နိုင်ပါတယ်။ ဖျက်ပြီးရင် စာမရိုက်ခင် Undo ကို နှိပ်ပြီး ပြန်ယူနိုင်ပါတယ်။",
+            detail: "MBoard လိုဂိုမှ Text editing ကို ရွေးပါ။ မြားခလုတ်များဖြင့် ဘယ်ညာ ရွှေ့နိုင်ပါတယ်။ Line start နဲ့ Line end က စာကြောင်းအစနဲ့ အဆုံးကို ရွှေ့ပေးပါတယ်။ Copy All နဲ့ စာအားလုံးကို ကူးနိုင်ပါတယ်။ Copy All နဲ့ Paste အတွက် Allow Full Access ဖွင့်ပါ။ စာအားလုံးကို စစ်ဆေးနိုင်မှ Delete All ကို တစ်ချက်နှိပ်ပြီး ဖျက်နိုင်ပါတယ်။ ဖျက်ပြီးရင် စာမရိုက်ခင် Undo Delete All ကို နှိပ်ပြီး ပြန်ယူနိုင်ပါတယ်။",
             examples: [],
             identifier: "typingTips.textEditing"),
         Tip(title: "Double-tap Space",

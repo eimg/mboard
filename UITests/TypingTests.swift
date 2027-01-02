@@ -1641,7 +1641,7 @@ final class TypingTests: XCTestCase {
     }
 
     #if targetEnvironment(simulator)
-    func testTextEditingCopyDeleteCancelAndUndo() throws {
+    func testTextEditingCopyPasteAndOneTapDeleteUndo() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
         try enableDictationAccess(in: app)
@@ -1658,7 +1658,8 @@ final class TypingTests: XCTestCase {
         menuChoice("Text editing", in: app).tap()
         let copy = app.buttons["editing.copy"]
         let delete = app.buttons["editing.delete"]
-        let confirm = app.buttons["editing.confirm"]
+        let paste = app.buttons["editing.paste"]
+        let restore = app.buttons["editing.undoDelete"]
         let undo = app.buttons["editing.undo"]
         func ready(_ button: XCUIElement) {
             let available = NSPredicate(format: "exists == true AND isEnabled == true")
@@ -1675,24 +1676,24 @@ final class TypingTests: XCTestCase {
         copy.tap()
         ready(delete)
         XCTAssertNotEqual(clipboard.changeCount, prior)
-        app.buttons["editing.paste"].tap()
+        if copy.frame.maxY > delete.frame.minY {
+            XCTAssertLessThan(copy.frame.midX, paste.frame.midX)
+            XCTAssertLessThan(paste.frame.midX, delete.frame.midX)
+        }
+        paste.tap()
         ready(undo)
         let inserted = String(draft.dropLast()) + draft + "!"
         XCTAssertTrue((field.value as? String ?? "").utf8.elementsEqual(inserted.utf8))
         undo.tap()
         XCTAssertEqual(field.value as? String, draft)
         delete.tap()
-        ready(confirm)
-        XCTAssertEqual(field.value as? String, draft)
-        app.buttons["editing.cancel"].tap()
-        XCTAssertEqual(field.value as? String, draft)
-        delete.tap()
-        ready(confirm)
-        confirm.tap()
-        ready(undo)
+        ready(restore)
         XCTAssertEqual(field.value as? String, "")
-        undo.tap()
+        XCTAssertTrue(restore.isHittable)
+        XCTAssertFalse(delete.exists)
+        restore.tap()
         XCTAssertTrue((field.value as? String ?? "").utf8.elementsEqual(draft.utf8))
+        XCTAssertFalse(restore.exists)
         XCTAssertFalse(undo.isEnabled)
         app.buttons["Close text editing"].tap()
         XCTAssertTrue(app.buttons["Space"].waitForExistence(timeout: 3))

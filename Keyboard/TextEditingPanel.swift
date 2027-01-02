@@ -2,14 +2,13 @@ import UIKit
 
 final class TextEditingPanel: KeyboardToolPanel {
     enum Action {
-        case move(TextMovement), copy, delete, paste, undo, confirm, cancel
+        case move(TextMovement), copy, delete, paste, undo
     }
 
     var onAction: ((Action) -> Void)?
     var task: Task<Void, Never>?
     var cancelRequested = false
     var writing = false
-    var deletion: TextEditing.Deletion?
     var unavailableAt: HostContext?
     private(set) var pasteAnchor: HostContext?
     private let pasteRequest = PreviewPaste()
@@ -29,10 +28,13 @@ final class TextEditingPanel: KeyboardToolPanel {
     private let undo = UIButton(type: .system)
     private let titleStack = UIStackView()
     private let notice = UILabel()
-    private let accessHint = "Copy All နှင့် Paste အတွက် Allow Full Access ဖွင့်ပါ။"
+    private let accessHint = "Copy All နဲ့ Paste အတွက် Full Access ဖွင့်ပါ။"
+    private static let keyHeight: CGFloat = 44
+    private static let rowSpacing: CGFloat = 5
     private let pad = UIStackView()
     private let actions = UIStackView()
-    private let confirmation = UIStackView()
+    private lazy var grid = scrollingColumn(below: leading)
+    private var undoDeleteButton = UIButton()
     private var navigation = [UIButton]()
     private var copyButton = UIButton()
     private var deleteButton = UIButton()
@@ -59,7 +61,9 @@ final class TextEditingPanel: KeyboardToolPanel {
             titleStack.centerYAnchor.constraint(equalTo: leading.centerYAnchor)
         ])
 
-        let grid = scrollingColumn(below: leading)
+        grid.isLayoutMarginsRelativeArrangement = true
+        grid.insetsLayoutMarginsFromSafeArea = false
+        grid.layoutMargins = .zero
         notice.numberOfLines = 0
         notice.textAlignment = .center
         notice.font = .preferredFont(forTextStyle: .footnote)
@@ -67,12 +71,11 @@ final class TextEditingPanel: KeyboardToolPanel {
         notice.isHidden = true
         grid.addArrangedSubview(notice)
         grid.addArrangedSubview(pad)
-        grid.addArrangedSubview(confirmation)
         let palette = theme.palette
         let nav = UIStackView()
         nav.axis = .vertical
         nav.distribution = .fillEqually
-        nav.spacing = 5
+        nav.spacing = Self.rowSpacing
         pad.axis = .vertical
         pad.spacing = 6
         pad.semanticContentAttribute = .forceLeftToRight
@@ -108,7 +111,7 @@ final class TextEditingPanel: KeyboardToolPanel {
             button.accessibilityIdentifier = "editing." + id
             button.accessibilityLabel = label
             button.accessibilityHint = hint
-            let height = button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)
+            let height = button.heightAnchor.constraint(greaterThanOrEqualToConstant: Self.keyHeight)
             height.priority = .init(999)
             height.isActive = true
             button.addAction(UIAction { [weak self] _ in self?.onAction?(action) }, for: .touchUpInside)
@@ -122,7 +125,7 @@ final class TextEditingPanel: KeyboardToolPanel {
         func fill(_ row: UIStackView, _ buttons: [UIButton]) {
             row.semanticContentAttribute = .forceLeftToRight
             row.distribution = .fillEqually
-            row.spacing = 5
+            row.spacing = Self.rowSpacing
             for button in buttons { row.addArrangedSubview(button) }
         }
         func row(_ buttons: [UIButton]) {
@@ -139,14 +142,19 @@ final class TextEditingPanel: KeyboardToolPanel {
         row([movement(.textStart, "Text start", "Move to the start of the field."),
              movement(.textEnd, "Text end", "Move to the end of the field.")])
         copyButton = key("Copy All", "Copy the entire field and return to this cursor.", "copy", .copy)
-        deleteButton = key("Delete All", "Check the whole field and ask before deleting.", "delete", .delete, destructive: true)
         pasteButton = key("Paste", "Insert plain text from the clipboard here.", "paste", .paste)
-        fill(actions, [copyButton, deleteButton, pasteButton])
-        fill(confirmation, [
-            key("Cancel", "Keep the original text.", "cancel", .cancel),
-            key("Delete All", "Delete the entire field after checking it again.", "confirm", .confirm, destructive: true)
-        ])
-        confirmation.isHidden = true
+        deleteButton = key("Delete All", "Delete the entire field immediately after checking it.", "delete", .delete, destructive: true)
+        undoDeleteButton = key("Undo Delete All", "Restore the deleted text.", "undoDelete", .undo)
+        undoDeleteButton.configurationUpdateHandler = nil
+        undoDeleteButton.configuration?.baseBackgroundColor = .systemBlue
+        undoDeleteButton.configuration?.baseForegroundColor = .white
+        undoDeleteButton.configuration?.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { original in
+            var result = original
+            result.font = UIFont.preferredFont(forTextStyle: .headline)
+            return result
+        }
+        undoDeleteButton.isHidden = true
+        fill(actions, [copyButton, pasteButton, deleteButton, undoDeleteButton])
     }
 
     required init?(coder: NSCoder) { fatalError("Programmatic view") }
@@ -160,7 +168,7 @@ final class TextEditingPanel: KeyboardToolPanel {
         if inline && notice.superview !== titleStack {
             notice.removeFromSuperview()
             titleStack.addArrangedSubview(notice)
-        } else if !inline, notice.superview === titleStack, let grid = pad.superview as? UIStackView {
+        } else if !inline, notice.superview === titleStack {
             notice.removeFromSuperview()
             grid.insertArrangedSubview(notice, at: 0)
         }
@@ -171,9 +179,20 @@ final class TextEditingPanel: KeyboardToolPanel {
         if (actions.axis == .vertical) != (wide || stackLabels) {
             actions.axis = wide || stackLabels ? .vertical : .horizontal
         }
-        if (confirmation.axis == .vertical) != stackLabels {
-            confirmation.axis = stackLabels ? .vertical : .horizontal
+        // Add up to ten points to the shared six-point header gap.
+        // Reserve the full tap targets when the keyboard is short.
+        let navHeight = 3 * Self.keyHeight + 2 * Self.rowSpacing
+        let padHeight = wide ? navHeight : navHeight + pad.spacing + Self.keyHeight
+        var room = bounds.height - TranslationButton.contentTop - padHeight
+        if !inline && !notice.isHidden {
+            let size = CGSize(width: max(1, bounds.width - 20), height: .greatestFiniteMagnitude)
+            room -= ceil(notice.sizeThatFits(size).height)
+            let gap = min(6, max(2, room - 1))
+            if grid.spacing != gap { grid.spacing = gap }
+            room -= gap
         }
+        let inset = min(10, max(0, room - 2))
+        if grid.layoutMargins.top != inset { grid.layoutMargins.top = inset }
         super.layoutSubviews()
     }
 
@@ -191,19 +210,20 @@ final class TextEditingPanel: KeyboardToolPanel {
         notice.isHidden = text == nil
         setNeedsLayout()
         if let text {
-            (pad.superview?.superview as? UIScrollView)?.setContentOffset(.zero, animated: false)
+            (grid.superview as? UIScrollView)?.setContentOffset(.zero, animated: false)
             UIAccessibility.post(notification: .announcement, argument: text)
         }
     }
 
-    func update(at context: HostContext, hasText: Bool, access: Bool, undoHint: String?) {
+    func update(at context: HostContext, hasText: Bool, access: Bool, undoHint: String?, undoDeletion: Bool = false) {
         guard !busy else { return }
         let selected = context.selection?.isEmpty == false
-        if deletion?.anchor != context { deletion = nil }
         if unavailableAt != context { unavailableAt = nil }
-        pad.isHidden = deletion != nil
-        confirmation.isHidden = deletion == nil
-        undo.isEnabled = undoHint != nil && deletion == nil
+        let restore = undoDeletion && undoHint != nil && !selected && !hasText
+        let reveal = restore && undoDeleteButton.isHidden
+        for button in [copyButton, pasteButton, deleteButton] { button.isHidden = restore }
+        undoDeleteButton.isHidden = !restore
+        undo.isEnabled = undoHint != nil
         undo.accessibilityHint = undoHint ?? "Only the latest verified MBoard edit can be undone."
         for button in navigation { button.isEnabled = !selected && hasText }
         copyButton.isEnabled = !selected && hasText && access
@@ -211,11 +231,18 @@ final class TextEditingPanel: KeyboardToolPanel {
         pasteButton.isEnabled = !selected && access && (!hasText || context.before != nil || context.after != nil)
         let hint: String?
         if selected { hint = "စာထဲမှာ တစ်ချက်တို့ပြီး cursor ချပါ။" }
-        else if deletion != nil { hint = "စာအားလုံးကို ဖျက်မှာလား။" }
+        else if restore { hint = nil }
         else if unavailableAt != nil { hint = "စာအားလုံးကို တစ်ကြိမ်တည်း စစ်ဆေးနိုင်မှ ဖျက်နိုင်ပါတယ်။ စာအရှည် ကန့်သတ်ချက်မှာ ၄၀၉၆ UTF-16 units ဖြစ်ပါတယ်။" }
         else if !access { hint = accessHint }
         else { hint = nil }
         if notice.text != hint { message(hint) }
+        if reveal {
+            layoutIfNeeded()
+            if let scroll = grid.superview as? UIScrollView {
+                scroll.scrollRectToVisible(undoDeleteButton.convert(undoDeleteButton.bounds, to: scroll), animated: false)
+            }
+            UIAccessibility.post(notification: .layoutChanged, argument: undoDeleteButton)
+        }
     }
 
     // A system Paste permission sheet can temporarily deactivate the host.
@@ -248,7 +275,6 @@ final class TextEditingPanel: KeyboardToolPanel {
         undo.isEnabled = false
         for button in navigation + [copyButton, deleteButton, pasteButton] { button.isEnabled = false }
         pad.isUserInteractionEnabled = false
-        confirmation.isUserInteractionEnabled = false
         leading.accessibilityHint = "Cancel and return to typing after checking the cursor."
         progress = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(300))
@@ -278,7 +304,6 @@ final class TextEditingPanel: KeyboardToolPanel {
         heading.text = "Text editing"
         undo.configuration?.showsActivityIndicator = false
         pad.isUserInteractionEnabled = true
-        confirmation.isUserInteractionEnabled = true
     }
 
     func copied() {
@@ -303,6 +328,5 @@ final class TextEditingPanel: KeyboardToolPanel {
         if !writing { task?.cancel() }
         progress?.cancel()
         feedback?.cancel()
-        deletion = nil
     }
 }

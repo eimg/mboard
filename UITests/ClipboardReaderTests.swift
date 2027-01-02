@@ -142,14 +142,16 @@ final class ClipboardReaderTests: XCTestCase {
         let document = UUID()
         let caret = HostContext(document: document, before: "က", after: "a", selection: nil)
         panel.update(at: caret, hasText: true, access: false, undoHint: nil)
-        // The Full Access hint must not push the bottom row off a landscape phone.
-        panel.frame = CGRect(x: 0, y: 0, width: 680, height: 208)
-        panel.layoutIfNeeded()
-        for id in ["editing.textEnd", "editing.paste"] {
-            let button = try XCTUnwrap(all.first { $0.accessibilityIdentifier == id })
-            let frame = button.convert(button.bounds, to: panel)
-            XCTAssertFalse(frame.isEmpty)
-            XCTAssertTrue(panel.bounds.contains(frame), "\(id) lies outside the visible panel at \(frame)")
+        // Keep the bottom row reachable even with the Full Access hint.
+        for size in [CGSize(width: 680, height: 208), CGSize(width: 320, height: 280)] {
+            panel.frame = CGRect(origin: .zero, size: size)
+            panel.layoutIfNeeded()
+            for id in ["editing.textEnd", "editing.delete"] {
+                let button = try XCTUnwrap(all.first { $0.accessibilityIdentifier == id })
+                let frame = button.convert(button.bounds, to: panel)
+                XCTAssertFalse(frame.isEmpty)
+                XCTAssertTrue(panel.bounds.contains(frame), "\(id) lies outside \(size) at \(frame)")
+            }
         }
         for id in ["copy", "paste", "undo"] {
             XCTAssertEqual(all.first { $0.accessibilityIdentifier == "editing." + id }?.isEnabled, false)
@@ -159,6 +161,13 @@ final class ClipboardReaderTests: XCTestCase {
             XCTAssertEqual(button?.isEnabled, true)
             XCTAssertNotNil(button?.accessibilityHint)
         }
+        let empty = HostContext(document: document, before: "", after: "", selection: nil)
+        let restore = try XCTUnwrap(all.first { $0.accessibilityIdentifier == "editing.undoDelete" })
+        panel.update(at: empty, hasText: false, access: false, undoHint: "Restore draft", undoDeletion: true)
+        XCTAssertFalse(restore.isHidden)
+        XCTAssertTrue(restore.isEnabled)
+        panel.update(at: empty, hasText: false, access: false, undoHint: nil)
+        XCTAssertTrue(restore.isHidden)
         let selection = HostContext(document: document, before: "က", after: "a", selection: "b")
         panel.update(at: selection, hasText: true, access: true, undoHint: nil)
         for id in ["copy", "paste", "delete"] + TextMovement.allCases.map(\.rawValue) {

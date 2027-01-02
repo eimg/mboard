@@ -102,8 +102,8 @@ enum TextEditing {
         return write(text)
     }
 
-    /// Only a successful first read can produce the value held by the
-    /// confirmation UI. Discard it on any subsequent change to the anchor.
+    /// The first read snapshots the source. Recheck both the anchor and
+    /// the complete field before committing the same tap.
     @MainActor struct Deletion {
         let anchor: HostContext
         let source: String
@@ -122,7 +122,7 @@ enum TextEditing {
             return Self(anchor: anchor, source: text)
         }
 
-        func confirm(in host: BurmeseEditHost, eligible: () -> Bool, stop: () -> Bool,
+        func commit(in host: BurmeseEditHost, eligible: () -> Bool, stop: () -> Bool,
                      beginWrite: () -> Void) async -> HostContext? {
             let field = TranslationField(anchor: anchor, source: source, local: .read)
             guard eligible(), !stop(), host.context == anchor,
