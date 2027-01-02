@@ -107,9 +107,16 @@ final class ClipboardReaderTests: XCTestCase {
         paste.load([NSItemProvider(object: "First" as NSString)]) { _ in stale.fulfill() }
         board.string = "Second"
         await fulfillment(of: [stale], timeout: 0.3)
+        let changed = expectation(description: "Unlock the editing pad without inserting a stale paste")
+        paste.load([NSItemProvider(object: "Second" as NSString)], reportChange: true) { text in
+            XCTAssertNil(text)
+            changed.fulfill()
+        }
+        board.string = "Third"
+        await fulfillment(of: [changed], timeout: 2)
         let cancelled = expectation(description: "Draft edited while the clipboard was unchanged")
         cancelled.isInverted = true
-        paste.load([NSItemProvider(object: "Second" as NSString)]) { _ in cancelled.fulfill() }
+        paste.load([NSItemProvider(object: "Third" as NSString)]) { _ in cancelled.fulfill() }
         paste.cancel()
         await fulfillment(of: [cancelled], timeout: 0.3)
         let result = expectation(description: "Latest copy delivered")
@@ -119,6 +126,34 @@ final class ClipboardReaderTests: XCTestCase {
             result.fulfill()
         }
         await fulfillment(of: [result], timeout: 2)
+    }
+
+    @MainActor func testTextEditingAccessAndSelection() {
+        let panel = TextEditingPanel(theme: .system, close: {})
+        func buttons(in view: UIView) -> [UIButton] {
+            if let button = view as? UIButton { return [button] }
+            return view.subviews.flatMap { buttons(in: $0) }
+        }
+        let all = buttons(in: panel)
+        let document = UUID()
+        let caret = HostContext(document: document, before: "က", after: "a", selection: nil)
+        panel.update(at: caret, hasText: true, access: false, undoHint: nil)
+        for id in ["copy", "paste", "undo"] {
+            XCTAssertEqual(all.first { $0.accessibilityIdentifier == "editing." + id }?.isEnabled, false)
+        }
+        for move in TextMovement.allCases {
+            let button = all.first { $0.accessibilityIdentifier == "editing." + move.rawValue }
+            XCTAssertEqual(button?.isEnabled, true)
+            XCTAssertNotNil(button?.accessibilityHint)
+        }
+        let selection = HostContext(document: document, before: "က", after: "a", selection: "b")
+        panel.update(at: selection, hasText: true, access: true, undoHint: nil)
+        for id in ["copy", "paste", "delete"] + TextMovement.allCases.map(\.rawValue) {
+            XCTAssertEqual(all.first { $0.accessibilityIdentifier == "editing." + id }?.isEnabled, false)
+        }
+        XCTAssertTrue(ToolbarAction.textEditing.needsProse)
+        XCTAssertFalse(ToolbarAction.textEditing.requiresPro)
+        XCTAssertNotNil(ToolbarAction.textEditing.image)
     }
 
     func testWorkspaceToolbarMigration() {
@@ -141,6 +176,13 @@ final class ClipboardReaderTests: XCTestCase {
                        [.saved, .hide, .translate])
         XCTAssertEqual(ToolbarAction.migrate(["reader", "emoji", "aloud"], wide: false), [.translate, .emoji])
         XCTAssertTrue(ToolbarAction.migrate([], wide: true).isEmpty)
+        for wide in [true, false] {
+            let row: [ToolbarAction] = wide ? [.textEditing, .emoji, .saved, .translate, .hide] : [.hide, .textEditing]
+            ToolbarAction.save(row, wide: wide, to: store)
+            XCTAssertEqual(ToolbarAction.load(wide: wide, from: store), row)
+            XCTAssertFalse(ToolbarAction.defaults(wide: wide).contains(.textEditing))
+        }
+        XCTAssertEqual(ToolbarAction.load(wide: true, from: store).first, .textEditing)
     }
     #endif
 

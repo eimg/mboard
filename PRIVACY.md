@@ -107,6 +107,10 @@ In **Language Tools**, the keyboard previews a verified draft locally. With Allo
 
 MBoard detects the language on the device. In Offline, translation also runs locally. The copied text, intermediate English and result stay in memory for the reader session. Save Audio keeps only the text selected for playback with the reading settings. MBoard does not automatically add the text to history or use it for keyboard learning. Tapping Copy in a translation preview places the complete translation on the system clipboard.
 
+## Text editing
+
+On iPhone and iPad, Text editing checks the current field on your device. Copy All writes the verified field to the system clipboard. Paste requests clipboard text only when you tap it. Both require Allow Full Access. Delete All asks for confirmation and keeps the original in memory for one verified Undo while the field stays unchanged. MBoard does not log, save or send these drafts or keep clipboard history.
+
 ## Quick Paste
 
 Quick Paste is on by default. With Allow Full Access, the keyboard can check whether the clipboard contains text and whether it has changed while you use an eligible text field. Quick Paste shows a temporary Paste button without displaying the copied text. Only tapping it requests the content for insertion. iOS may ask permission. MBoard keeps edit context in memory for Undo and keeps no clipboard history. To turn it off, tap **MBoard logo → Keyboard Options → Quick Paste**.

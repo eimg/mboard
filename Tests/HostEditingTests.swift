@@ -19,6 +19,7 @@ private final class EditingHost: BurmeseEditHost {
     var onEndProbe: ((EditingHost) -> Void)?
     var cachedContext: HostContext?
     var movesByGrapheme = false
+    private var splitSurrogate: String?
     var ignoresCaretMoves = false
     var stripsJoiner = false
     var deletesScalar = false
@@ -97,10 +98,12 @@ private final class EditingHost: BurmeseEditHost {
             right = String(text.dropFirst(position))
             return
         }
-        let text = (left + right) as NSString
-        let position = min(max(0, left.utf16.count + offset), text.length)
-        left = text.substring(to: position)
-        right = text.substring(from: position)
+        // A proxy can temporarily project two replacement characters inside
+        // a surrogate pair. The underlying editor still owns the intact scalar.
+        let text = splitSurrogate ?? (left + right)
+        let position = min(max(0, left.utf16.count + offset), text.utf16.count)
+        (left, right) = text.caretSplit(atUTF16Offset: position)
+        splitSurrogate = (left + right).utf8.elementsEqual(text.utf8) ? nil : text
     }
     func deleteBackward() {
         deletions += 1
@@ -296,6 +299,182 @@ final class HostEditingTests: XCTestCase {
         var undo = KeyboardEditUndo()
         undo.record(text, from: before, to: host.context, wasEmpty: wasEmpty)
         return (undo, try XCTUnwrap(undo.available(at: host.context, eligible: true)))
+    }
+
+    @MainActor func testTextEditingHorizontalBoundaries() async {
+        for graphemes in [false, true] {
+            let host = EditingHost("one, ", right: "က္ကကို👩🏽‍💻 e\u{301}nd\nlast")
+            host.movesByGrapheme = graphemes
+            let original = host.text
+            for (movement, expected): (TextMovement, String) in [
+                (.right, "one, က္က"), (.nextWord, "one, က္ကကို"), (.right, "one, က္ကကို👩🏽‍💻"),
+                (.left, "one, က္ကကို"), (.previousWord, "one, က္က"), (.left, "one, "),
+                (.previousWord, "one"), (.previousWord, ""), (.nextWord, "one"),
+                (.lineEnd, "one, က္ကကို👩🏽‍💻 e\u{301}nd"), (.lineStart, "")
+            ] {
+                let moved = await movement.move(from: host.context, in: host, stop: { false })
+                XCTAssertTrue(moved, movement.rawValue)
+                XCTAssertEqual(host.left, expected)
+                XCTAssertTrue(host.text.utf8.elementsEqual(original.utf8))
+            }
+            XCTAssertEqual(host.deletions, 0)
+        }
+    }
+
+    @MainActor func testTextEditingNavigatesBeyondWindowAndRejectsSelection() async {
+        let host = EditingHost("first\nabcde", right: "fghij\nend")
+        host.limit = 4
+        let original = host.text
+        for (movement, left): (TextMovement, String) in [
+            (.lineStart, "first\n"), (.nextWord, "first\nabcdefghij"),
+            (.textStart, ""), (.textEnd, original)
+        ] {
+            let moved = await movement.move(from: host.context, in: host, stop: { false })
+            XCTAssertTrue(moved, movement.rawValue)
+            XCTAssertEqual(host.left, left)
+            XCTAssertEqual(host.text, original)
+        }
+        let paragraph = EditingHost("start\nmid", right: "dle\nend")
+        paragraph.paragraphContext = true
+        let lineEnd = await TextMovement.lineEnd.move(from: paragraph.context, in: paragraph, stop: { false })
+        XCTAssertTrue(lineEnd)
+        XCTAssertEqual(paragraph.left, "start\nmiddle")
+        let cancelled = await TextMovement.textStart.move(from: host.context, in: host, stop: { host.left.isEmpty })
+        XCTAssertFalse(cancelled)
+        XCTAssertEqual(host.left, original)
+        host.selected = "keep"
+        let moves = host.caretMoves
+        for action in TextMovement.allCases {
+            let moved = await action.move(from: host.context, in: host, stop: { false })
+            XCTAssertFalse(moved)
+        }
+        XCTAssertEqual(host.caretMoves, moves)
+        XCTAssertEqual(host.deletions, 0)
+    }
+
+    @MainActor func testCopyAllExactBytesAcrossWindowsAndCaretPositions() async {
+        let draft = "  က္ကကို e\u{301}nd\n\n👋🏽 last  "
+        for (index, graphemes) in [(0, true), (6, true), (draft.count, true), (6, false)] {
+            let host = EditingHost(String(draft.prefix(index)), right: String(draft.dropFirst(index)))
+            host.limit = 7
+            host.movesByGrapheme = graphemes
+            let original = host.context
+            var clipboard = "old"
+            let copied = await TextEditing.copyAll(from: original, in: host, fullAccess: { true }, stop: { false }) {
+                clipboard = $0
+                return true
+            }
+            XCTAssertTrue(copied)
+            XCTAssertTrue(clipboard.utf8.elementsEqual(draft.utf8))
+            XCTAssertEqual(host.context, original)
+            XCTAssertEqual(host.left.count, index)
+            XCTAssertEqual(host.deletions, 0)
+        }
+        for text in [" \n  ", String(repeating: "a", count: 33 << 10), "one\ntwo\nthird"] {
+            let host = EditingHost(text)
+            host.limit = text.count
+            host.paragraphContext = text.hasPrefix("one")
+            let copied = await TextEditing.copyAll(from: host.context, in: host, fullAccess: { true }, stop: { false }) {
+                $0.utf8.elementsEqual(text.utf8)
+            }
+            XCTAssertTrue(copied)
+            XCTAssertEqual(host.left, text)
+        }
+    }
+
+    @MainActor func testCopyAllNeverWritesAfterCancellationAmbiguityOrAccessLoss() async {
+        let oversized = EditingHost(String(repeating: "x", count: TextEditing.byteLimit + 1))
+        oversized.limit = oversized.left.count
+        let accepted = await TextEditing.copyAll(from: oversized.context, in: oversized, fullAccess: { true }, stop: { false }) {
+            _ in XCTFail("Over-limit clipboard write"); return true
+        }
+        XCTAssertFalse(accepted)
+        XCTAssertEqual(oversized.caretMoves, 0)
+        for scenario in ["cancel", "no access", "revoked", "ignored", "selection", "ambiguous", "field"] {
+            let host = EditingHost(scenario == "ambiguous" ? "aaaaaa" : "123456", right: scenario == "ambiguous" ? "aaa" : "xyz")
+            host.limit = 3
+            host.ignoresCaretMoves = scenario == "ignored"
+            if scenario == "selection" { host.selected = "selected" }
+            if scenario == "field" { host.onEndProbe = { $0.document = UUID() } }
+            let copied = await TextEditing.copyAll(from: host.context, in: host, fullAccess: {
+                scenario != "no access" && (scenario != "revoked" || host.caretMoves == 0)
+            }, stop: { scenario == "cancel" && host.caretMoves > 0 }) { _ in
+                XCTFail("Clipboard changed for \(scenario)")
+                return true
+            }
+            XCTAssertFalse(copied)
+            if ["no access", "selection"].contains(scenario) { XCTAssertEqual(host.caretMoves, 0) }
+            if scenario == "cancel" { XCTAssertEqual(host.left, "123456") }
+        }
+    }
+
+    @MainActor func testDeleteAllRequiresConfirmationAndOneShotVerifiedUndo() async throws {
+        let host = EditingHost("  က္က", right: " e\u{301}nd 👩🏽‍💻\n")
+        host.nilAtEmptyEdges = true
+        host.deletesScalar = true
+        let original = host.text
+        let review = await TextEditing.Deletion.prepare(from: host.context, in: host, stop: { false })
+        let deletion = try XCTUnwrap(review)
+        XCTAssertEqual(host.deletions, 0)
+        XCTAssertEqual(host.context, deletion.anchor)
+        var writing = false
+        let end = await deletion.confirm(in: host, eligible: { true }, stop: { false }, beginWrite: { writing = true })
+        XCTAssertTrue(writing)
+        XCTAssertFalse(host.hasText)
+        var undo = KeyboardEditUndo()
+        undo.recordDeletion(deletion, at: try XCTUnwrap(end), in: host)
+        let id = try XCTUnwrap(undo.available(at: host.context, eligible: true))
+        var stale = undo
+        host.left = "new"
+        host.hidesLeft = true
+        XCTAssertFalse(stale.undo(id, in: host, eligible: true))
+        XCTAssertEqual(host.text, "new")
+        host.hidesLeft = false
+        stale = undo
+        XCTAssertTrue(stale.observe(host.context, eligible: true))
+        host.left = ""
+        XCTAssertNil(stale.available(at: host.context, eligible: true))
+        XCTAssertTrue(undo.undo(id, in: host, eligible: true))
+        XCTAssertTrue(host.text.utf8.elementsEqual(original.utf8))
+        XCTAssertFalse(undo.undo(id, in: host, eligible: true))
+    }
+
+    @MainActor func testDeleteAllRejectsStaleOrClippedConfirmationAndRecoversRejectedDelete() async throws {
+        let clipped = EditingHost("abcdef")
+        clipped.limit = 3
+        let refused = await TextEditing.Deletion.prepare(from: clipped.context, in: clipped, stop: { false })
+        XCTAssertNil(refused)
+        XCTAssertEqual(clipped.deletions, 0)
+        for scenario in ["cancel", "changed", "selection", "field", "clipped", "restricted", "rejected", "delayed"] {
+            let host = EditingHost("abcde", right: "fghi")
+            let review = await TextEditing.Deletion.prepare(from: host.context, in: host, stop: { false })
+            let deletion = try XCTUnwrap(review)
+            switch scenario {
+            case "changed": host.left = "zbcde"
+            case "selection": host.selected = "keep"
+            case "field": host.document = UUID()
+            case "clipped": host.limit = 5
+            case "rejected": host.rejectDeletesAfter = 2
+            case "delayed":
+                host.afterDelete = { editor in
+                    if !editor.hasText {
+                        Task { @MainActor in
+                            try? await Task.sleep(for: .milliseconds(30))
+                            editor.left = "outside"
+                        }
+                    }
+                }
+            default: break
+            }
+            let original = host.text
+            let moves = host.caretMoves
+            let result = await deletion.confirm(in: host, eligible: { scenario != "restricted" || host.caretMoves == moves },
+                stop: { scenario == "cancel" && host.caretMoves > moves }, beginWrite: {})
+            XCTAssertNil(result, scenario)
+            XCTAssertEqual(host.text, scenario == "delayed" ? "outside" : original, scenario)
+            if scenario != "rejected" && scenario != "delayed" { XCTAssertEqual(host.deletions, 0, scenario) }
+            if scenario == "cancel" || scenario == "clipped" { XCTAssertEqual(host.context, deletion.anchor) }
+        }
     }
 
     @MainActor func testCancelScanRestoresVerifiedCaretInBothDirections() async {

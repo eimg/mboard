@@ -977,7 +977,12 @@ final class KeyboardViewController: UIInputViewController {
         } else {
             quickPaste?.suspended = true
         }
-        if notification.name == .NSExtensionHostDidEnterBackground || toolPanel is HandwritingPanel || toolPanel is WorkspacePanel { closeTool() }
+        if notification.name == .NSExtensionHostDidEnterBackground || toolPanel is HandwritingPanel || toolPanel is WorkspacePanel {
+            closeTool()
+        } else if let panel = toolPanel as? TextEditingPanel {
+            if panel.pasteAnchor != nil { panel.suspended = true }
+            else { closeTool() }
+        }
         clearTranslation()
         editUndo.clear()
         guard observingSpeech else { return }
@@ -1003,6 +1008,12 @@ final class KeyboardViewController: UIInputViewController {
         configureSettingsMenu()
         refreshQuickPaste()
         quickPaste?.suspended = false
+        if let panel = toolPanel as? TextEditingPanel {
+            if textEditingActive(panel) {
+                panel.suspended = false
+                refreshTextEditing(panel)
+            } else { closeTool() }
+        }
         guard observingSpeech else { return }
         reloadKeyboardAccessPreferences()
         refreshDictation()
@@ -1181,7 +1192,13 @@ final class KeyboardViewController: UIInputViewController {
             let handwriting = UIAction(title: InkModel.title, image: ToolbarAction.handwriting.image) { [weak self] _ in
                 self?.openHandwriting()
             }
-            sections.append(UIMenu(options: .displayInline, children: [savedText, emoji, handwriting]))
+            var tools: [UIMenuElement] = [savedText, emoji, handwriting]
+            if menuAllowsProse {
+                tools.append(UIAction(title: ToolbarAction.textEditing.details.title, image: ToolbarAction.textEditing.image) { [weak self] _ in
+                    self?.openTextEditing()
+                })
+            }
+            sections.append(UIMenu(options: .displayInline, children: tools))
         }
         let resize = UIAction(title: "Resize Keyboard", image: UIImage(systemName: "arrow.up.and.down")) { [weak self] _ in
             self?.resizeKeyboard(.height)
@@ -1221,7 +1238,7 @@ final class KeyboardViewController: UIInputViewController {
         finishComposition()
         finishTypingHistory()
         clearRecentTap()
-        if !(panel is ToolbarEditor) { editUndo.clear() }
+        if !(panel is ToolbarEditor || panel is TextEditingPanel) { editUndo.clear() }
         toolDocument = document
         toolPanel = panel
         clearSuggestions()
@@ -1275,6 +1292,7 @@ final class KeyboardViewController: UIInputViewController {
             workspace.retire()
         }
         (panel as? HandwritingPanel)?.retire()
+        (panel as? TextEditingPanel)?.retire()
         clearSavedTextUndo()
         toolPanel = nil
         toolDocument = nil
@@ -3219,25 +3237,31 @@ final class KeyboardViewController: UIInputViewController {
                 }
                 return
             }
-            guard finishComposition() else { return }
-            finishTypingHistory()
-            clearRecentTap()
-            cancelAutomaticUndo()
-            caseChoice = nil
-            deferredSpace = DeferredEnglishSpace()
-            doubleSpace = DoubleSpaceShortcut()
-            let before = editHost.context
-            guard availableToolDocument == document, before == anchor else {
-                updateToolbarLayout()
-                return
-            }
-            let wasEmpty = !editHost.hasText
-            textDocumentProxy.insertText(text)
-            editUndo.recordPaste(text, from: before, to: editHost.context, wasEmpty: wasEmpty)
-            playKeyFeedback()
-            didType(explicitEdit: true)
-            refreshDictation()
+            insertClipboardText(text, at: anchor) { availableToolDocument == document && permitsDictation }
         }
+    }
+
+    @discardableResult
+    private func insertClipboardText(_ text: String, at anchor: HostContext, eligible: () -> Bool) -> Bool {
+        guard finishComposition() else { return false }
+        finishTypingHistory()
+        clearRecentTap()
+        cancelAutomaticUndo()
+        caseChoice = nil
+        deferredSpace = DeferredEnglishSpace()
+        doubleSpace = DoubleSpaceShortcut()
+        let before = editHost.context
+        guard eligible(), before == anchor else {
+            updateToolbarLayout()
+            return false
+        }
+        let wasEmpty = !editHost.hasText
+        textDocumentProxy.insertText(text)
+        editUndo.recordPaste(text, from: before, to: editHost.context, wasEmpty: wasEmpty)
+        playKeyFeedback()
+        didType(explicitEdit: true)
+        refreshDictation()
+        return true
     }
 
     private func sizeToolbarIcons() {
@@ -3263,6 +3287,7 @@ final class KeyboardViewController: UIInputViewController {
         case .instruction: if workspaceOnline { openWorkspace(.instruction) }
         case .handwriting: openHandwriting()
         case .emoji: openEmoji()
+        case .textEditing: openTextEditing()
         case .themes: openToolbarThemes()
         case .resize: resizeKeyboard(.height)
         case .labels: resizeKeyboard(.labels(for: language))
@@ -3699,6 +3724,25 @@ final class KeyboardViewController: UIInputViewController {
         // existing caret (including an empty field), without changing its context.
         if isSearchingEmoji, !isInsertingEmoji { closeEmoji() }
         let context = HostContext(textDocumentProxy)
+        if let panel = toolPanel as? TextEditingPanel {
+            if panel.suspended && context == panel.pasteAnchor { return }
+            if context.document != toolDocument || !translationContextEligible {
+                closeTool()
+            } else if panel.task != nil {
+                // The scanner observes intermediate positions itself. Do not
+                // feed them to suggestions, automatic spacing or dictation.
+                if context.selection?.isEmpty == false {
+                    editUndo.clear()
+                    panel.cancelRequested = true
+                }
+                return
+            } else {
+                if let anchor = panel.pasteAnchor, anchor != context {
+                    panel.finish()
+                }
+                refreshTextEditing(panel)
+            }
+        }
         if let clippedDraftCaret, !clippedDraftCaret.matchesWorkspace(context),
            clippedDraftCaret.document != context.document || context.selection?.isEmpty == false ||
            context.after?.isEmpty == false || clippedDraftCaret.before == nil {
@@ -3735,6 +3779,152 @@ final class KeyboardViewController: UIInputViewController {
         updateSuggestions()
     }
 
+}
+
+private extension KeyboardViewController {
+    func openTextEditing() {
+        guard let document = availableToolDocument, translationEligible, finishComposition(),
+              availableToolDocument == document, translationEligible else { return }
+        playKeyFeedback()
+        let panel = TextEditingPanel(theme: theme) { [weak self] in
+            guard let self, let panel = toolPanel as? TextEditingPanel, !panel.writing else { return }
+            playKeyFeedback()
+            if panel.task != nil {
+                panel.cancelRequested = true
+                panel.leading.isEnabled = false
+                panel.heading.text = "Cancelling…"
+            } else { closeTool() }
+        }
+        panel.onAction = { [weak self, weak panel] action in
+            guard let self, let panel, toolPanel === panel, !panel.busy else { return }
+            guard textEditingActive(panel) else { closeTool(); return }
+            performTextEditing(action, on: panel)
+        }
+        presentTool(panel, document: document)
+        refreshTextEditing(panel)
+    }
+
+    func textEditingActive(_ panel: TextEditingPanel) -> Bool {
+        toolPanel === panel && translationContextEligible && toolDocument == HostContext.identifier(textDocumentProxy)
+    }
+
+    func refreshTextEditing(_ panel: TextEditingPanel) {
+        guard !panel.busy, toolPanel === panel else { return }
+        let context = editHost.context
+        editUndo.observe(context, eligible: canUndoEdit)
+        let undo = editUndo.available(at: context, eligible: canUndoEdit)
+        panel.update(at: context, hasText: editHost.hasText, access: hasFullAccess,
+                     undoHint: undo == nil ? nil : editUndo.accessibilityHint)
+    }
+
+    func performTextEditing(_ action: TextEditingPanel.Action, on panel: TextEditingPanel) {
+        let anchor = editHost.context
+        guard anchor.selection?.isEmpty != false, anchor.document == toolDocument else {
+            refreshTextEditing(panel)
+            return
+        }
+        switch action {
+        case .cancel:
+            playKeyFeedback()
+            panel.deletion = nil
+            refreshTextEditing(panel)
+            return
+        case .undo:
+            guard let id = editUndo.available(at: anchor, eligible: canUndoEdit) else {
+                refreshTextEditing(panel)
+                return
+            }
+            let restored = undoKeyboardEdit(id)
+            refreshTextEditing(panel)
+            if !restored { panel.message("Undo လုပ်ပြီး စာကို စစ်ဆေး၍ မရပါ။ စာပြန်စစ်ပါ။") }
+            return
+        case .paste:
+            pasteInTextEditing(panel, at: anchor)
+            return
+        case .confirm:
+            guard panel.deletion?.anchor == anchor else { refreshTextEditing(panel); return }
+        case .copy:
+            guard hasFullAccess else { refreshTextEditing(panel); return }
+        case .move, .delete: break
+        }
+
+        playKeyFeedback()
+        panel.begin("Reading…")
+        panel.task = Task { [weak self, weak panel] in
+            guard let self, let panel, !Task.isCancelled else { return }
+            let eligible = { self.textEditingActive(panel) }
+            let stop = { panel.cancelRequested || !eligible() }
+            var failure: String?
+            var edited = false
+            switch action {
+            case .move(let movement):
+                let moved = await movement.move(from: anchor, in: editHost, stop: stop)
+                if !moved { failure = "Cursor နေရာကို စစ်ဆေး၍ မရပါ။" }
+            case .copy:
+                let copied = await TextEditing.copyAll(from: anchor, in: editHost, fullAccess: { hasFullAccess }, stop: stop) { text in
+                    let board = UIPasteboard.general
+                    let revision = board.changeCount
+                    board.string = text
+                    return board.changeCount != revision
+                }
+                if copied { panel.copied() }
+                else { failure = "စာအားလုံးကို ကူး၍ မရပါ။ Full Access နှင့် cursor နေရာကို စစ်ဆေးပါ။" }
+            case .delete:
+                panel.deletion = await TextEditing.Deletion.prepare(from: anchor, in: editHost, stop: stop)
+                if panel.deletion == nil { panel.unavailableAt = editHost.context }
+            case .confirm:
+                if let deletion = panel.deletion {
+                    panel.deletion = nil
+                    let empty = await deletion.confirm(in: editHost, eligible: eligible, stop: stop, beginWrite: {
+                        panel.beginWrite()
+                        editUndo.clear()
+                    })
+                    if let empty, eligible() {
+                        editUndo.recordDeletion(deletion, at: empty, in: editHost)
+                        edited = true
+                    } else {
+                        if !panel.writing { panel.unavailableAt = editHost.context }
+                        failure = "Delete All ကို အတည်ပြု၍ မရပါ။ စာပြန်စစ်ပါ။"
+                    }
+                }
+            default: break
+            }
+            guard !Task.isCancelled, toolPanel === panel else { return }
+            panel.finish()
+            guard eligible() else { closeTool(); return }
+            if edited {
+                prepareCursorMovement()
+                caseChoice = nil
+                didType(explicitEdit: true)
+                refreshDictation()
+            } else if editHost.context != anchor {
+                prepareCursorMovement()
+                hostDidChange(selectionChanged: true)
+            }
+            if panel.cancelRequested { closeTool(); return }
+            refreshTextEditing(panel)
+            if let failure { panel.message(failure) }
+        }
+    }
+
+    func pasteInTextEditing(_ panel: TextEditingPanel, at anchor: HostContext) {
+        guard hasFullAccess, !editHost.hasText || anchor.before != nil || anchor.after != nil else {
+            refreshTextEditing(panel)
+            return
+        }
+        panel.requestPaste(at: anchor) { [weak self, weak panel] text in
+            guard let self, let panel, toolPanel === panel else { return }
+            guard textEditingActive(panel), hasFullAccess, editHost.context == anchor,
+                  let text, SavedText(text: text).valid,
+                  insertClipboardText(text, at: anchor, eligible: { textEditingActive(panel) && hasFullAccess }) else {
+                refreshTextEditing(panel)
+                panel.message("Paste one text item up to 4096 characters.")
+                return
+            }
+            refreshTextEditing(panel)
+            if !editUndo.isPaste { panel.message("Paste လုပ်ထားသောစာကို ပြန်စစ်ပါ။ Undo လုပ်၍ မရပါ။") }
+        }
+    }
 }
 
 private extension KeyboardViewController {
@@ -4165,7 +4355,7 @@ private extension KeyboardViewController {
             visibleSpeechContext = nil
             refreshDictation()
         } else if proseChanged {
-            if toolPanel is HandwritingPanel || toolPanel is WorkspacePanel { closeTool() }
+            if toolPanel is HandwritingPanel || toolPanel is WorkspacePanel || toolPanel is TextEditingPanel { closeTool() }
             configureSettingsMenu()
         }
         if proseChanged {
@@ -4632,7 +4822,11 @@ private extension KeyboardViewController {
 
     var canUndoEdit: Bool {
         // Customization leaves the draft alone. Continue checking the original caret.
-        guard toolPanel == nil || toolPanel is ToolbarEditor || toolPanel is WorkspacePanel else { return false }
+        guard toolPanel == nil || toolPanel is ToolbarEditor || toolPanel is WorkspacePanel || toolPanel is TextEditingPanel else { return false }
+        if editUndo.isDeletion {
+            return translationContextEligible && translationCaretTask == nil && !editHost.hasText
+                && textDocumentProxy.selectedText?.isEmpty != false
+        }
         if editUndo.isTranslation {
             return translationContextEligible && translationCaretTask == nil && textDocumentProxy.selectedText?.isEmpty != false
         }
@@ -4691,8 +4885,9 @@ private extension KeyboardViewController {
         didType(explicitEdit: true)
     }
 
-    func undoKeyboardEdit(_ id: UUID) {
-        guard toolPanel == nil else { return }
+    @discardableResult
+    func undoKeyboardEdit(_ id: UUID) -> Bool {
+        guard toolPanel == nil || toolPanel is TextEditingPanel else { return false }
         let removed = editUndo.undo(id, in: editHost, eligible: canUndoEdit)
         if removed {
             cancelAutomaticUndo()
@@ -4704,6 +4899,7 @@ private extension KeyboardViewController {
         }
         didType(explicitEdit: removed)
         refreshDictation()
+        return removed
     }
 
     func acceptPendingDictation() {

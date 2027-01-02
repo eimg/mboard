@@ -1067,7 +1067,7 @@ final class SavedTextPanel: KeyboardToolPanel, UITableViewDataSource {
 
 enum ToolbarAction: String, CaseIterable {
     // The persisted "translate" identifier opens Language Tools, including on older layouts.
-    case saved, hide, translate, refine, translateNow, readAloud, instruction, suggestReplies, handwriting, emoji, themes, resize, labels
+    case saved, hide, translate, refine, translateNow, readAloud, instruction, suggestReplies, handwriting, emoji, textEditing, themes, resize, labels
 
     static let compactWidth: CGFloat = 44
     static let edgeInset: CGFloat = 8
@@ -1084,6 +1084,7 @@ enum ToolbarAction: String, CaseIterable {
         case .suggestReplies: ("Suggest Replies", "arrowshape.turn.up.left", "toolbarSuggestReplies")
         case .handwriting: (InkModel.title, "pencil.tip", "toolbarHandwriting")
         case .emoji: ("Emoji", "face.smiling", "toolbarEmoji")
+        case .textEditing: ("Text editing", "character.cursor.ibeam", "toolbarTextEditing")
         case .themes: ("Themes", "paintpalette", "toolbarThemes")
         case .resize: ("Resize Keyboard", "arrow.up.and.down", "toolbarResize")
         case .labels: ("Key Label Size", "textformat.size", "toolbarLabels")
@@ -1091,6 +1092,7 @@ enum ToolbarAction: String, CaseIterable {
     }
 
     @MainActor var image: UIImage? {
+        if self == .textEditing { return UIImage(systemName: details.symbol) ?? UIImage(systemName: "pencil") }
         if self == .translate { return UIImage(named: details.symbol) }
         if self == .instruction { return WorkspacePanel.instructionIcon }
         if self == .translateNow { return UIImage(systemName: "translate") ?? UIImage(systemName: "character.bubble") }
@@ -1099,7 +1101,7 @@ enum ToolbarAction: String, CaseIterable {
 
     var requiresPro: Bool { self == .refine || self == .instruction || self == .suggestReplies }
     var choiceTitle: String { requiresPro ? details.title + " · Pro" : details.title }
-    var needsProse: Bool { requiresPro || self == .translate || self == .translateNow || self == .readAloud || self == .handwriting }
+    var needsProse: Bool { self == .textEditing || requiresPro || self == .translate || self == .translateNow || self == .readAloud || self == .handwriting }
 
     static func defaults(wide: Bool) -> [Self] {
         wide ? [.saved, .handwriting, .hide, .refine, .translate] : [.saved, .hide, .refine, .translate]

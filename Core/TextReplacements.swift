@@ -241,13 +241,18 @@ struct TextReplacementMatch: Equatable {
 /// Delete a verified suffix, checking every host edit and preserving neighboring text.
 enum VerifiedSuffixDeletion {
     @MainActor
-    static func remove(_ suffix: String, anchoredAt original: HostContext, in host: BurmeseEditHost) -> Bool {
+    static func remove(_ suffix: String, anchoredAt original: HostContext, in host: BurmeseEditHost,
+                       wholeField: Bool = false) -> Bool {
         guard !suffix.isEmpty, original.document != nil, original.selection?.isEmpty != false,
               original.before?.hasSuffix(suffix) == true, host.context == original else { return false }
         var remaining = suffix
         var deleted = ""
         while !remaining.isEmpty {
             let before = host.context
+            if wholeField {
+                guard host.hasText, before.after?.isEmpty != false,
+                      HostContext.sameText(before.before, remaining) else { return false }
+            }
             guard before.document == original.document, before.selection?.isEmpty != false,
                   before.before?.hasSuffix(remaining) == true,
                   before.matchesCaret(in: original,
@@ -266,8 +271,13 @@ enum VerifiedSuffixDeletion {
                   after.matchesCaret(in: before, before: String(old.unicodeScalars.dropLast(removed.unicodeScalars.count)),
                                      after: before.after ?? "") else {
                 // A host that rejects Delete has not changed the verified caret.
-                if after == before, !deleted.isEmpty { host.insert(deleted) }
+                if after == before, !deleted.isEmpty, !wholeField || host.hasText { host.insert(deleted) }
                 return false
+            }
+            if wholeField {
+                // Never treat a sliding suffix as proof of the remaining field.
+                guard new.utf8.elementsEqual(old.utf8.dropLast(removed.utf8.count)),
+                      host.hasText == !new.isEmpty else { return false }
             }
             guard remaining.unicodeScalars.suffix(removed.unicodeScalars.count).elementsEqual(removed.unicodeScalars) else {
                 // A whole-grapheme deletion can include a neighboring scalar.
