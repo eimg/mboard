@@ -32,9 +32,11 @@ final class ProEnrollment {
             if candidate.provider == CompatibleAPI.name {
                 return ProReply(catalog: .init(provider: candidate.provider, voices: ["whisper-1"], writings: ["chat"]))
             }
-            let writing = ["deepseek/deepseek-v4.1-flash", "openai/gpt-6.3-astra"] + (1...30).map { "Text-\($0)" }
-            return ProReply(catalog: .init(provider: candidate.provider, voices: ["elevenlabs/scribe-v3"],
-                                           writings: writing, reasoning: [writing[0]: "optional", writing[1]: "minimum"]))
+            let writing = ["deepseek/deepseek-v4.1-flash-1214", "openai/gpt-6.3-astra"] + (1...30).map { "Text-\($0)" }
+            let voices = ["elevenlabs/scribe-v3", "openai/whisper-1"]
+            return ProReply(catalog: .init(provider: candidate.provider, voices: voices,
+                                           writings: writing, reasoning: [writing[0]: "optional", writing[1]: "minimum"],
+                                           zdr: .init(voices: Set(voices), writings: [writing[0]])))
         }
         #endif
         if candidate.provider == CompatibleAPI.name { return try await ProConnection.testKey(candidate) }
@@ -360,7 +362,8 @@ struct ProSetup: View {
     #if DEBUG && targetEnvironment(simulator)
     @State private var sampleProfile: ProProfile? = ProcessInfo.processInfo.arguments.contains("-TestBYOKSaved")
         ? ProProfile(provider: "OpenRouter", key: "sample", voice: "elevenlabs/scribe-v3",
-                     writing: "deepseek/deepseek-v4.1-flash", providerPolicy: true) : nil
+                     writing: "deepseek/deepseek-v4.1-flash-1214",
+                     providerPolicy: ProcessInfo.processInfo.arguments.contains("-TestBYOKZDR") ? nil : true) : nil
     #endif
 
     private var byokSettings: BYOKSetup {
@@ -910,6 +913,7 @@ private struct BYOKSetup: View {
 
     private var policy: String {
         switch provider {
+        case "OpenRouter" where keepingZDR: return "အသံနှင့် စာအတွက် Zero Data Retention လမ်းကြောင်းကိုသာ သုံးပါသည်။"
         case "Google Gemini": return "Google က အသံနှင့် စာကို သိမ်းထားနိုင်ပြီး အခမဲ့သုံးလျှင် AI လေ့ကျင့်ရန်ပါ သုံးနိုင်ပါသည်။"
         case "Hugging Face": return "Inference Providers ခွင့်ပါသော Token ကို သုံးပါ။ Hugging Face မှတစ်ဆင့် အသုံးပြုသော Provider များက အသံနှင့် စာကို သိမ်းထားနိုင်ပါသည်။"
         default: return "\(provider) ၏ မူဝါဒအရ အသံနှင့် စာကို သိမ်းထားနိုင်ပါသည်။"
@@ -927,6 +931,13 @@ private struct BYOKSetup: View {
     }
 
     private var showingSaved: Bool { existing != nil && input.isEmpty }
+    private var keepingZDR: Bool { showingSaved && provider == "OpenRouter" && existing?.providerPolicy != true }
+    private var needsPolicyConsent: Bool {
+        guard showingSaved, let existing, existing.providerPolicy != true,
+              existing.voice != profile.voice || existing.writing != writing else { return false }
+        guard provider == "OpenRouter", let zdr = tested?.catalog?.zdr else { return true }
+        return !zdr.voices.contains(voice) || !zdr.writings.contains(writing)
+    }
     private var selected: Bool { active && showingSaved }
     private var reasoningMode: String? { tested?.catalog?.reasoning?[writing] }
     private var adjustable: Bool { reasoningMode == "optional" || reasoningMode == "minimum" }
@@ -983,7 +994,10 @@ private struct BYOKSetup: View {
                         .disabled(!selected && !canSave)
                         .accessibilityIdentifier("useBYOK")
                     } footer: {
-                        if !selected {
+                        if !selected && keepingZDR {
+                            Text("Use BYOK ပြန်ဖွင့်လျှင် သင့် Key မှ ကုန်ကျနိုင်ပါသည်။")
+                                .modifier(ProNoticeLayout())
+                        } else if !selected {
                             Text("Use BYOK ဖွင့်လျှင် အသံနှင့် ရွေးချယ်ပို့သော စာကို \(provider) သို့ ပို့ရန် သဘောတူပါသည်။ သင့် Key မှ ကုန်ကျနိုင်ပြီး Zero Data Retention ကို အာမမခံပါ။")
                                 .modifier(ProNoticeLayout())
                         }
@@ -1004,14 +1018,22 @@ private struct BYOKSetup: View {
             .scrollDismissesKeyboard(.immediately)
             .disabled(task != nil)
             .sheet(item: $picker, onDismiss: {
-                if showingSaved, validModels, let saved, saved.providerPolicy != true,
-                   saved.voice != voice || saved.writing != writing { confirmPolicy = true }
+                if validModels && needsPolicyConsent { confirmPolicy = true }
             }) { $0 }
-            .alert("Change BYOK Settings?", isPresented: $confirmPolicy) {
-                Button("Cancel", role: .cancel) { restoreModels() }
-                Button("Save Changes") { saveModels() }
-            } message: {
-                Text("ပြောင်းလဲမှုကို သိမ်းလျှင် \(provider) ၏ မူဝါဒအတိုင်း အသံနှင့် စာကို သိမ်းထားနိုင်ပါသည်။ Zero Data Retention ကို အာမမခံပါ။")
+            .sheet(isPresented: $confirmPolicy, onDismiss: restoreModels) {
+                ScrollView {
+                    VStack(spacing: 16) {
+                        Text("Change BYOK Settings?").font(.headline)
+                        BYOKPolicyMessage(provider: provider)
+                        Button("Save Changes") {
+                            saveModels(acceptPolicy: true)
+                            confirmPolicy = false
+                        }.buttonStyle(.borderedProminent)
+                        Button("Cancel", role: .cancel) { confirmPolicy = false }
+                    }.padding(24)
+                }
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
             }
             .navigationTitle("BYOK").navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1118,8 +1140,7 @@ private struct BYOKSetup: View {
                 Toggle("Reasoning", isOn: Binding(get: { reasoning }, set: { on in
                     reasoning = on
                     guard showingSaved, validModels else { return }
-                    if saved?.providerPolicy == true { saveModels() }
-                    else { confirmPolicy = true }
+                    saveModels()
                 }))
                 .disabled(!validModels)
                 .accessibilityIdentifier("byokReasoning")
@@ -1173,7 +1194,7 @@ private struct BYOKSetup: View {
             picker = BYOKModelList(id: title, options: options, selected: selection.wrappedValue) { id in
                 guard selection.wrappedValue != id else { return }
                 selection.wrappedValue = id
-                if showingSaved && validModels && saved?.providerPolicy == true { saveModels() }
+                if showingSaved && validModels && !needsPolicyConsent { saveModels() }
             }
         } label: {
             HStack {
@@ -1198,13 +1219,15 @@ private struct BYOKSetup: View {
 
     private var profile: ProProfile {
         ProProfile(provider: provider, key: key, voice: manual && voice.isEmpty ? CompatibleAPI.offline : voice,
-                   writing: writing, providerPolicy: true, reasoning: adjustable ? reasoning : nil,
+                   writing: writing, providerPolicy: showingSaved ? existing?.providerPolicy : true,
+                   reasoning: adjustable ? reasoning : nil,
                    baseURL: endpoint, manualModels: manual ? true : nil)
     }
 
-    private func saveModels() {
-        guard showingSaved, canSave else { return }
-        let profile = self.profile
+    private func saveModels(acceptPolicy: Bool = false) {
+        guard showingSaved, canSave, !needsPolicyConsent || acceptPolicy else { return }
+        var profile = self.profile
+        if acceptPolicy && needsPolicyConsent { profile.providerPolicy = true }
         do {
             try save(profile)
             saved = profile
@@ -1279,7 +1302,7 @@ private struct BYOKSetup: View {
 
     @MainActor private func commit() async {
         defer { task = nil }
-        guard canSave else { return }
+        guard canSave, !needsPolicyConsent else { return }
         let candidate = profile
         do {
             let reply: ProReply
@@ -1311,6 +1334,16 @@ private struct BYOKSetup: View {
             try save(nil)
             stop(true)
         } catch { message = "သိမ်းထားသော API Key ကို ဤစက်မှ ဖျက်၍ မရပါ။ စက်ကို လော့ခ်ဖွင့်ပြီး ပြန်စမ်းပါ။" }
+    }
+}
+
+private struct BYOKPolicyMessage: View {
+    let provider: String
+
+    var body: some View {
+        Text("ပြောင်းလဲမှုကို သိမ်းလျှင် \(provider) ၏ မူဝါဒအတိုင်း အသံနှင့် စာကို သိမ်းထားနိုင်ပါသည်။ Zero Data Retention ကို အာမမခံပါ။")
+            .font(.body).modifier(ProNoticeLayout(style: .body))
+            .accessibilityIdentifier("byokPolicyMessage")
     }
 }
 

@@ -273,9 +273,13 @@ struct ProRequest: Encodable {
 
 struct ProReply: Decodable {
     struct Catalog: Decodable {
+        struct ZDR: Decodable {
+            let voices, writings: Set<String>
+        }
         let provider: String
         let voices, writings: [String]
         var reasoning: [String: String]? = nil
+        var zdr: ZDR? = nil
     }
     var provider: String?
     var catalog: Catalog?

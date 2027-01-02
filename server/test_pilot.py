@@ -1193,6 +1193,12 @@ class PersonalPilot(unittest.TestCase):
         for extra in ({"draft": "example"}, {"request": {"op": "style"}}, {"provider": "unknown"}):
             self.assertEqual(self.post(json.dumps({**json.loads(body), **extra}).encode()).status_code, 400)
         self.assertEqual(client.get.await_count, 2)
+        options = dict(provider="OpenRouter", voices=[pilot.SPEECH_MODEL, "other/speech"],
+                       writings=[pilot.MODEL, "openai/gpt-4.1-mini", "other/chat"])
+        with patch.object(pilot.byok, "discover", return_value=options):
+            full = self.post(json.dumps({**json.loads(body), "providerPolicy": True}).encode())
+        self.assertEqual(full.json()["catalog"]["zdr"], dict(
+            voices=[pilot.SPEECH_MODEL], writings=[pilot.MODEL, "openai/gpt-4.1-mini"]))
         client.post.assert_not_awaited()
         self.assertNotIn(self.secret, str(list(self.db.iterdump())))
         self.assertEqual(self.post(b'{"op":"status"}').json()["quota"]["percent"], 100)
@@ -1207,16 +1213,23 @@ class PersonalPilot(unittest.TestCase):
         client.post.return_value = SimpleNamespace(status_code=200, raise_for_status=lambda: None,
             json=lambda: {"choices": [{"finish_reason": "stop", "message": {"content": "Done"}}]})
         body = self.body("style", style="Natural", draft="sample", preference="Keep it casual")
-        self.assertEqual(self.post(body).json()["text"], "Done")
+        request = json.loads(body)
+        for enabled in (None, False, True):
+            if enabled is not None:
+                request["personal"].update(reasoning=enabled, providerPolicy=False)
+            body = json.dumps(request).encode()
+            self.assertEqual(self.post(body).json()["text"], "Done")
+            sent = client.post.await_args.kwargs
+            self.assertEqual(sent["json"]["reasoning"], {"enabled": bool(enabled)})
+            self.assertEqual(sent["json"]["provider"], dict(only=["digitalocean"], order=["digitalocean"],
+                             zdr=True, data_collection="deny", allow_fallbacks=False))
+            self.assertEqual(sent["headers"]["Authorization"], "Bearer " + self.secret)
+            self.assertNotIn(self.secret, str(sent["json"]))
         content = client.post.await_args.kwargs["json"]["messages"][-1]["content"]
         self.assertEqual(json.loads(content)["preference"], "Keep it casual")
-        sent = client.post.await_args.kwargs
-        self.assertEqual(sent["headers"]["Authorization"], "Bearer " + self.secret)
-        self.assertFalse(sent["json"]["provider"]["allow_fallbacks"])
-        self.assertNotIn(self.secret, str(sent["json"]))
         self.state.routes.clear()
         self.assertEqual(self.post(body).status_code, 503)
-        client.post.assert_awaited_once()
+        self.assertEqual(client.post.await_count, 3)
         for table in ("client_budget", "budget", "unlocked_budget", "recovery_budget"):
             self.assertIsNone(self.db.execute(f"SELECT * FROM {table}").fetchone())
         self.assertEqual(self.post(b'{"op":"status"}').json()["quota"]["percent"], 100)
@@ -1291,7 +1304,7 @@ class PersonalPilot(unittest.TestCase):
         self.state.fresh = time.monotonic() + 300
         request = json.loads(self.body("intent", cloud=True, draft="sample",
                                        audio=base64.b64encode(bytes(6400)).decode()))
-        request["personal"].update(voice=voice, writing=writing)
+        request["personal"].update(voice=voice, writing=writing, reasoning=True)
         body = json.dumps(request).encode()
         calls = []
 
@@ -1314,6 +1327,7 @@ class PersonalPilot(unittest.TestCase):
         self.assertEqual([call["model"] for call in calls], [voice, writing, voice])
         self.assertNotIn("sample", str(calls[0]))
         for call in calls:
+            self.assertNotIn("reasoning", call)
             self.assertTrue(call["provider"]["zdr"])
             self.assertEqual(call["provider"]["data_collection"], "deny")
             self.assertFalse(call["provider"]["allow_fallbacks"])

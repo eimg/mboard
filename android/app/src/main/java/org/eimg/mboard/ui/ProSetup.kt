@@ -387,8 +387,22 @@ class ProSetup : MBoardActivity() {
             return true
         }
 
+        // optBoolean would also treat the string "true" as consent.
+        fun savedPolicy() = existing()?.opt("providerPolicy") as? Boolean
+        fun keepingZDR() = showingSaved() && provider.selected == "OpenRouter" && savedPolicy() != true
+        fun needsPolicyConsent(): Boolean {
+            if (!showingSaved() || savedPolicy() == true || (voice == saved?.opt("voice") && writing == saved?.opt("writing"))) return false
+            val zdr = tested?.optJSONObject("catalog")?.optJSONObject("zdr") ?: return true
+            fun supports(kind: String, id: String): Boolean {
+                val models = zdr.optJSONArray(kind) ?: return false
+                return (0 until models.length()).any { models.opt(it) == id }
+            }
+            return provider.selected != "OpenRouter" || !supports("voices", voice) || !supports("writings", writing)
+        }
+
         fun profile() = JSONObject().put("provider", provider.selected).put("key", candidate())
-            .put("providerPolicy", true).put("voice", voice).put("writing", writing)
+            .put("providerPolicy", if (showingSaved()) savedPolicy() else true)
+            .put("voice", voice).put("writing", writing)
             .put("reasoning", if (adjustable()) reasoning else null)
             .put("baseURL", endpoint())
             .put("manualModels", if (manual) true else null)
@@ -408,7 +422,7 @@ class ProSetup : MBoardActivity() {
                 if (!isCurrentSetup() || candidate() != choice.getString("key") ||
                     provider.selected != choice.getString("provider") || endpoint() != choice.opt("baseURL") ||
                     voice != choice.opt("voice") || writing != choice.opt("writing") ||
-                    manual != choice.optBoolean("manualModels") || !canSave()) return
+                    manual != choice.optBoolean("manualModels") || !canSave() || needsPolicyConsent()) return
                 if (!store(choice)) {
                     toggle.isChecked = false
                     return
@@ -432,6 +446,15 @@ class ProSetup : MBoardActivity() {
             cancelSample?.invoke()
             cancelSample = null
             modelRows.removeAllViews()
+            val name = provider.selected
+            val policy = when {
+                keepingZDR() -> "အသံနှင့် စာအတွက် Zero Data Retention လမ်းကြောင်းကိုသာ သုံးပါသည်။"
+                name == "Google Gemini" -> "Google က အသံနှင့် စာကို သိမ်းထားနိုင်ပြီး အခမဲ့သုံးလျှင် AI လေ့ကျင့်ရန်ပါ သုံးနိုင်ပါသည်။"
+                name == "Hugging Face" -> "Inference Providers ခွင့်ပါသော Token ကို သုံးပါ။ Hugging Face မှတစ်ဆင့် အသုံးပြုသော Provider များက အသံနှင့် စာကို သိမ်းထားနိုင်ပါသည်။"
+                else -> "$name ၏ မူဝါဒအရ အသံနှင့် စာကို သိမ်းထားနိုင်ပါသည်။"
+            }
+            disclosure.text = if (custom()) getString(R.string.compatible_key_disclosure)
+                else getString(R.string.pro_key_disclosure, name, policy)
             val returning = showingSaved()
             val selected = prefs.personal && returning
             if (!returning && tested == null && !manual) return
@@ -440,21 +463,25 @@ class ProSetup : MBoardActivity() {
                     renderModels()
                     return
                 }
-                fun saveModels() {
+                fun saveModels(acceptPolicy: Boolean = false) {
                     if (!isCurrentSetup() || !showingSaved() || !canSave()) return
-                    if (store(profile())) {
+                    val choice = profile()
+                    if (needsPolicyConsent()) {
+                        if (!acceptPolicy) return
+                        choice.put("providerPolicy", true)
+                    }
+                    if (store(choice)) {
                         feedback()
                         update()
                     } else if (!manual) restoreModels()
                     renderModels()
                 }
-                // optBoolean also treats the string "true" as consent.
-                if (saved?.opt("providerPolicy") == true) saveModels()
+                if (!needsPolicyConsent()) saveModels()
                 else AlertDialog.Builder(this@ProSetup).setTitle("Change BYOK Settings?")
                     .setMessage("ပြောင်းလဲမှုကို သိမ်းလျှင် Provider ၏ မူဝါဒအတိုင်း အသံနှင့် စာကို သိမ်းထားနိုင်ပါသည်။ Zero Data Retention ကို အာမမခံပါ။")
                     .setNegativeButton("Cancel") { _, _ -> restoreModels(); renderModels() }
                     .setOnCancelListener { restoreModels(); renderModels() }
-                    .setPositiveButton("Save Changes") { _, _ -> saveModels() }.show()
+                    .setPositiveButton("Save Changes") { _, _ -> saveModels(acceptPolicy = true) }.show()
             }
             fun LinearLayout.choice(title: String, icon: Int, options: List<String>, current: String, select: (String) -> Unit) {
                 item(settingRow(title, modelName(current), icon, RowKind.PAGE) {
@@ -527,8 +554,15 @@ class ProSetup : MBoardActivity() {
                     (manual && (voice != saved?.opt("voice") || writing != saved?.opt("writing"))))) item(save, 0)
                 item(use, 0)
             }
-            if (!selected) modelRows.item(byokFooter("Use BYOK ဖွင့်လျှင် အသံနှင့် ရွေးချယ်ပို့သော စာကို " +
-                provider.selected + " သို့ ပို့ရန် သဘောတူပါသည်။ သင့် Key မှ ကုန်ကျနိုင်ပြီး Zero Data Retention ကို အာမမခံပါ။"))
+            if (!selected) {
+                val notice = if (keepingZDR()) {
+                    "Use BYOK ပြန်ဖွင့်လျှင် သင့် Key မှ ကုန်ကျနိုင်ပါသည်။"
+                } else {
+                    "Use BYOK ဖွင့်လျှင် အသံနှင့် ရွေးချယ်ပို့သော စာကို " +
+                        provider.selected + " သို့ ပို့ရန် သဘောတူပါသည်။ သင့် Key မှ ကုန်ကျနိုင်ပြီး Zero Data Retention ကို အာမမခံပါ။"
+                }
+                modelRows.item(byokFooter(notice))
+            }
         }
 
         fun checkKey() {
@@ -605,15 +639,6 @@ class ProSetup : MBoardActivity() {
             }
             feedback()
             permission.visibility = View.GONE
-            val name = provider.selected
-            val policy = when (name) {
-                "Google Gemini" -> "Google က အသံနှင့် စာကို သိမ်းထားနိုင်ပြီး အခမဲ့သုံးလျှင် AI လေ့ကျင့်ရန်ပါ သုံးနိုင်ပါသည်။"
-                "Hugging Face" -> "Inference Providers ခွင့်ပါသော Token ကို သုံးပါ။ Hugging Face မှတစ်ဆင့် အသုံးပြုသော Provider များက အသံနှင့် စာကို သိမ်းထားနိုင်ပါသည်။"
-                else -> "$name ၏ မူဝါဒအရ အသံနှင့် စာကို သိမ်းထားနိုင်ပါသည်။"
-            }
-            disclosure.text = if (custom())
-                getString(R.string.compatible_key_disclosure)
-                else getString(R.string.pro_key_disclosure, name, policy)
             field.hint = existing()?.let { "API Key   ••••" + it.getString("key").takeLast(4) } ?: "API Key"
             test.isEnabled = candidate().isNotEmpty() && (!custom() || endpoint() != null)
             test.alpha = if (test.isEnabled) 1f else 0.55f

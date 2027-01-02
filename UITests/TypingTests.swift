@@ -5121,6 +5121,45 @@ final class TypingTests: XCTestCase {
 }
 
 extension TypingTests {
+    func testSavedBYOKReasoningKeepsZDR() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-lastMBoardTab", "keyboard", "-TestBYOKSetup", "-TestBYOKSaved", "-TestBYOKZDR"]
+        app.launch()
+        XCTAssertTrue(app.buttons["openPro"].waitForExistence(timeout: 10))
+        app.buttons["openPro"].tap()
+        app.buttons["openBYOK"].tap()
+        let reasoning = app.switches["byokReasoning"].firstMatch
+        XCTAssertTrue(reasoning.waitForExistence(timeout: 4))
+        reasoning.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        app.buttons["closeBYOK"].tap()
+        XCTAssertTrue(reasoning.waitForNonExistence(timeout: 4))
+        app.buttons["openBYOK"].tap()
+        XCTAssertTrue(reasoning.waitForExistence(timeout: 4))
+        XCTAssertEqual(reasoning.value as? String, "1")
+
+        let current = app.buttons["chooseText Model"]
+        let warning = app.staticTexts["byokPolicyMessage"]
+        let voice = app.buttons["chooseVoice Model"]
+        voice.tap()
+        app.buttons["model.openai/whisper-1"].tap()
+        XCTAssertTrue(voice.waitForExistence(timeout: 4))
+        XCTAssertTrue(voice.label.contains("Whisper"))
+        for decision in ["Cancel", "Save Changes"] {
+            XCTAssertTrue(current.label.contains("DeepSeek"))
+            current.tap()
+            let choice = app.buttons["model.openai/gpt-6.3-astra"]
+            XCTAssertTrue(choice.waitForExistence(timeout: 4))
+            choice.tap()
+            XCTAssertTrue(warning.waitForExistence(timeout: 4))
+            app.buttons[decision].tap()
+            XCTAssertTrue(warning.waitForNonExistence(timeout: 4))
+            XCTAssertTrue(current.waitForExistence(timeout: 4))
+        }
+        XCTAssertTrue(current.label.contains("GPT 6.3"))
+        XCTAssertEqual(reasoning.value as? String, "1")
+    }
+
     func testSavedBYOKModels() {
         continueAfterFailure = false
         let app = XCUIApplication()

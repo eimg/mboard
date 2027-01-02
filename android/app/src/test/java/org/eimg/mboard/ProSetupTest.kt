@@ -734,6 +734,9 @@ class ProSetupTest {
             // stay offline when leaving BYOK, even after a successful key test.
             screen.toggle.performClick()
             assertFalse(prefs.proEnabled)
+            // Reopen a pre-disclosure OpenRouter profile against a catalog without ZDR metadata.
+            assertEquals("OpenRouter", saved!!.getString("provider"))
+            saved!!.remove("providerPolicy")
             offline = true
             open()
             settle { button("Retry")?.visibility == android.view.View.VISIBLE }
@@ -744,9 +747,13 @@ class ProSetupTest {
             offline = false
             button("Retry")!!.performClick()
             settle { switch()?.isEnabled == true }
+            reasoning().performClick()
+            main.idle()
+            assertTrue(saved!!.getBoolean("reasoning"))
             switch()!!.performClick()
             main.idle()
             assertTrue(prefs.personal && prefs.proEnabled)
+            assertFalse(saved!!.has("providerPolicy"))
             open()
             switch()!!.performClick()
             main.idle()
@@ -771,7 +778,7 @@ class ProSetupTest {
         }
     }
 
-    @Test fun editingSavedModelsRequiresExplicitPolicyConsent() {
+    @Test fun onlyLeavingZDRRequiresExplicitPolicyConsent() {
         for (policy in listOf(null, false, "true")) {
             var stored = JSONObject().put("provider", "OpenRouter").put("key", "synthetic")
                 .put("voice", "a").put("writing", "c").put("providerPolicy", policy)
@@ -786,7 +793,8 @@ class ProSetupTest {
                 screen.makeClient = {
                     object : ProClient() {
                         override fun testKey(provider: String, key: String, saved: Boolean) =
-                            JSONObject("""{"catalog":{"provider":"OpenRouter","voices":["a","b"],"writings":["c"]},"quota":{}}""")
+                            JSONObject("""{"catalog":{"provider":"OpenRouter","voices":["a","b","d"],"writings":["c"],
+                                "reasoning":{"c":"optional"},"zdr":{"voices":["a","d"],"writings":["c"]}},"quota":{}}""")
                     }
                 }
                 controller.setup()
@@ -796,18 +804,30 @@ class ProSetupTest {
                 fun voice() = sheet.window!!.decorView.descendants().filterIsInstance<Button>()
                     .single { it.text.startsWith("Voice Model") }
                 settle { voice().isEnabled }
-                for (decision in listOf(AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_POSITIVE)) {
+                for (enabled in listOf(true, false, true)) {
+                    sheet.window!!.decorView.descendants().filterIsInstance<Switch>()
+                        .single { it.text == "Reasoning" }.performClick()
+                    main.idle()
+                    assertEquals(enabled, stored.getBoolean("reasoning"))
+                    assertEquals(policy as? Boolean, stored.opt("providerPolicy"))
+                }
+                fun choose(index: Int) {
                     voice().performClick()
                     getLatestDialog().window!!.decorView.descendants()
-                        .filterIsInstance<android.widget.ListView>().single().performItemClick(null, 1, 1)
+                        .filterIsInstance<android.widget.ListView>().single().performItemClick(null, index, index.toLong())
                     main.idle()
-                    assertEquals("a", stored.getString("voice"))
-                    assertEquals(policy, stored.opt("providerPolicy"))
+                }
+                choose(2)
+                for (decision in listOf(AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_POSITIVE)) {
+                    choose(1)
+                    assertEquals("d", stored.getString("voice"))
+                    assertEquals(policy as? Boolean, stored.opt("providerPolicy"))
                     getLatestAlertDialog().getButton(decision).performClick()
                     main.idle()
                 }
                 assertEquals("b", stored.getString("voice"))
                 assertEquals(true, stored.opt("providerPolicy"))
+                assertTrue(stored.getBoolean("reasoning"))
                 assertFalse(prefs.personal || prefs.proEnabled)
             }
         }

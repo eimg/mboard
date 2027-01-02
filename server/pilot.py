@@ -533,7 +533,9 @@ async def provider_result(state, body, authorized, personal, observation, pcm_by
     pref = {"only": routes, "zdr": True, "data_collection": "deny"}
     if personal:
         pref.update(only=routes[:1], order=routes[:1], allow_fallbacks=False)
-        if body["model"] != MODEL:
+        if not audio and body["model"] == MODEL:
+            body["reasoning"] = {"enabled": personal.reasoning}
+        else:
             body.pop("reasoning", None)
     elif not audio:
         pref["max_price"] = {"prompt": 0.16, "completion": 0.65, "request": 0}
@@ -1022,7 +1024,13 @@ async def handle(request: Request, observation):
                     options = await catalog(state)
                 await authorized()
                 if testing:
-                    return dict(configured=True, catalog=byok.client_catalog(options), quota=quota)
+                    choices = byok.client_catalog(options)
+                    if personal.provider == "OpenRouter" and personal.providerPolicy:
+                        # Policy eligibility is stable across outages. Check live ZDR
+                        # endpoints separately before sending any content.
+                        choices["zdr"] = dict(voices=[m for m in choices["voices"] if m in VOICE],
+                                              writings=[m for m in choices["writings"] if m in WRITING])
+                    return dict(configured=True, catalog=choices, quota=quota)
                 byok.require_selection(personal, options)
                 return dict(out, quota=quota)
             raw = ""
