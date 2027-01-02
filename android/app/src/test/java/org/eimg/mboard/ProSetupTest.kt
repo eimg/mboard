@@ -11,6 +11,7 @@ import org.eimg.mboard.ui.ProviderRow
 import android.widget.EditText
 import android.widget.Switch
 import org.eimg.mboard.pro.BYOKStore
+import org.eimg.mboard.pro.CompatibleAPI
 import org.eimg.mboard.pro.ProCapture
 import org.eimg.mboard.pro.ProClient
 import org.eimg.mboard.pro.ProError
@@ -39,6 +40,173 @@ import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 class ProSetupTest {
+    private open class Reply(val code: Int, val body: String, url: String) :
+        javax.net.ssl.HttpsURLConnection(java.net.URL(url)) {
+        override fun disconnect() {}
+        override fun usingProxy() = false
+        override fun connect() {}
+        override fun getCipherSuite() = ""
+        override fun getLocalCertificates(): Array<java.security.cert.Certificate>? = null
+        override fun getServerCertificates() = emptyArray<java.security.cert.Certificate>()
+        override fun getOutputStream() = java.io.ByteArrayOutputStream()
+        override fun getInputStream() = body.byteInputStream()
+        override fun getErrorStream() = body.byteInputStream()
+        override fun getResponseCode() = code
+    }
+
+    @Test fun manualModelsAndDirectResponses() {
+        val profile = JSONObject().put("provider", CompatibleAPI.NAME).put("providerPolicy", true)
+            .put("manualModels", true).put("key", "fixture-secret").put("voice", "asr").put("writing", "chat")
+            .put("baseURL", "https://example.invalid/v1")
+        var speech = "  "
+        var output = ""
+        var status = 200
+        var writes = 0
+        val api = CompatibleAPI(app, profile, open = { url ->
+            assertFalse(url.endsWith("/models"))
+            val body = when {
+                status == 429 -> output
+                url.endsWith("/transcriptions") -> JSONObject().put("text", speech).toString()
+                else -> {
+                    writes++
+                    """{"choices":[{"finish_reason":"stop","message":{"content":${JSONObject.quote(output)}}}]}"""
+                }
+            }
+            Reply(status, body, url)
+        })
+        fun request() = api.voice(ByteArray(6400), true, "Send me the report.")
+        val silence = request()
+        assertEquals("", silence.getString("raw"))
+        assertFalse(silence.has("text"))
+        assertEquals(CompatibleAPI.Check.UNTESTED, api.state(true))
+        speech = "[EMPTY]"
+        assertEquals(ProProblem.VOICE_OUTPUT, assertThrows(ProError::class.java) { request() }.problem)
+        assertEquals(0, writes)
+        for ((raw, echo) in listOf("Make it friendly" to "MAKE it friendly!",
+            "မနက်ဖြန် လာမယ်လို့ ပြောပေး" to "မနက်ဖြန်လာမယ်လို့ ပြောပေးပါ။",
+            "Shorter" to "Shorter", "Rewrite this" to "[EMPTY]", "Rewrite this" to "...")) {
+            speech = raw
+            output = echo
+            assertEquals(ProProblem.TEXT_OUTPUT, assertThrows(ProError::class.java) { request() }.problem)
+        }
+        assertEquals(5, writes)
+        assertEquals(CompatibleAPI.Check.UNTESTED, api.state(false))
+        assertThrows(ProError::class.java) { api.catalog(status = true) }
+        output = "Could you send me the report?"
+        request()
+        assertEquals("chat", api.catalog(status = true).getString("model"))
+        val offline = JSONObject(profile.toString()).put("voice", CompatibleAPI.OFFLINE)
+        assertTrue(CompatibleAPI(app, offline).verifiedModels())
+        assertFalse(CompatibleAPI(app, offline.put("writing", "different")).verifiedModels())
+        status = 429
+        for (field in listOf("code", "type")) {
+            output = """{"error":{"$field":"insufficient_quota"}}"""
+            assertEquals(ProProblem.PROVIDER_QUOTA, assertThrows(ProError::class.java) { request() }.problem)
+        }
+        output = "{}"
+        assertEquals(ProProblem.PROVIDER_BUSY, assertThrows(ProError::class.java) { request() }.problem)
+        assertTrue(api.verifiedModels())
+    }
+
+    @Test fun compatibleCatalogAndKeyboardVerification() {
+        for (unsafe in listOf("http://host/v1", "https://user@host", "https://host/?key=x", "https://host/../a",
+            "https://host/#frag", "https://host:65536")) assertNull(CompatibleAPI.endpoint(unsafe))
+        val profile = JSONObject().put("provider", CompatibleAPI.NAME).put("providerPolicy", true)
+            .put("key", "fixture-secret").put("voice", "private-stt").put("writing", "chat")
+            .put("baseURL", "https://example.invalid/gateway/v1")
+        var code = 200
+        var body = """{"data":[{"id":"chat"},{"id":"private-stt"},{"id":"fixture-secret"},{"id":"chat"}]}"""
+        var calls = 0
+        val sent = java.io.ByteArrayOutputStream()
+        val api = CompatibleAPI(app, profile, open = { path ->
+            calls++
+            assertTrue(path.startsWith("https://example.invalid/gateway/v1/"))
+            sent.reset()
+            object : Reply(code, body, path) {
+                override fun getOutputStream() = sent
+                override fun getResponseCode(): Int {
+                    assertFalse(instanceFollowRedirects)
+                    assertEquals("Bearer fixture-secret", getRequestProperty("Authorization"))
+                    assertNull(getRequestProperty("X-MBoard-Key"))
+                    return super.getResponseCode()
+                }
+            }
+        })
+        val catalog = api.catalog().getJSONObject("catalog")
+        assertEquals("""["private-stt","Offline (On Device)","chat"]""", catalog.getJSONArray("voices").toString())
+        assertEquals("""["chat","private-stt"]""", catalog.getJSONArray("writings").toString())
+        assertEquals(CompatibleAPI.Check.UNTESTED, api.state(true))
+        body = """{"data":[{"id":"chat"},{"id":"alias","supported_endpoints":["/audio/transcriptions"]}]}"""
+        assertEquals("alias", api.catalog().getJSONObject("catalog").getJSONArray("voices").getString(0))
+        body = """{"data":[{"id":"chat"}]}"""
+        assertEquals(CompatibleAPI.OFFLINE, api.catalog().getJSONObject("catalog").getJSONArray("voices").getString(0))
+        val pcm = ByteArray(1_920_000)
+        body = """{"text":"မင်္ဂလာပါ"}"""
+        assertEquals("မင်္ဂလာပါ", api.voice(pcm, false, "").getString("text"))
+        assertTrue(sent.size() < 1_921_024)
+        assertTrue(sent.toString().contains("WAVEfmt "))
+        assertFalse(sent.toString().contains("fixture-secret"))
+        assertEquals(CompatibleAPI.Check.VERIFIED, api.state(true))
+        assertEquals(CompatibleAPI.Check.UNTESTED, api.state(false))
+        body = """{"choices":[{"finish_reason":"stop","message":{"content":"Hi"}}]}"""
+        api.write("Hello", "Natural", "Keep it short", test = true)
+        fun messages() = JSONObject(sent.toString("UTF-8")).getJSONArray("messages")
+        fun user() = messages().let { JSONObject(it.getJSONObject(it.length() - 1).getString("content")) }
+        fun system() = messages().getJSONObject(0).getString("content")
+        assertEquals(2, messages().length())
+        assertTrue(system().contains("JSON preference"))
+        assertEquals("Keep it short", user().getString("preference"))
+        val mixed = "Hello က\n\"draft\""
+        api.write(mixed, "Natural")
+        assertEquals("assistant", messages().getJSONObject(2).getString("role"))
+        assertFalse(system().contains("JSON preference"))
+        assertEquals(mixed, user().getString("draft"))
+        assertFalse(user().has("preference"))
+        api.write(mixed, "English")
+        assertTrue(system().contains("idiomatic English"))
+        body = """{"choices":[{"finish_reason":"stop","message":{"content":"[\"a\",\"b\",\"c\"]"}}]}"""
+        assertEquals(3, api.write(mixed, "Quick Reply: Partner", "  short  ").getJSONArray("replies").length())
+        assertTrue(system().contains("romantic partner"))
+        assertEquals(mixed, user().getString("incoming"))
+        assertEquals("short", user().getString("preference"))
+        assertFalse(user().has("draft"))
+        val prior = calls
+        assertThrows(ProError::class.java) { api.write(mixed, "../index") }
+        assertEquals(prior, calls)
+        for (status in listOf(401, 403, 429, 503, 400)) {
+            code = status
+            assertThrows(ProError::class.java) { api.voice(pcm, false, "") }
+            assertEquals(CompatibleAPI.Check.VERIFIED, api.state(true))
+        }
+        body = """{"error":{"code":"unsupported_model"}}"""
+        assertThrows(ProError::class.java) { api.voice(pcm, false, "") }
+        assertEquals(CompatibleAPI.Check.INCOMPATIBLE, api.state(true))
+        assertEquals(CompatibleAPI.Check.VERIFIED, api.state(false))
+        val before = calls
+        assertEquals("local", api.voice(pcm, false, "") { "local" }.getString("text"))
+        assertEquals(before, calls)
+        code = 200
+        body = """{"choices":[{"finish_reason":"stop","message":{"content":"Hi"}}]}"""
+        for (draft in listOf("", mixed)) {
+            api.voice(pcm, true, draft) { "make it friendly" }
+            assertEquals("make it friendly", user().getString("instruction"))
+            assertEquals(draft.isNotEmpty(), user().has("draft"))
+            assertEquals(draft, user().optString("draft"))
+            assertFalse(user().has("preference"))
+            val example = JSONObject(messages().getJSONObject(1).getString("content"))
+            assertEquals(draft.isNotEmpty(), example.has("draft"))
+        }
+        assertEquals(before + 2, calls)
+        val changed = JSONObject(profile.toString()).put("baseURL", "https://elsewhere.invalid")
+        assertEquals(CompatibleAPI.Check.UNTESTED, CompatibleAPI(app, changed).state(true))
+        code = 200
+        body = """{"text":"Hello"}"""
+        api.voice(pcm, false, "", test = true)
+        assertEquals(CompatibleAPI.Check.VERIFIED, api.state(true))
+        body = """{"text":"fixture-secret"}"""
+        assertEquals(ProProblem.VOICE_OUTPUT, assertThrows(ProError::class.java) { api.voice(pcm, false, "") }.problem)
+    }
+
     @Test fun proSigningTime() {
         val clock = ProSigningClock()
         val server = 1_798_681_162L
@@ -255,6 +423,11 @@ class ProSetupTest {
             val sample = "synthetic-key"
             screen.makeClient = {
                 object : ProClient() {
+                    override fun compatibleCatalog(profile: JSONObject): JSONObject {
+                        assertEquals("https://example.invalid/v1", profile.getString("baseURL"))
+                        return JSONObject("""{"catalog":{"provider":"OpenAI Compatible","voices":["v"],"writings":["w"]},"quota":{}}""")
+                    }
+                    override fun compatibleTest(profile: JSONObject, pcm: ByteArray?) = JSONObject().put("text", "Test result")
                     override fun testKey(provider: String, key: String, saved: Boolean): JSONObject {
                         check(key == sample)
                         attempts++
@@ -300,12 +473,29 @@ class ProSetupTest {
             assertTrue(prefs.proEnabled)
             test.performClick()
             settle { views().filterIsInstance<Switch>().any { it.text == "Use BYOK" } }
-            assertEquals(2, buttons().count { it.text.contains(" Model") })
+            assertTrue(buttons().any { it.text.startsWith("Voice Model") })
+            assertTrue(buttons().any { it.text.startsWith("Text Model") })
             assertNull(shadowOf(screen).lastRequestedPermission)
             key.setText("replacement")
             assertFalse(views().filterIsInstance<Switch>().any { it.text == "Use BYOK" })
             val provider = views().filterIsInstance<ProviderRow>().single()
-            assertEquals(4, ProClient.providers.size)
+            assertTrue("OpenAI Compatible" in ProClient.providers)
+            provider.select(CompatibleAPI.NAME)
+            main.idle()
+            assertTrue(key.text.isEmpty())
+            val url = views().filterIsInstance<EditText>().single { it !== key }
+            url.setText("https://example.invalid/v1/")
+            key.setText(sample)
+            test.performClick()
+            settle { buttons().any { it.text.startsWith("Test Voice") } }
+            assertTrue(views().filterIsInstance<Switch>().single { it.text == "Use BYOK" }.isEnabled)
+            buttons().single { it.text.startsWith("Test Text") }.performClick()
+            settle { views().filterIsInstance<android.widget.TextView>().any { it.text.toString() == "Test result" } }
+            assertNull(shadowOf(screen).lastRequestedPermission)
+            url.setText("https://other.invalid/v1")
+            assertTrue(key.text.isEmpty())
+            assertFalse(test.isEnabled)
+            assertFalse(buttons().any { it.text.startsWith("Test Voice") })
             provider.select("OpenAI")
             main.idle()
             assertTrue(key.text.isEmpty())
@@ -317,6 +507,74 @@ class ProSetupTest {
             assertTrue(prefs.proEnabled)
             assertFalse(prefs.personal)
             assertTrue(prefs.flag("proEnrolled"))
+        }
+    }
+
+    @org.robolectric.annotation.Config(sdk = [26, 35])
+    @Test fun manualSetupRequiresVerifiedIDsAndReopensWithoutDiscovery() {
+        shadowOf(app).grantPermissions(RECORD_AUDIO)
+        var saved: JSONObject? = null
+        var catalogs = 0
+        Robolectric.buildActivity(ProSetup::class.java).use { controller ->
+            val screen = controller.get()
+            screen.credential = object : BYOKStore {
+                override fun exists() = saved != null
+                override fun read() = checkNotNull(saved)
+                override fun save(profile: JSONObject) { saved = profile }
+                override fun remove() { saved = null }
+            }
+            screen.makeClient = {
+                object : ProClient() {
+                    override fun compatibleCatalog(profile: JSONObject): JSONObject {
+                        catalogs++
+                        throw ProError(406, ProProblem.CATALOG)
+                    }
+                    override fun compatibleTest(profile: JSONObject, pcm: ByteArray?): JSONObject {
+                        val api = CompatibleAPI(app, profile, open = { path ->
+                            Reply(200, """{"choices":[{"finish_reason":"stop","message":{"content":"Hi"}}]}""", path)
+                        })
+                        return api.write(CompatibleAPI.SAMPLE, "Proofread", test = true)
+                    }
+                }
+            }
+            controller.setup()
+            fun open() {
+                screen.window.decorView.descendants().filterIsInstance<Button>()
+                    .single { it.text.startsWith("BYOK") }.performClick()
+                main.idle()
+            }
+            open()
+            fun views() = getLatestDialog().window!!.decorView.descendants()
+            fun field(name: String) = views().filterIsInstance<EditText>().single { it.hint == name }
+            fun button(name: String) = views().filterIsInstance<Button>().single { it.text.startsWith(name) }
+            views().filterIsInstance<ProviderRow>().single().select(CompatibleAPI.NAME)
+            field("Base URL").setText("https://example.invalid/v1")
+            field("API Key").setText("manual-key")
+            button("Test Connection").performClick()
+            settle { button("Test Connection").isEnabled }
+            button("Enter Model IDs").performClick()
+            field("Text Model ID").setText("chat")
+            assertFalse(button("Use BYOK").isEnabled)
+            button("Test Text").performClick()
+            settle { button("Use BYOK").isEnabled }
+            field("Voice Model ID (optional)").setText("stt")
+            assertFalse(button("Use BYOK").isEnabled)
+            field("Voice Model ID (optional)").setText("")
+            button("Use BYOK").performClick()
+            main.idle()
+            assertTrue(prefs.personal && prefs.proEnabled)
+            assertTrue(checkNotNull(saved).getBoolean("manualModels"))
+            assertEquals(CompatibleAPI.OFFLINE, saved?.getString("voice"))
+            open()
+            assertEquals("chat", field("Text Model ID").text.toString())
+            field("Text Model ID").setText("chat-2")
+            assertFalse(button("Save Models").isEnabled)
+            assertEquals("chat", saved?.getString("writing"))
+            button("Test Text").performClick()
+            settle { button("Save Models").isEnabled }
+            button("Save Models").performClick()
+            assertEquals("chat-2", saved?.getString("writing"))
+            assertEquals(1, catalogs)
         }
     }
 

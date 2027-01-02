@@ -6,6 +6,8 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import org.eimg.mboard.ui.Prefs
+import org.eimg.mboard.speech.SpeechPasses
+import org.eimg.mboard.speech.SpeechStop
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -28,7 +30,7 @@ internal open class ProClient(private val context: Context?) {
     private val profileRevision = prefs?.personalRevision
 
     companion object {
-        val providers = listOf("OpenRouter", "Hugging Face", "OpenAI", "Google Gemini")
+        val providers = listOf("OpenRouter", "Hugging Face", "OpenAI", "Google Gemini", CompatibleAPI.NAME)
         private const val HOST = "mboard-pro.eimaung.com"
         private const val ALIAS = "mboard.pro.sign"
         private val clock = ProSigningClock()
@@ -68,7 +70,10 @@ internal open class ProClient(private val context: Context?) {
     @Volatile private var cancelled = false
     @Volatile private var connection: HttpsURLConnection? = null
 
+    private val speechStop = SpeechStop()
+
     open fun cancel() {
+        speechStop.cancel()
         cancelled = true
         connection?.let { active -> kotlin.concurrent.thread { runCatching { active.disconnect() } } }
     }
@@ -159,6 +164,7 @@ internal open class ProClient(private val context: Context?) {
     }
 
     open fun testKey(provider: String, key: String, saved: Boolean): JSONObject {
+        require(provider != CompatibleAPI.NAME)
         if (saved) {
             try { return catalog(provider, key) }
             catch (failure: ProError) { if (failure.status != 401) throw failure }
@@ -175,12 +181,30 @@ internal open class ProClient(private val context: Context?) {
         }
     }
 
+    private fun compatible(profile: JSONObject, keyboard: Boolean = false): CompatibleAPI {
+        check(profile.opt("provider") == CompatibleAPI.NAME)
+        return CompatibleAPI(checkNotNull(context), profile, current = {
+            check(!cancelled && prefs != null && prefs.proSession == session && prefs.personalRevision == profileRevision)
+            if (keyboard) check(personal && prefs.personal && prefs.proEnabled)
+        }, track = { connection = it })
+    }
+
+    open fun compatibleCatalog(profile: JSONObject) = compatible(profile).catalog()
+
+    open fun compatibleTest(profile: JSONObject, pcm: ByteArray?): JSONObject {
+        val api = compatible(profile)
+        return if (pcm != null) api.voice(pcm, false, "", test = true)
+            else api.write(CompatibleAPI.SAMPLE, "Proofread", test = true)
+    }
+
     open fun personalStatus(profile: JSONObject, activate: Boolean): JSONObject {
+        if (profile.opt("provider") == CompatibleAPI.NAME) return compatible(profile).catalog(status = true)
         if (activate) registerKeyDevice()
         return personalPost(JSONObject().put("op", "status"), profile).also { it.getJSONObject("quota") }
     }
 
     private fun personalPost(request: JSONObject, profile: JSONObject): JSONObject {
+        check(!profile.has("baseURL") && !profile.has("manualModels") && profile.opt("provider") != CompatibleAPI.NAME)
         val envelope = JSONObject().put("op", "personal").put("personal", profile).put("request", request)
         return post("/v1/voice", envelope).also {
             check(it.getString("provider") == profile.getString("provider") &&
@@ -189,21 +213,36 @@ internal open class ProClient(private val context: Context?) {
         }
     }
 
-    private fun inference(request: JSONObject): JSONObject {
+    private fun inference(custom: (CompatibleAPI) -> JSONObject, request: () -> JSONObject): JSONObject {
         val app = checkNotNull(context)
         check(prefs != null && prefs.proEnabled && prefs.personal == personal && prefs.proSession == session)
-        return if (personal) personalPost(request, PersonalKey(app).read()) else post("/v1/voice", request)
+        if (!personal) return post("/v1/voice", request())
+        val profile = PersonalKey(app).read()
+        return if (profile.opt("provider") == CompatibleAPI.NAME) custom(compatible(profile, keyboard = true))
+            else personalPost(request(), profile)
     }
 
     open fun voice(audio: ByteArray, instruction: Boolean, draft: String): JSONObject {
-        val body = JSONObject().put("op", if (instruction) "intent" else "dictate")
-            .put("audio", encode(audio)).put("cloud", true)
-        if (instruction) body.put("draft", draft)
-        return inference(body)
+        return inference({ api ->
+            api.voice(audio, instruction, draft) {
+                val task = java.util.concurrent.FutureTask {
+                    SpeechPasses.recover(checkNotNull(context), audio, speechStop)
+                }
+                SpeechPasses.offlineWork { task.run() }
+                task.get()
+            }
+        }) {
+            val body = JSONObject().put("op", if (instruction) "intent" else "dictate")
+                .put("audio", encode(audio)).put("cloud", true)
+            if (instruction) body.put("draft", draft)
+            body
+        }
     }
 
-    open fun refine(draft: String, style: String, preference: String? = null) = inference(
-        JSONObject().put("op", "style").put("draft", draft).put("style", style).put("preference", preference))
+    open fun refine(draft: String, style: String, preference: String? = null) =
+        inference({ it.write(draft, style, preference) }) {
+            JSONObject().put("op", "style").put("draft", draft).put("style", style).put("preference", preference)
+        }
 
     // The front end returns Date even on its empty HEAD / 404. Send no Pro headers or body.
     private fun alignClock() {

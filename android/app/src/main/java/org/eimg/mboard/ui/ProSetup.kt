@@ -17,6 +17,8 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.*
 import org.eimg.mboard.R
 import org.eimg.mboard.pro.PersonalKey
+import org.eimg.mboard.pro.CompatibleAPI
+import org.eimg.mboard.pro.ProCapture
 import org.eimg.mboard.pro.BYOKStore
 import org.json.JSONObject
 import java.text.DateFormat
@@ -45,6 +47,7 @@ class ProSetup : MBoardActivity() {
     private lateinit var quota: QuotaPanel
     private lateinit var byok: Button
     private var permissionResult: ((Boolean) -> Unit)? = null
+    private var cancelSample: (() -> Unit)? = null
     private var microphoneHint: View? = null
     private var snapshot: QuotaDisplay? = null
     private var updated = ""
@@ -221,6 +224,31 @@ class ProSetup : MBoardActivity() {
         dialog = sheet
         val errorColor = if (night) 0xFFFF8982.toInt() else 0xFFAE2020.toInt()
         val provider = ProviderRow(this, saved?.optString("provider"))
+        fun custom() = provider.selected == CompatibleAPI.NAME
+        val urlRow = column().apply { visibility = if (custom()) View.VISIBLE else View.GONE }
+        fun identifier(title: String, limit: Int) = EditText(this).apply {
+            hint = title
+            setSingleLine()
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+            isSaveEnabled = false
+            requireWholeEdits(limit)
+            setTextColor(colors.ink)
+            setHintTextColor(colors.placeholder())
+            textSize = 16f
+            minimumHeight = dp(56)
+            setPaddingRelative(dp(16), dp(12), dp(16), dp(12))
+            background = null
+            setOnEditorActionListener { _, _, _ -> dismissByokKeyboard(); true }
+        }
+        val url = identifier("Base URL", 1024).apply {
+            if (custom()) {
+                setText(saved?.optString("baseURL"))
+                urlRow.item(this, 0)
+            }
+        }
+        fun endpoint() = if (custom()) CompatibleAPI.endpoint(url.text.toString()) else null
         val field = EditText(this).apply {
             setSingleLine()
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD or
@@ -271,9 +299,12 @@ class ProSetup : MBoardActivity() {
             notice.text = text
         }
         val retryModels = settingRow("Retry") {}
+        val manualSwitch = settingSwitch("Enter Model IDs Manually", false) {}
         fields.group {
             item(provider, 0)
+            item(urlRow, 0)
             item(field, 0)
+            item(manualSwitch, 0)
             item(feedbackRow, 0)
             item(test, 0)
             item(retryModels, 0)
@@ -288,10 +319,23 @@ class ProSetup : MBoardActivity() {
             update()
             return false
         }
-        fun existing() = saved?.takeIf { it.optString("provider") == provider.selected }
+        fun existing() = saved?.takeIf {
+            it.optString("provider") == provider.selected && (!custom() || endpoint() != null && endpoint() == it.opt("baseURL"))
+        }
         fun showingSaved() = field.text.isEmpty() && existing() != null
         fun candidate() = if (field.text.isEmpty()) existing()?.optString("key").orEmpty()
             else field.text.toString().trim()
+        val manualRows = column()
+        fields.item(manualRows, 0)
+        val manualText = identifier("Text Model ID", 256)
+        val manualVoice = identifier("Voice Model ID (optional)", 256)
+        val idForm = column().apply {
+            group {
+                item(manualText, 0)
+                item(manualVoice, 0)
+            }
+            item(byokFooter("Use exact IDs if your server has no model list. Leave Voice Model ID blank for offline dictation. Verify each remote model before saving."))
+        }
         val modelRows = column()
         val controls = column()
         fields.item(modelRows, 0)
@@ -318,13 +362,15 @@ class ProSetup : MBoardActivity() {
         var voices = emptyList<String>()
         var writings = emptyList<String>()
         var tested: JSONObject? = null
+        var manual = false
+        var updatingIDs = false
         fun reasoningMode() = tested?.optJSONObject("catalog")?.optJSONObject("reasoning")?.optString(writing)
         fun adjustable() = reasoningMode() == "optional" || reasoningMode() == "minimum"
-        fun valid() = voice in voices && writing in writings
         fun restoreModels() {
-            voice = existing()?.optString("voice").orEmpty()
-            writing = existing()?.optString("writing").orEmpty()
+            voice = if (custom() && !showingSaved()) "" else existing()?.optString("voice").orEmpty()
+            writing = if (custom() && !showingSaved()) "" else existing()?.optString("writing").orEmpty()
             reasoning = showingSaved() && existing()?.opt("reasoning") == true
+            if (manual && voice.isEmpty()) voice = CompatibleAPI.OFFLINE
         }
 
         fun store(profile: JSONObject): Boolean {
@@ -344,12 +390,25 @@ class ProSetup : MBoardActivity() {
         fun profile() = JSONObject().put("provider", provider.selected).put("key", candidate())
             .put("providerPolicy", true).put("voice", voice).put("writing", writing)
             .put("reasoning", if (adjustable()) reasoning else null)
+            .put("baseURL", endpoint())
+            .put("manualModels", if (manual) true else null)
+
+        fun valid(): Boolean {
+            if (!manual) return voice in voices && writing in writings
+            val api = CompatibleAPI(this, profile())
+            return api.validCredentials() && api.validID(writing) &&
+                (manualVoice.text.isEmpty() || api.validID(voice))
+        }
+
+        fun canSave() = valid() && (!manual || CompatibleAPI(this, profile()).verifiedModels())
 
         fun activate(response: JSONObject, toggle: Switch) {
             val choice = profile()
             fun commit() {
                 if (!isCurrentSetup() || candidate() != choice.getString("key") ||
-                    provider.selected != choice.getString("provider")) return
+                    provider.selected != choice.getString("provider") || endpoint() != choice.opt("baseURL") ||
+                    voice != choice.opt("voice") || writing != choice.opt("writing") ||
+                    manual != choice.optBoolean("manualModels") || !canSave()) return
                 if (!store(choice)) {
                     toggle.isChecked = false
                     return
@@ -370,21 +429,23 @@ class ProSetup : MBoardActivity() {
         }
 
         fun renderModels() {
+            cancelSample?.invoke()
+            cancelSample = null
             modelRows.removeAllViews()
             val returning = showingSaved()
             val selected = prefs.personal && returning
-            if (!returning && tested == null) return
+            if (!returning && tested == null && !manual) return
             fun changed() {
                 if (!returning || !valid()) {
                     renderModels()
                     return
                 }
                 fun saveModels() {
-                    if (!isCurrentSetup() || !showingSaved()) return
+                    if (!isCurrentSetup() || !showingSaved() || !canSave()) return
                     if (store(profile())) {
                         feedback()
                         update()
-                    } else restoreModels()
+                    } else if (!manual) restoreModels()
                     renderModels()
                 }
                 // optBoolean also treats the string "true" as consent.
@@ -398,6 +459,7 @@ class ProSetup : MBoardActivity() {
             fun LinearLayout.choice(title: String, icon: Int, options: List<String>, current: String, select: (String) -> Unit) {
                 item(settingRow(title, modelName(current), icon, RowKind.PAGE) {
                     if (!isCurrentSetup()) return@settingRow
+                    cancelSample?.invoke()
                     field.dismissByokKeyboard()
                     chooseModel(title, options, current) { id ->
                         if (!isCurrentSetup()) return@chooseModel
@@ -406,7 +468,7 @@ class ProSetup : MBoardActivity() {
                     }
                 }.apply { isEnabled = options.isNotEmpty() }, 0)
             }
-            modelRows.group {
+            if (!manual) modelRows.group {
                 choice("Voice Model", R.drawable.ic_wave, voices, voice) { voice = it }
                 choice("Text Model", R.drawable.ic_edit, writings, writing) { writing = it }
                 if (adjustable()) {
@@ -437,20 +499,40 @@ class ProSetup : MBoardActivity() {
             lateinit var use: Switch
             use = settingSwitch("Use BYOK", selected) { on ->
                 if (!use.isAttachedToWindow || !isCurrentSetup()) return@settingSwitch
-                if (on && valid()) tested?.let { activate(it, use) }
+                if (on && canSave()) {
+                    if (manual) activate(JSONObject(), use) else tested?.let { activate(it, use) }
+                }
                 else if (!on && selected) {
                     closeKeyDialog(sheet)
                     stopUsingKey(false)
                 }
             }
-            use.isEnabled = selected || valid()
-            modelRows.group { item(use, 0) }
+            val save = settingRow("Save Models") {
+                if (it.isAttachedToWindow && isCurrentSetup() && showingSaved() && canSave()) changed()
+            }
+            fun enableActions(busy: Boolean) {
+                val ready = !busy && canSave()
+                use.isEnabled = selected || ready
+                save.isEnabled = ready
+            }
+            if (custom()) {
+                val config = profile()
+                compatibleTests(modelRows, config, valid(), permission, ::enableActions) {
+                    isCurrentSetup() && (manual || tested != null) && config.opt("baseURL") == endpoint() &&
+                        config.opt("key") == candidate() && config.opt("voice") == voice && config.opt("writing") == writing
+                }
+            } else enableActions(false)
+            modelRows.group {
+                if (returning && custom() && (manual != (saved?.opt("manualModels") == true) ||
+                    (manual && (voice != saved?.opt("voice") || writing != saved?.opt("writing"))))) item(save, 0)
+                item(use, 0)
+            }
             if (!selected) modelRows.item(byokFooter("Use BYOK ဖွင့်လျှင် အသံနှင့် ရွေးချယ်ပို့သော စာကို " +
                 provider.selected + " သို့ ပို့ရန် သဘောတူပါသည်။ သင့် Key မှ ကုန်ကျနိုင်ပြီး Zero Data Retention ကို အာမမခံပါ။"))
         }
 
         fun checkKey() {
-            if (!isCurrentSetup()) return
+            if (!isCurrentSetup() || manual) return
             val name = provider.selected
             val key = candidate()
             val returning = showingSaved()
@@ -461,7 +543,10 @@ class ProSetup : MBoardActivity() {
             retryModels.visibility = View.GONE
             test.visibility = View.GONE
             feedback(if (returning) "Model များ ပြန်စစ်နေပါသည်…" else "ချိတ်ဆက်နေပါသည်…", busy = true)
-            call.request(Handler(mainLooper), { testKey(name, key, returning) }) done@{ result ->
+            val config = if (custom()) profile() else null
+            call.request(Handler(mainLooper), {
+                if (config == null) testKey(name, key, returning) else compatibleCatalog(config)
+            }) done@{ result ->
                 if (client !== call || !isCurrentSetup()) return@done
                 client = null
                 if (provider.selected != name || candidate() != key) return@done
@@ -498,14 +583,26 @@ class ProSetup : MBoardActivity() {
             }
         }
 
-        fun invalidate() {
+        fun invalidate(useManual: Boolean = custom() && showingSaved() && existing()?.opt("manualModels") == true) {
             if (dialog !== sheet) return
             client?.cancel()
             client = null
             tested = null
+            manual = useManual
+            manualSwitch.visibility = if (custom()) View.VISIBLE else View.GONE
+            manualSwitch.isChecked = manual
+            manualSwitch.isEnabled = custom() && CompatibleAPI(this, profile()).validCredentials()
             voices = emptyList()
             writings = emptyList()
             restoreModels()
+            manualRows.removeAllViews()
+            if (manual) {
+                updatingIDs = true
+                manualText.setText(writing)
+                manualVoice.setText(voice.takeUnless { it == CompatibleAPI.OFFLINE })
+                updatingIDs = false
+                manualRows.item(idForm, 0)
+            }
             feedback()
             permission.visibility = View.GONE
             val name = provider.selected
@@ -514,33 +611,66 @@ class ProSetup : MBoardActivity() {
                 "Hugging Face" -> "Inference Providers ခွင့်ပါသော Token ကို သုံးပါ။ Hugging Face မှတစ်ဆင့် အသုံးပြုသော Provider များက အသံနှင့် စာကို သိမ်းထားနိုင်ပါသည်။"
                 else -> "$name ၏ မူဝါဒအရ အသံနှင့် စာကို သိမ်းထားနိုင်ပါသည်။"
             }
-            disclosure.text = getString(R.string.pro_key_disclosure, name, policy)
+            disclosure.text = if (custom())
+                getString(R.string.compatible_key_disclosure)
+                else getString(R.string.pro_key_disclosure, name, policy)
             field.hint = existing()?.let { "API Key   ••••" + it.getString("key").takeLast(4) } ?: "API Key"
-            test.isEnabled = candidate().isNotEmpty()
+            test.isEnabled = candidate().isNotEmpty() && (!custom() || endpoint() != null)
             test.alpha = if (test.isEnabled) 1f else 0.55f
-            test.visibility = if (showingSaved()) View.GONE else View.VISIBLE
+            test.visibility = if (showingSaved() || manual) View.GONE else View.VISIBLE
             retryModels.visibility = View.GONE
             controls.visibility = if (showingSaved() || saved == null) View.VISIBLE else View.GONE
             renderModels()
-            if (showingSaved()) checkKey()
+            if (showingSaved() && !manual) checkKey()
         }
-        field.doAfterTextChanged { invalidate() }
+        manualSwitch.setOnCheckedChangeListener { _, on ->
+            if (manual != on && custom() && isCurrentSetup()) invalidate(on)
+        }
+        fun editIDs() {
+            if (!manual || updatingIDs || !isCurrentSetup()) return
+            writing = manualText.text.toString()
+            voice = manualVoice.text.toString().ifEmpty { CompatibleAPI.OFFLINE }
+            val api = CompatibleAPI(this, profile())
+            if ((writing.isNotEmpty() && !api.validID(writing)) ||
+                (manualVoice.text.isNotEmpty() && !api.validID(voice))) {
+                feedback("Start each ID with a letter or number and use only letters, numbers or . _ / : + -")
+            } else feedback()
+            renderModels()
+        }
+        manualText.doAfterTextChanged { editIDs() }
+        manualVoice.doAfterTextChanged { editIDs() }
+        var switching = false
+        field.doAfterTextChanged { if (!switching) invalidate() }
+        url.doAfterTextChanged {
+            if (!switching) {
+                if (field.text.isEmpty()) invalidate() else field.text.clear()
+            }
+        }
         provider.onChange = {
-            if (field.text.isEmpty()) invalidate() else field.text.clear()
+            switching = true
+            field.text.clear()
+            urlRow.removeAllViews()
+            urlRow.visibility = if (custom()) View.VISIBLE else View.GONE
+            url.setText(if (custom()) saved?.optString("baseURL") else "")
+            if (custom()) urlRow.item(url, 0)
+            switching = false
+            invalidate()
         }
         provider.setOnClickListener {
             if (isCurrentSetup()) {
+                cancelSample?.invoke()
                 field.dismissByokKeyboard()
                 provider.showChoices()
             }
         }
         test.setOnClickListener {
-            field.dismissByokKeyboard()
+            if (url.hasFocus()) url.dismissByokKeyboard() else field.dismissByokKeyboard()
             checkKey()
         }
         retryModels.setOnClickListener { checkKey() }
         if (saved != null || credential.exists()) controls.group {
             item(settingRow("Delete Key") {
+                cancelSample?.invoke()
                 AlertDialog.Builder(this@ProSetup).setTitle("Delete Key?")
                     .setMessage("ဤစက်မှသာ Key ကို ဖျက်ပါမည်။ Provider တွင် Key မပျက်ပါ။")
                     .setNegativeButton("Cancel", null).setPositiveButton("Delete Key") delete@{ _, _ ->
@@ -580,7 +710,120 @@ class ProSetup : MBoardActivity() {
         sheet.show()
     }
 
+    // Capture one phrase in the app. Neither optional test changes activation or billing.
+    private fun compatibleTests(modelRows: LinearLayout, candidate: JSONObject, ready: Boolean,
+                                permission: View, enableActions: (Boolean) -> Unit, current: () -> Boolean) {
+        val api = CompatibleAPI(this, candidate)
+        val result = byokFooter("", colors.ink).apply {
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        val buttons = linkedMapOf<Boolean, Button>()
+        var sample: ProClient? = null
+        var capture: ProCapture? = null
+        var testingVoice = false
+        val cancel = settingRow("Cancel Test") { cancelSample?.invoke() }
+        fun refresh() {
+            enableActions(sample != null)
+            cancel.visibility = if (sample != null) View.VISIBLE else View.GONE
+            result.visibility = if (result.text.isEmpty()) View.GONE else View.VISIBLE
+            buttons.forEach { (audio, button) ->
+                val title = if (audio) "Test Voice" else "Test Text"
+                val caption = when {
+                    audio && capture != null -> "Stop and Send"
+                    sample != null && testingVoice == audio -> "Testing…"
+                    else -> title
+                }
+                val (label, color) = when (api.state(audio)) {
+                    CompatibleAPI.Check.UNTESTED -> "○ Untested" to colors.muted
+                    CompatibleAPI.Check.VERIFIED -> "✓ Verified" to if (night) 0xFF81DEA8.toInt() else 0xFF137342.toInt()
+                    CompatibleAPI.Check.INCOMPATIBLE -> "⚠ Incompatible" to if (night) 0xFFFFBD79.toInt() else 0xFF994700.toInt()
+                }
+                button.text = settingText(caption, label, color)
+                button.isEnabled = ready && (sample == null || (audio && capture != null))
+            }
+        }
+        cancelSample = {
+            sample?.cancel()
+            sample = null
+            capture?.cancel()
+            capture = null
+            result.text = ""
+            refresh()
+        }
+        fun start(audio: Boolean) {
+            if (!current() || !ready) return
+            if (sample != null) { if (audio) capture?.stop(); return }
+            val call = makeClient()
+            sample = call
+            testingVoice = audio
+            result.text = ""
+            refresh()
+            fun live() = sample === call && current()
+            fun upload(pcm: ByteArray?) {
+                if (!live()) { pcm?.fill(0); return }
+                capture = null
+                result.text = ""
+                refresh()
+                call.request(Handler(mainLooper), {
+                    try { compatibleTest(candidate, pcm) } finally { pcm?.fill(0) }
+                }) done@{ response ->
+                    if (!live()) return@done
+                    sample = null
+                    result.text = response.getOrNull()?.optString("text")?.ifEmpty { "No speech detected. Try again." }
+                        ?: (response.exceptionOrNull() as? ProError)?.explanation(CompatibleAPI.NAME)
+                        ?: "Test failed. Check the server and try again."
+                    refresh()
+                }
+            }
+            if (!audio) return upload(null)
+            withMicrophone({
+                if (live()) {
+                    var sent = false
+                    val mic = ProCapture(applicationContext, false, {}, { bytes ->
+                        sent = true
+                        upload(bytes)
+                    }, { message ->
+                        if (!sent && live()) {
+                            capture = null
+                            sample = null
+                            result.text = message ?: "No speech detected. Try again."
+                            refresh()
+                        }
+                    })
+                    capture = mic
+                    result.text = "Listening…"
+                    refresh()
+                    mic.start()
+                }
+            }, {
+                if (live()) {
+                    sample = null
+                    permission.visibility = View.VISIBLE
+                    refresh()
+                }
+            })
+        }
+        val title = if (candidate.opt("manualModels") == true) "Verify models" else "Optional tests"
+        modelRows.group("$title · May use API credits") {
+            for (audio in listOf(true, false)) {
+                if (audio && candidate.optString("voice") == CompatibleAPI.OFFLINE) continue
+                val button = settingRow("") { if (it.isAttachedToWindow) start(audio) }
+                buttons[audio] = button
+                item(button, 0)
+            }
+            item(cancel, 0)
+        }
+        modelRows.item(result)
+        val voiceNote = if (candidate.optString("voice") == CompatibleAPI.OFFLINE)
+            "Dictation stays on device. Voice Instruction sends the transcript and draft for writing. "
+            else "Test Voice sends one recorded phrase. "
+        modelRows.item(byokFooter(voiceNote + "Test Text sends a sample sentence. Successful tests and keyboard requests verify each model for that task."))
+        refresh()
+    }
+
     private fun closeKeyDialog(sheet: Dialog) {
+        cancelSample?.invoke()
+        cancelSample = null
         dialog = null
         client?.cancel()
         client = null
@@ -790,6 +1033,11 @@ class ProSetup : MBoardActivity() {
         val result = permissionResult ?: return
         permissionResult = null
         result(canRecord())
+    }
+
+    override fun onStop() {
+        cancelSample?.invoke()
+        super.onStop()
     }
 
     override fun onDestroy() {

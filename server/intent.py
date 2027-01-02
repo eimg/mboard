@@ -91,6 +91,11 @@ ENGLISH = re.compile(
 )
 
 
+ECHO_PHRASES = (
+    "တဲ့ပုံစံနဲ့", "တဲ့လေသံနဲ့", "လို့ပြော", "ဖို့ပြော", "လိုရေး", "အောင်ရေး", "ကိုပြောလိုက်",
+)
+
+
 def echoes(raw, text, draft):
     instruction, output = compact(raw), compact(text)
     if not output:
@@ -111,18 +116,7 @@ def echoes(raw, text, draft):
             and output[: tail.start()].endswith(stem[-6:])
         ):
             return True
-        if tail and any(
-            x in instruction and x in output
-            for x in (
-                "တဲ့ပုံစံနဲ့",
-                "တဲ့လေသံနဲ့",
-                "လို့ပြော",
-                "ဖို့ပြော",
-                "လိုရေး",
-                "အောင်ရေး",
-                "ကိုပြောလိုက်",
-            )
-        ):
+        if tail and any(x in instruction and x in output for x in ECHO_PHRASES):
             return True
     if ENGLISH.match(raw.strip()) and output.startswith(instruction) and len(instruction) >= 8:
         return True

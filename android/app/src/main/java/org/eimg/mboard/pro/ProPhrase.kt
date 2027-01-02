@@ -38,7 +38,7 @@ internal class ProService(
     }
 }
 
-internal val ProError.recoverable get() = status == 0 || status == 408 || status == 429 || status in 500..599
+internal val ProError.recoverable get() = problem == ProProblem.INCOMPATIBLE_VOICE || status == 0 || status == 408 || status == 429 || status in 500..599
 
 /** Run one request off the main thread. The caller checks that its client is still wanted. */
 internal fun ProClient.request(main: Handler, work: ProClient.() -> JSONObject, done: (Result<JSONObject>) -> Unit) {

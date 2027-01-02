@@ -42,5 +42,6 @@
     <string name="pro_quota_stale">အချက်အလက်ဟောင်း · %1$s</string>
     <string name="pro_key_save_failed">Key နှင့် Model များကို မသိမ်းနိုင်ပါ။</string>
     <string name="pro_key_delete_failed">Key ကို မဖျက်နိုင်ပါ။</string>
+    <string name="compatible_key_disclosure">ယုံကြည်စိတ်ချရသော Provider ကိုသာ အသုံးပြုပါ။ API Key ကို ဤဖုန်းတွင်သာ သိမ်းပြီး Provider သို့ တိုက်ရိုက်ပို့ပါသည်။ Provider ၏ မူဝါဒအရ အသံနှင့် စာကို သိမ်းထားနိုင်ပါသည်။</string>
     <string name="pro_key_disclosure">API Key ကို ဤဖုန်းတွင်သာ သိမ်းပါသည်။ MBoard ဆာဗာမှတစ်ဆင့် %1$s သို့ လုံခြုံစွာ ပို့ပြီး ဆာဗာတွင် မသိမ်းပါ။ %2$s</string>
 </resources>

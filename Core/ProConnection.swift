@@ -59,10 +59,11 @@ struct ProQuota: Decodable {
 }
 
 struct BYOKTest: Encodable {
-    static let providers = ["OpenRouter", "Hugging Face", "OpenAI", "Google Gemini"]
+    static let providers = ["OpenRouter", "Hugging Face", "OpenAI", "Google Gemini", "OpenAI Compatible"]
     let op = "testKey"
     let providerPolicy = true
     let provider, key: String
+    var baseURL: String? = nil
 }
 
 struct ProProfile: Codable {
@@ -71,6 +72,8 @@ struct ProProfile: Codable {
     var providerPolicy: Bool? = nil
     // Absent for older Keychain records and servers without adjustable models.
     var reasoning: Bool? = nil
+    var baseURL: String? = nil
+    var manualModels: Bool? = nil
 }
 
 struct PersonalEnvelope<Request: Encodable>: Encodable {
@@ -286,7 +289,7 @@ struct ProReply: Decodable {
     var speechMS, writingMS: Int?
 }
 
-private final class VoiceTransport: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+final class VoiceTransport: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         completionHandler(nil)
@@ -406,6 +409,7 @@ enum ProConnection {
     }
 
     static func permitsSpeechRecovery(_ error: Error) -> Bool {
+        if error is CompatibleAPI.VoiceUnavailable { return true }
         if let network = error as? URLError { return network.code != .cancelled }
         return error as? Failure == .unavailable || permitsRetry(error)
     }
@@ -415,6 +419,7 @@ enum ProConnection {
     }
 
     static func keyboardMessage(_ error: Error) -> String {
+        if error is CompatibleAPI.VoiceUnavailable { return "BYOK Voice Model စစ်ပါ" }
         if error is URLError { return "အင်တာနက် စစ်ပါ" }
         return ((error as? Failure) ?? .unavailable).compact
     }
@@ -427,6 +432,7 @@ enum ProConnection {
 
     private static let switches = ProSwitches(suite: UserDefaults(suiteName: "group.com.eimg.mboard"))
     static var sessionID: Int { switches.session }
+    static var localVoice: Bool { personal && switches.suite?.bool(forKey: "pro.localVoice") == true }
     static var resumeInvitation: Bool { switches.resumeInvitation }
     static var personal: Bool {
         get { switches.personal }
@@ -459,6 +465,7 @@ enum ProConnection {
         guard let profile else {
             let status = SecItemDelete(query)
             guard status == errSecSuccess || status == errSecItemNotFound else { throw Failure.unavailable }
+            switches.suite?.removeObject(forKey: "pro.localVoice")
             return
         }
         let fields: [String: Any] = [
@@ -470,6 +477,7 @@ enum ProConnection {
             let entry = credentialQuery.merging(fields) { _, new in new }
             guard SecItemAdd(entry as CFDictionary, nil) == errSecSuccess else { throw Failure.unavailable }
         } else if result != errSecSuccess { throw Failure.unavailable }
+        switches.suite?.set(profile.provider == CompatibleAPI.name && profile.voice == CompatibleAPI.offline, forKey: "pro.localVoice")
         if personal { switches.invalidateSession() }
     }
 
@@ -566,16 +574,27 @@ enum ProConnection {
         clock.observe(http.value(forHTTPHeaderField: "Date"), started: start)
     }
 
-    static func call(_ request: ProRequest, sessionID: Int) async throws -> ProReply {
+    static func call(_ request: ProRequest, sessionID: Int,
+                     localVoice: ((Data) async throws -> String)? = nil) async throws -> ProReply {
         guard enabled, sessionID == switches.session else { throw Failure.enrollment }
         if personal {
-            return try await personalCall(request, profile: profile(), sessionID: sessionID)
+            let saved = try profile()
+            if saved.provider == CompatibleAPI.name {
+                return try await CompatibleAPI(saved).perform(request, localVoice: localVoice) {
+                    guard enabled, personal, sessionID == switches.session else { throw CancellationError() }
+                }
+            }
+            return try await personalCall(request, profile: saved, sessionID: sessionID)
         }
         return try await send(request, path: "/v1/voice", sessionID: sessionID)
     }
 
     // Only the content-free connection test may run across a different active billing source.
     static func testKey(_ test: BYOKTest) async throws -> ProReply {
+        if test.provider == CompatibleAPI.name {
+            return try await CompatibleAPI(test).catalog()
+        }
+        guard test.baseURL == nil else { throw Failure.credential }
         let reply = try await send(test, path: "/v1/voice", checkingEnrollment: true)
         guard let options = reply.catalog, options.provider == test.provider,
               !options.voices.isEmpty, !options.writings.isEmpty, reply.quota != nil else {
@@ -585,6 +604,14 @@ enum ProConnection {
     }
 
     static func personalCall(_ request: ProRequest, profile: ProProfile, sessionID: Int? = nil) async throws -> ProReply {
+        if profile.provider == CompatibleAPI.name {
+            guard request.op == "status", personal else { throw Failure.credential }
+            let version = switches.session
+            return try await CompatibleAPI(profile).status {
+                guard personal, version == switches.session else { throw CancellationError() }
+            }
+        }
+        guard profile.baseURL == nil, profile.manualModels == nil else { throw Failure.credential }
         let envelope = PersonalEnvelope(personal: profile, request: request)
         let reply = try await send(envelope, path: "/v1/voice", checkingEnrollment: request.op == "status",
                                    personalRequest: true, sessionID: sessionID)

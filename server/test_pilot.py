@@ -24,6 +24,18 @@ import refine
 import service_stats
 
 
+class MobilePrompts(unittest.TestCase):
+    @unittest.skipUnless((Path(__file__).resolve().parents[1] / "android/app").is_dir(), "server-only checkout")
+    def test_mobile_prompts_match_worker(self):
+        import mobile_prompts
+
+        files = mobile_prompts.templates()
+        self.assertEqual(mobile_prompts.stale_files(files), [], "Run mobile_prompts.py before shipping")
+        # Keep each keyboard read small, including new styles and the lookup table.
+        for name, data in files.items():
+            self.assertLessEqual(len(data), 8192, name)
+
+
 class PrivatePilot(unittest.TestCase):
     def setUp(self):
         key = ec.generate_private_key(ec.SECP256R1())

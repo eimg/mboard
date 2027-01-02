@@ -607,31 +607,37 @@ def quick_replies(text, credential):
     return replies
 
 
+def writing_messages(data, raw, *, retry=False):
+    """Build the chat messages for the worker and the bundled mobile templates."""
+    if data.op == "intent":
+        messages = intent.messages(raw, data.draft, retry=retry)
+        temperature = intent.TEMPERATURE
+    elif data.style in REPLY_SENDERS:
+        prompt = REPLY_PROMPT
+        if sender := REPLY_SENDERS[data.style]:
+            prompt += f"\nThe sender of the incoming message is {sender}."
+        messages = [
+            {"role": "system", "content": prompt},
+            refine.draft_message(data.draft, data.preference, incoming=True),
+        ]
+        temperature = 0.9
+    elif data.style in refine.STYLES:
+        messages = refine.messages(data.style, data.draft, data.preference)
+        temperature = refine.temperature(data.style)
+    else:
+        messages = [
+            {"role": "system", "content": SYSTEM + "\n" + TASKS["style"] + TRANSLATIONS[data.style]},
+            refine.draft_message(data.draft, data.preference),
+        ]
+        temperature = 0.15
+    if data.op == "style" and data.preference:
+        messages[0]["content"] += PREFERENCE_RULES
+    return messages, temperature
+
+
 async def write(state, data, raw, authorized, personal, observation):
     for attempt in range(2 if data.op == "intent" else 1):
-        if data.op == "intent":
-            messages = intent.messages(raw, data.draft, retry=bool(attempt))
-            temperature = intent.TEMPERATURE
-        elif data.style in REPLY_SENDERS:
-            prompt = REPLY_PROMPT
-            if sender := REPLY_SENDERS[data.style]:
-                prompt += f"\nThe sender of the incoming message is {sender}."
-            messages = [
-                {"role": "system", "content": prompt},
-                refine.draft_message(data.draft, data.preference, incoming=True),
-            ]
-            temperature = 0.9
-        elif data.style in refine.STYLES:
-            messages = refine.messages(data.style, data.draft, data.preference)
-            temperature = refine.temperature(data.style)
-        else:
-            messages = [
-                {"role": "system", "content": SYSTEM + "\n" + TASKS["style"] + TRANSLATIONS[data.style]},
-                refine.draft_message(data.draft, data.preference),
-            ]
-            temperature = 0.15
-        if data.op == "style" and data.preference:
-            messages[0]["content"] += PREFERENCE_RULES
+        messages, temperature = writing_messages(data, raw, retry=bool(attempt))
         # Allow full-length rewrites without increasing the Quick Reply budget.
         tokens = 1500
         if data.style not in REPLY_SENDERS:

@@ -5048,7 +5048,7 @@ private extension KeyboardViewController {
         switch localVoice.phase {
         case .idle:
             message = pending == nil ? nil : "စာထည့်ရန်"
-            let pro = workspaceOnline && permitsLocalTextActions
+            let pro = workspaceOnline && permitsLocalTextActions && !ProConnection.localVoice
             displayedProMic = pro
             label = pro ? "Dictate with Pro online" : "Dictate with MBoard"
             action = .localStart

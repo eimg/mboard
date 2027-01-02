@@ -17,6 +17,20 @@ The tests generate temporary signing keys and mock provider responses. They need
 
 For an optional one-minute load check, run `.venv/bin/python -B load_check.py`. It simulates a burst and then 5,000 actions from 1,000 installations. All traffic stays in the process. Timing includes simulated upstream delays. The results describe the local worker only.
 
+## Shared mobile prompts
+
+OpenAI Compatible sends Chat Completions directly to the user’s endpoint. Both clients bundle [the same assets](../android/app/src/main/assets/ProPrompts) generated from `pilot.writing_messages`. The generator uses synthetic inputs and removes the final user message. Each client supplies that message at request time. The worker continues to handle the four preset providers.
+
+The index also carries the command patterns and phrases from `intent.py` so both mobile clients can reject echoed instructions without retrying. After changing writing prompts or echo rules, run these commands from `server` and include the regenerated files in the app release. Remove any obsolete templates reported by the check.
+
+```sh
+.venv/bin/python -B mobile_prompts.py
+.venv/bin/python -B mobile_prompts.py --check
+.venv/bin/python -B -m unittest test_pilot.MobilePrompts
+```
+
+The mobile test checks for drift and keeps each file within 8 KiB. Direct clients reuse the first-pass messages. They omit provider-specific sampling settings and automatic retries. App updates deliver new templates without a prompt request or background refresh.
+
 ## Follow a request
 
 - [pilot.py](pilot.py) defines the two public POST routes. It checks the signed host, route, timestamp, nonce and payload. It limits uploads, rejects replays and rechecks access before each paid call.

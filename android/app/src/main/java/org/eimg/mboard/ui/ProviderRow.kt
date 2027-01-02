@@ -25,6 +25,7 @@ import androidx.compose.ui.window.SecureFlagPolicy
 import kotlinx.coroutines.launch
 import org.eimg.mboard.R
 import org.eimg.mboard.pro.ProClient
+import org.eimg.mboard.pro.CompatibleAPI
 
 @SuppressLint("ViewConstructor") // The picker requires the active ProSetup host.
 internal class ProviderRow(private val host: ProSetup, saved: String?) : LinearLayout(host) {
@@ -90,6 +91,12 @@ private fun ProviderSheet(current: String, close: () -> Unit, choose: (String) -
             Text("Select Provider", Modifier.padding(start = 16.dp, bottom = 12.dp),
                 style = MaterialTheme.typography.titleLarge)
             for (provider in ProClient.providers) {
+                if (provider == ProClient.providers.first() || provider == CompatibleAPI.NAME) {
+                    Text(if (provider == CompatibleAPI.NAME) "Custom endpoint · direct connection"
+                         else "Dedicated providers · via MBoard",
+                        Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant)
+                }
                 val checked = provider == current
                 Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(16.dp))
                     .background(if (checked) scheme.secondaryContainer else scheme.surfaceContainerHigh)

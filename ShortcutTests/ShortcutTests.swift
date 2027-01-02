@@ -41,6 +41,175 @@ final class ProEnrollmentTests: XCTestCase {
         }
     }
 
+    func testCompatibleCatalogAndKeyboardVerification() async throws {
+        let domain = "test." + UUID().uuidString
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: domain))
+        defer { prefs.removePersistentDomain(forName: domain) }
+        for unsafe in ["http://host/v1", "https://user@host", "https://host/?key=x", "https://host/../a",
+                       "https://host/#frag", "https://host:65536"] { XCTAssertNil(CompatibleAPI.endpoint(unsafe)) }
+        let profile = ProProfile(provider: CompatibleAPI.name, key: "fixture-secret", voice: "private-stt",
+                                 writing: "chat", providerPolicy: true, baseURL: "https://example.invalid/gateway/v1")
+        var calls = [URLRequest]()
+        var code = 200
+        var response = #"{"data":[{"id":"chat"},{"id":"private-stt"},{"id":"fixture-secret"},{"id":"chat"}]}"#
+        let api = CompatibleAPI(profile, store: prefs) { request in
+            calls.append(request)
+            XCTAssertEqual(request.url?.host, "example.invalid")
+            XCTAssertNil(request.value(forHTTPHeaderField: "X-MBoard-Key"))
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer fixture-secret")
+            return (code, Data(response.utf8))
+        }
+        let catalog = try await api.catalog()
+        XCTAssertEqual(catalog.catalog?.voices, ["private-stt", CompatibleAPI.offline, "chat"])
+        XCTAssertEqual(catalog.catalog?.writings, ["chat", "private-stt"])
+        XCTAssertEqual(calls.first?.httpMethod, "GET")
+        XCTAssertEqual(api.check(true), .untested)
+        let status = try await api.status(current: {})
+        XCTAssertEqual(status.configured, true)
+        XCTAssertEqual(status.asr, profile.voice)
+        response = #"{"data":[{"id":"chat"},{"id":"alias","supported_endpoints":["/audio/transcriptions"]}]}"#
+        let aliased = try await api.catalog()
+        XCTAssertEqual(aliased.catalog?.voices.first, "alias")
+        response = #"{"data":[{"id":"chat"}]}"#
+        let textOnly = try await api.catalog()
+        XCTAssertEqual(textOnly.catalog?.voices.first, CompatibleAPI.offline)
+        let speech = ProRequest(op: "dictate", audio: Data(repeating: 0, count: 1_920_000))
+        response = #"{"text":"မင်္ဂလာပါ"}"#
+        let first = try await api.perform(speech)
+        XCTAssertEqual(first.text, "မင်္ဂလာပါ")
+        let audio = try XCTUnwrap(calls.last?.httpBody)
+        XCTAssertLessThan(audio.count, 1_921_024)
+        XCTAssertNotNil(audio.range(of: Data("WAVEfmt ".utf8)))
+        XCTAssertNil(audio.range(of: Data(profile.key.utf8)))
+        XCTAssertEqual(api.check(true), .verified)
+        XCTAssertEqual(api.check(false), .untested)
+        let edit = ProRequest(op: "style", draft: "Hello", style: "Natural", preference: "Keep it short")
+        response = #"{"choices":[{"finish_reason":"stop","message":{"content":"Hi"}}]}"#
+        _ = try await api.perform(edit, test: true)
+        XCTAssertEqual(api.check(false), .verified)
+        func messages() throws -> [[String: String]] {
+            let body = try XCTUnwrap(calls.last?.httpBody)
+            let request = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+            return try XCTUnwrap(request["messages"] as? [[String: String]])
+        }
+        func user() throws -> [String: String] {
+            let content = try XCTUnwrap(messages().last?["content"])
+            return try JSONDecoder().decode([String: String].self, from: Data(content.utf8))
+        }
+        XCTAssertEqual(try messages().count, 2)
+        XCTAssertTrue(try messages()[0]["content"]!.contains("JSON preference"))
+        XCTAssertEqual(try user(), ["draft": "Hello", "preference": "Keep it short"])
+        let mixed = "Hello က\n\"draft\""
+        _ = try await api.perform(ProRequest(op: "style", draft: mixed, style: "Natural"))
+        XCTAssertTrue(try messages().contains { $0["role"] == "assistant" })
+        XCTAssertFalse(try messages()[0]["content"]!.contains("JSON preference"))
+        XCTAssertEqual(try user(), ["draft": mixed])
+        _ = try await api.perform(ProRequest(op: "style", draft: mixed, style: "English"))
+        XCTAssertTrue(try messages()[0]["content"]!.contains("idiomatic English"))
+        response = #"{"choices":[{"finish_reason":"stop","message":{"content":"[\"a\",\"b\",\"c\"]"}}]}"#
+        let replies = try await api.perform(ProRequest(op: "style", draft: mixed, style: "Quick Reply: Partner",
+                                                       preference: "  short  "))
+        XCTAssertEqual(replies.replies, ["a", "b", "c"])
+        XCTAssertTrue(try messages()[0]["content"]!.contains("romantic partner"))
+        XCTAssertEqual(try user(), ["incoming": mixed, "preference": "short"])
+        let prior = calls.count
+        do { _ = try await api.perform(ProRequest(op: "style", draft: mixed, style: "../index")); XCTFail() }
+        catch ProConnection.Failure.textRequest {}
+        XCTAssertEqual(calls.count, prior)
+        for error in [401, 403, 429, 503, 400] {
+            code = error
+            do { _ = try await api.perform(speech); XCTFail() } catch {}
+            XCTAssertEqual(api.check(true), .verified)
+        }
+        response = #"{"error":{"code":"unsupported_model"}}"#
+        do { _ = try await api.perform(speech); XCTFail() } catch is CompatibleAPI.VoiceUnavailable {}
+        XCTAssertEqual(api.check(true), .incompatible)
+        XCTAssertEqual(api.check(false), .verified)
+        let count = calls.count
+        let local = try await api.perform(speech, localVoice: { _ in "local" })
+        XCTAssertEqual(local.text, "local")
+        XCTAssertEqual(calls.count, count)
+        code = 200
+        response = #"{"choices":[{"finish_reason":"stop","message":{"content":"Hi"}}]}"#
+        for draft in ["", mixed] {
+            _ = try await api.perform(ProRequest(op: "intent", audio: speech.audio, draft: draft),
+                                      localVoice: { _ in "make it friendly" })
+            let fields = try user()
+            XCTAssertEqual(fields["instruction"], "make it friendly")
+            XCTAssertEqual(fields["draft"], draft.isEmpty ? nil : draft)
+            XCTAssertNil(fields["preference"])
+            let example = try JSONDecoder().decode([String: String].self, from: Data(messages()[1]["content"]!.utf8))
+            XCTAssertEqual(example["draft"] == nil, draft.isEmpty)
+        }
+        XCTAssertEqual(calls.count, count + 2)
+        var other = profile
+        other.baseURL = "https://elsewhere.invalid"
+        XCTAssertEqual(CompatibleAPI(other, store: prefs).check(true), .untested)
+        code = 200
+        response = #"{"text":"Hello"}"#
+        _ = try await api.perform(speech, test: true)
+        XCTAssertEqual(api.check(true), .verified)
+        response = #"{"text":"fixture-secret"}"#
+        do { _ = try await api.perform(speech); XCTFail() } catch ProConnection.Failure.voiceOutput {}
+    }
+
+    func testManualModelsAndDirectResponses() async throws {
+        let domain = "test." + UUID().uuidString
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: domain))
+        defer { prefs.removePersistentDomain(forName: domain) }
+        func makeProfile(_ voice: String, _ writing: String) -> ProProfile {
+            ProProfile(provider: CompatibleAPI.name, key: "fixture-secret", voice: voice,
+                       writing: writing, providerPolicy: true, baseURL: "https://example.invalid/v1",
+                       manualModels: true)
+        }
+        let profile = makeProfile("asr", "chat")
+        var speech = "  ", output = "", status = 200, writes = 0
+        let api = CompatibleAPI(profile, store: prefs) { request in
+            XCTAssertEqual(request.httpMethod, "POST")
+            if status == 429 { return (status, Data(output.utf8)) }
+            if request.url?.lastPathComponent == "transcriptions" {
+                return (200, try JSONSerialization.data(withJSONObject: ["text": speech]))
+            }
+            writes += 1
+            return (200, try JSONSerialization.data(withJSONObject: [
+                "choices": [["finish_reason": "stop", "message": ["content": output]]]
+            ]))
+        }
+        let request = ProRequest(op: "intent", audio: Data(count: 6400), draft: "Send me the report.")
+        let silence = try await api.perform(request)
+        XCTAssertEqual(silence.raw, "")
+        XCTAssertNil(silence.text)
+        XCTAssertEqual(writes, 0)
+        XCTAssertEqual(api.check(true), .untested)
+        speech = "[EMPTY]"
+        do { _ = try await api.perform(request); XCTFail() } catch ProConnection.Failure.voiceOutput {}
+        XCTAssertEqual(writes, 0)
+        for (raw, echo) in [("Make it friendly", "MAKE it friendly!"),
+                            ("မနက်ဖြန် လာမယ်လို့ ပြောပေး", "မနက်ဖြန်လာမယ်လို့ ပြောပေးပါ။"),
+                            ("Shorter", "Shorter"), ("Rewrite this", "[EMPTY]"), ("Rewrite this", "...")] {
+            speech = raw
+            output = echo
+            do { _ = try await api.perform(request); XCTFail() } catch ProConnection.Failure.textOutput {}
+        }
+        XCTAssertEqual(writes, 5)
+        XCTAssertEqual(api.check(false), .untested)
+        do { _ = try await api.status(current: {}); XCTFail() } catch ProConnection.Failure.modelUnavailable {}
+        output = "Could you send me the report?"
+        _ = try await api.perform(request)
+        let saved = try await api.status(current: {})
+        XCTAssertEqual(saved.configured, true)
+        XCTAssertTrue(CompatibleAPI(makeProfile(CompatibleAPI.offline, "chat"), store: prefs).verifiedModels)
+        XCTAssertFalse(CompatibleAPI(makeProfile(CompatibleAPI.offline, "different"), store: prefs).verifiedModels)
+        status = 429
+        for field in ["code", "type"] {
+            output = #"{"error":{"\#(field)":"insufficient_quota"}}"#
+            do { _ = try await api.perform(request); XCTFail() } catch ProConnection.Failure.providerQuota {}
+        }
+        output = "{}"
+        do { _ = try await api.perform(request); XCTFail() } catch ProConnection.Failure.providerBusy {}
+        XCTAssertTrue(api.verifiedModels)
+    }
+
     func testAppAttestRetry() async throws {
         let attempt = ProEnrollment()
         let apple = Apple()

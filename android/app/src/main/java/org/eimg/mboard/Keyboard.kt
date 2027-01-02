@@ -1199,6 +1199,10 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         }
     }
 
+    private fun localVoice() = prefs.personal &&
+        prefs.text("personalProvider", "") == org.eimg.mboard.pro.CompatibleAPI.NAME &&
+        prefs.text("personalVoice", "") == org.eimg.mboard.pro.CompatibleAPI.OFFLINE
+
     private fun proAllowed() = rules.canUseTools && prefs.proEnabled && voiceAllowed()
 
     private fun dictate(offline: Boolean = false) {
@@ -1214,7 +1218,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             return showToolbarNotice("စာမရွေးဘဲ တစ်ချက်တို့ပါ။")
         }
         anchored = at
-        val online = !offline && proAllowed()
+        val online = !offline && proAllowed() && !localVoice()
         val proSession = prefs.proSession
         fun unchanged() = anchored === at && at.matches(editor.readForExplicitEdit(256))
         val record: (android.content.Context, (VoiceUpdate) -> Unit) -> Recording = { context, report ->
@@ -1492,7 +1496,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         }
         if (voice != null) {
             tools += Tool("", weight = 0f, content = voice.microphone)
-        } else if (online) {
+        } else if (online && !localVoice()) {
             tools += Tool("", "Dictation", 0f, icon = R.drawable.ic_toolbar_mic, online = true,
                 hold = Tool.Hold("Offline Dictation", release = "Offline") { dictate(offline = true) }) { dictate() }
         } else {

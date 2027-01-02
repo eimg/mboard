@@ -2,6 +2,7 @@ package org.eimg.mboard.pro
 
 /** Only the compact copy is used in the keyboard. Never display server or exception text. */
 internal enum class ProProblem(val compact: String, private val detail: String) {
+    INCOMPATIBLE_VOICE("BYOK Voice Model စစ်ပါ", "This model rejected transcription. Select another voice model or retest it."),
     VOICE_OUTPUT("Voice Model ပြန်စမ်းပါ",
         "%P ၏ Voice Model ထံမှ သုံးနိုင်သော ရလဒ် မရပါ။ ပြန်စမ်းပါ သို့မဟုတ် အခြား Voice Model ရွေးပါ။"),
     TEXT_OUTPUT("Text Model ပြန်စမ်းပါ",

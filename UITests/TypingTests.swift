@@ -5262,6 +5262,45 @@ extension TypingTests {
         app.buttons["Google Gemini"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["byokMessage"].waitForNonExistence(timeout: 4))
         XCTAssertFalse(app.buttons["testConnection"].isEnabled)
+        XCTAssertFalse(app.buttons["testCompatibleText"].exists)
+        app.buttons["byokProvider"].tap()
+        app.buttons["OpenAI Compatible"].firstMatch.tap()
+        let base = app.descendants(matching: .any)["compatibleURL"].firstMatch
+        XCTAssertTrue(base.waitForExistence(timeout: 4))
+        base.tap()
+        base.typeText("https://example.invalid/v1")
+        personalKey.tap()
+        personalKey.typeText("sample")
+        app.buttons["testConnection"].tap()
+        XCTAssertTrue(app.buttons["chooseVoice Model"].waitForExistence(timeout: 5))
+        // A wrapped notice can leave only the first test row visible in the lazy form.
+        let testText = app.buttons["testCompatibleText"]
+        if !testText.exists || !testText.isHittable { app.swipeUp() }
+        XCTAssertTrue(app.buttons["testCompatibleVoice"].waitForExistence(timeout: 5))
+        XCTAssertTrue(testText.waitForExistence(timeout: 5))
+        if !app.switches["useBYOK"].isHittable { app.swipeUp() }
+        XCTAssertTrue(app.switches["useBYOK"].isEnabled)
+        app.swipeDown()
+        let manual = app.switches["manualModels"].firstMatch
+        if !manual.isHittable { app.swipeDown() }
+        manual.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        let writingID = app.descendants(matching: .any)["Text Model ID"].firstMatch
+        XCTAssertTrue(writingID.waitForExistence(timeout: 4))
+        writingID.tap()
+        writingID.typeText("chat-" + UUID().uuidString.prefix(8))
+        let use = app.switches["useBYOK"].firstMatch
+        for _ in 0..<3 where !use.exists || !use.isHittable { app.swipeUp() }
+        XCTAssertTrue(use.waitForExistence(timeout: 3))
+        XCTAssertFalse(use.isEnabled)
+        testText.tap()
+        XCTAssertTrue(XCTWaiter.wait(for: [XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "enabled == true"), object: use)], timeout: 5) == .completed)
+        for _ in 0..<3 where !base.exists || !base.isHittable { app.swipeDown() }
+        base.tap()
+        base.typeText("x")
+        XCTAssertTrue(writingID.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(testText.waitForNonExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["testConnection"].isEnabled)
         app.buttons["closeBYOK"].tap()
         XCTAssertTrue(personalKey.waitForNonExistence(timeout: 4))
         XCTAssertEqual(toggle.value as? String, "0")

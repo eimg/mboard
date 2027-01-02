@@ -29,11 +29,15 @@ final class ProEnrollment {
         #if DEBUG && targetEnvironment(simulator)
         if ProcessInfo.processInfo.arguments.contains("-TestBYOKSetup") {
             guard candidate.key == "sample" else { throw ProConnection.Failure.rejectedKey }
+            if candidate.provider == CompatibleAPI.name {
+                return ProReply(catalog: .init(provider: candidate.provider, voices: ["whisper-1"], writings: ["chat"]))
+            }
             let writing = ["deepseek/deepseek-v4.1-flash", "openai/gpt-6.3-astra"] + (1...30).map { "Text-\($0)" }
             return ProReply(catalog: .init(provider: candidate.provider, voices: ["elevenlabs/scribe-v3"],
                                            writings: writing, reasoning: [writing[0]: "optional", writing[1]: "minimum"]))
         }
         #endif
+        if candidate.provider == CompatibleAPI.name { return try await ProConnection.testKey(candidate) }
         if saved {
             do { return try await ProConnection.testKey(candidate) }
             catch ProConnection.Failure.verification { /* Renew an expired installation grant below. */ }
@@ -538,7 +542,7 @@ struct ProSetup: View {
             let reply: ProReply
             if personal {
                 let profile = try ProConnection.profile()
-                _ = try await attempt.activate(.personal)
+                if profile.provider != CompatibleAPI.name { _ = try await attempt.activate(.personal) }
                 reply = try await ProConnection.personalCall(.init(op: "status"), profile: profile)
             } else if let source {
                 reply = try await attempt.activate(source)
@@ -865,7 +869,8 @@ private struct ProGuide: View {
                 }
             }
             BurmeseGuideStep(heading: "MBoard Pro", detail: Text("အင်တာနက်ဖြင့် အသံမှ စာပြောင်းခြင်း၊ ဘာသာပြန်ခြင်းနှင့် စာပြင်ခြင်းတို့ကို သုံးနိုင်ပါသည်။ Pro ကို ဖွင့်ပြီး Enable Pro ကို နှိပ်ပါ။ ကီးဘုတ်အတွက် Allow Full Access နှင့် မိုက်ခရိုဖုန်းခွင့် လိုပါသည်။"))
-            BurmeseGuideStep(heading: "BYOK · Bring Your Own Key", detail: Text("ကိုယ်ပိုင် API Key သုံးရန် BYOK ကို တို့ပါ။ Provider ရွေး၍ Key ထည့်ပြီး Test Connection ကို နှိပ်ပါ။ ချိတ်ဆက်ပြီးလျှင် Voice Model နှင့် Text Model ရွေးပြီး Use BYOK ကို ဖွင့်ပါ။ နောက်တစ်ကြိမ်တွင် Model ပြောင်းလျှင် အလိုအလျောက် သိမ်းပါမည်။ ကုန်ကျငွေကို သင့် Provider က ကောက်ခံပါမည်။"))
+            BurmeseGuideStep(heading: "BYOK · Bring Your Own Key", detail: Text("ကိုယ်ပိုင် API Key သုံးရန် BYOK ကို တို့ပါ။ Provider ရွေး၍ Key ထည့်ပြီး Test Connection ကို နှိပ်ပါ။ ချိတ်ဆက်ပြီးလျှင် Voice Model နှင့် Text Model ရွေးပြီး Use BYOK ကို ဖွင့်ပါ။ စာရင်းမှ Model ပြောင်းရွေးလျှင် အလိုအလျောက် သိမ်းပါမည်။ ကုန်ကျငွေကို သင့် Provider က ကောက်ခံပါမည်။"))
+            BurmeseGuideStep(heading: "OpenAI Compatible", detail: Text("ယုံကြည်ရသော HTTPS Base URL နှင့် Key ထည့်ပါ။ ဤဆာဗာသို့ တိုက်ရိုက်ပို့ပါသည်။ Model စာရင်း မရလျှင် Enter Model IDs Manually ကို ဖွင့်ပါ။ အသံမှ စာပြောင်းရန် ဖုန်းကိုသာ သုံးလိုလျှင် Voice Model ID ကို ကွက်လပ်ထားပါ။ ကိုယ်တိုင်ထည့်ထားသော Model များကို စမ်းသပ်ပြီးမှ သိမ်းပါ။ စမ်းသပ်ခ ကုန်ကျနိုင်ပါသည်။"))
             BurmeseGuideStep(heading: "Writing Preferences", detail: Text("Suggest Replies၊ Refine နှင့် Translate အတွက် ညွှန်ကြားချက် သီးခြားစီ ရေးထားနိုင်ပါသည်။ သက်ဆိုင်ရာ ညွှန်ကြားချက်ကိုသာ Draft နှင့်အတူ ပို့ပါသည်။ မူလအတိုင်း ပြန်သုံးရန် စာဖျက်ပြီး Save နှိပ်ပါ။"))
             BurmeseGuideStep(heading: "လက်ကျန်", detail: Text("Pro အောက်တွင် ယနေ့ လက်ကျန်ရာခိုင်နှုန်းကို ကြည့်ပါ။ BYOK သုံးလျှင် OpenRouter အတွက်သာ Key လက်ကျန်ကို သိနိုင်ပါသည်။ အကောင့်လက်ကျန်နှင့် ကွာနိုင်ပါသည်။"))
             BurmeseGuideStep(heading: "ကိုယ်ရေးအချက်အလက်", detail: Text("အသံကို Voice Model သို့ ပို့ပါသည်။ ဘာသာပြန်ရန်၊ စာပြင်ရန်၊ Suggest Replies သုံးရန် သို့မဟုတ် အသံဖြင့် ညွှန်ကြားရန် ရွေးမှသာ Draft ကို Text Model သို့ ပို့ပါသည်။ အခမဲ့ Pro သုံးလျှင် Zero Data Retention လမ်းကြောင်းကိုသာ သုံးပါသည်။ BYOK ဖြင့် သုံးလျှင် ရွေးထားသော Provider ၏ မူဝါဒအရ အချက်အလက်များကို သိမ်းထားနိုင်ပါသည်။ MBoard ဆာဗာတွင် Key၊ အသံနှင့် စာကို မသိမ်းပါ။"))
@@ -885,6 +890,9 @@ private struct BYOKSetup: View {
     @State private var hasSavedKey = false
     @State private var provider = BYOKTest.providers[0]
     @State private var input = ""
+    @State private var base = ""
+    @State private var manual = false
+    @StateObject private var sampleTest = CompatibleTest()
     @State private var loaded = false
     @State private var refresh: Task<Void, Never>?
     @State private var refreshing = false
@@ -908,7 +916,12 @@ private struct BYOKSetup: View {
         }
     }
 
-    private var existing: ProProfile? { saved?.provider == provider ? saved : nil }
+    private var custom: Bool { provider == CompatibleAPI.name }
+    private var endpoint: String? { custom ? CompatibleAPI.endpoint(base) : nil }
+    private var existing: ProProfile? {
+        guard let saved, saved.provider == provider, !custom || (endpoint != nil && saved.baseURL == endpoint) else { return nil }
+        return saved
+    }
     private var key: String {
         input.isEmpty ? existing?.key ?? "" : input.trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -917,7 +930,18 @@ private struct BYOKSetup: View {
     private var selected: Bool { active && showingSaved }
     private var reasoningMode: String? { tested?.catalog?.reasoning?[writing] }
     private var adjustable: Bool { reasoningMode == "optional" || reasoningMode == "minimum" }
+    private var canSave: Bool {
+        validModels && (!manual || (!sampleTest.busy && CompatibleAPI(profile).verifiedModels))
+    }
+    private var changedManualSelection: Bool {
+        showingSaved && custom && ((existing?.manualModels == true) != manual ||
+            (manual && (existing?.voice != profile.voice || existing?.writing != profile.writing)))
+    }
     private var validModels: Bool {
+        if manual {
+            let api = CompatibleAPI(profile)
+            return api.validCredentials && api.validID(writing) && (voice.isEmpty || api.validID(voice))
+        }
         guard let options = tested?.catalog else { return false }
         return options.voices.contains(voice) && options.writings.contains(writing)
     }
@@ -930,42 +954,25 @@ private struct BYOKSetup: View {
                     Section {
                         Text(message).font(.footnote).modifier(ProNoticeLayout()).foregroundStyle(.red)
                             .accessibilityIdentifier("byokMessage")
-                        if showingSaved && tested == nil && !refreshing {
+                        if showingSaved && !manual && tested == nil && !refreshing {
                             Button("Retry") { refreshSaved() }
                         }
                         if needsSettings { Button("Open Settings") { openMBoardSystemSettings() } }
                     }
                 }
-                if showingSaved || tested != nil {
-                    Section {
-                        modelRow("Voice Model", tested?.catalog?.voices ?? [], $voice)
-                        modelRow("Text Model", tested?.catalog?.writings ?? [], $writing)
-                        if adjustable {
-                            Toggle("Reasoning", isOn: Binding(get: { reasoning }, set: { on in
-                                reasoning = on
-                                guard showingSaved, validModels else { return }
-                                if saved?.providerPolicy == true { saveModels() }
-                                else { confirmPolicy = true }
-                            }))
-                            .disabled(!validModels)
-                            .accessibilityIdentifier("byokReasoning")
-                        }
-                    } footer: {
-                        if refreshing {
-                            ProgressView().controlSize(.small).accessibilityLabel("Refreshing models")
-                        } else if let options = tested?.catalog, !validModels {
-                            let missing = ProConnection.missingSelection(voice: !options.voices.contains(voice),
-                                                                         text: !options.writings.contains(writing))
-                            Text(ProConnection.message(missing, provider: provider)).modifier(ProNoticeLayout())
-                        } else if reasoningMode == "required" {
-                            Text("ဤ Text Model တွင် Reasoning ကို ပိတ်၍ မရပါ။").modifier(ProNoticeLayout())
-                        } else if adjustable {
-                            let note = "Reasoning ဖွင့်လျှင် ရလဒ်ပိုကောင်းနိုင်ပါသည်။ အချိန်ပိုကြာပြီး ကုန်ကျစရိတ် ပိုများနိုင်ပါသည်။"
-                            let minimum = reasoningMode == "minimum" ? " ပိတ်ထားလျှင် အနည်းဆုံးအဆင့်ဖြင့် သုံးပါမည်။" : ""
-                            Text(note + minimum).modifier(ProNoticeLayout())
-                        }
+                if showingSaved || tested != nil || manual {
+                    if manual {
+                        manualFields
+                    } else {
+                        modelChoices
+                    }
+                    if custom {
+                        CompatibleChecks(profile: profile, ready: validModels, test: sampleTest)
                     }
                     Section {
+                        if changedManualSelection {
+                            Button("Save Models") { saveModels() }.disabled(!canSave)
+                        }
                         Toggle("Use BYOK", isOn: Binding(get: { selected }, set: { on in
                             if on { task = Task { await commit() } }
                             else {
@@ -973,7 +980,7 @@ private struct BYOKSetup: View {
                                 stop(false)
                             }
                         }))
-                        .disabled(!selected && !validModels)
+                        .disabled(!selected && !canSave)
                         .accessibilityIdentifier("useBYOK")
                     } footer: {
                         if !selected {
@@ -994,6 +1001,7 @@ private struct BYOKSetup: View {
                     }
                 }
             }
+            .scrollDismissesKeyboard(.immediately)
             .disabled(task != nil)
             .sheet(item: $picker, onDismiss: {
                 if showingSaved, validModels, let saved, saved.providerPolicy != true,
@@ -1019,12 +1027,15 @@ private struct BYOKSetup: View {
                 (saved, hasSavedKey) = read()
                 if let saved, BYOKTest.providers.contains(saved.provider) {
                     provider = saved.provider
-                    refreshSaved()
+                    base = saved.baseURL ?? ""
+                    if showingSaved { invalidate() }
+                    else { message = ProConnection.message(ProConnection.Failure.savedKey) }
                 } else if hasSavedKey {
                     message = ProConnection.message(ProConnection.Failure.savedKey)
                 }
             }
             .onDisappear {
+                sampleTest.cancel()
                 task?.cancel()
                 cancelRefresh()
                 input = ""
@@ -1038,18 +1049,40 @@ private struct BYOKSetup: View {
             Picker("Provider", selection: Binding(get: { provider }, set: { name in
                 guard provider != name else { return }
                 provider = name
+                base = saved?.provider == name ? saved?.baseURL ?? "" : ""
                 input = ""
                 invalidate()
             })) {
-                ForEach(BYOKTest.providers, id: \.self) { Text($0) }
+                Section("Dedicated providers · via MBoard") {
+                    ForEach(BYOKTest.providers.filter { $0 != CompatibleAPI.name }, id: \.self) { Text($0).tag($0) }
+                }
+                Section("Custom endpoint · direct connection") {
+                    Text(CompatibleAPI.name).tag(CompatibleAPI.name)
+                }
             }.accessibilityIdentifier("byokProvider")
+            if custom {
+                TextField("Base URL", text: Binding(get: { base }, set: { value in
+                    guard base != value else { return }
+                    base = value
+                    input = ""
+                    invalidate()
+                }), axis: .vertical)
+                .accessibilityIdentifier("compatibleURL")
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                .keyboardType(.URL).privacySensitive().burmeseLineSpacing()
+            }
             SecureField(existing.map { "API Key   ••••\($0.key.suffix(4))" } ?? "API Key",
                         text: Binding(get: { input }, set: { input = $0; invalidate() }))
                 .accessibilityIdentifier("personalKey")
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                 .privacySensitive().focused($focused).submitLabel(.done)
                 .onSubmit { focused = false }
-            if !showingSaved {
+            if custom {
+                Toggle("Enter Model IDs Manually", isOn: Binding(get: { manual }, set: switchMode))
+                    .disabled(!CompatibleAPI(profile).validCredentials)
+                    .accessibilityIdentifier("manualModels")
+            }
+            if !showingSaved && !manual {
                 if tested != nil {
                     Label("Connected", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                     Text("Key နှင့် Model စာရင်းကိုသာ စစ်ထားပါသည်။ အသံနှင့် စာ ပို့သုံးရာတွင် အသုံးပြုခွင့်နှင့် လက်ကျန်ငွေ လိုနိုင်ပါသည်။")
@@ -1063,17 +1096,79 @@ private struct BYOKSetup: View {
                             Text("Test Connection")
                             if task != nil { ProgressView() }
                         }
-                    }.disabled(key.isEmpty).accessibilityIdentifier("testConnection")
+                    }.disabled(key.isEmpty || (custom && endpoint == nil)).accessibilityIdentifier("testConnection")
                 }
             }
         } footer: {
-            Text("API Key ကို ဤဖုန်းတွင်သာ သိမ်းပါသည်။ MBoard ဆာဗာမှတစ်ဆင့် \(provider) သို့ လုံခြုံစွာ ပို့ပြီး ဆာဗာတွင် မသိမ်းပါ။ \(policy)")
-                .font(.footnote).modifier(ProNoticeLayout())
+            if custom {
+                Text("ယုံကြည်စိတ်ချရသော Provider ကိုသာ အသုံးပြုပါ။ API Key ကို ဤဖုန်းတွင်သာ သိမ်းပြီး Provider သို့ တိုက်ရိုက်ပို့ပါသည်။ Provider ၏ မူဝါဒအရ အသံနှင့် စာကို သိမ်းထားနိုင်ပါသည်။")
+                    .font(.footnote).modifier(ProNoticeLayout())
+            } else {
+                Text("API Key ကို ဤဖုန်းတွင်သာ သိမ်းပါသည်။ MBoard ဆာဗာမှတစ်ဆင့် \(provider) သို့ လုံခြုံစွာ ပို့ပြီး ဆာဗာတွင် မသိမ်းပါ။ \(policy)")
+                    .font(.footnote).modifier(ProNoticeLayout())
+            }
         }
+    }
+
+    private var modelChoices: some View {
+        Section {
+            modelRow("Voice Model", tested?.catalog?.voices ?? [], $voice)
+            modelRow("Text Model", tested?.catalog?.writings ?? [], $writing)
+            if adjustable {
+                Toggle("Reasoning", isOn: Binding(get: { reasoning }, set: { on in
+                    reasoning = on
+                    guard showingSaved, validModels else { return }
+                    if saved?.providerPolicy == true { saveModels() }
+                    else { confirmPolicy = true }
+                }))
+                .disabled(!validModels)
+                .accessibilityIdentifier("byokReasoning")
+            }
+        } footer: {
+            if refreshing {
+                ProgressView().controlSize(.small).accessibilityLabel("Refreshing models")
+            } else if let options = tested?.catalog, !validModels {
+                let missing = ProConnection.missingSelection(voice: !options.voices.contains(voice),
+                                                             text: !options.writings.contains(writing))
+                Text(ProConnection.message(missing, provider: provider)).modifier(ProNoticeLayout())
+            } else if reasoningMode == "required" {
+                Text("ဤ Text Model တွင် Reasoning ကို ပိတ်၍ မရပါ။").modifier(ProNoticeLayout())
+            } else if adjustable {
+                let note = "Reasoning ဖွင့်လျှင် ရလဒ်ပိုကောင်းနိုင်ပါသည်။ အချိန်ပိုကြာပြီး ကုန်ကျစရိတ် ပိုများနိုင်ပါသည်။"
+                let minimum = reasoningMode == "minimum" ? " ပိတ်ထားလျှင် အနည်းဆုံးအဆင့်ဖြင့် သုံးပါမည်။" : ""
+                Text(note + minimum).modifier(ProNoticeLayout())
+            }
+        }
+    }
+
+    private var manualFields: some View {
+        Section {
+            modelField("Text Model ID", $writing)
+            modelField("Voice Model ID (optional)", $voice)
+        } footer: {
+            Text("Use exact IDs if your server has no model list. Leave Voice Model ID blank for offline dictation. Verify each remote model before saving.")
+                .modifier(ProNoticeLayout())
+            if (!writing.isEmpty && !CompatibleAPI(profile).validID(writing)) ||
+                (!voice.isEmpty && !CompatibleAPI(profile).validID(voice)) {
+                Text("Use up to 256 characters. Start with a letter or number and use only letters, numbers or . _ / : + -")
+                    .foregroundStyle(.red).modifier(ProNoticeLayout())
+            }
+        }
+    }
+
+    private func modelField(_ title: String, _ value: Binding<String>) -> some View {
+        TextField(title, text: Binding(get: { value.wrappedValue }, set: {
+            sampleTest.cancel()
+            value.wrappedValue = $0
+        }), axis: .vertical)
+        .textInputAutocapitalization(.never).autocorrectionDisabled()
+        .keyboardType(.asciiCapable).privacySensitive().burmeseLineSpacing()
+        .accessibilityIdentifier(title)
     }
 
     private func modelRow(_ title: String, _ options: [String], _ selection: Binding<String>) -> some View {
         Button {
+            sampleTest.cancel()
             focused = false
             picker = BYOKModelList(id: title, options: options, selected: selection.wrappedValue) { id in
                 guard selection.wrappedValue != id else { return }
@@ -1096,17 +1191,19 @@ private struct BYOKSetup: View {
 
     private func restoreModels() {
         voice = existing?.voice ?? ""
+        if manual && voice == CompatibleAPI.offline { voice = "" }
         writing = existing?.writing ?? ""
         reasoning = existing?.reasoning == true
     }
 
     private var profile: ProProfile {
-        ProProfile(provider: provider, key: key, voice: voice, writing: writing, providerPolicy: true,
-                   reasoning: adjustable ? reasoning : nil)
+        ProProfile(provider: provider, key: key, voice: manual && voice.isEmpty ? CompatibleAPI.offline : voice,
+                   writing: writing, providerPolicy: true, reasoning: adjustable ? reasoning : nil,
+                   baseURL: endpoint, manualModels: manual ? true : nil)
     }
 
     private func saveModels() {
-        guard showingSaved, validModels else { return }
+        guard showingSaved, canSave else { return }
         let profile = self.profile
         do {
             try save(profile)
@@ -1128,11 +1225,21 @@ private struct BYOKSetup: View {
     }
 
     private func invalidate() {
+        switchMode(custom && showingSaved && existing?.manualModels == true)
+    }
+
+    private func switchMode(_ value: Bool) {
+        sampleTest.cancel()
         cancelRefresh()
+        manual = value
         tested = nil
         message = ""
         needsSettings = false
-        if showingSaved { refreshSaved() }
+        if manual {
+            voice = ""
+            writing = ""
+            if showingSaved { restoreModels() }
+        } else if showingSaved { refreshSaved() }
     }
 
     private func refreshSaved() {
@@ -1149,14 +1256,14 @@ private struct BYOKSetup: View {
                 if returning { refreshing = false } else { task = nil }
             }
         }
-        let candidate = BYOKTest(provider: provider, key: key)
+        let candidate = BYOKTest(provider: provider, key: key, baseURL: endpoint)
         do {
             let reply = try await ProEnrollment.testConnection(candidate, saved: returning)
             try Task.checkCancellation()
-            guard let options = reply.catalog, provider == candidate.provider, key == candidate.key else { return }
+            guard let options = reply.catalog, provider == candidate.provider, key == candidate.key, endpoint == candidate.baseURL else { return }
             if !returning {
-                voice = existing?.voice ?? options.voices.first ?? ""
-                writing = existing?.writing ?? options.writings.first ?? ""
+                voice = (custom ? nil : existing?.voice) ?? options.voices.first ?? ""
+                writing = (custom ? nil : existing?.writing) ?? options.writings.first ?? ""
                 reasoning = false
             }
             tested = reply
@@ -1172,17 +1279,25 @@ private struct BYOKSetup: View {
 
     @MainActor private func commit() async {
         defer { task = nil }
-        guard let reply = tested, reply.quota != nil, reply.catalog?.provider == provider, validModels else { return }
+        guard canSave else { return }
+        let candidate = profile
         do {
+            let reply: ProReply
+            if manual {
+                reply = try await CompatibleAPI(candidate).status(current: {})
+            } else {
+                guard let checked = tested, checked.quota != nil, checked.catalog?.provider == provider else { return }
+                reply = checked
+            }
             guard try await ProEnrollment.prepareDictation() else {
                 needsSettings = true
                 message = "မိုက်ခရိုဖုန်း အသုံးပြုခွင့် လိုအပ်ပါသည်။"
                 return
             }
             try Task.checkCancellation()
-            let profile = self.profile
-            try save(profile)
-            apply(profile, reply)
+            guard canSave else { return }
+            try save(candidate)
+            apply(candidate, reply)
         } catch {
             if !Task.isCancelled {
                 message = "ဤစက်တွင် BYOK ဆက်တင်များကို သိမ်း၍ မရပါ။ စက်ကို လော့ခ်ဖွင့်ပြီး ပြန်စမ်းပါ။"
@@ -1196,5 +1311,181 @@ private struct BYOKSetup: View {
             try save(nil)
             stop(true)
         } catch { message = "သိမ်းထားသော API Key ကို ဤစက်မှ ဖျက်၍ မရပါ။ စက်ကို လော့ခ်ဖွင့်ပြီး ပြန်စမ်းပါ။" }
+    }
+}
+
+private struct CompatibleChecks: View {
+    let profile: ProProfile
+    let ready: Bool
+    @ObservedObject var test: CompatibleTest
+    @Environment(\.scenePhase) private var phase
+
+    var body: some View {
+        Section {
+            if profile.voice == CompatibleAPI.offline {
+                Text("Dictation stays on device. Voice Instruction sends the transcript and draft for writing.")
+                    .font(.footnote).modifier(ProNoticeLayout())
+            } else {
+                row(true)
+            }
+            row(false)
+            if !test.result.isEmpty {
+                Text(verbatim: test.result).font(.body).modifier(ProNoticeLayout(style: .body)).privacySensitive()
+            }
+            if !test.error.isEmpty {
+                Text(verbatim: test.error).foregroundStyle(.red).modifier(ProNoticeLayout())
+                if test.denied { Button("Open Settings") { openMBoardSystemSettings() } }
+            }
+            if test.busy { Button("Cancel Test", role: .cancel) { test.cancel() } }
+        } header: {
+            Text(profile.manualModels == true ? "Verify models · May use API credits" : "Optional tests · May use API credits")
+        } footer: {
+            Text("Test Voice sends one recorded phrase. Test Text sends a sample sentence. A successful test or keyboard request verifies that model for that task.")
+                .modifier(ProNoticeLayout())
+        }
+        .onDisappear { test.cancel() }
+        .onChange(of: phase) { value in if value == .background { test.cancel() } }
+    }
+
+    private func row(_ audio: Bool) -> some View {
+        let check = CompatibleAPI(profile).check(audio)
+        let status = check == .verified ? "Verified" : check == .incompatible ? "Incompatible" : "Untested"
+        let stopping = audio && test.recording
+        return Button {
+            if stopping { test.finish = true }
+            else { test.start(audio, profile: profile) }
+        } label: {
+            HStack {
+                Text(stopping ? "Stop and Send" : audio ? "Test Voice" : "Test Text")
+                Spacer()
+                if test.busy && test.audio == audio {
+                    if stopping { Label("Listening", systemImage: "mic.fill") }
+                    else { ProgressView() }
+                } else {
+                    Label(status, systemImage: check == .verified ? "checkmark.circle.fill" :
+                            check == .incompatible ? "exclamationmark.triangle.fill" : "circle")
+                        .font(.footnote)
+                        .foregroundStyle(check == .verified ? Color.green : check == .incompatible ? .orange : .secondary)
+                }
+            }
+        }
+        .disabled(!ready || (test.busy && !stopping))
+        .accessibilityIdentifier(audio ? "testCompatibleVoice" : "testCompatibleText")
+    }
+}
+
+@MainActor
+private final class CompatibleTest: ObservableObject {
+    @Published private(set) var busy = false
+    @Published private(set) var recording = false
+    @Published private(set) var result = ""
+    @Published private(set) var error = ""
+    private(set) var denied = false
+    private(set) var audio = false
+    var finish = false
+    private var job: Task<Void, Never>?
+    private var recorder: AVAudioEngine?
+
+    func cancel() {
+        job?.cancel()
+        stop()
+        busy = false
+        result = ""
+        error = ""
+    }
+
+    func start(_ audio: Bool, profile: ProProfile) {
+        guard !busy else { return }
+        self.audio = audio
+        busy = true
+        finish = false
+        denied = false
+        result = ""
+        error = ""
+        job = Task {
+            defer { if !Task.isCancelled { busy = false } }
+            do {
+                let request: ProRequest
+                if audio {
+                    guard let pcm = try await record() else { return }
+                    request = ProRequest(op: "dictate", audio: pcm)
+                } else {
+                    request = ProRequest(op: "style", draft: CompatibleAPI.sample, style: "Proofread")
+                }
+                try Task.checkCancellation()
+                let api: CompatibleAPI
+                #if DEBUG && targetEnvironment(simulator)
+                if ProcessInfo.processInfo.arguments.contains("-TestBYOKSetup") {
+                    api = CompatibleAPI(profile) { _ in
+                        guard !audio, profile.baseURL == "https://example.invalid/v1", profile.key == "sample" else {
+                            throw ProConnection.Failure.unavailable
+                        }
+                        return (200, Data(#"{"choices":[{"finish_reason":"stop","message":{"content":"မင်္ဂလာပါ။\nကောင်းမွန်ခြင်းများနှင့် ပြည့်စုံပါစေ။"}}]}"#.utf8))
+                    }
+                } else { api = CompatibleAPI(profile) }
+                #else
+                api = CompatibleAPI(profile)
+                #endif
+                let reply = try await api.perform(request, test: true)
+                try Task.checkCancellation()
+                guard let text = reply.text else { throw SpeechProblem.noTranscript }
+                result = text
+            } catch {
+                guard !Task.isCancelled else { return }
+                if error is CompatibleAPI.VoiceUnavailable { self.error = "This model rejected transcription. Choose another voice model." }
+                else if let problem = error as? SpeechProblem { self.error = problem.message }
+                else if let problem = error as? ProConnection.Failure { self.error = ProConnection.message(problem, provider: profile.provider) }
+                else { self.error = "Test failed. Check the server and try again." }
+            }
+        }
+    }
+
+    private func stop() {
+        guard let recorder else { return }
+        self.recorder = nil
+        recorder.stop()
+        recorder.inputNode.removeTap(onBus: 0)
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        recording = false
+    }
+
+    private func record() async throws -> Data? {
+        let session = AVAudioSession.sharedInstance()
+        let allowed = await withCheckedContinuation { continuation in
+            session.requestRecordPermission { continuation.resume(returning: $0) }
+        }
+        try Task.checkCancellation()
+        guard allowed else {
+            denied = true
+            error = "Allow microphone access to test voice."
+            return nil
+        }
+        guard UIApplication.shared.applicationState == .active, RecordingSession.shared.phase == .ready,
+              !KeyboardDictation.shared.active, !KeyboardDictation.shared.starting,
+              DictationBridge.shared?.microphoneInUse() != true else { throw SpeechProblem("Microphone unavailable.") }
+        try session.setCategory(.record, mode: .measurement)
+        try session.setActive(true)
+        let engine = AVAudioEngine()
+        let node = engine.inputNode
+        let format = node.outputFormat(forBus: 0)
+        guard format.sampleRate > 0, format.channelCount > 0 else {
+            try? session.setActive(false)
+            throw SpeechProblem("Microphone unavailable.")
+        }
+        let capture = SpeechCapture(rate: format.sampleRate)
+        node.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in _ = capture.append(buffer) }
+        recorder = engine
+        defer { if recorder === engine { stop() } }
+        try engine.start()
+        recording = true
+        let deadline = ContinuousClock.now + .seconds(21)
+        while !finish && !capture.reachedEndpoint && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(80))
+            guard engine.isRunning else { throw SpeechProblem("Recording interrupted.") }
+        }
+        try Task.checkCancellation()
+        guard let clip = capture.finish() else { throw SpeechProblem.insufficientSpeech }
+        let samples = try clip.modelInput().withUnsafeBytes { $0.bindMemory(to: Float.self).map { Int16(clamping: Int($0 * 32768)) } }
+        return samples.withUnsafeBytes { Data($0) }
     }
 }

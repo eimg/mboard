@@ -193,7 +193,13 @@ final class WorkspacePanel: KeyboardToolPanel {
     var onContext: ((HostContext) -> Bool)?
     var writingPreference: (WritingTool) -> String? = { WritingPreferences().read($0) }
     var process: (ProRequest) async throws -> ProReply = { [session = ProConnection.sessionID] request in
-        try await ProConnection.call(request, sessionID: session)
+        try await ProConnection.call(request, sessionID: session) { pcm in
+            let samples = pcm.withUnsafeBytes { $0.bindMemory(to: Int16.self).map { Float($0) / 32768 } }
+            guard let words = await DictationPreview.complete(samples, transcribe: {
+                try await Transcriber.shared.syllables(in: $0, keepLoaded: $1)
+            }) else { throw SpeechProblem.noTranscript }
+            return words
+        }
     }
 
     init(online: Bool, fullAccess: Bool, microphone: Bool, canInsert: Bool,

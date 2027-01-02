@@ -37,6 +37,7 @@
 		D1C70000000000000000000C /* Attribution.txt in Resources */ = {isa = PBXBuildFile; fileRef = D1C70000000000000000010D /* Attribution.txt */; };
 		B19000000000000000000001 /* KeyboardPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = B19000000000000000000000 /* KeyboardPreferences.swift */; };
 		BCAF01000000000000000000 /* ProConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCAF01000000000000000001 /* ProConnection.swift */; };
+		BCAC41000000000000000000 /* CompatibleAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCAC41000000000000000001 /* CompatibleAPI.swift */; };
 		B22000000000000000000001 /* KeyboardSizing.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22000000000000000000000 /* KeyboardSizing.swift */; };
 		B27800000000000000000001 /* KeyboardLegends.swift in Sources */ = {isa = PBXBuildFile; fileRef = B27800000000000000000000 /* KeyboardLegends.swift */; };
 		A92C00000000000000000001 /* RegionalLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A92C00000000000000000000 /* RegionalLanguage.swift */; };
@@ -48,6 +49,7 @@
 		B2F000000000000000000001 /* MyanmarTypography.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2F000000000000000000000 /* MyanmarTypography.swift */; };
 		B19000000000000000000002 /* KeyboardPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = B19000000000000000000000 /* KeyboardPreferences.swift */; };
 		BCAF01000000000000000002 /* ProConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCAF01000000000000000001 /* ProConnection.swift */; };
+		BCAC41000000000000000002 /* CompatibleAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCAC41000000000000000001 /* CompatibleAPI.swift */; };
 		B22000000000000000000002 /* KeyboardSizing.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22000000000000000000000 /* KeyboardSizing.swift */; };
 		B27800000000000000000002 /* KeyboardLegends.swift in Sources */ = {isa = PBXBuildFile; fileRef = B27800000000000000000000 /* KeyboardLegends.swift */; };
 		A92C00000000000000000002 /* RegionalLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A92C00000000000000000000 /* RegionalLanguage.swift */; };
@@ -59,6 +61,7 @@
 		B2F000000000000000000002 /* MyanmarTypography.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2F000000000000000000000 /* MyanmarTypography.swift */; };
 		B19000000000000000000003 /* KeyboardPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = B19000000000000000000000 /* KeyboardPreferences.swift */; };
 		BCAF01000000000000000003 /* ProConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCAF01000000000000000001 /* ProConnection.swift */; };
+		BCAC41000000000000000003 /* CompatibleAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCAC41000000000000000001 /* CompatibleAPI.swift */; };
 		B22000000000000000000003 /* KeyboardSizing.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22000000000000000000000 /* KeyboardSizing.swift */; };
 		B27800000000000000000003 /* KeyboardLegends.swift in Sources */ = {isa = PBXBuildFile; fileRef = B27800000000000000000000 /* KeyboardLegends.swift */; };
 		A92C00000000000000000003 /* RegionalLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A92C00000000000000000000 /* RegionalLanguage.swift */; };
@@ -228,7 +231,9 @@
 		AC1900000000000000000021 /* VoiceDownloads.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC1900000000000000000020; };
 		AC1900000000000000000031 /* ReadingVoicesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC1900000000000000000030; };
 		AC1900000000000000000041 /* voices in Resources */ = {isa = PBXBuildFile; fileRef = AC1900000000000000000040; };
+		BCAC41000000000000000011 /* ProPrompts in Resources */ = {isa = PBXBuildFile; fileRef = BCAC41000000000000000010; };
 		AC1900000000000000000042 /* voices in Resources */ = {isa = PBXBuildFile; fileRef = AC1900000000000000000040; };
+		BCAC41000000000000000012 /* ProPrompts in Resources */ = {isa = PBXBuildFile; fileRef = BCAC41000000000000000010; };
 		AC5100000000000000000001 /* AppShortcuts.strings in Resources */ = {isa = PBXBuildFile; fileRef = AC5100000000000000000002 /* AppShortcuts.strings */; };
 		0F3BF7EA64CC221D0613506D /* VoiceAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C1352B516A84F936DEE4EEC /* VoiceAttributes.swift */; };
 		585DFD6BC49E5997C21901C3 /* VoiceActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31852F030F8AF0CE6A7F434D /* VoiceActivity.swift */; };
@@ -335,6 +340,7 @@
 		D1C70000000000000000010D /* Attribution.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Attribution.txt"; sourceTree = "<group>"; };
 		B19000000000000000000000 /* KeyboardPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardPreferences.swift; sourceTree = "<group>"; };
 		BCAF01000000000000000001 /* ProConnection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProConnection.swift; sourceTree = "<group>"; };
+		BCAC41000000000000000001 /* CompatibleAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompatibleAPI.swift; sourceTree = "<group>"; };
 		B22000000000000000000000 /* KeyboardSizing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardSizing.swift; sourceTree = "<group>"; };
 		B27800000000000000000000 /* KeyboardLegends.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardLegends.swift; sourceTree = "<group>"; };
 		A92C00000000000000000000 /* RegionalLanguage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegionalLanguage.swift; sourceTree = "<group>"; };
@@ -452,6 +458,7 @@
 		AC1900000000000000000020 /* VoiceDownloads.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/VoiceDownloads.swift"; sourceTree = "<group>"; };
 		AC1900000000000000000030 /* ReadingVoicesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/ReadingVoicesView.swift"; sourceTree = "<group>"; };
 		AC1900000000000000000040 /* voices */ = {isa = PBXFileReference; lastKnownFileType = folder; path = "android/app/src/main/assets/voices"; sourceTree = "<group>"; };
+		BCAC41000000000000000010 /* ProPrompts */ = {isa = PBXFileReference; lastKnownFileType = folder; path = "android/app/src/main/assets/ProPrompts"; sourceTree = "<group>"; };
 		AC5100000000000000000003 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/AppShortcuts.strings; sourceTree = "<group>"; };
 		06A1CFBBED8338631B28627A /* VoiceActivity.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = VoiceActivity.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		31852F030F8AF0CE6A7F434D /* VoiceActivity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VoiceActivity.swift; sourceTree = "<group>"; };
@@ -596,6 +603,7 @@
 				D31400000000000000000006 /* SentencePiece-LICENSE.txt */,
 				D31400000000000000000007 /* TranslationSetup.swift */,
 				AC1900000000000000000040 /* voices */,
+				BCAC41000000000000000010 /* ProPrompts */,
 				AC1900000000000000000030 /* ReadingVoicesView.swift */,
 				AC1900000000000000000020 /* VoiceDownloads.swift */,
 				AC1900000000000000000010 /* VoiceInstallation.swift */,
@@ -669,6 +677,7 @@
 				E4E9C405C2A9F0CF1B3961AA /* KeyboardLayout.swift */,
 				B19000000000000000000000 /* KeyboardPreferences.swift */,
 				BCAF01000000000000000001 /* ProConnection.swift */,
+				BCAC41000000000000000001 /* CompatibleAPI.swift */,
 				B22000000000000000000000 /* KeyboardSizing.swift */,
 				B27800000000000000000000 /* KeyboardLegends.swift */,
 				A92C00000000000000000000 /* RegionalLanguage.swift */,
@@ -939,6 +948,7 @@
 			files = (
 				B02000000000000000000000 /* PrivacyInfo.xcprivacy in Resources */,
 				AC1900000000000000000042 /* voices in Resources */,
+				BCAC41000000000000000012 /* ProPrompts in Resources */,
 				B13000000000000000000000 /* PRIVACY.md in Resources */,
 				B11000000000000000000000 /* Brand.xcassets in Resources */,
 				EFADCE97CE25D0E50DB2062E /* TapSounds in Resources */,
@@ -952,6 +962,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				AC1900000000000000000041 /* voices in Resources */,
+				BCAC41000000000000000011 /* ProPrompts in Resources */,
 				EE8900000000000000000006 /* NaraMini.txt in Resources */,
 				EE8900000000000000000091 /* PwoKeyboards.txt in Resources */,
 				D1C700000000000000000005 /* freococo.ort in Resources */,
@@ -1078,6 +1089,7 @@
 				B16000000000000000000004 /* KeyboardLayout.swift in Sources */,
 				B19000000000000000000003 /* KeyboardPreferences.swift in Sources */,
 				BCAF01000000000000000003 /* ProConnection.swift in Sources */,
+				BCAC41000000000000000003 /* CompatibleAPI.swift in Sources */,
 				B22000000000000000000003 /* KeyboardSizing.swift in Sources */,
 				B27800000000000000000003 /* KeyboardLegends.swift in Sources */,
 				A92C00000000000000000003 /* RegionalLanguage.swift in Sources */,
@@ -1184,6 +1196,7 @@
 				B1900000000000000000000A /* GuideTextView.swift in Sources */,
 				B19000000000000000000001 /* KeyboardPreferences.swift in Sources */,
 				BCAF01000000000000000000 /* ProConnection.swift in Sources */,
+				BCAC41000000000000000000 /* CompatibleAPI.swift in Sources */,
 				B22000000000000000000001 /* KeyboardSizing.swift in Sources */,
 				B27800000000000000000001 /* KeyboardLegends.swift in Sources */,
 				A92C00000000000000000001 /* RegionalLanguage.swift in Sources */,
@@ -1250,6 +1263,7 @@
 				22A05C65DBFE3332C4F97F63 /* KeyboardLayout.swift in Sources */,
 				B19000000000000000000002 /* KeyboardPreferences.swift in Sources */,
 				BCAF01000000000000000002 /* ProConnection.swift in Sources */,
+				BCAC41000000000000000002 /* CompatibleAPI.swift in Sources */,
 				B22000000000000000000002 /* KeyboardSizing.swift in Sources */,
 				B27800000000000000000002 /* KeyboardLegends.swift in Sources */,
 				A92C00000000000000000002 /* RegionalLanguage.swift in Sources */,
