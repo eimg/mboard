@@ -172,6 +172,8 @@ final class WorkspacePanel: KeyboardToolPanel {
     }
     private var history = [Snapshot]()
     private var replyRelationship = ReplyRelationship.auto
+    var editPreview: ((String) -> Void)?
+    private var editingPreview = false
     private var draft = "" {
         // A fresh paste can have exactly the same text from a different sender.
         didSet { replyRelationship = .auto }
@@ -1575,9 +1577,6 @@ extension WorkspacePanel {
 
     // The deployed service still uses this style name.
     private static let quickReply = "Quick Reply"
-
-    var editPreview: ((String) -> Void)?
-    private var editingPreview = false
 
     @objc private func editVisibleText() {
         guard let editPreview, valid, idle, !inspecting, !editingPreview, choicePage == nil else { return }

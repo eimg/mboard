@@ -192,7 +192,8 @@ Work from this directory in the repository or the top level of the standalone ZI
 # Run from android/ or the extracted source root.
 ./gradlew :app:assembleDebug
 ./gradlew :app:testDebugUnitTest --tests '*SessionTest' --tests '*EditsTest'
-./gradlew :app:testDebugUnitTest --tests '*KeyboardTest.savedText*' --tests '*KeyboardTest.workspaceManual*' --tests '*KeyboardTest.explicitPaste*'
+# Include edited clipboard copies and Emoji Row taps after returning from a draft.
+./gradlew :app:testDebugUnitTest --tests '*KeyboardTest.savedText*' --tests '*KeyboardTest.workspaceManual*' --tests '*KeyboardTest.explicitPaste*' --tests '*KeyboardTest.emojiRowKeepsTapPositionsAndRespectsHistoryAndPrivateFields'
 # Offline prefixes, personal ranking, corrections and tapping table after typing book a t
 ./gradlew :app:testDebugUnitTest --tests '*LexiconTest' --tests '*KeyboardTest.mappedPrefix*'
 # Repeated Burmese typing without spaces, tapping a pair and accepting its next word

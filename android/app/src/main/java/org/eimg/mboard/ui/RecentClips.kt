@@ -96,6 +96,10 @@ internal class RecentClips(private val context: Context, private val main: Handl
         if (clips.removeAll { it.text == text }) publish()
     }
 
+    fun remove(clip: Clip) {
+        if (clips.removeAll { it === clip }) publish()
+    }
+
     private fun prune() {
         if (clips.removeAll { it.expires <= SystemClock.elapsedRealtime() }) publish()
     }

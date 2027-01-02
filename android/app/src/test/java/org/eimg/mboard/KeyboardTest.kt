@@ -2604,6 +2604,7 @@ class KeyboardTest {
         prefs.set("emojiRow", true)
         prefs.set("numbers", true)
         val field = start()
+        tap("Saved Text", "Add text", "Cancel", "Close panel")
         awaitSuggestion("red heart")
         fun buttons() = view.descendants().filterIsInstance<org.eimg.mboard.ui.EmojiRow>()
             .single().descendants().filterIsInstance<TextView>().toList()
@@ -3421,6 +3422,31 @@ class KeyboardTest {
         assertEquals("", other.text.toString())
         tap("Saved Text")
         assertEquals(listOf("safe"), historyRows())
+    }
+
+    @Test fun savedTextDraftMovesOnlyTheOriginalCopyAfterSave() {
+        historyClipboard()
+        prefs.set("quickPaste", false)
+        start()
+        copyText("original")
+        tap("Saved Text")
+        fun editCopy(text: String) {
+            view.descendants().single { it.contentDescription == text }.performLongClick()
+            pressPanel("Edit and save")
+        }
+        editCopy("original")
+        tap("Cancel")
+        assertEquals(listOf("original"), historyRows())
+        editCopy("original")
+        tap("Delete", "Save")
+        assertEquals("origina", SavedText(activity).load()!!.single().text)
+        assertEquals(listOf("origina"), historyRows())
+        copyText("again")
+        editCopy("again")
+        copyText("again")
+        tap("Delete", "Save")
+        assertTrue("again" in historyRows())
+        assertTrue(SavedText(activity).load()!!.any { it.text == "agai" })
     }
 
     @Test fun recentCopiesInsertUndoExpireAndMoveToPermanentStorageOnlyOnSave() {

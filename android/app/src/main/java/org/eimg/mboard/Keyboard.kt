@@ -94,6 +94,8 @@ internal class Keyboard : InputMethodService(), TouchTarget {
 
     private fun restartTyping() {
         editor.restart(rules.prose, allowExplicitEdits = rules.canDictate)
+        // Row actions must capture the new host connection's epoch before layout.
+        if (draft == null) surface?.let(::configureEmojiRow)
         session.begin(minOf(selectionStart, selectionEnd), false)
         layer = Layer.LETTERS
         shift = Shift.OFF
@@ -121,6 +123,8 @@ internal class Keyboard : InputMethodService(), TouchTarget {
         clearInteractions()
         quickPaste.watch(false)
         board.setEmojiRow(null)
+        // Bind the original copy before editing. A later copy can have identical text.
+        val sourceClip = if (adding) recentClips.snapshot().firstOrNull { it.text == item.text } else null
         lateinit var view: InlineDraft
         fun current() = draft?.view === view && active
         fun submit() {
@@ -141,6 +145,7 @@ internal class Keyboard : InputMethodService(), TouchTarget {
                     Toast.makeText(this, error, Toast.LENGTH_SHORT).show()
                     return
                 }
+                if (sourceClip != null) recentClips.remove(sourceClip)
             }
             leaveDraft(value)
         }
@@ -170,7 +175,6 @@ internal class Keyboard : InputMethodService(), TouchTarget {
             return
         }
         quickPaste.watch(rules.canInsertText && prefs.quickPaste)
-        surface?.let(::configureEmojiRow)
         restartTyping()
         if (local.workspace == null) savedText(result?.id)
         else {
