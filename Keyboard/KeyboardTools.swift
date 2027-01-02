@@ -98,7 +98,8 @@ class KeyboardToolPanel: UIView {
     let heading = UILabel()
     let leading = UIButton(type: .system)
 
-    init(title: String, closeLabel: String, standardHeader: Bool = true, close: @escaping () -> Void) {
+    init(title: String, closeLabel: String, standardHeader: Bool = true,
+         titleStack: UIStackView? = nil, close: @escaping () -> Void) {
         super.init(frame: .zero)
         accessibilityViewIsModal = true
         leading.accessibilityLabel = closeLabel
@@ -112,12 +113,18 @@ class KeyboardToolPanel: UIView {
         heading.adjustsFontSizeToFitWidth = true
         heading.minimumScaleFactor = 0.65
         heading.accessibilityTraits.insert(.header)
-        heading.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(heading)
+        let titleView: UIView
+        if let titleStack {
+            titleStack.axis = .vertical
+            titleStack.addArrangedSubview(heading)
+            titleView = titleStack
+        } else { titleView = heading }
+        titleView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(titleView)
         NSLayoutConstraint.activate([
-            heading.leadingAnchor.constraint(equalTo: leading.trailingAnchor, constant: 6),
-            heading.centerXAnchor.constraint(equalTo: centerXAnchor),
-            heading.centerYAnchor.constraint(equalTo: leading.centerYAnchor)
+            titleView.leadingAnchor.constraint(equalTo: leading.trailingAnchor, constant: 6),
+            titleView.centerXAnchor.constraint(equalTo: centerXAnchor),
+            titleView.centerYAnchor.constraint(equalTo: leading.centerYAnchor)
         ])
     }
 

@@ -128,8 +128,12 @@ final class ClipboardReaderTests: XCTestCase {
         await fulfillment(of: [result], timeout: 2)
     }
 
-    @MainActor func testTextEditingAccessAndSelection() {
+    @MainActor func testTextEditingAccessAndSelection() throws {
         let panel = TextEditingPanel(theme: .system, close: {})
+        if #available(iOS 17, *) {
+            panel.traitOverrides.preferredContentSizeCategory = .large
+            panel.updateTraitsIfNeeded()
+        }
         func buttons(in view: UIView) -> [UIButton] {
             if let button = view as? UIButton { return [button] }
             return view.subviews.flatMap { buttons(in: $0) }
@@ -138,6 +142,15 @@ final class ClipboardReaderTests: XCTestCase {
         let document = UUID()
         let caret = HostContext(document: document, before: "က", after: "a", selection: nil)
         panel.update(at: caret, hasText: true, access: false, undoHint: nil)
+        // The Full Access hint must not push the bottom row off a landscape phone.
+        panel.frame = CGRect(x: 0, y: 0, width: 680, height: 208)
+        panel.layoutIfNeeded()
+        for id in ["editing.textEnd", "editing.paste"] {
+            let button = try XCTUnwrap(all.first { $0.accessibilityIdentifier == id })
+            let frame = button.convert(button.bounds, to: panel)
+            XCTAssertFalse(frame.isEmpty)
+            XCTAssertTrue(panel.bounds.contains(frame), "\(id) lies outside the visible panel at \(frame)")
+        }
         for id in ["copy", "paste", "undo"] {
             XCTAssertEqual(all.first { $0.accessibilityIdentifier == "editing." + id }?.isEnabled, false)
         }

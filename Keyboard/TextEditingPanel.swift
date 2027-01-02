@@ -27,7 +27,9 @@ final class TextEditingPanel: KeyboardToolPanel {
     private var progress: Task<Void, Never>?
     private var feedback: Task<Void, Never>?
     private let undo = UIButton(type: .system)
+    private let titleStack = UIStackView()
     private let notice = UILabel()
+    private let accessHint = "Copy All နှင့် Paste အတွက် Allow Full Access ဖွင့်ပါ။"
     private let pad = UIStackView()
     private let actions = UIStackView()
     private let confirmation = UIStackView()
@@ -38,7 +40,7 @@ final class TextEditingPanel: KeyboardToolPanel {
     private var sideWidth: NSLayoutConstraint!
 
     init(theme: KeyboardTheme, close: @escaping () -> Void) {
-        super.init(title: "Text editing", closeLabel: "Close text editing", close: close)
+        super.init(title: "Text editing", closeLabel: "Close text editing", titleStack: titleStack, close: close)
         heading.minimumScaleFactor = 0.3
         leading.accessibilityHint = "Return to the typing keyboard."
         undo.accessibilityLabel = "Undo"
@@ -141,6 +143,16 @@ final class TextEditingPanel: KeyboardToolPanel {
     override func layoutSubviews() {
         let wide = bounds.width >= 540 && bounds.height < 265
         let stackLabels = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+        // Keep the last row in reach on landscape phones. Long or scaled
+        // messages stay in the scrolling column with full Myanmar spacing.
+        let inline = wide && notice.text == accessHint && traitCollection.preferredContentSizeCategory <= .large
+        if inline && notice.superview !== titleStack {
+            notice.removeFromSuperview()
+            titleStack.addArrangedSubview(notice)
+        } else if !inline, notice.superview === titleStack, let grid = pad.superview as? UIStackView {
+            notice.removeFromSuperview()
+            grid.insertArrangedSubview(notice, at: 0)
+        }
         if sideWidth.isActive != wide {
             sideWidth.isActive = wide
             pad.axis = wide ? .horizontal : .vertical
@@ -166,8 +178,9 @@ final class TextEditingPanel: KeyboardToolPanel {
     func message(_ text: String?) {
         notice.setMyanmarAwareText(text)
         notice.isHidden = text == nil
+        setNeedsLayout()
         if let text {
-            (notice.superview?.superview as? UIScrollView)?.setContentOffset(.zero, animated: false)
+            (pad.superview?.superview as? UIScrollView)?.setContentOffset(.zero, animated: false)
             UIAccessibility.post(notification: .announcement, argument: text)
         }
     }
@@ -189,7 +202,7 @@ final class TextEditingPanel: KeyboardToolPanel {
         if selected { hint = "စာထဲမှာ တစ်ချက်တို့ပြီး cursor ချပါ။" }
         else if deletion != nil { hint = "စာအားလုံးကို ဖျက်မှာလား။" }
         else if unavailableAt != nil { hint = "စာအားလုံးကို တစ်ကြိမ်တည်း စစ်ဆေးနိုင်မှ ဖျက်နိုင်ပါတယ်။ စာအရှည် ကန့်သတ်ချက်မှာ ၄၀၉၆ UTF-16 units ဖြစ်ပါတယ်။" }
-        else if !access { hint = "Copy All နှင့် Paste အတွက် Allow Full Access ဖွင့်ပါ။" }
+        else if !access { hint = accessHint }
         else { hint = nil }
         if notice.text != hint { message(hint) }
     }
@@ -219,7 +232,7 @@ final class TextEditingPanel: KeyboardToolPanel {
     }
 
     func begin(_ title: String) {
-        message(nil)
+        if notice.text != accessHint { message(nil) }
         cancelRequested = false
         undo.isEnabled = false
         for button in navigation + [copyButton, deleteButton, pasteButton] { button.isEnabled = false }

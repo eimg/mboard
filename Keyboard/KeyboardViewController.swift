@@ -3237,7 +3237,7 @@ final class KeyboardViewController: UIInputViewController {
                 }
                 return
             }
-            insertClipboardText(text, at: anchor) { availableToolDocument == document && permitsDictation }
+            insertClipboardText(text, at: anchor) { self.availableToolDocument == document && self.permitsDictation }
         }
     }
 
@@ -3251,17 +3251,17 @@ final class KeyboardViewController: UIInputViewController {
         deferredSpace = DeferredEnglishSpace()
         doubleSpace = DoubleSpaceShortcut()
         let before = editHost.context
-        guard eligible(), before == anchor else {
-            updateToolbarLayout()
-            return false
+        if eligible(), before == anchor {
+            let wasEmpty = !editHost.hasText
+            textDocumentProxy.insertText(text)
+            editUndo.recordPaste(text, from: before, to: editHost.context, wasEmpty: wasEmpty)
+            playKeyFeedback()
+            didType(explicitEdit: true)
+            refreshDictation()
+            return true
         }
-        let wasEmpty = !editHost.hasText
-        textDocumentProxy.insertText(text)
-        editUndo.recordPaste(text, from: before, to: editHost.context, wasEmpty: wasEmpty)
-        playKeyFeedback()
-        didType(explicitEdit: true)
-        refreshDictation()
-        return true
+        updateToolbarLayout()
+        return false
     }
 
     private func sizeToolbarIcons() {
@@ -3722,9 +3722,8 @@ final class KeyboardViewController: UIInputViewController {
     private func hostDidChange(selectionChanged: Bool) {
         // UIKit also sends text-change callbacks when a tap reaffirms the host's
         // existing caret (including an empty field), without changing its context.
-        if isSearchingEmoji, !isInsertingEmoji { closeEmoji() }
-        let context = HostContext(textDocumentProxy)
         if let panel = toolPanel as? TextEditingPanel {
+            let context = editHost.context
             if panel.suspended && context == panel.pasteAnchor { return }
             if context.document != toolDocument || !translationContextEligible {
                 closeTool()
@@ -3743,6 +3742,8 @@ final class KeyboardViewController: UIInputViewController {
                 refreshTextEditing(panel)
             }
         }
+        if isSearchingEmoji, !isInsertingEmoji { closeEmoji() }
+        let context = HostContext(textDocumentProxy)
         if let clippedDraftCaret, !clippedDraftCaret.matchesWorkspace(context),
            clippedDraftCaret.document != context.document || context.selection?.isEmpty == false ||
            context.after?.isEmpty == false || clippedDraftCaret.before == nil {
@@ -3861,7 +3862,7 @@ private extension KeyboardViewController {
                 let moved = await movement.move(from: anchor, in: editHost, stop: stop)
                 if !moved { failure = "Cursor နေရာကို စစ်ဆေး၍ မရပါ။" }
             case .copy:
-                let copied = await TextEditing.copyAll(from: anchor, in: editHost, fullAccess: { hasFullAccess }, stop: stop) { text in
+                let copied = await TextEditing.copyAll(from: anchor, in: editHost, fullAccess: { self.hasFullAccess }, stop: stop) { text in
                     let board = UIPasteboard.general
                     let revision = board.changeCount
                     board.string = text
@@ -3877,7 +3878,7 @@ private extension KeyboardViewController {
                     panel.deletion = nil
                     let empty = await deletion.confirm(in: editHost, eligible: eligible, stop: stop, beginWrite: {
                         panel.beginWrite()
-                        editUndo.clear()
+                        self.editUndo.clear()
                     })
                     if let empty, eligible() {
                         editUndo.recordDeletion(deletion, at: empty, in: editHost)
@@ -3916,7 +3917,7 @@ private extension KeyboardViewController {
             guard let self, let panel, toolPanel === panel else { return }
             guard textEditingActive(panel), hasFullAccess, editHost.context == anchor,
                   let text, SavedText(text: text).valid,
-                  insertClipboardText(text, at: anchor, eligible: { textEditingActive(panel) && hasFullAccess }) else {
+                  insertClipboardText(text, at: anchor, eligible: { self.textEditingActive(panel) && self.hasFullAccess }) else {
                 refreshTextEditing(panel)
                 panel.message("Paste one text item up to 4096 characters.")
                 return

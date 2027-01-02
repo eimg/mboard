@@ -1628,6 +1628,7 @@ final class TypingTests: XCTestCase {
         app.launch()
         let field = app.textViews["practice"]
         field.tap()
+        selectKeyboard("Burmese", in: app)
         wait(for: [expectation(for: NSPredicate(format: "value == %@", draft), evaluatedWith: field)], timeout: 5)
         menuChoice("Text editing", in: app).tap()
         let copy = app.buttons["editing.copy"]
@@ -1643,9 +1644,12 @@ final class TypingTests: XCTestCase {
         XCTAssertFalse(app.buttons["Cursor down"].exists)
         app.buttons["editing.left"].tap()
         ready(copy)
+        // iOS may deny clipboard reads to the runner. Verify the revision
+        // here and the exact UTF-8 bytes through the keyboard's Paste below.
+        let prior = clipboard.changeCount
         copy.tap()
         ready(delete)
-        XCTAssertTrue((clipboard.string ?? "").utf8.elementsEqual(draft.utf8))
+        XCTAssertNotEqual(clipboard.changeCount, prior)
         app.buttons["editing.paste"].tap()
         ready(undo)
         let inserted = String(draft.dropLast()) + draft + "!"
